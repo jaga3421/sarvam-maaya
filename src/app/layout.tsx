@@ -8,9 +8,11 @@ const body = Hanken_Grotesk({ subsets: ["latin"], variable: "--font-body", displ
 const description = "Maaya is a workout coach for people who are just getting started.";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://sarvam-maaya.vercel.app"),
   title: "Maaya: the coach who notices",
   description,
-  openGraph: { title: "Maaya: the coach who notices", description, siteName: "Maaya", type: "website" },
+  openGraph: { title: "Maaya: the coach who notices", description, siteName: "Maaya", type: "website", url: "/" },
+  twitter: { card: "summary_large_image", title: "Maaya: the coach who notices", description },
 };
 
 export const viewport: Viewport = { themeColor: "#ffb300", width: "device-width", initialScale: 1 };
