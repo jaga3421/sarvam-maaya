@@ -1,0 +1,102 @@
+"use client";
+
+import { type ReactNode, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { FocusHeading } from "@/components/ui/FocusHeading";
+import { Stepper, type StepperValue } from "@/components/ui/Stepper";
+import type { MoveView, WorkoutView } from "@/contracts/calls";
+import styles from "./workout.module.css";
+
+const MOST_REPS = 200;
+
+interface Props {
+  move: MoveView;
+  focus: WorkoutView["focus"];
+  /** From 1. */
+  set: number;
+  /** The first side is done, and the other one is next. */
+  isOtherSide: boolean;
+  /** "Form check is off" is said once for each workout. */
+  tellsOff: boolean;
+  header: ReactNode;
+  footer: ReactNode;
+  onReps: (reps: number) => void;
+  onHold: () => void;
+}
+
+/** One move: what to do, how, and the button for the set that is on. */
+export function Move({ move, focus, set, isOtherSide, tellsOff, header, footer, onReps, onHold }: Props) {
+  const { name, sets, reps, holdSeconds, eachSide, weightKg, steps, cue, formCheck } = move;
+  const isHold = holdSeconds !== undefined;
+  return (
+    <main className={styles.view}>
+      {header}
+      <div className={styles.body}>
+        <FocusHeading>{name}</FocusHeading>
+        <p className={styles.target}>
+          <b>{isHold ? holdSeconds : reps}</b>
+          <span>
+            {isHold ? "seconds" : "reps"}{eachSide && " each side"}
+            <small>Set {set} of {sets}{weightKg !== undefined && ` · ${weightKg} kg`}</small>
+          </span>
+        </p>
+        {focus?.exerciseId === move.exerciseId && (
+          <section className={styles.focus} aria-label="Last time">
+            <p>Last time</p>
+            <p>{focus.point}. <strong>{focus.cue}.</strong></p>
+          </section>
+        )}
+        <ol className={styles.steps}>
+          {steps.map((step) => <li key={step}>{step}</li>)}
+        </ol>
+        <p className={styles.cue}>{cue}</p>
+        <FormCheck state={formCheck} tellsOff={tellsOff} />
+      </div>
+      <div className={styles.bottom}>
+        {isHold ? (
+          <Button className={styles.go} onClick={onHold}>{isOtherSide ? "Other side" : "Start hold"}</Button>
+        ) : (
+          <Reps key={`${move.exerciseId}${set}`} set={set} target={reps ?? 0} eachSide={eachSide} onDone={onReps} />
+        )}
+        {footer}
+      </div>
+    </main>
+  );
+}
+
+function Reps({ set, target, eachSide, onDone }: { set: number; target: number; eachSide: boolean; onDone: (reps: number) => void }) {
+  const [reps, setReps] = useState<StepperValue>(target);
+  const [isWrong, setWrong] = useState(false);
+  const done = () => {
+    const isFine = typeof reps === "number" && Number.isInteger(reps) && reps >= 0 && reps <= MOST_REPS;
+    setWrong(!isFine);
+    if (isFine) onDone(reps);
+  };
+  return (
+    <>
+      <div className={styles.reps}>
+        <Stepper label={eachSide ? "Reps done on each side" : "Reps done"} value={reps} min={0} max={MOST_REPS} onChange={setReps}
+          error={isWrong ? `Enter a whole number from 0 to ${MOST_REPS}.` : null} />
+      </div>
+      <Button className={styles.go} onClick={done}>Set {set} done</Button>
+    </>
+  );
+}
+
+function FormCheck({ state, tellsOff }: { state: MoveView["formCheck"]; tellsOff: boolean }) {
+  const [isOn, setOn] = useState(false);
+  switch (state) {
+    // Not sent by the server before the camera exists.
+    case "available":
+      return (
+        <label className={styles.check}>
+          <input type="checkbox" role="switch" checked={isOn} onChange={(event) => setOn(event.target.checked)} />
+          Check my form with the camera
+        </label>
+      );
+    case "not_yet":
+      return <p className={styles.soft}>No form check for this move yet.</p>;
+    case "off":
+      return tellsOff ? <p className={styles.soft}>Form check is built for beginners, so it is off for you. Your calls and logging still work.</p> : null;
+  }
+}

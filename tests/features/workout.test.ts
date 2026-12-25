@@ -1,0 +1,100 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { SetRequest } from "@/contracts/workouts";
+import type { MoveView } from "@/contracts/calls";
+import { simulatedSet } from "@/features/lab/simulated-set";
+import { advance, currentMove, hasBegun, holdAt, type Progress, setsOf, START } from "@/features/workout/progress";
+import { readProgress, writeProgress } from "@/features/workout/storage";
+
+const move = (exerciseId: string, more: Partial<MoveView> = {}): MoveView =>
+  ({ exerciseId, name: exerciseId, sets: 2, reps: 10, eachSide: false, steps: [], cue: "", formCheck: "not_yet", ...more }) as MoveView;
+const PUSH = move("push_up");
+const PLANK = move("plank", { reps: undefined, holdSeconds: 20, sets: 1 });
+const ITEMS = [PUSH, PLANK];
+const NOW = 1_000_000;
+const done = (from: Progress, item: MoveView, reps = 10) => advance(from, { type: "set", move: item, set: { reps }, now: NOW, restSeconds: 60 });
+
+it("goes from set to set with a rest between, and on to the next move without one", () => {
+  const one = done(START, PUSH);
+  expect(currentMove(ITEMS, one)).toBe(0);
+  expect(one.restUntil).toBe(NOW + 60_000);
+  const two = done(advance(one, { type: "rested" }), PUSH, 8);
+  expect(two.restUntil).toBeNull();
+  expect(setsOf(two, "push_up")).toEqual([{ reps: 10 }, { reps: 8 }]);
+  expect(currentMove(ITEMS, two)).toBe(1);
+  expect(currentMove(ITEMS, done(two, PLANK))).toBe(-1);
+});
+
+it("skips a move and comes back to it with its sets", () => {
+  const skipped = advance(done(START, PUSH), { type: "skip", exerciseId: "push_up" });
+  expect(skipped.restUntil).toBeNull();
+  expect(currentMove(ITEMS, skipped)).toBe(1);
+  const back = advance(skipped, { type: "unskip", exerciseId: "push_up" });
+  expect(currentMove(ITEMS, back)).toBe(0);
+  expect(setsOf(back, "push_up")).toHaveLength(1);
+});
+
+it("copes with a move that the server takes out", () => {
+  expect(currentMove([PLANK], done(START, PUSH))).toBe(0);
+  expect(currentMove([], START)).toBe(-1);
+});
+
+it("forgets the first side when the move is skipped or its set is done", () => {
+  const side = advance(START, { type: "side", seconds: 20 });
+  expect(hasBegun(side)).toBe(true);
+  expect(advance(side, { type: "skip", exerciseId: "plank" }).firstSide).toBeNull();
+  expect(done(side, PLANK).firstSide).toBeNull();
+});
+
+it("takes over a checked set once, and never a typed one", () => {
+  const sets = [
+    { id: "a", exerciseId: "push_up", source: "simulated" as const, reps: 10 },
+    { id: "b", exerciseId: "push_up", source: "typed" as const, reps: 9 },
+  ];
+  const synced = advance(START, { type: "synced", workout: { sets } as never });
+  expect(synced.done).toEqual({ push_up: [{ id: "a", reps: 10 }] });
+  expect(advance(synced, { type: "synced", workout: { sets } as never })).toBe(synced);
+});
+
+it("times a hold by the clock: three seconds to get ready, then the target", () => {
+  expect(holdAt(0, 0, 20)).toEqual({ phase: "ready", left: 3, held: 0 });
+  expect(holdAt(0, 2_900, 20)).toMatchObject({ phase: "ready", left: 1 });
+  expect(holdAt(0, 3_000, 20)).toEqual({ phase: "hold", left: 20, held: 0 });
+  expect(holdAt(0, 12_500, 20)).toEqual({ phase: "hold", left: 11, held: 9 });
+  expect(holdAt(0, 600_000, 20)).toEqual({ phase: "over", left: 0, held: 20 });
+});
+
+const kept = new Map<string, string>();
+beforeEach(() => {
+  kept.clear();
+  vi.stubGlobal("sessionStorage", { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+it("keeps the progress of each workout apart, and starts over when it is damaged", () => {
+  const progress = done(START, PUSH);
+  writeProgress("w1", progress);
+  expect(kept.has("maaya.workout.w1")).toBe(true);
+  expect(readProgress("w1")).toEqual(progress);
+  expect(readProgress("w2")).toEqual(START);
+  for (const broken of ["{", "[]", "{}", '{"done":{"push_up":3},"skipped":[]}', '{"done":{"push_up":[1]},"skipped":[]}']) {
+    kept.set("maaya.workout.w1", broken);
+    expect(readProgress("w1")).toEqual(START);
+  }
+});
+
+it("works without storage", () => {
+  vi.stubGlobal("sessionStorage", { getItem: () => { throw new Error("off"); }, setItem: () => { throw new Error("off"); } });
+  expect(readProgress("w1")).toEqual(START);
+  expect(() => writeProgress("w1", START)).not.toThrow();
+});
+
+it.each([[10, 3, 0], [10, 1, 2], [200, 200, 0], [1, 0, 1], [7, 5, 7]])("a simulated set of %i has %i shallow and %i sagging, one entry for each rep", (reps, shallow, sagging) => {
+  const set = simulatedSet({ reps, shallow, sagging }, {
+    id: "6f9619ff-8b86-4d01-b42d-00cf4fc964ff", workoutId: "7f9619ff-8b86-4d01-b42d-00cf4fc964ff", move: { ...PUSH, variant: "knee" }, now: "2026-12-26T10:00:00.000Z",
+  });
+  const count = (fault: string) => set.perRep.filter(({ faults }) => (faults as string[]).includes(fault)).length;
+  expect(set.perRep).toHaveLength(reps);
+  expect([count("pushup.shallow"), count("pushup.hips_sag")]).toEqual([shallow, sagging]);
+  expect(set.source).toBe("simulated");
+  expect(SetRequest.safeParse(set).error).toBeUndefined();
+});

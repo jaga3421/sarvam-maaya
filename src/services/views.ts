@@ -5,12 +5,12 @@ import { DomainError } from "@/domain/errors";
 import { EXERCISES } from "@/domain/library/exercises";
 import { FAULTS } from "@/domain/library/faults";
 import { LIMITS } from "@/domain/limits";
-import { currentMistake } from "@/domain/mistakes";
+import { currentMistake, sessionOf } from "@/domain/mistakes";
 import { leftOut } from "@/domain/plan";
 import { insight, streak, weekOf } from "@/domain/progress";
 import { capitalise } from "@/domain/text";
 import { addSeconds, localDate, sayWhen } from "@/domain/time";
-import type { Call, Id, Instant, PlannedMove, Profile, UserDoc, Workout } from "@/domain/types";
+import type { Call, Id, Instant, Mistake, PlannedMove, Profile, UserDoc, Workout } from "@/domain/types";
 
 const UPCOMING = 6;
 
@@ -46,6 +46,12 @@ function moveView(item: PlannedMove, profile: Profile): MoveView {
   };
 }
 
+function focusOf({ exerciseId, fault, state, latestRate, latestWorkoutId }: Mistake, doc: UserDoc): WorkoutView["focus"] {
+  const { reps, faulty } = sessionOf(doc.sets, latestWorkoutId, exerciseId);
+  const { cue, point } = FAULTS[fault];
+  return { exerciseId, fault, cue, point: point(faulty(fault), reps), state, rate: latestRate };
+}
+
 export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutView {
   const profile = needProfile(doc);
   const workout = doc.workouts.find((item) => item.id === workoutId);
@@ -55,7 +61,9 @@ export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutV
     ...workoutCard(workout, profile, now),
     items: workout.items.map((item) => moveView(item, profile)),
     virtualPt: workout.virtualPt,
-    ...(mistake && { focus: { exerciseId: mistake.exerciseId, fault: mistake.fault, cue: FAULTS[mistake.fault].cue } }),
+    ...(mistake && { focus: focusOf(mistake, doc) }),
+    restSeconds: profile.experience === "regular" ? LIMITS.restSecondsRegular : LIMITS.restSeconds,
+    ...(workout.reason && { reason: workout.reason }),
     sets: doc.sets.filter((set) => set.workoutId === workoutId)
       .map(({ id, exerciseId, source, reps, holdSeconds, faultyReps }) => ({ id, exerciseId, source, reps, holdSeconds, faultyReps })),
     leftOut: leftOut(profile, workout.type),

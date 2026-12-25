@@ -6,18 +6,22 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton } from "@/components/ui/Skeleton";
-import type { WorkoutCard } from "@/contracts/calls";
+import type { WorkoutCard, WorkoutView } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
 import { api } from "../api";
 import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { sendPain } from "../pain/send";
+import { StartWorkout } from "../workout/StartWorkout";
+import { Trained } from "../workout/Trained";
+import { Workout } from "../workout/Workout";
 import { CallCoach, GoHome } from "./actions";
 import { CallView } from "./CallView";
 import { Coach } from "./Coach";
 import { Ended } from "./Ended";
 import { Incoming } from "./Incoming";
 import styles from "./live.module.css";
+import { canTrain } from "./state";
 import { PickTime } from "./PickTime";
 import { decisionWord, useCall } from "./useCall";
 import { useLive } from "./useLive";
@@ -26,8 +30,8 @@ import { useLive } from "./useLive";
  * One page for the ring, the call and what comes after it. Its address never changes, because an installed iPhone
  * app may then ask for the microphone again. So nothing in here may use the router, a Link or the history.
  */
-export function Live({ callId }: { callId: Id | null }) {
-  const { state, dispatch, load } = useLive(callId);
+export function Live({ callId, starts }: { callId: Id | null; starts: boolean }) {
+  const { state, dispatch, load } = useLive(callId, starts);
   const call = "call" in state ? state.call : null;
   const meter = useRef<HTMLDivElement>(null);
   const reload = () => void load(call?.id ?? null);
@@ -48,6 +52,8 @@ export function Live({ callId }: { callId: Id | null }) {
     dispatch({ type: "refreshed", call: now.call, home: now.home });
   };
 
+  const train = (workout: WorkoutView) => dispatch({ type: "train", workout });
+
   if (pain) return <PainAdvice pain={pain} onClose={() => setPain(null)} onStop={canStop ? stop : null} />;
 
   switch (state.view) {
@@ -62,14 +68,18 @@ export function Live({ callId }: { callId: Id | null }) {
       return (
         <main className={styles.after}>
           <FocusHeading>We could not load this page.</FocusHeading>
-          <ErrorNote error={state.problem} onRetry={() => void load(callId)} />
+          <ErrorNote error={state.problem} onRetry={() => void load(callId, starts)} />
           <div className={styles.afterActions}>
             <GoHome />
           </div>
         </main>
       );
     case "idle":
-      return <Idle workout={state.workout} note={state.note} />;
+      return <Idle workout={state.workout} note={state.note} onStart={train} />;
+    case "workout":
+      return <Workout key={state.workout.id} workout={state.workout} onFinish={(workout, done) => dispatch({ type: "trained", workout, done })} />;
+    case "trained":
+      return <Trained workout={state.workout} done={state.done} onBack={() => train(state.workout)} />;
     case "incoming":
       return <Incoming key={state.call.id} call={state.call} dispatch={dispatch} onAnswer={() => answer(state.call)} />;
     case "connecting":
@@ -101,17 +111,18 @@ export function Live({ callId }: { callId: Id | null }) {
         </>
       );
     case "ended":
-      return <Ended key={`${state.call.id}${state.how}`} state={state} reload={reload} />;
+      return <Ended key={`${state.call.id}${state.how}`} state={state} reload={reload} onStart={train} />;
   }
 }
 
-function Idle({ workout, note }: { workout: WorkoutCard | null; note: string }) {
+function Idle({ workout, note, onStart }: { workout: WorkoutCard | null; note: string; onStart: (workout: WorkoutView) => void }) {
   return (
     <main className={styles.after}>
       <FocusHeading>{note ? "All set" : "No call right now"}</FocusHeading>
       {note && <Banner><p>{note}</p></Banner>}
       {workout && <p className={styles.outcome}>Workout: <strong>{workout.when}</strong></p>}
       <div className={styles.afterActions}>
+        {workout && canTrain(workout) && <StartWorkout workout={workout} onStart={onStart} tone="plain" />}
         {workout && <CallCoach kind="pre_workout">Call coach now</CallCoach>}
         <GoHome />
       </div>

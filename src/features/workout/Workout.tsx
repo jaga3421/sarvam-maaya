@@ -1,0 +1,209 @@
+"use client";
+
+import { useEffect, useEffectEvent, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { ErrorNote } from "@/components/ui/ErrorNote";
+import { FocusHeading } from "@/components/ui/FocusHeading";
+import { Sheet } from "@/components/ui/Sheet";
+import type { MoveView, WorkoutView } from "@/contracts/calls";
+import { unlockSound } from "@/live/sound";
+import { useWakeLock } from "@/live/useWakeLock";
+import { GoHome } from "../live/actions";
+import { PainAdvice } from "../pain/PainAdvice";
+import { type Pain, PainQuestions } from "../pain/PainQuestions";
+import { sendPain } from "../pain/send";
+import { ChangeType } from "./ChangeType";
+import { Move } from "./Move";
+import { currentMove, type DoneSet, type DoneSets, hasBegun, setsOf } from "./progress";
+import { Hold, Rest } from "./Timers";
+import { useWorkout } from "./useWorkout";
+import styles from "./workout.module.css";
+
+interface Props {
+  workout: WorkoutView;
+  /** After the last set, or "Finish" before that. */
+  onFinish: (workout: WorkoutView, done: DoneSets) => void;
+}
+
+const amountOf = ({ reps, holdSeconds, eachSide }: MoveView): string =>
+  `${holdSeconds === undefined ? `${reps} reps` : `${holdSeconds} seconds`}${eachSide ? " each side" : ""}`;
+
+/**
+ * Follows a workout move by move, for a phone that lies on the floor. It is a view of /app/live, so nothing in here
+ * may use the router, a Link or the history. Give it the workout's ID as its key.
+ */
+export function Workout({ workout: first, onFinish }: Props) {
+  const { workout, progress, dispatch, save, problem, isLater, isOpen, accept, refresh, close } = useWorkout(first);
+  const [holdStart, setHoldStart] = useState<number | null>(null);
+  const [asking, setAsking] = useState<"pain" | "type" | null>(null);
+  /** What was reported, and the move that was on then. The server may have taken it out of the list since. */
+  const [pain, setPain] = useState<(Pain & { exerciseId: string }) | null>(null);
+  const [isStopped, setStopped] = useState(false);
+  useWakeLock(isOpen && !isStopped);
+
+  const { items, sets: savedSets } = workout;
+  const index = currentMove(items, progress);
+  const move = items[index];
+  const finish = () => onFinish(workout, progress.done);
+
+  const isOver = isOpen && !move && !pain && !isStopped;
+  const endOnce = useEffectEvent(finish);
+  useEffect(() => {
+    if (isOver) endOnce();
+  }, [isOver]);
+
+  if (pain) {
+    return (
+      <PainAdvice
+        pain={pain}
+        onClose={() => {
+          setPain(null);
+          // The server takes out every move that loads the place. This one goes now, also without a connection.
+          if (!pain.urgent) dispatch({ type: "skip", exerciseId: pain.exerciseId });
+        }}
+        onStop={async () => {
+          // What was done is worth a log. Without a set there is nothing to save, and the day closes the workout.
+          if (Object.values(progress.done).some((sets) => sets.length > 0)) finish();
+          else setStopped(true);
+        }}
+      />
+    );
+  }
+  if (!isOpen || isStopped) return <Closed workout={workout} isLater={isLater} isStopped={isStopped} />;
+  if (!move) return <main className={styles.view} aria-busy="true" />;
+
+  const { exerciseId, holdSeconds, weightKg, eachSide } = move;
+  const count = setsOf(progress, exerciseId).length;
+  const saveSet = (amount: DoneSet) => save(move, { ...amount, ...(weightKg !== undefined && { weightKg }) });
+  const held = (seconds: number) => {
+    setHoldStart(null);
+    if (seconds < 1) return;
+    if (eachSide && progress.firstSide === null) dispatch({ type: "side", seconds });
+    else saveSet({ holdSeconds: Math.min(seconds, progress.firstSide ?? seconds) });
+  };
+
+  const skip = () => {
+    setHoldStart(null);
+    dispatch({ type: "skip", exerciseId });
+  };
+  const always = (
+    <div className={styles.always}>
+      <Button tone="quiet" onClick={skip}>Skip this move</Button>
+      <Button tone="quiet" onClick={() => {
+        setHoldStart(null);
+        setAsking("pain");
+      }}>Something hurts</Button>
+    </div>
+  );
+  const report = async (told: Pain) => {
+    const saved = sendPain({ ...told, exerciseId, source: "set" });
+    // Urgent advice does not wait for the connection.
+    if (told.urgent) close();
+    else {
+      await saved;
+      void refresh();
+    }
+    setAsking(null);
+    setPain({ ...told, exerciseId });
+  };
+
+  const before = items[index - 1];
+  const wasSkipped = before && progress.skipped.includes(before.exerciseId);
+
+  let view;
+  if (progress.restUntil !== null) {
+    view = (
+      <Rest key={progress.restUntil} until={progress.restUntil} next={`set ${count + 1} of ${move.sets}, ${amountOf(move)}`} onOver={() => dispatch({ type: "rested" })}>
+        <div className={styles.bottom}>
+          <Button tone="plain" className={styles.go} onClick={() => dispatch({ type: "rested" })}>Skip rest</Button>
+          {always}
+        </div>
+      </Rest>
+    );
+  } else if (holdStart !== null && holdSeconds !== undefined) {
+    view = (
+      <Hold key={holdStart} name={move.name} seconds={holdSeconds} startedAt={holdStart} onOver={held} actions={(seconds) => (
+        <div className={styles.bottom}>
+          <Button tone="plain" className={styles.go} onClick={() => held(seconds)}>Stop</Button>
+          {always}
+        </div>
+      )} />
+    );
+  } else {
+    view = (
+      <Move
+        key={exerciseId}
+        move={move}
+        focus={workout.focus}
+        set={count + 1}
+        isOtherSide={progress.firstSide !== null}
+        tellsOff={index === 0}
+        onReps={(reps) => {
+          unlockSound();   // for the tone at the end of the rest
+          saveSet({ reps });
+        }}
+        onHold={() => {
+          unlockSound();
+          setHoldStart(Date.now());
+        }}
+        header={
+          <>
+            <header className={styles.header}>
+              <p><b>{workout.type}</b><span>Move {index + 1} of {items.length}</span></p>
+              <Button tone="quiet" onClick={finish}>Finish</Button>
+            </header>
+            {problem && <ErrorNote error={problem} onRetry={() => void refresh()} />}
+            {!hasBegun(progress) && savedSets.length === 0 && (
+              <Button tone="quiet" className={styles.small} onClick={() => setAsking("type")}>Change type</Button>
+            )}
+            {wasSkipped && (
+              <Button tone="quiet" className={styles.small} onClick={() => dispatch({ type: "unskip", exerciseId: before.exerciseId })}>
+                Back to {before.name}
+              </Button>
+            )}
+          </>
+        }
+        footer={always}
+      />
+    );
+  }
+
+  return (
+    <>
+      {view}
+      <Sheet keepHistory open={asking === "type"} title="Change type" onClose={() => setAsking(null)}>
+        {asking === "type" && (
+          <ChangeType
+            workout={workout}
+            onStale={() => void refresh()}
+            onChanged={(changed, isAsAsked) => {
+              dispatch({ type: "restart" });
+              accept(changed);
+              if (isAsAsked) setAsking(null);
+            }}
+          />
+        )}
+      </Sheet>
+      <Sheet keepHistory open={asking === "pain"} title="Something hurts" onClose={() => setAsking(null)}>
+        {asking === "pain" && <PainQuestions onReport={report} />}
+      </Sheet>
+    </>
+  );
+}
+
+function Closed({ workout, isLater, isStopped }: { workout: WorkoutView; isLater: boolean; isStopped: boolean }) {
+  const [title, text] = isLater ? ["Not yet", `This workout is ${workout.when}. You can start it on that day.`]
+    : isStopped ? ["Stopped for today", "Nothing was logged. Take care of yourself."]
+      : workout.state === "done" ? ["Workout done", "This workout is already logged."]
+        : workout.reason === "pain" ? ["Workout stopped", "You told us that something hurts, so rest today."]
+          : ["Workout closed", "This workout was closed on another page."];
+  return (
+    <main className={styles.view}>
+      <div className={styles.body}>
+        <FocusHeading>{title}</FocusHeading>
+        <p className={styles.cue}>{text}</p>
+      </div>
+      <div className={styles.bottom}><GoHome isMain /></div>
+    </main>
+  );
+}

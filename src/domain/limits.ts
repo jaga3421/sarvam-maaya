@@ -21,6 +21,8 @@ export const LIMITS = {
   minSessionReps: 5,              // fewer counted reps never change a mistake
   minFaultyRepsToOpen: 2,
   joinedMoveWeightKg: 90,
+  restSeconds: 60,                // between two sets
+  restSecondsRegular: 90,
   recordSeconds: 30,
   uploadBytes: 4_000_000,
   sessionDays: 30,
