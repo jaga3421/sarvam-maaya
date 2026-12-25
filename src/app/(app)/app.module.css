@@ -1,0 +1,36 @@
+/* The look of every product page. The same plum, marigold and rani as the intro page. */
+.app {
+  --bg: #fff8f3;
+  --card: #ffffff;
+  --ink: #2b0830;
+  --ink-soft: #6b4a70;
+  --action: #d3155a;
+  --action-dark: #b40f4a;
+  --rani: #ee1f6b; /* shapes only, never small text */
+  --sun: #ffb300;
+  --good: #1f7a4d;
+  --warn: #8a4b00;
+  --bad: #b3261e;
+  --tint: #f7e6e1;
+  --line: #f0dfd9;
+  --line-strong: #9a7f9c;
+  --focus: #2b0830;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100dvh;
+  padding: max(1rem, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+/* The intro page paints the page marigold. Product pages must not show it when scrolled past the end. */
+html:has(.app) { background: #fff8f3; }
+
+.app > main { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 30rem; }
+.app h1 { font: 800 clamp(1.625rem, 8.5cqw, 2rem)/1.06 var(--font-display), system-ui, sans-serif; font-stretch: 88%; letter-spacing: -0.015em; text-wrap: balance; }
+.app h1:focus { outline: none; }
+.app :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }

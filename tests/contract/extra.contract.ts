@@ -34,9 +34,12 @@ export function extraContract(name: string, makeStores: () => Promise<{ store: U
       expect(await rate.hit("invite", who, 1)).toBe(1);
       expect(await rate.hit("invite", who, 1)).toBe(2);
       expect(await rate.count("invite", who)).toBe(2);
+      await rate.undo("invite", who);
+      expect(await rate.count("invite", who)).toBe(1);
       expect(await rate.count("lab", who)).toBe(0);
       expect(await rate.hit("invite", randomUUID(), 1)).toBe(1);
       await wait(1_300);
+      await rate.undo("invite", who);
       expect(await rate.count("invite", who)).toBe(0);
       expect(await rate.hit("invite", who, 60)).toBe(1);
     });

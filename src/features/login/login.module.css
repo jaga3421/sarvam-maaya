@@ -1,0 +1,14 @@
+.door { gap: 1.75rem; }
+
+/* As wide as the screen on a phone, a rounded card on anything wider. */
+.scene { position: relative; display: grid; flex: 1 1 min(17rem, 40dvh); min-height: min(17rem, 40dvh); max-height: 30rem; margin: calc(-1 * max(1rem, env(safe-area-inset-top))) -20px 0; background: var(--sun); border-radius: 0 0 2.25rem 2.25rem; overflow: clip; container-type: size; }
+.letters { position: absolute; inset: max(1.25rem, env(safe-area-inset-top)) 0 auto; color: var(--rani); font: 900 30cqw/0.86 var(--font-display), system-ui, sans-serif; font-stretch: 78%; text-align: center; white-space: nowrap; user-select: none; }
+.figure { position: absolute; left: 50%; bottom: -6cqh; height: min(100cqh, 105cqw); translate: -50% 0; }
+
+.form { display: grid; gap: 1.25rem; padding-bottom: 0.5rem; }
+.form > p { color: var(--ink-soft); }
+
+@media (min-width: 34rem) {
+  .door { justify-content: center; gap: 2rem; }
+  .scene { flex: 0 1 min(24rem, 48dvh); margin: 0; border-radius: 2.25rem; }
+}

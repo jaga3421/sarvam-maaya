@@ -1,0 +1,63 @@
+"use client";
+
+import { type ReactNode, useId } from "react";
+import styles from "./ui.module.css";
+
+type Props<T extends string | number> = {
+  label: string;
+  hint?: ReactNode;
+  error?: string | null;
+  options: readonly { value: T; label: ReactNode }[];
+} & (
+  | { multiple?: false; value: T | null; onChange: (value: T) => void }
+  | { multiple: true; value: readonly T[]; onChange: (value: T[]) => void }
+);
+
+/** Real radio buttons or checkboxes that look like chips. */
+export function ChipGroup<T extends string | number>(props: Props<T>) {
+  const { label, hint, error, options } = props;
+  const id = useId();
+  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ");
+
+  const choose = (value: T) => {
+    if (!props.multiple) return props.onChange(value);
+    props.onChange(props.value.includes(value) ? props.value.filter((one) => one !== value) : [...props.value, value]);
+  };
+
+  return (
+    <fieldset className={styles.field} aria-describedby={describedBy || undefined}>
+      <legend>{label}</legend>
+      {hint && (
+        <p id={`${id}-hint`} className={styles.hint}>
+          {hint}
+        </p>
+      )}
+      <div className={styles.chips}>
+        {options.map((option) => (
+          <label key={option.value} className={styles.chip}>
+            <input
+              type={props.multiple ? "checkbox" : "radio"}
+              name={id}
+              value={option.value}
+              checked={props.multiple ? props.value.includes(option.value) : props.value === option.value}
+              onChange={() => choose(option.value)}
+            />
+            <span>
+              <svg viewBox="0 0 24 24" className={styles.icon} aria-hidden="true">
+                <path d="M5 12.5l4.5 4.5L19 7.5" />
+              </svg>
+              {option.label}
+            </span>
+          </label>
+        ))}
+      </div>
+      <div role="alert">
+        {error && (
+          <p id={`${id}-error`} className={styles.error}>
+            {error}
+          </p>
+        )}
+      </div>
+    </fieldset>
+  );
+}

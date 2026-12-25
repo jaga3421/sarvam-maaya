@@ -1,0 +1,6 @@
+.notice { justify-content: center; gap: 1rem; }
+.panel { display: grid; place-items: center; height: 13rem; margin-bottom: 0.75rem; border-radius: 2rem; background: var(--sun); overflow: clip; }
+.panel svg { height: 15rem; }
+.notice > p { color: var(--ink-soft); }
+.notice > a, .notice > button { justify-self: start; align-self: start; }
+.notice > a { display: grid; align-items: center; min-height: 3rem; color: var(--action); font-weight: 700; text-underline-offset: 0.25em; }
