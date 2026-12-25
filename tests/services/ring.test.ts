@@ -250,3 +250,32 @@ it("home knows about an open injury and the rest after an urgent report", async 
   await edit((doc) => ({ ...doc, profile: { ...doc.profile!, injuries: doc.profile!.injuries.map((injury) => ({ ...injury, cleared: true })) } }));
   expect((await getHome(deps, actor)).hasInjury).toBe(false);
 });
+
+describe("a missed call", () => {
+  const missed = async () => (await getHome(deps, actor)).missedCall;
+  const ringOut = async () => {
+    const { id } = await ask();
+    await ringNow(deps, actor, id);
+    expect(await missed()).toBeNull();
+    now = addSeconds(now, 61);
+  };
+  it("is named on home until the next ring, or until the day is over", async () => {
+    expect(await missed()).toBeNull();
+    await ringOut();
+    expect(await missed()).toBe("today at 9:00 AM");
+    const { id } = await ask();
+    await ringNow(deps, actor, id);
+    expect(await missed()).toBeNull();
+    now = addSeconds(now, 61);
+    expect(await missed()).toBe("today at 9:01 AM");
+    now = "2026-12-26T19:00:00.000Z";   // after midnight in India
+    expect(await missed()).toBeNull();
+  });
+  it("is forgotten when its workout is skipped, and one that never rang is not named", async () => {
+    await ringOut();
+    await decide(deps, actor, { workoutId: await firstWorkout(), decision: { action: "skip" } });
+    expect(await missed()).toBeNull();
+    await edit((doc) => ({ ...doc, calls: doc.calls.map((call) => ({ ...call, ringingAt: undefined })) }));
+    expect(await missed()).toBeNull();
+  });
+});

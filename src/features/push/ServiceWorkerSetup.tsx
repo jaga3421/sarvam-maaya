@@ -2,7 +2,10 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { ApiError } from "../request";
 import { repair } from "./subscription";
+
+const AGAIN_MS = 10_000;
 
 /**
  * Mounted once, in the app layout. Registers the service worker early, so that asking for notifications can be the
@@ -21,7 +24,18 @@ export function ServiceWorkerSetup() {
 
   // Only signed-in pages have somebody to save it for.
   useEffect(() => {
-    if (isInside) repair().catch(() => {});
+    if (!isInside) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let isOver = false;
+    // Tried until it works, because until then a ring for the person before could still arrive.
+    const start = () => void repair().catch((error: unknown) => {
+      if (!isOver && !(error instanceof ApiError && !error.retryable)) timer = setTimeout(start, AGAIN_MS);
+    });
+    start();
+    return () => {
+      isOver = true;
+      clearTimeout(timer);
+    };
   }, [isInside]);
 
   useEffect(() => {

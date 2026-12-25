@@ -27,16 +27,21 @@ async function fakePush(context: BrowserContext, answer: NotificationPermission,
       sessionStorage.setItem("test.permission", answer);
       return (state = answer) as NotificationPermission;
     };
-    const make = (options: PushSubscriptionOptionsInit) => ({
-      options, toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/test", keys: { p256dh: "B".repeat(87), auth: "A".repeat(22) } }),
-      endpoint: "https://fcm.googleapis.com/fcm/send/test",
-      unsubscribe: async () => {
-        localStorage.setItem("test.unsubscribed", "1");
-        localStorage.removeItem("test.key");
-        return true;
-      },
-    });
+    // Every new subscription gets another address, like a real one. Tabs share it.
+    const address = () => `https://fcm.googleapis.com/fcm/send/test-${localStorage.getItem("test.count")}`;
+    const make = (options: PushSubscriptionOptionsInit) => {
+      const endpoint = address();
+      return {
+        options, endpoint, toJSON: () => ({ endpoint, keys: { p256dh: "B".repeat(87), auth: "A".repeat(22) } }),
+        unsubscribe: async () => {
+          localStorage.setItem("test.unsubscribed", `${localStorage.getItem("test.unsubscribed") ?? ""}${endpoint} `);
+          localStorage.removeItem("test.key");
+          return true;
+        },
+      };
+    };
     PushManager.prototype.subscribe = async (options) => {
+      localStorage.setItem("test.count", String(Number(localStorage.getItem("test.count")) + 1));
       localStorage.setItem("test.key", JSON.stringify([...(options!.applicationServerKey as Uint8Array)]));
       return make(options!) as unknown as PushSubscription;
     };
@@ -199,8 +204,8 @@ test("the push test page rings three times and keeps its result", async ({ page,
   await page.route("**/api/v1/calls", (route) => route.fulfill({ status: 202, json: { call: {} } }));
   await page.route("**/api/v1/devices", async (route) =>
     route.request().method() === "GET"
-      ? route.fulfill({ json: { devices: [{ platform: "ios", lastStatus: 201, failures: 0 }] } })
-      : route.fulfill({ json: { id: "1" } }));
+      ? route.fulfill({ json: { devices: [{ platform: "ios", lastStatus: 201, failures: 0 }], owner: "o" } })
+      : route.fulfill({ json: { id: "1", owner: "o" } }));
   await page.clock.install();
   await page.goto("/app/lab");
   await page.getByRole("link", { name: /T5a/ }).click();
@@ -224,4 +229,150 @@ test("the push test page rings three times and keeps its result", async ({ page,
 
 test("the push test page is closed to a visitor without the code", async ({ request }) => {
   expect((await request.get("/app/lab/push")).status()).toBe(404);
+});
+
+/** The push addresses that a page saves on the server. */
+function addresses(page: Page): string[] {
+  const seen: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/api/v1/devices")) seen.push(request.postDataJSON().endpoint);
+  });
+  return seen;
+}
+const givenUp = (page: Page) => page.evaluate(() => (localStorage.getItem("test.unsubscribed") ?? "").trim().split(" ").filter(Boolean));
+const choose = (page: Page, name: RegExp) => page.getByRole("button", { name }).first().click();
+/** Asha signs in, wants calls, and this browser rings for her account. Returns its address. */
+async function ashaRegisters(page: Page): Promise<string> {
+  const saved = addresses(page);
+  await page.goto("/login");
+  await choose(page, /Asha/);
+  await page.getByRole("button", { name: "Let the coach call you" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Yes/ }).click();
+  await expect(page.getByRole("button", { name: "Call coach now" })).toBeVisible();
+  await expect.poll(() => saved.length).toBeGreaterThan(0);
+  await expect.poll(async () => (await (await page.context().request.get("/api/v1/home")).json()).pushReady).toBe(true);
+  expect(new Set(saved).size).toBe(1);
+  // The same person keeps the address.
+  await page.reload();
+  await expect.poll(() => saved.length).toBeGreaterThan(1);
+  expect(new Set(saved).size).toBe(1);
+  expect(await givenUp(page)).toEqual([]);
+  return saved[0]!;
+}
+
+test("choosing another person in a second tab gives up the address of the first", async ({ page, context }) => {
+  await invite(context);
+  await fakePush(context, "granted", "granted");
+  const second = await context.newPage();
+  await second.goto("/login");
+  const ashas = await ashaRegisters(page);
+  const ravis = addresses(second);
+  await choose(second, /Ravi/);
+  await expect(second.getByText("Hi Ravi")).toBeVisible();
+  await expect.poll(() => ravis.length).toBeGreaterThan(0);
+  expect(ravis).not.toContain(ashas);
+  expect(await givenUp(second)).toEqual([ashas]);
+});
+
+test("so does choosing another person after the session ended, also when the server first fails", async ({ page, context }) => {
+  await invite(context);
+  await fakePush(context, "granted", "granted");
+  const ashas = await ashaRegisters(page);
+  await context.clearCookies({ name: "maaya_session" });
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page).toHaveURL(/\/login$/);
+  const ravis = addresses(page);
+  await page.route("**/api/v1/devices", (route) => route.fulfill({ status: 500, body: "" }), { times: 1 });
+  await choose(page, /Ravi/);
+  await expect(page.getByText("Hi Ravi")).toBeVisible();
+  await expect.poll(() => ravis.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  expect(ravis).not.toContain(ashas);
+  expect(await givenUp(page)).toEqual([ashas]);
+});
+
+test("the mark in the browser says nothing about the person", async ({ page, context }) => {
+  await invite(context);
+  await fakePush(context, "granted", "granted");
+  await ashaRegisters(page);
+  expect(await page.evaluate(() => localStorage.getItem("maaya.push.owner"))).toMatch(/^[\w-]{43}$/);
+});
+
+test("an open home shows a ring within seconds, without notifications", async ({ page, context }) => {
+  await signIn(context, "sample_beginner", { calls: true });
+  await fakePush(context, "denied", "denied");
+  await page.goto("/app/home");
+  await expect(page.getByRole("button", { name: "Call coach now" })).toBeVisible();
+  // From elsewhere, so that no countdown on this page looks for it.
+  await context.request.post("/api/v1/calls", { data: { kind: "pre_workout", delaySeconds: 0 }, headers: { origin: origin() } });
+  await expect(page.getByText("Coach is calling")).toBeVisible({ timeout: 8_000 });
+});
+
+test("home looks for a ring only while it is seen, and only with consent", async ({ page, context }) => {
+  await signIn(context, "sample_beginner");
+  await fakePush(context, "denied", "denied");
+  let looks = 0;
+  page.on("request", (request) => void (request.url().endsWith("/calls/active") && looks++));
+  await page.clock.install();
+  await page.goto("/app/home");
+  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await page.clock.runFor(20_000);
+  expect(looks).toBe(0);
+  await context.request.post("/api/v1/consents", { data: { kind: "calls", granted: true }, headers: { origin: origin() } });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Call coach now" })).toBeVisible();
+  await page.clock.runFor(4_500);
+  await expect.poll(() => looks).toBe(1);
+  await page.evaluate(() => Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true }));
+  await page.clock.runFor(20_000);
+  expect(looks).toBe(1);
+});
+
+test("a missed call has a line on home", async ({ page, context }) => {
+  await signIn(context, "sample_beginner", { calls: true });
+  await fakePush(context, "denied", "denied");
+  await page.route("**/api/v1/home", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), missedCall: "today at 7:05 PM" } });
+  });
+  await page.goto("/app/home");
+  await expect(page.getByText("You missed a call from the coach, today at 7:05 PM.")).toBeVisible();
+  await shot(page, "missed");
+});
+
+test("the countdown ends when its call is called off", async ({ page, context }) => {
+  await signIn(context, "sample_beginner", { calls: true });
+  await fakePush(context, "denied", "denied");
+  await page.goto("/app/home");
+  await page.getByRole("button", { name: "Ring me later" }).click();
+  await page.getByRole("button", { name: "In 1 minute" }).click();
+  await expect(page.getByText(/^Ringing in 1 minute/)).toBeVisible();
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await page.getByRole("button", { name: "Skip it" }).click();
+  await expect(page.getByText("Your plan changed, so the coach will not ring now.")).toBeVisible({ timeout: 8_000 });
+  await expect(page.getByText(/^Ringing in/)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Call coach now" })).toBeEnabled();
+});
+
+test("the keyboard stays at the calls after a yes and after choosing a delay", async ({ page, context }) => {
+  await signIn(context, "sample_beginner");
+  await fakePush(context, "denied", "denied");
+  await page.goto("/app/home");
+  const focused = () => page.evaluate(() => document.activeElement!.textContent);
+  await page.getByRole("button", { name: "Let the coach call you" }).press("Enter");
+  await page.getByRole("dialog").getByRole("button", { name: /^Yes/ }).press("Enter");
+  await expect(page.getByRole("button", { name: "Call coach now" })).toBeVisible();
+  await expect.poll(focused).toMatch(/^Call coach now/);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Call coach now" })).toBeFocused();
+  await page.getByRole("button", { name: "Ring me later" }).press("Enter");
+  await page.getByRole("button", { name: "In 2 minutes" }).press("Enter");
+  await expect(page.getByText(/^Ringing in 2 minutes/)).toBeVisible();
+  await expect.poll(focused).toMatch(/^Ringing in 2 minutes/);
+});
+
+test("the push test page says when nobody is signed in", async ({ page, context }) => {
+  await invite(context);
+  await page.goto("/app/lab/push");
+  await expect(page.getByText(/^Nobody is signed in/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Turn on notifications here" })).toHaveCount(0);
 });

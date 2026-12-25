@@ -143,12 +143,22 @@ it("does not ring a phone for the person who left it", async () => {
 it("shows how the last push went, without the address", async () => {
   const cookie = await signIn();
   await call(remember, cookie, device());
-  expect((await call(states, cookie)).body).toEqual({ devices: [{ platform: "android", failures: 0 }] });
+  const { owner, ...shown } = (await call(states, cookie)).body;
+  expect(owner).toMatch(/^[\w-]{43}$/);
+  expect(shown).toEqual({ devices: [{ platform: "android", failures: 0 }] });
   await call(ask, cookie, { kind: "pre_workout", delaySeconds: 0 });
   const work = later[0]!();
   await vi.advanceTimersByTimeAsync(0);
   await work;
-  expect((await call(states, cookie)).body).toEqual({
+  expect((await call(states, cookie)).body).toEqual({ owner,
     devices: [{ platform: "android", lastStatus: 201, lastOkAt: "2026-12-26T03:30:00.000Z", failures: 0 }],
   });
+});
+
+it("marks whose devices these are, the same for one person and different for the next", async () => {
+  const [one, two] = [await signIn(), await signIn()];
+  const { owner } = (await call(states, one)).body;
+  expect((await call(remember, one, device())).body.owner).toBe(owner);
+  expect((await call(states, one)).body.owner).toBe(owner);
+  expect((await call(states, two)).body.owner).not.toBe(owner);
 });

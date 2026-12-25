@@ -12,11 +12,15 @@ export const DeviceRequest = z.strictObject({
   platform: z.enum(["ios", "android", "desktop"]),
 });
 export type DeviceRequest = z.infer<typeof DeviceRequest>;
-export interface DeviceSaved { id: Id }
+/**
+ * `owner` stands for the signed-in person and says nothing about them. The browser keeps it beside its push address,
+ * and gives the address up when somebody else signs in.
+ */
+export interface DeviceSaved { id: Id; owner: string }
 
 export const DeviceRemoval = z.strictObject({ endpoint: z.string().max(1000) });
 export type DeviceRemoval = z.infer<typeof DeviceRemoval>;
 
 /** How the last push to each device went. Without its address, which works like a key. */
 export type DeviceState = Pick<Device, "platform" | "lastStatus" | "lastOkAt" | "failures">;
-export interface DeviceStates { devices: DeviceState[] }
+export interface DeviceStates { devices: DeviceState[]; owner: string }

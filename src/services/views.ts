@@ -89,6 +89,15 @@ const activeWorkouts = (doc: UserDoc): Workout[] =>
   doc.workouts.filter((workout) => ["planned", "confirmed", "in_progress"].includes(workout.state))
     .sort((a, b) => a.startAt.localeCompare(b.startAt));
 
+/** The last ring, if nobody answered it, it was today, and its workout is still waiting or done. */
+function missedCall(doc: UserDoc, now: Instant, timeZone: string): string | null {
+  const last = doc.calls.filter((call) => call.ringingAt).toSorted((a, b) => a.ringingAt!.localeCompare(b.ringingAt!)).at(-1);
+  if (last?.state !== "missed" || localDate(last.ringingAt!, timeZone) !== localDate(now, timeZone)) return null;
+  const workout = currentWorkout(doc, last.workoutId);
+  const matters = last.kind === "post_workout" || activeWorkouts(doc).some((item) => item.id === workout?.id);
+  return matters ? sayWhen(last.ringingAt!, now, timeZone) : null;
+}
+
 export function homeView(doc: UserDoc, now: Instant): HomeView {
   const profile = needProfile(doc);
   const [next, ...later] = activeWorkouts(doc).map((workout) => workoutCard(workout, profile, now));
@@ -99,6 +108,7 @@ export function homeView(doc: UserDoc, now: Instant): HomeView {
     streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now), insight: insight(doc),
     restUntil: isResting(doc, now) ? sayWhen(doc.restUntil!, now, profile.timeZone) : null,
     hasInjury: profile.injuries.some((injury) => !injury.cleared),
+    missedCall: missedCall(doc, now, profile.timeZone),
     activeCall: call ? callCard(doc, call, now) : null,
     pushReady: doc.devices.length > 0, callsConsent: doc.consents.calls?.granted ?? false,
   };

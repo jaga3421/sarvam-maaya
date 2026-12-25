@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { SessionStarted } from "@/contracts/session";
 import { DomainError } from "@/domain/errors";
 import type { Actor } from "@/ports/store";
@@ -38,6 +39,9 @@ export async function getActor(request?: Request): Promise<Actor & { kind: "user
   if (typeof uid !== "string") throw new DomainError("NOT_SIGNED_IN");
   return { kind: "user", userId: uid };
 }
+
+/** A mark that a browser may keep to recognise the same person. It cannot be turned back into the ID. */
+export const ownerOf = ({ userId }: Actor): string => createHash("sha256").update(`push owner ${userId}`).digest("base64url");
 
 /**
  * Where a signed-in visitor belongs, or null when there is no session. It also looks for the person, because a

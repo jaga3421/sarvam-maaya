@@ -1,4 +1,4 @@
-import type { DeviceRequest, DeviceSaved } from "@/contracts/devices";
+import type { DeviceRequest, DeviceSaved, DeviceStates } from "@/contracts/devices";
 import { request } from "../request";
 import { deviceKind } from "./browser";
 
@@ -42,16 +42,54 @@ function save(subscription: PushSubscription): Promise<DeviceSaved> {
   return request<DeviceSaved>("POST", "/devices", body, { staysHere: true });
 }
 
-/** Subscribes this browser, once notifications are allowed, and saves it. */
-export async function subscribe(): Promise<void> {
-  const { pushManager } = await registration();
-  const old = await pushManager.getSubscription();
-  if (old && hasOurKey(old)) return void (await save(old));
-  await old?.unsubscribe();
-  await save(await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes() }));
+/** Whom the push address of this browser was made for, as the server's mark for that person. */
+const OWNER = "maaya.push.owner";
+function readOwner(): string | null {
+  try {
+    return localStorage.getItem(OWNER);
+  } catch {
+    return null;
+  }
+}
+function keepOwner(owner: string): void {
+  try {
+    localStorage.setItem(OWNER, owner);
+  } catch { /* then the next page makes a new address */ }
 }
 
-/** Sends the subscription again if there is one. That repairs one that got lost or changed. */
+/** Tabs share one subscription, so they change it one after the other. */
+const alone = (work: () => Promise<void>): Promise<void> =>
+  "locks" in navigator ? navigator.locks.request("maaya.push", work) : work();
+
+/** After this a push to the address goes nowhere, whoever still has it. */
+async function giveUp(worker: ServiceWorkerRegistration, subscription: PushSubscription): Promise<void> {
+  for (const shown of await worker.getNotifications()) shown.close();
+  await subscription.unsubscribe();
+}
+
+/**
+ * Subscribes this browser, once notifications are allowed, and saves it. An address that was made for another person
+ * is never used again: that person may have left without a word, for example when the session ended, and the server
+ * would still ring it for them.
+ */
+export const subscribe = (): Promise<void> => alone(async () => {
+  const worker = await registration();
+  const { owner } = await request<DeviceStates>("GET", "/devices", undefined, { staysHere: true });
+  let subscription = await worker.pushManager.getSubscription();
+  if (subscription && !(hasOurKey(subscription) && readOwner() === owner)) {
+    await giveUp(worker, subscription);
+    subscription = null;
+  }
+  subscription ??= await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes() });
+  keepOwner(owner);
+  const saved = await save(subscription);
+  if (saved.owner === owner) return;
+  // Somebody else signed in meanwhile, in another tab.
+  await giveUp(worker, subscription);
+  throw new Error("another person");
+});
+
+/** Sends the subscription again if there is one. That repairs one that got lost, or that belongs to somebody else. */
 export async function repair(): Promise<void> {
   if (permission() !== "granted") return;
   if (await (await registration()).pushManager.getSubscription()) await subscribe();
@@ -60,14 +98,14 @@ export async function repair(): Promise<void> {
 const LEAVE_MS = 3_000;
 
 /**
- * Stops rings on this device for the person who is leaving. The page registers it again for the next person.
+ * Stops rings on this device for the person who is leaving. The next person gets a new address.
  * If the server cannot be told, the address itself is given up, so a ring to it goes nowhere.
  */
-export async function forget(): Promise<void> {
+export const forget = (): Promise<void> => alone(async () => {
   const worker = await navigator.serviceWorker?.getRegistration();
   const subscription = await worker?.pushManager?.getSubscription();
   if (!worker || !subscription) return;
   for (const shown of await worker.getNotifications()) shown.close();
   const { endpoint } = subscription;
   await request<void>("DELETE", "/devices", { endpoint }, { staysHere: true, limitMs: LEAVE_MS }).catch(() => subscription.unsubscribe());
-}
+});

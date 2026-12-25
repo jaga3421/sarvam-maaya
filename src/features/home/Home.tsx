@@ -85,6 +85,12 @@ export function Home() {
         )}
       </div>
 
+      {home.missedCall && !home.activeCall && (
+        <Banner>
+          <p>You missed a call from the coach, {home.missedCall}.</p>
+        </Banner>
+      )}
+
       <NextWorkout home={home} onSaved={saved} onStale={() => void refresh()} />
       <CallCoach home={home} onChange={() => void refresh()} />
       <Week home={home} />
