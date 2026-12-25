@@ -13,6 +13,11 @@ describe('urgent', () => {
     'chestpain', 'ChestPain', 'chestpains', 'heartpain',
     'chest tightness', 'my chest feels tight', 'my chest is a bit tight', 'tightness in my chest', 'tight chest',
     'chest pressure', 'pressure in my chest', 'pressure on the chest',
+    'pressure in the middle of my chest', 'tightness in my upper chest', 'tight feeling in my chest', 'chest-tightness', 'chest\u2011tightness',
+    'pressure on the left side of my chest', 'heaviness in the centre of my chest', 'heavy feeling in my chest', 'a tight sensation across the chest',
+    'chest feels heavy', 'my chest was very heavy', 'breathing is hard', 'breathing got really hard', 'saans phool rahi hai', 'chest-pain',
+    'woke up with chest tight', 'keep getting chest tight', 'no chest pain',
+    'keep your chest tight, but now my chest feels tight', 'keep your chest tight, chest pain after',
     'breathing trouble', 'breathing is difficult', 'had breathing problems', 'passed out', 'almost passed out after squats', 'blacked out', 'blackout',
     'साँस नहीं आ रही', 'सांस नहीं आ रही', 'सांस लेने में तकलीफ', 'saans nahi aa rahi',
     'மயக்கம்', 'மயக்கமா இருக்கு', 'mayakkam', 'மூச்சு விட முடியல', 'மூச்சுத்திணறல்', 'chakkar', 'चक्कर आ रहा है',
@@ -35,7 +40,8 @@ describe('no pain', () => {
     'valid set', 'Deepavali workout', 'தீபாவளி', 'heart rate was fine', 'keep breathing', 'breathed well', 'chakra pose',
     'I passed on squats', 'passed on the plank', 'passed outside the park', 'black outfit', 'chest up, core tight', 'keep chest up and core tight',
     'core tight chest press', 'chest press 10 reps, core tight', 'pressed 10 kg, chest and back', 'chest presses', 'low pressure day',
-    'trip to Spain', 'new campaign', 'yoghurt after', 'साँस अंदर लो', 'सास', 'breathing exercise, no issues later',
+    'keep your chest tight', 'press with chest tight', 'Keep the chest tight and press', 'went heavy on chest', 'heavy chest press', 'chest day, heavy sets',
+    'breathing hard after squats', 'push-ups with a tight core, upper chest press', 'cat-cow', 'trip to Spain', 'new campaign', 'yoghurt after', 'साँस अंदर लो', 'सास', 'breathing exercise, no issues later',
     'back straight, 12 reps', 'Push-ups 10, 8, 6 pannen, konjam hard-a irundhuchu',
   ])('%s', (text) => expect(painWords(text)).toBeNull());
 });
