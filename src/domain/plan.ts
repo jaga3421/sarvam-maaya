@@ -1,4 +1,4 @@
-import { callsFor, retimeCalls } from './calls';
+import { callsFor, cancelCalls, retimeCalls } from './calls';
 import type { Ctx } from './ctx';
 import { EXERCISES } from './library/exercises';
 import type { Exercise } from './library/types';
@@ -170,9 +170,7 @@ export function rebuildPlan(doc: UserDoc, ctx: Ctx, before?: Profile | null): Us
 
   let calls = doc.calls;
   const close = (workout: Workout, reason: 'no_slot' | 'pain'): Workout => {
-    calls = calls.map((call) =>
-      call.workoutId === workout.id && (call.state === 'scheduled' || call.state === 'ringing')
-        ? { ...call, state: 'cancelled' } : call);
+    calls = cancelCalls(calls, workout.id);
     return { ...workout, state: 'skipped', reason };
   };
 

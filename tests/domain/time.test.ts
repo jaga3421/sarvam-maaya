@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, addMinutes, epochDay, localDate, sayWhen, toInstant, weekday, weekStart } from '@/domain/time';
+import { addDays, addHours, addMinutes, addSeconds, epochDay, localDate, localTime, roundUp, sayWhen, toInstant, weekday, weekStart } from '@/domain/time';
 
 const NOW = '2026-12-26T02:35:00.000Z';   // Saturday, 8:05 AM in India
 const IST = 'Asia/Kolkata';
@@ -56,7 +56,24 @@ describe('adding', () => {
   });
   it('addMinutes goes both ways and keeps the written form', () => {
     expect(addMinutes(NOW, 60)).toBe('2026-12-26T03:35:00.000Z');
+    expect(addSeconds(NOW, 90)).toBe('2026-12-26T02:36:30.000Z');
     expect(addMinutes(NOW, -180)).toBe('2026-12-25T23:35:00.000Z');
+  });
+});
+
+describe('clock times', () => {
+  it('localTime reads the clock in the zone', () => {
+    expect(localTime(NOW, IST)).toBe('08:05');
+    expect(localTime(NOW, NEW_YORK)).toBe('21:35');
+  });
+  it('addHours goes round at midnight', () => {
+    expect(addHours('04:00', 12)).toBe('16:00');
+    expect(addHours('19:30', 12)).toBe('07:30');
+  });
+  it('roundUp goes to the next mark, and stays on one', () => {
+    expect(roundUp('2026-12-26T02:37:20.000Z', 5)).toBe('2026-12-26T02:40:00.000Z');
+    expect(roundUp('2026-12-26T02:35:00.001Z', 5)).toBe('2026-12-26T02:40:00.000Z');
+    expect(roundUp(NOW, 5)).toBe(NOW);
   });
 });
 
