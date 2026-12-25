@@ -4,6 +4,9 @@ import { expect, test } from "@playwright/test";
 // Words that would tell a stranger what the product does.
 const PRODUCT = /\bcall(?:s|ing)?\b[^(]|\bvoice|\bcamera|sarvam|\bcoach|\bworkout|\bsample (?:data|person|people)/i;
 
+// Text for invited visitors.
+const PEOPLE = /\b(?:Asha|Ravi)\b|Who is training|made up|Setting up/;
+
 // Each test comes from its own address, because wrong codes are counted for each address.
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
 
@@ -12,7 +15,7 @@ test("a stranger gets the code form and nothing about the product", async ({ pag
   // The site's own address holds the word. It is the same address the visitor typed.
   expect(html.replaceAll("https://sarvam-maaya.vercel.app", "")).not.toMatch(PRODUCT);
   expect(html).toContain('<meta name="robots" content="noindex, nofollow"');
-  expect(html).not.toContain("You’re in.");
+  expect(html).not.toMatch(PEOPLE);
 
   await page.goto("/login");
   await expect(page.getByRole("heading")).toHaveText("Maaya is in private testing.");
@@ -24,7 +27,8 @@ test("a stranger gets the code form and nothing about the product", async ({ pag
   expect(scripts.length).toBeGreaterThan(0);
   for (const path of new Set(scripts)) {
     const text = await (await request.get(`${baseURL}${path}`)).text();
-    expect(text, path).not.toMatch(/\bvoice\b|\bcoach|sarvam|\bworkout|You’re in|You\\u2019re in/i);
+    expect(text, path).not.toMatch(/\bvoice\b|\bcoach|sarvam|\bworkout/i);
+    expect(text, path).not.toMatch(PEOPLE);
   }
 });
 
@@ -45,9 +49,9 @@ test("a wrong code is refused and kept, and the right one opens the door", async
 
   await code.fill("test-invite");
   await go.click();
-  await expect(page.getByRole("heading", { name: "You’re in." })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Who is training today?" })).toBeFocused();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "You’re in." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Who is training today?" })).toBeVisible();
   expect((await page.goto("/app/lab"))?.status()).toBe(200);
   await expect(page.getByRole("heading", { name: "Lab" })).toBeVisible();
 });
@@ -86,4 +90,38 @@ test("fits the screen at twice the text size", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole("button", { name: "Continue" }).scrollIntoViewIfNeeded();
   await expect(page.getByRole("button", { name: "Continue" })).toBeInViewport({ ratio: 1 });
+});
+
+test("choosing a person starts a session, and a visitor with one is sent on", async ({ page, context, baseURL }) => {
+  const headers = { origin: baseURL! };
+  await context.request.post("/api/v1/invite", { data: { code: "test-invite" }, headers });
+  await page.goto("/login");
+  const cards = page.getByRole("listitem").getByRole("button");
+  await expect(cards).toHaveCount(4);
+  await expect(page.getByText("These people are made up. Nothing here is real health data.")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  // A failure is explained, and the same card can be tried again.
+  await page.route("**/api/v1/session", (route) => route.abort(), { times: 1 });
+  await cards.first().click();
+  await expect(page.getByText("We could not connect. Check your internet and try again.")).toBeVisible();
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/v1/session", async (route) => { await held; await route.continue(); }, { times: 1 });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(cards.first()).toContainText("Setting up…");
+  await expect(cards.nth(1)).toBeDisabled();
+  release();
+  await page.waitForURL("**/app/home");
+
+  const home = await (await context.request.get("/api/v1/home")).json();
+  expect(home).toMatchObject({ displayName: "Asha", streak: { current: 3, best: 3 } });
+  await page.goto("/login");
+  await expect(page).toHaveURL(/\/app\/home$/);
+
+  expect((await context.request.delete("/api/v1/session", { headers })).status()).toBe(204);
+  await page.goto("/login");
+  await cards.last().click();
+  await page.waitForURL("**/app/onboarding");
 });

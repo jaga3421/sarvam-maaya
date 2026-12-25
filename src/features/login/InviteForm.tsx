@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
-import { ApiError, api } from "../api";
+import { ApiError } from "../request";
+import { signIn } from "./api";
 import styles from "./login.module.css";
 
 export function InviteForm() {
@@ -26,7 +27,7 @@ export function InviteForm() {
     setError(null);
     setSending(true);
     try {
-      await api.sendInvite({ code });
+      await signIn.sendInvite({ code });
       // The server now renders the next part of this page. The button stays busy until it is here.
       startOpening(() => router.refresh());
     } catch (reason) {
