@@ -11,6 +11,7 @@
 .links b { font-size: 1.125rem; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.25em; }
 .back { justify-self: start; align-self: start; font-weight: 700; text-underline-offset: 0.25em; }
 .state { font-size: 1.25rem; font-weight: 700; }
+.live:focus { outline: none; }
 .meter { height: 12px; border-radius: 6px; background: var(--tint); overflow: hidden; }
 .meter span { display: block; height: 100%; background: var(--rani); transform-origin: left; transition: transform 0.1s linear; }
 .row { display: flex; flex-wrap: wrap; gap: 0.75rem; }

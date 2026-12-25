@@ -7,6 +7,8 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import type { CallTicket } from "@/contracts/calls";
 import type { StartProblem } from "@/live/engines/voice-agent";
 import type { CallEngine, EngineEvents } from "@/live/engines/types";
+import { unlessAborted } from "@/live/abort";
+import { openMicrophone } from "@/live/microphone";
 import styles from "./lab.module.css";
 import { Report, type ReportLine, type ReportWords } from "./Report";
 import { watchPage } from "./watch";
@@ -19,7 +21,7 @@ export interface VoiceWords {
   problems: Record<StartProblem, string>;
   report: ReportWords & {
     name: string; connected: string; yes: string; no: string; interaction: string; length: string; endedBy: string;
-    states: string; lines: string; host: string; mic: string; micUndecided: string; scripts: string; scriptsWithWord: string;
+    states: string; lines: string; host: string; mic: string; micUndecided: string; scripts: string; scriptsUnread: string; scriptsWithWord: string;
     scriptsWithValue: string; requests: string; requestsWithKey: string; none: string;
   };
 }
@@ -37,17 +39,24 @@ export function VoiceTest({ ticket, words }: { ticket: CallTicket; words: VoiceW
   const [problem, setProblem] = useState<StartProblem | null>(null);
   const [report, setReport] = useState<ReportLine[] | null>(null);
   const engine = useRef<CallEngine | null>(null);
-  const isGone = useRef(false);
+  /** Lasts from the tap until the call is over. Aborting it ends everything the tap began. */
+  const call = useRef<AbortController | null>(null);
+  const card = useRef<HTMLElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
 
+  useEffect(() => () => call.current?.abort(), []);
+
+  // The button that was tapped goes away, so the focus moves to what takes its place.
+  const isRunning = state !== null;
+  const isOver = report !== null && !isSearching;
   useEffect(() => {
-    isGone.current = false;
-    return () => {
-      isGone.current = true;
-      void engine.current?.stop();
-    };
-  }, []);
+    if (isRunning) card.current?.focus();
+    else if (isOver) button.current?.focus();
+  }, [isRunning, isOver]);
 
   const run = async () => {
+    const control = (call.current = new AbortController());
+    const { signal } = control;
     setState("asking");
     setProblem(null);
     setReport(null);
@@ -64,18 +73,19 @@ export function VoiceTest({ ticket, words }: { ticket: CallTicket; words: VoiceW
     let end: End | null = null;
     let failure: StartProblem | null = null;
     let clock: ReturnType<typeof setInterval> | undefined;
-    let mic: MediaStream | null = null;
-    const letGoOfMic = () => mic?.getTracks().forEach((track) => track.stop());
+    // Our own stream is only for the question. The engine opens the one it uses.
+    const mic = new AbortController();
+    signal.addEventListener("abort", () => mic.abort());
 
     try {
       try {
-        mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+        await openMicrophone(mic.signal);
       } catch {
-        failure = "mic";
+        if (signal.aborted) end = { by: "user" };
+        else failure = "mic";
         return;
       }
-      if (isGone.current) return;
-      const { voiceAgentEngine } = await import("@/live/engines/voice-agent");
+      const { voiceAgentEngine } = await unlessAborted(signal, import("@/live/engines/voice-agent"));
       const current = voiceAgentEngine({ lab: true });
       engine.current = current;
       const over = new Promise<End>((resolve) => {
@@ -87,7 +97,7 @@ export function VoiceTest({ ticket, words }: { ticket: CallTicket; words: VoiceW
           connected: (id) => {
             interactionId = id;
             const since = (connectedAt = performance.now());
-            letGoOfMic();
+            mic.abort();
             clock = setInterval(() => {
               const passed = Math.floor((performance.now() - since) / 1000);
               setSeconds(passed);
@@ -102,16 +112,19 @@ export function VoiceTest({ ticket, words }: { ticket: CallTicket; words: VoiceW
           changed: () => {},
           ended: resolve,
         };
-        current.start(ticket, on).catch((error: { reason?: StartProblem }) => {
+        current.start(ticket, on, signal).catch((error: { reason?: StartProblem }) => {
           failure = error.reason ?? "network";
           resolve({ by: "error" });
         });
       });
       end = await over;
       if (connectedAt !== null) length = Math.round((performance.now() - connectedAt) / 1000);
+    } catch {
+      if (signal.aborted) end = { by: "user" };
+      else failure = "network";   // the engine's own file did not load
     } finally {
       clearInterval(clock);
-      letGoOfMic();
+      control.abort();
       engine.current = null;
       setState(null);
       setLevel(0);
@@ -133,6 +146,7 @@ export function VoiceTest({ ticket, words }: { ticket: CallTicket; words: VoiceW
         [r.requests, found.requests],
         [r.requestsWithKey, found.requestsWithKey],
         [r.scripts, found.scripts],
+        [r.scriptsUnread, found.scriptsUnread],
         [r.scriptsWithWord, found.scriptsWithWord],
         [r.scriptsWithValue, found.scriptsWithValue],
       ]);
@@ -148,11 +162,11 @@ export function VoiceTest({ ticket, words }: { ticket: CallTicket; words: VoiceW
   return (
     <>
       {state === null ? (
-        <Button onClick={() => void run()} busy={isSearching} busyText={words.searching}>
+        <Button ref={button} onClick={() => void run()} busy={isSearching} busyText={words.searching}>
           {report ? words.startAgain : words.start}
         </Button>
       ) : (
-        <Card className={styles.stack}>
+        <Card ref={card} tabIndex={-1} className={`${styles.stack} ${styles.live}`}>
           <h2>{words.live}</h2>
           <p className={styles.state} aria-live="polite">
             {words.states[state]}
@@ -169,11 +183,9 @@ export function VoiceTest({ ticket, words }: { ticket: CallTicket; words: VoiceW
                 {isMuted ? words.unmute : words.mute}
               </Button>
             )}
-            {state !== "asking" && (
-              <Button tone="danger" onClick={() => void engine.current?.stop()}>
-                {words.hangUp}
-              </Button>
-            )}
+            <Button tone="danger" onClick={() => call.current?.abort()}>
+              {words.hangUp}
+            </Button>
           </div>
         </Card>
       )}

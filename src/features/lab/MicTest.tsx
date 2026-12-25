@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Stepper } from "@/components/ui/Stepper";
+import { openMicrophone } from "@/live/microphone";
 import { deviceKind, isInstalled } from "../push/browser";
 import styles from "./lab.module.css";
 import { Report, type ReportLine, type ReportWords } from "./Report";
@@ -40,37 +41,44 @@ function record(stream: MediaStream): Promise<Blob> {
 }
 
 export function MicTest({ words }: { words: MicWords }) {
-  const [step, setStep] = useState<keyof MicWords["steps"] | null>(null);
+  // The recording and the player are apart: the player may start and end at any time.
+  const [step, setStep] = useState<"asking" | "recording" | null>(null);
+  const [isPlaying, setPlaying] = useState(false);
   const [rounds, setRounds] = useState<Round[]>([]);
   const [sound, setSound] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [prompts, setPrompts] = useState<number | null>(null);
   const [heard, setHeard] = useState<"yes" | "no" | null>(null);
   const player = useRef<HTMLAudioElement>(null);
-  const stream = useRef<MediaStream | null>(null);
+  /** The recording under way, one at a time. Aborting it turns its microphone off. */
+  const recording = useRef<AbortController | null>(null);
 
-  const letGo = () => stream.current?.getTracks().forEach((track) => track.stop());
-  useEffect(() => letGo, []);
+  useEffect(() => () => recording.current?.abort(), []);
   // The recording lives only in this page, and only until the next one.
   useEffect(() => () => void (sound && URL.revokeObjectURL(sound)), [sound]);
 
   const run = async () => {
+    if (recording.current) return;
+    const control = (recording.current = new AbortController());
+    const { signal } = control;
     setProblem(null);
     setStep("asking");
     const round: Round = { before: await micPermission(), ms: 0, bytes: 0, type: "", played: false };
     const since = performance.now();
+    let stream: MediaStream | null = null;
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await openMicrophone(signal);
       round.ms = Math.round(performance.now() - since);
     } catch (error) {
       round.ms = Math.round(performance.now() - since);
       round.error = error instanceof Error ? error.name : "unknown";
       setProblem(words.refused);
     }
-    if (!round.error) {
+    if (stream) {
       try {
         setStep("recording");
-        const blob = await record(stream.current!);
+        const blob = await record(stream);
+        if (signal.aborted) return;   // the page has gone
         round.bytes = blob.size;
         round.type = blob.type;
         setSound(URL.createObjectURL(blob));
@@ -78,15 +86,16 @@ export function MicTest({ words }: { words: MicWords }) {
         round.error = "recorder";
         setProblem(words.noRecorder);
       }
-      letGo();
     }
+    control.abort();
     round.after = await micPermission();
+    recording.current = null;
     setRounds((all) => [...all, round]);
     setStep(null);
   };
 
   const played = () => {
-    setStep(null);
+    setPlaying(false);
     setRounds((all) => all.map((round, i) => (i === all.length - 1 ? { ...round, played: true } : round)));
   };
   const restart = () => {
@@ -124,16 +133,16 @@ export function MicTest({ words }: { words: MicWords }) {
     <>
       <Button
         onClick={isDone ? restart : () => void run()}
-        busy={step === "asking" || step === "recording"}
-        busyText={step === "asking" || step === "recording" ? words.steps[step] : undefined}
+        busy={step !== null}
+        busyText={step ? words.steps[step] : undefined}
       >
         {isDone ? words.restart : rounds.length === 0 ? words.first : words.second}
       </Button>
       {problem && <ErrorNote error={{ message: problem, retryable: false }} />}
       {sound && (
         <Card className={styles.stack}>
-          <p aria-live="polite">{step === "playing" ? words.steps.playing : words.play}</p>
-          <audio ref={player} src={sound} controls onPlay={() => setStep("playing")} onEnded={played} onPause={() => setStep(null)} />
+          <p aria-live="polite">{isPlaying ? words.steps.playing : words.play}</p>
+          <audio ref={player} src={sound} controls onPlay={() => setPlaying(true)} onEnded={played} onPause={() => setPlaying(false)} />
         </Card>
       )}
       {isDone && (

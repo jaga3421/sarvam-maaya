@@ -129,7 +129,7 @@ test("the microphone page records, plays and asks twice", async ({ page }) => {
   await page.getByRole("button", { name: "Ask for the microphone" }).click();
   await expect(page.getByText("Recording 3 seconds…")).toBeVisible();
   await expect(page.getByText("Playing your recording.")).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByText("Your recording.")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/^Your recording\./)).toBeVisible({ timeout: 10_000 });
   await page.getByRole("button", { name: "Ask again" }).click();
   await expect(result(page)).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "More: How often did the phone ask you?" }).click();
@@ -138,6 +138,127 @@ test("the microphone page records, plays and asks twice", async ({ page }) => {
   expect(text).toMatch(/Round 1: allowed, \d+ ms, .*bytes [1-9]\d* audio\/.*played yes/);
   expect(text).toMatch(/Round 2: allowed/);
   expect(text).toContain("Heard the recording: yes");
+});
+
+/** Remembers every microphone the page opens. Gives the number of those that are on. */
+async function watchMicrophones(page: Page) {
+  await page.addInitScript(() => {
+    const opened: MediaStreamTrack[] = [];
+    const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (wanted) => {
+      const stream = await ask(wanted);
+      opened.push(...stream.getTracks());
+      return stream;
+    };
+    Object.assign(window, { microphones: opened });
+  });
+  const count = (state: string) => page.evaluate((state) =>
+    (window as unknown as { microphones: MediaStreamTrack[] }).microphones.filter((track) => !state || track.readyState === state).length, state);
+  return { on: () => count("live"), opened: () => count("") };
+}
+
+test("leaving while the voice files load starts no call and leaves no microphone on", async ({ page }) => {
+  const sarvam = await fakeSarvam(page);
+  const microphones = await watchMicrophones(page);
+  await page.goto("/app/lab");
+  await page.getByRole("link", { name: /Live call/ }).click();
+  await expect(page.getByRole("button", { name: "Start the call" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  let held = 0;
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+    held++;
+    await gate;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Start the call" }).click();
+  await expect.poll(() => held).toBeGreaterThan(0);
+  expect(await microphones.on()).toBe(1);
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Lab", exact: true })).toBeVisible();
+  await expect.poll(microphones.on).toBe(0);
+  release();
+  await page.waitForTimeout(1_500);
+  expect(await microphones.on()).toBe(0);
+  expect(await microphones.opened()).toBe(1);
+  expect(sarvam.headers).toHaveLength(0);
+  expect(sarvam.messages).toHaveLength(0);
+});
+
+test("leaving during a call hangs up and turns the microphone off", async ({ page }) => {
+  await fakeSarvam(page);
+  const microphones = await watchMicrophones(page);
+  await page.goto("/app/lab");
+  await page.getByRole("link", { name: /Live call/ }).click();
+  await page.getByRole("button", { name: "Start the call" }).click();
+  await expect(page.getByText("Maaya is listening")).toBeVisible();
+  await expect.poll(microphones.on).toBeGreaterThan(0);
+  await page.goBack();
+  await expect.poll(microphones.on).toBe(0);
+});
+
+test("a call that starts offline says so, and works again later", async ({ page, context }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await fakeSarvam(page);
+  const microphones = await watchMicrophones(page);
+  await page.goto("/app/lab/voice");
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Start the call" }).click();
+  await expect(page.getByText("The call was not set up. Check your internet.")).toBeVisible();
+  await expect(result(page)).toContainText("Connected: no (network)");
+  await expect(page.getByRole("button", { name: "Start another call" })).toBeFocused();
+  expect(await microphones.on()).toBe(0);
+  await context.setOffline(false);
+  await page.getByRole("button", { name: "Start another call" }).click();
+  await expect(page.getByText("Hi Asha, ready?")).toBeVisible();
+  await page.getByRole("button", { name: "Hang up" }).click();
+  await expect(result(page)).toContainText("Ended by: user");
+  await expect(page.getByRole("button", { name: "Start another call" })).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test("the search for the key gives up on a script that never answers", async ({ page }) => {
+  await page.goto("/app/lab/voice");
+  await page.evaluate(() => {
+    const script = document.createElement("script");
+    script.src = "/slow.js";
+    document.body.append(script);
+  });
+  await page.route("**/slow.js", () => {});
+  await page.getByRole("button", { name: "Start the call" }).click();
+  await expect(result(page)).toContainText("Scripts that could not be read: 1", { timeout: 10_000 });
+});
+
+test("the microphone page makes one recording at a time and turns each microphone off", async ({ page }) => {
+  const microphones = await watchMicrophones(page);
+  await page.goto("/app/lab");
+  await page.getByRole("link", { name: /Microphone/ }).click();
+  await page.getByRole("button", { name: "Ask for the microphone" }).click();
+  await expect(page.getByText("Playing your recording.")).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(1_500);
+  await page.getByRole("button", { name: "Ask again" }).click();
+  // The playback of round 1 ends in the middle of round 2.
+  await expect(page.getByText("Recording 3 seconds…")).toBeVisible();
+  await expect.poll(() => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.ended), { timeout: 10_000 }).toBe(true);
+  await expect(page.locator("button[aria-busy]")).toHaveCount(1);
+  expect(await microphones.on()).toBe(1);
+  await expect(result(page)).toBeVisible({ timeout: 10_000 });
+  expect(await microphones.on()).toBe(0);
+  expect(await microphones.opened()).toBe(2);
+  await expect(result(page)).not.toContainText("Round 3");
+  // Playing it once more does not hide the questions.
+  await page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.play());
+  await expect(page.getByText("Playing your recording.")).toBeVisible();
+  await expect(result(page)).toBeVisible();
+
+  await page.getByRole("button", { name: "Start over" }).click();
+  await page.getByRole("button", { name: "Ask for the microphone" }).click();
+  await expect.poll(microphones.on).toBe(1);
+  await page.getByRole("link", { name: "All tests" }).click();
+  await expect.poll(microphones.on).toBe(0);
 });
 
 test("a refused microphone is explained on both pages", async ({ page }) => {

@@ -30,7 +30,7 @@ const WORDS: VoiceWords = {
     limit: "Today’s 10 test calls are used up. Try again tomorrow.",
     auth: "The site did not let this page start a call. Enter the invite code again at /login.",
     network:
-      "The call was not set up. If something is listed as missing above, fix that first. If not, the voice service refused or could not be reached, and the server’s log has the status.",
+      "The call was not set up. Check your internet. If something is listed as missing above, fix that first. If not, the voice service refused or could not be reached, and the server’s log has the status.",
     timeout: "Nobody answered within 10 seconds. Check your internet and try again.",
   },
   report: {
@@ -54,6 +54,7 @@ const WORDS: VoiceWords = {
     requests: "Requests during the call",
     requestsWithKey: "Requests that carried a key (must be 0)",
     scripts: "Scripts searched",
+    scriptsUnread: "Scripts that could not be read",
     scriptsWithWord: "Scripts that name a key header",
     scriptsWithValue: "Scripts that hold a key (must be 0)",
   },

@@ -64,6 +64,7 @@ Open the **Instruction** tab.
 
 1. **Greeting:** `Hi {{user_name}}, this is Maaya, your AI workout coach. Is this a good time?`
    The app sends its own greeting for each call. Whether that replaces this one is not documented **[check in the first test]**: the test page sends a Tamil greeting, so an English one means it was not replaced.
+   Then press **Translations** beside the greeting and add one for each other language the agent may speak, Tamil and Hindi. Have a speaker read them.
 2. **Instructions:** paste all of `instructions.md`.
 3. Check that each `{{name}}` became a variable chip. If one stayed plain text, delete it, type `@` and pick the variable **[check: the docs show `@`, and do not say that pasted names are converted]**.
 4. Do not accept Genie's suggestions. They would make the dashboard differ from this folder.
@@ -100,7 +101,10 @@ The docs do not say whether the second nudge's seconds count from the first nudg
 
 The addresses in `tools.json` do not exist in the app yet. They come with a later issue. For the first voice test you can add the tools now and hear "I could not save that. You can change it in the app.", or add them later and accept that nothing can be saved. Both are fine for that test.
 
-1. Go to **Settings → Secrets** in the main menu and add `VOICE_HOOK_SECRET`, with the same value as in the app's own settings. Never paste it into a tool, a prompt or this folder.
+1. Make the secret that proves to the app that a request comes from this agent.
+   1. In your own terminal, run `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`. It prints 32 random bytes as 43 letters, digits, `-` and `_`.
+   2. In the dashboard, go to **Settings → Secrets** in the main menu and add it as `VOICE_HOOK_SECRET`.
+   3. Keep it for step 7, where the app gets the same value. Never paste it into a tool, a prompt, a chat or this folder.
 2. In the agent, open the **Tools** tab and add an **API tool** (the inline menu calls it **HTTP**) for each entry in `tools.json`:
    1. Enter the `name` and the `description`.
    2. Set **When should this tool run?** to the value of `when`.
@@ -124,6 +128,7 @@ The addresses in `tools.json` do not exist in the app yet. They come with a late
 | `SARVAM_PRE_AGENT_ID` | The agent's **···** menu, **Copy agent ID** |
 | `SARVAM_PRE_AGENT_VERSION` | The number of the version you committed: 4 for `v4` |
 | `SARVAM_API_KEY` | **Settings → API Key**. Make it in the same workspace as the agent |
+| `VOICE_HOOK_SECRET` | The value you made in section 6, step 1. Exactly the same in both places |
 
 3. Put them in the site's environment settings on Vercel, and in `.env.local` for a local run. Set `LAB_ENABLED=1` too, and leave `SARVAM_FAKE` empty. Then deploy again, or restart the local server.
 4. Open `/app/lab/voice` on the phone. It lists by name anything that is still missing.
