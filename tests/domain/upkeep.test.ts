@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fillPlan } from '@/domain/plan';
 import { applyDecision } from '@/domain/schedule';
-import { addMinutes, addSeconds } from '@/domain/time';
+import { addMinutes, addSeconds, toInstant } from '@/domain/time';
 import type { Call, SetResult, UserDoc, WorkoutState } from '@/domain/types';
 import { normalise } from '@/domain/upkeep';
 import { ctxAt, docOf, NOW } from './build';
@@ -46,6 +46,21 @@ describe('normalise', () => {
       { exerciseId: 'push_up', variant: 'knee', sets: [{ reps: 4 }, { reps: 4 }] }, { exerciseId: 'plank', sets: [{ holdSeconds: 15 }] }] } });
     const pushUps = doc.workouts.slice(1).flatMap((workout) => workout.items).filter((item) => item.exerciseId === 'push_up');
     expect(new Set(pushUps.map((item) => item.reps))).toEqual(new Set([4]));
+  });
+
+  describe('a session that runs past midnight', () => {
+    const kolkata = (date: string, time: string) => toInstant(date, time, 'Asia/Kolkata');
+    const stateAt = (state: WorkoutState, date: string, time: string) => tidy(only({}, state), kolkata(date, time)).workouts[0].state;
+    it('stays open until 3 AM the next day', () => {
+      expect(stateAt('in_progress', '2026-12-27', '00:00')).toBe('in_progress');
+      expect(stateAt('in_progress', '2026-12-27', '02:59')).toBe('in_progress');
+      expect(stateAt('in_progress', '2026-12-27', '03:00')).toBe('skipped');
+    });
+    it('is only for yesterday, and only once started', () => {
+      expect(stateAt('in_progress', '2026-12-28', '01:00')).toBe('skipped');
+      expect(stateAt('planned', '2026-12-27', '00:00')).toBe('skipped');
+      expect(stateAt('confirmed', '2026-12-27', '00:00')).toBe('skipped');
+    });
   });
 
   it('gives up a ring after 60 seconds', () => {

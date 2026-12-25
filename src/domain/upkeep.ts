@@ -2,8 +2,11 @@ import type { Ctx } from './ctx';
 import { LIMITS } from './limits';
 import { fillPlan } from './plan';
 import { applyNextTargets } from './targets';
-import { addMinutes, addSeconds, localDate } from './time';
+import { addDays, addMinutes, addSeconds, localDate, localTime } from './time';
 import type { Call, LogEntry, SetResult, UserDoc, Workout } from './types';
+
+/** A workout started yesterday evening stays open until this local time, so midnight does not end it. */
+const LATE_SESSION_ENDS = '03:00';
 
 /**
  * Brings a document up to date with the clock. Runs before every rule and every read. Returns the same
@@ -16,10 +19,12 @@ export function normalise(doc: UserDoc, ctx: Ctx, { retry }: { retry: boolean })
 function closePastWorkouts(doc: UserDoc, ctx: Ctx): UserDoc {
   if (!doc.profile) return doc;
   const today = localDate(ctx.now, doc.profile.timeZone);
+  const isLateNight = localTime(ctx.now, doc.profile.timeZone) < LATE_SESSION_ENDS;
   let next = doc;
   for (const workout of doc.workouts) {
     const active = workout.state === 'planned' || workout.state === 'confirmed' || workout.state === 'in_progress';
     if (!active || workout.date >= today) continue;
+    if (isLateNight && workout.state === 'in_progress' && workout.date === addDays(today, -1)) continue;
     const sets = doc.sets.filter((set) => set.workoutId === workout.id);
     const closed = closeWorkout(workout, sets, ctx);
     next = { ...next, workouts: next.workouts.map((item) => item.id === workout.id ? closed : item) };
