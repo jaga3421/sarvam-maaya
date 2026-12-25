@@ -41,7 +41,7 @@ export function Incoming({ call, dispatch, onAnswer }: Props) {
     <main className={`${styles.dark} ${styles.incoming}`}>
       <div className={styles.who}>
         <FocusHeading>Coach is calling</FocusHeading>
-        <p>{isFirst ? `Before your workout, ${call.workout.when}` : "After your workout"}</p>
+        <p>{isFirst ? `Before your workout, ${call.workout.when}` : call.workout.state === "done" ? "After your workout" : "About today"}</p>
       </div>
       <Coach isRinging />
       <div className={styles.answers}>

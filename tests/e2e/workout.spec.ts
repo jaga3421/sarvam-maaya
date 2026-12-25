@@ -74,10 +74,8 @@ test("a whole workout, move by move, to its end", async ({ page }) => {
       await expect(heading(page, move.name)).toBeVisible();
     }
   }
-  await expect(heading(page, "All moves done")).toBeVisible();
-  await expect(page.getByText("These sets are not logged yet.")).toBeVisible();
-  await expect(page.getByRole("listitem").first()).toContainText("10, 10");
-  await shot(page, "trained");
+  await expect(heading(page, "How did it go?")).toBeVisible();
+  await expect(page.getByLabel("Knee push-up, set 2, reps")).toHaveValue("10");
   // Nothing is saved before the log is confirmed.
   expect((await read<WorkoutView>(page, `/workouts/${workout.id}`)).sets).toEqual([]);
 });
@@ -97,8 +95,8 @@ test("a reload keeps the sets and the rest", async ({ page }) => {
   expect(Number(await page.getByRole("timer").textContent())).toBeLessThanOrEqual(workout.restSeconds);
   await button(page, "Skip rest").click();
   await expect(button(page, "Set 2 done")).toBeVisible();
-  const saved = await page.evaluate((id) => sessionStorage.getItem(`maaya.workout.${id}`), workout.id);
-  expect(JSON.parse(saved!).done.push_up).toEqual([{ reps: 7 }]);
+  const saved = await page.evaluate((id) => localStorage.getItem(`maaya.workout.${id}`), workout.id);
+  expect(JSON.parse(saved!).done.push_up).toEqual([{ reps: 7, variant: "knee" }]);
 });
 
 test("finishing early can be taken back, and home offers to continue", async ({ page }) => {
@@ -106,7 +104,7 @@ test("finishing early can be taken back, and home offers to continue", async ({ 
   await open(page, workout);
   const address = page.url();
   await button(page, "Finish").click();
-  await expect(heading(page, "Finished for now")).toBeVisible();
+  await expect(heading(page, "No sets yet")).toBeVisible();
   await button(page, "Back to the workout").click();
   await expect(heading(page, workout.items[0].name)).toBeVisible();
   expect(page.url()).toBe(address);
@@ -309,7 +307,7 @@ test("a hold on each side counts as one set, also after a reload between the sid
     await expect(heading(page, item.name)).toBeVisible();
     await button(page, "Skip this move").click();
   }
-  const done = async () => (await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)!), `maaya.workout.${id}`)).done[exerciseId];
+  const done = async () => (await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), `maaya.workout.${id}`)).done[exerciseId];
   await button(page, "Start hold").click();
   await page.clock.runFor((3 + holdSeconds!) * 1000 + 500);
   await expect(button(page, "Other side")).toBeVisible();

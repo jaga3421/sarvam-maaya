@@ -19,7 +19,9 @@ export const LINES = {
   fixed: (topic: string) => `Your ${topic} looks good now.`,
   felt: 'How did it feel?',
   next: (start: string, recoveryTip: string, mealTip: string) => joined(start && `Next one is ${start}.`, recoveryTip, mealTip),
-  notLogged: (name: string) => `Hi ${name}. There is no workout saved for today. What happened?`,
+  // Said to someone who may feel guilty already, so it lets them off before it asks.
+  notLogged: (name: string) => `Hi ${name}. There is no workout saved for today, and that is okay. What happened?`,
+  skipped: (name: string) => `Hi ${name}. No workout today, and that is okay. What happened?`,
   offer: 'No problem. Shall we do it tomorrow?',
   bye: 'Okay. Talk to you soon!',
 } as const;

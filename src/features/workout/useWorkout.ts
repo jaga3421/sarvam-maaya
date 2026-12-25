@@ -3,7 +3,7 @@ import type { MoveView, WorkoutView } from "@/contracts/calls";
 import { api, ApiError } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { advance, type DoneSet, type Progress } from "./progress";
-import { readProgress, writeProgress } from "./storage";
+import { clearProgress, readProgress, writeProgress } from "./storage";
 
 const LOOK_EVERY_MS = 15_000;
 
@@ -20,8 +20,6 @@ export function useWorkout(first: WorkoutView) {
   const isStarted = useRef(false);
   // Only the newest answer counts: a slow look must not undo a change that was saved after it began.
   const turn = useRef(0);
-
-  useEffect(() => writeProgress(id, progress), [id, progress]);
 
   const accept = useCallback((next: WorkoutView) => {
     turn.current++;
@@ -53,6 +51,9 @@ export function useWorkout(first: WorkoutView) {
   }, [id, first.virtualPt, accept]);
 
   const isOpen = ["planned", "confirmed", "in_progress"].includes(workout.state) && !isLater;
+  // A closed workout cannot be logged any more, so its numbers have no use.
+  useEffect(() => (isOpen ? writeProgress(id, progress) : clearProgress(id)), [id, progress, isOpen]);
+
   const look = useEffectEvent(() => {
     if (document.visibilityState === "visible" && isOpen) void refresh();
   });

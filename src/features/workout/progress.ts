@@ -1,8 +1,8 @@
 import type { MoveView, WorkoutView } from "@/contracts/calls";
-import type { Id, LoggedSet } from "@/domain/types";
+import type { Id, LoggedSet, PushUpVariant } from "@/domain/types";
 
 /** A set that was done. One that a camera or the test page has already saved has an ID. */
-export type DoneSet = LoggedSet & { id?: Id };
+export type DoneSet = LoggedSet & { id?: Id; variant?: PushUpVariant };
 /** The sets of each move, by exercise. */
 export type DoneSets = Record<string, DoneSet[]>;
 
@@ -41,7 +41,9 @@ export const hasBegun = (progress: Progress): boolean =>
 export function advance(progress: Progress, event: ProgressEvent): Progress {
   switch (event.type) {
     case "set": {
-      const { move, set, now, restSeconds } = event;
+      const { move, now, restSeconds } = event;
+      // The move can leave the list after a pain report, but the log still needs to know which one it was.
+      const set = { ...event.set, ...(move.variant && { variant: move.variant }) };
       const sets = [...setsOf(progress, move.exerciseId), set];
       return {
         ...progress, done: { ...progress.done, [move.exerciseId]: sets }, firstSide: null,

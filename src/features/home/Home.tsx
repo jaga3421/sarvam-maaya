@@ -87,7 +87,7 @@ export function Home() {
 
       {home.missedCall && !home.activeCall && (
         <Banner>
-          <p>You missed a call from the coach, {home.missedCall}.</p>
+          <p>The coach called you {home.missedCall}.</p>
         </Banner>
       )}
 

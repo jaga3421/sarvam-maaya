@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import type { CallCard, LiveView, WorkoutCard, WorkoutView } from "@/contracts/calls";
+import type { Logged } from "@/features/log/Log";
 import type { CallState } from "@/domain/types";
-import { INITIAL, isBetweenCalls, type LiveEvent, type LiveState, reduce } from "@/features/live/state";
+import { INITIAL, isBetweenCalls, type LiveEvent, type LiveState, reduce, type Wants } from "@/features/live/state";
 
 const workout: WorkoutCard = {
   id: "w", date: "2026-12-26", startAt: "2026-12-26T13:30:00.000Z", when: "today at 7:00 PM", state: "planned", type: "yoga", moves: [] };
@@ -27,13 +28,15 @@ it.each<[CallState, string]>([
 
 it("opens a workout only when asked to, or when it is under way", () => {
   const view = (changes: Partial<WorkoutView>) => ({ ...workout, items: [], sets: [], leftOut: [], virtualPt: false, restSeconds: 60, ...changes });
-  const open = (changes: Partial<WorkoutView>, starts: boolean, named: CallCard | null = null) =>
-    run({ type: "loaded", live: { call: null, workout: view(changes), show: "workout" }, named, starts }).view;
-  expect(open({}, false)).toBe("idle");
-  expect(open({}, true)).toBe("workout");
-  expect(open({ when: "tomorrow at 7:00 AM" }, true)).toBe("idle");
-  expect(open({ state: "in_progress" }, false)).toBe("workout");
-  expect(open({ state: "in_progress" }, false, call("missed"))).toBe("ended");
+  const open = (changes: Partial<WorkoutView>, wants: Wants, named: CallCard | null = null) =>
+    run({ type: "loaded", live: { call: null, workout: view(changes), show: "workout" }, named, wants }).view;
+  expect(open({}, null)).toBe("idle");
+  expect(open({}, "workout")).toBe("workout");
+  expect(open({}, "log")).toBe("log");
+  expect(open({ when: "tomorrow at 7:00 AM" }, "log")).toBe("idle");
+  expect(open({ when: "tomorrow at 7:00 AM" }, "workout")).toBe("idle");
+  expect(open({ state: "in_progress" }, null)).toBe("workout");
+  expect(open({ state: "in_progress" }, null, call("missed"))).toBe("ended");
 });
 
 it("nothing takes the place of a workout that is on", () => {
@@ -42,10 +45,26 @@ it("nothing takes the place of a workout that is on", () => {
   expect(on.view).toBe("workout");
   expect(isBetweenCalls(on)).toBe(false);
   for (const late of [ringing, loaded(null), { type: "active", call: call("ringing") } as LiveEvent]) expect(reduce(on, late)).toBe(on);
-  const after = reduce(on, { type: "trained", workout: view, done: {} });
-  expect(after.view).toBe("trained");
+  const after = reduce(on, { type: "log", workout: view, done: {} });
+  expect(after.view).toBe("log");
+  for (const late of [ringing, loaded(null), { type: "active", call: call("ringing") } as LiveEvent]) expect(reduce(after, late)).toBe(after);
   expect(reduce(after, { type: "train", workout: view }).view).toBe("workout");
   expect(run(...talking, { type: "train", workout: view }).view).toBe("call");
+});
+
+it("\"I did train\" in a call opens the log when the call is over", () => {
+  const view: WorkoutView = { ...workout, items: [], sets: [], leftOut: [], virtualPt: false, restSeconds: 60 };
+  const during = run(...talking, { type: "log", workout: view, done: null });
+  expect(during.view).toBe("call");
+  expect(reduce(during, { type: "over", how: "finished" })).toEqual({ view: "log", workout: view, done: null });
+});
+
+it("the second call rings over what was saved", () => {
+  const logged = { entries: [], rows: [], saved: { home: {}, postCallId: "second" } } as unknown as Logged;
+  const saved = run(loaded(null), { type: "train", workout: { ...workout } as WorkoutView }, { type: "log", workout: {} as WorkoutView, done: {} }, { type: "logged", logged });
+  expect(saved.view).toBe("saved");
+  expect(isBetweenCalls(saved)).toBe(true);
+  expect(reduce(saved, { type: "active", call: call("ringing", { id: "second" }) })).toMatchObject({ view: "incoming", call: { id: "second" } });
 });
 
 it("goes through a whole call and says what changed", () => {

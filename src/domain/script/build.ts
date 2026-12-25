@@ -90,7 +90,7 @@ function notDone(facts: SecondCallFacts, bye: Step): Script {
   const isClosed = facts.workout_status === 'skipped';
   const next = isClosed ? 'bye' : 'offer';
   const hello: Step = {
-    id: 'hello', say: say(LINES.notLogged(facts.user_name)),
+    id: 'hello', say: say(isClosed ? LINES.skipped(facts.user_name) : LINES.notLogged(facts.user_name)),
     choices: [
       ...(isClosed ? [] : [{ label: 'I did train', effect: { kind: 'open_log' as const }, next: null }]),
       { label: 'No time', next },

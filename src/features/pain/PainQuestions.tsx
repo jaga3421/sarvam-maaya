@@ -16,9 +16,9 @@ const YES_NO = [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] as
 
 export interface Pain { area: BodyArea; urgent: boolean }
 
-/** The two questions of "Something hurts", for a sheet. Nothing is chosen beforehand. */
-export function PainQuestions({ onReport }: { onReport: (pain: Pain) => Promise<void> }) {
-  const [area, setArea] = useState<BodyArea | null>(null);
+/** The two questions of "Something hurts", for a sheet. `guess` is a place named in a note. The second is never answered beforehand. */
+export function PainQuestions({ guess = null, onReport }: { guess?: BodyArea | null; onReport: (pain: Pain) => Promise<void> }) {
+  const [area, setArea] = useState<BodyArea | null>(guess);
   const [urgent, setUrgent] = useState<"yes" | "no" | null>(null);
   const [isAsked, setAsked] = useState(false);
   const [isBusy, setBusy] = useState(false);

@@ -3,7 +3,7 @@ import { SetRequest } from "@/contracts/workouts";
 import type { MoveView } from "@/contracts/calls";
 import { simulatedSet } from "@/features/lab/simulated-set";
 import { advance, currentMove, hasBegun, holdAt, type Progress, setsOf, START } from "@/features/workout/progress";
-import { readProgress, writeProgress } from "@/features/workout/storage";
+import { clearProgress, readProgress, writeProgress } from "@/features/workout/storage";
 
 const move = (exerciseId: string, more: Partial<MoveView> = {}): MoveView =>
   ({ exerciseId, name: exerciseId, sets: 2, reps: 10, eachSide: false, steps: [], cue: "", formCheck: "not_yet", ...more }) as MoveView;
@@ -64,16 +64,20 @@ it("times a hold by the clock: three seconds to get ready, then the target", () 
 });
 
 const kept = new Map<string, string>();
+const storage = {
+  get length() { return kept.size; }, key: (i: number) => [...kept.keys()][i] ?? null, getItem: (key: string) => kept.get(key) ?? null,
+  setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key),
+};
 beforeEach(() => {
   kept.clear();
-  vi.stubGlobal("sessionStorage", { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) });
+  vi.stubGlobal("localStorage", storage);
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it("keeps the progress of each workout apart, and starts over when it is damaged", () => {
+it("keeps the progress of one workout, and starts over when it is damaged", () => {
   const progress = done(START, PUSH);
   writeProgress("w1", progress);
-  expect(kept.has("maaya.workout.w1")).toBe(true);
+  expect([...kept.keys()]).toEqual(["maaya.workout.w1"]);
   expect(readProgress("w1")).toEqual(progress);
   expect(readProgress("w2")).toEqual(START);
   for (const broken of ["{", "[]", "{}", '{"done":{"push_up":3},"skipped":[]}', '{"done":{"push_up":[1]},"skipped":[]}']) {
@@ -82,10 +86,28 @@ it("keeps the progress of each workout apart, and starts over when it is damaged
   }
 });
 
+it("drops other workouts, clears what is over, and leaves the rest of the storage alone", () => {
+  kept.set("something.else", "x");
+  writeProgress("of-somebody-else", done(START, PUSH));
+  writeProgress("mine", done(START, PUSH));
+  expect([...kept.keys()]).toEqual(["something.else", "maaya.workout.mine"]);
+  clearProgress("mine");
+  expect([...kept.keys()]).toEqual(["something.else"]);
+  writeProgress("mine", START);
+  clearProgress();
+  expect([...kept.keys()]).toEqual(["something.else"]);
+});
+
+it("reads back numbers and IDs only", () => {
+  kept.set("maaya.workout.w1", JSON.stringify({ done: { push_up: [{ reps: 7, id: "a", variant: "knee", note: "my knee hurts", weightKg: "5" }] }, skipped: ["plank", 3], restUntil: "x", note: "pain" }));
+  expect(readProgress("w1")).toEqual({ done: { push_up: [{ reps: 7, id: "a", variant: "knee" }] }, skipped: ["plank"], restUntil: null, firstSide: null });
+});
+
 it("works without storage", () => {
-  vi.stubGlobal("sessionStorage", { getItem: () => { throw new Error("off"); }, setItem: () => { throw new Error("off"); } });
+  const off = () => { throw new Error("off"); };
+  vi.stubGlobal("localStorage", { getItem: off, setItem: off, removeItem: off, key: off, length: 1 });
   expect(readProgress("w1")).toEqual(START);
-  expect(() => writeProgress("w1", START)).not.toThrow();
+  expect(() => (writeProgress("w1", START), clearProgress("w1"), clearProgress())).not.toThrow();
 });
 
 it.each([[10, 3, 0], [10, 1, 2], [200, 200, 0], [1, 0, 1], [7, 5, 7]])("a simulated set of %i has %i shallow and %i sagging, one entry for each rep", (reps, shallow, sagging) => {
