@@ -1,0 +1,54 @@
+import { Temporal } from 'temporal-polyfill';
+import type { Instant, LocalDate, LocalTime, Weekday } from './types';
+
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+] as const;
+
+function zoned(at: Instant, tz: string): Temporal.ZonedDateTime {
+  return Temporal.Instant.from(at).toZonedDateTimeISO(tz);
+}
+
+/** The calendar date in that zone. */
+export function localDate(now: Instant, tz: string): LocalDate {
+  return zoned(now, tz).toPlainDate().toString();
+}
+
+/** A clock time to a moment. A time skipped by summer time moves forward; a repeated one is the first. */
+export function toInstant(date: LocalDate, time: LocalTime, tz: string): Instant {
+  return Temporal.PlainDate.from(date)
+    .toPlainDateTime(Temporal.PlainTime.from(time))
+    .toZonedDateTime(tz, { disambiguation: 'compatible' })
+    .toInstant()
+    .toString({ fractionalSecondDigits: 3 });
+}
+
+/** Monday is 1, Sunday is 7. */
+export function weekday(date: LocalDate): Weekday {
+  return Temporal.PlainDate.from(date).dayOfWeek as Weekday;
+}
+
+/** The Monday of that date's week. */
+export function weekStart(date: LocalDate): LocalDate {
+  const day = Temporal.PlainDate.from(date);
+  return day.subtract({ days: day.dayOfWeek - 1 }).toString();
+}
+
+/** Days since 1970-01-01. */
+export function epochDay(date: LocalDate): number {
+  return Temporal.PlainDate.from('1970-01-01').until(date, { largestUnit: 'day' }).days;
+}
+
+/** "today at 4:00 PM", "tomorrow at 7:00 AM", else "Tuesday 29 December at 7:00 PM". */
+export function sayWhen(startAt: Instant, now: Instant, tz: string): string {
+  const start = zoned(startAt, tz);
+  const daysAhead = epochDay(localDate(startAt, tz)) - epochDay(localDate(now, tz));
+  const day =
+    daysAhead === 0 ? 'today'
+    : daysAhead === 1 ? 'tomorrow'
+    : `${DAYS[start.dayOfWeek - 1]} ${start.day} ${MONTHS[start.month - 1]}`;
+  const minute = String(start.minute).padStart(2, '0');
+  return `${day} at ${start.hour % 12 || 12}:${minute} ${start.hour < 12 ? 'AM' : 'PM'}`;
+}
