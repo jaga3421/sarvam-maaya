@@ -43,6 +43,12 @@ export async function getActor(request?: Request): Promise<Actor & { kind: "user
 /** A mark that a browser may keep to recognise the same person. It cannot be turned back into the ID. */
 export const ownerOf = ({ userId }: Actor): string => createHash("sha256").update(`push owner ${userId}`).digest("base64url");
 
+/** For the pages that may still have something to send. Null without a session. */
+export async function ownerOfVisitor(): Promise<string | null> {
+  const uid = unseal(await readCookie("maaya_session"))?.uid;
+  return typeof uid === "string" ? ownerOf({ kind: "user", userId: uid }) : null;
+}
+
 /**
  * Where a signed-in visitor belongs, or null when there is no session. It also looks for the person, because a
  * good cookie can outlive them, and sending such a visitor on would bring them straight back.

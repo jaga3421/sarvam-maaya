@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useReducer } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef } from "react";
 import type { CallCard } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
 import { api, ApiError } from "../api";
@@ -27,12 +27,21 @@ export function useLive(firstCallId: Id | null, wants: Wants) {
     return () => clearTimeout(first);
   }, [load, firstCallId, wants]);
 
+  const latest = useRef(state);
+  useLayoutEffect(() => {
+    latest.current = state;
+  }, [state]);
+
   const look = useEffectEvent(async () => {
     if (document.visibilityState !== "visible") return;
     try {
       const { call } = await api.getActiveCall();
-      if (state.view === "incoming" && (call?.id !== state.call.id || call.state !== "ringing")) {
+      // What the person did since then is newer: after "Later" an old answer must not bring the ring back.
+      if (latest.current !== state) return;
+      const shown = state.view === "incoming" ? "ringing" : state.view === "ended" && state.how === "elsewhere" ? "in_call" : null;
+      if (shown && "call" in state && (call?.id !== state.call.id || call.state !== shown)) {
         const gone = await find(state.call.id);
+        if (latest.current !== state) return;
         if (gone) dispatch({ type: "gone", call: gone });
       }
       dispatch({ type: "active", call });

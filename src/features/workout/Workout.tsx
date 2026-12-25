@@ -21,6 +21,8 @@ import { useWorkout } from "./useWorkout";
 import styles from "./workout.module.css";
 
 interface Props {
+  /** The mark of the signed-in person, for what must still reach the server later. */
+  owner: string;
   workout: WorkoutView;
   /** After the last set, or "Finish" before that. */
   onFinish: (workout: WorkoutView, done: DoneSets) => void;
@@ -33,7 +35,7 @@ const amountOf = ({ reps, holdSeconds, eachSide }: MoveView): string =>
  * Follows a workout move by move, for a phone that lies on the floor. It is a view of /app/live, so nothing in here
  * may use the router, a Link or the history. Give it the workout's ID as its key.
  */
-export function Workout({ workout: first, onFinish }: Props) {
+export function Workout({ owner, workout: first, onFinish }: Props) {
   const { workout, progress, dispatch, save, problem, isLater, isOpen, accept, refresh, close } = useWorkout(first);
   const [holdStart, setHoldStart] = useState<number | null>(null);
   const [asking, setAsking] = useState<"pain" | "type" | null>(null);
@@ -99,7 +101,7 @@ export function Workout({ workout: first, onFinish }: Props) {
     </div>
   );
   const report = async (told: Pain) => {
-    const saved = sendPain({ ...told, exerciseId, source: "set" });
+    const saved = sendPain(owner, { ...told, exerciseId, source: "set" });
     // Urgent advice does not wait for the connection.
     if (told.urgent) close();
     else {

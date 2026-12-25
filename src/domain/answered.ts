@@ -80,6 +80,12 @@ export function finishCall(
   doc: UserDoc, ctx: Ctx, { callId, by, outcome }: { callId: Id; by: NonNullable<Call['endedBy']>; outcome?: CallOutcome },
 ): { doc: UserDoc; result: Call } {
   const call = find(doc, callId);
+  if (call.state === 'completed' || call.state === 'failed') {
+    // The clock or another window ended it before the person's own page could tell us. Its answers still count, once.
+    if (!outcome || call.outcome) return { doc, result: call };
+    const result: Call = { ...call, outcome };
+    return { doc: withFelt(replace(doc, result), call, outcome), result };
+  }
   if (call.state !== 'in_call' && call.state !== 'ringing' && call.state !== 'scheduled') return { doc, result: call };
   if (call.state !== 'in_call') throw new DomainError('CALL_CLOSED', { from: call.state, to: 'completed' });
 
@@ -92,9 +98,11 @@ export function finishCall(
       mistake.id === call.mistakeId ? { ...mistake, timesRaised: mistake.timesRaised + 1 } : mistake) };
   }
   // An answer the person gave counts even when the line dropped after it.
-  if (call.kind === 'post_workout' && call.engine === 'scripted' && outcome?.felt) next = saveFelt(next, call.workoutId, outcome.felt);
-  return { doc: next, result };
+  return { doc: withFelt(next, call, outcome), result };
 }
+
+const withFelt = (doc: UserDoc, call: Call, outcome: CallOutcome | undefined): UserDoc =>
+  call.kind === 'post_workout' && call.engine === 'scripted' && outcome?.felt ? saveFelt(doc, call.workoutId, outcome.felt) : doc;
 
 function saveFelt(doc: UserDoc, workoutId: Id, felt: NonNullable<CallOutcome['felt']>): UserDoc {
   const workout = doc.workouts.find((item) => item.id === workoutId);

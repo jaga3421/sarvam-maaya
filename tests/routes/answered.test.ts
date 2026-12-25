@@ -12,7 +12,7 @@ import { POST as decision } from "@/app/api/v1/workouts/[id]/decision/route";
 import type { CallTicket, Line } from "@/contracts/calls";
 import { seal } from "@/server/cookies";
 import { getDeps } from "@/server/container";
-import { getActor } from "@/server/session";
+import { getActor, ownerOf } from "@/server/session";
 import { createCall, ringNow } from "@/services/ring";
 import { lines, ORIGIN, post, setUpServer } from "./setup";
 
@@ -124,6 +124,15 @@ describe("finish", () => {
     expect(one).toMatchObject({ status: 200, body: { call: { state: "completed" }, home: { activeCall: null } } });
     expect(await call(finish, cookie, id, { by: "network", seconds: 50 })).toEqual(one);
     expect((await call(home, cookie, "")).body.activeCall).toBeNull();
+  });
+  it("is refused when it was meant for somebody else", async () => {
+    const { cookie, id } = await talking();
+    const own = ownerOf(await getActor(new Request(ORIGIN, { headers: { cookie } })));
+    const sendFor = async (owner: string) => (await finish(
+      post("/api/v1/x", { by: "coach", seconds: 9 }, { cookie, "x-maaya-owner": owner }), { params: Promise.resolve({ id }) })).status;
+    expect(await sendFor("somebody-else")).toBe(403);
+    expect((await call(status, cookie, id)).body.call.state).toBe("in_call");
+    expect(await sendFor(own)).toBe(200);
   });
   it("refuses a call nobody answered, and outcomes that only the server may write", async () => {
     const { cookie, id } = await ringing();

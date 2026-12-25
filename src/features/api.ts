@@ -38,7 +38,8 @@ export const api = {
   respond: (id: Id, body: RespondRequest) => request<RespondSaved>("POST", call(id, "/respond"), body),
   answer: (id: Id, body: AnswerRequest) => request<CallTicket>("POST", call(id, "/answer"), body),
   connected: (id: Id, body: ConnectedRequest) => request<void>("POST", call(id, "/connected"), body),
-  finish: (id: Id, body: FinishRequest) => request<FinishSaved>("POST", call(id, "/finish"), body, { keepalive: true }),
+  finish: (id: Id, body: FinishRequest, owner?: string) =>
+    request<FinishSaved>("POST", call(id, "/finish"), body, { keepalive: true, staysHere: true, owner }),
   /** The sound of one line, or null. The call goes on as text without it, so there is no error to show. */
   speak: async (id: Id, { speech, lang, sig }: Line): Promise<ArrayBuffer | null> => {
     const response = await fetch(`/api/v1${call(id, "/speech")}`, {
@@ -47,5 +48,5 @@ export const api = {
     }).catch(() => null);
     return response?.ok ? response.arrayBuffer() : null;
   },
-  reportPain: (body: PainRequest) => request<PainSaved>("POST", "/pain", body),
+  reportPain: (body: PainRequest, owner: string) => request<PainSaved>("POST", "/pain", body, { keepalive: true, staysHere: true, owner }),
 };

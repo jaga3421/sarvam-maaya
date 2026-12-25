@@ -93,6 +93,14 @@ describe('finish', () => {
     expect(doc.workouts[0]!.log!.felt).toBe(felt);
     expect(doc.workouts[1]!.items[0]!.reps).toBe(reps);
   });
+  it('still saves the first answer that arrives after the call was closed without one', () => {
+    const closed = finishCall(logged('post_workout'), ctxAt(), { callId: 'c', by: 'timeout' }).doc;
+    const late = finishCall(closed, ctxAt(), { callId: 'c', by: 'coach', outcome: { felt: 'hard', source: 'taps' } });
+    expect(late.result).toMatchObject({ state: 'completed', endedBy: 'timeout', outcome: { felt: 'hard' } });
+    expect(late.doc.workouts[0]!.log!.felt).toBe('hard');
+    expect(late.doc.workouts[1]!.items[0]!.reps).toBe(8);
+    expect(finishCall(late.doc, ctxAt(), { callId: 'c', by: 'coach', outcome: { felt: 'easy', source: 'taps' } }).doc).toBe(late.doc);
+  });
   it('keeps the answer when the line drops, and ignores it in a first call', () => {
     const felt = (kind: Call['kind']) => finishCall(logged(kind), ctxAt(), { callId: 'c', by: 'network', outcome: { felt: 'hard', source: 'taps' } })
       .doc.workouts[0]!.log!.felt;

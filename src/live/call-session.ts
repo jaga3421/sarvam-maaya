@@ -1,17 +1,15 @@
-import type { AnswerRequest, CallTicket, FinishRequest, FinishSaved } from "@/contracts/calls";
+import type { AnswerRequest, CallTicket, FinishRequest } from "@/contracts/calls";
 import { LIMITS } from "@/domain/limits";
 import type { CallOutcome } from "@/domain/types";
 import type { CallEngine, EngineEvents } from "./engines/types";
-
-const FINISH_AGAIN_MS = 3_000;
-const FINISH_TRIES = 3;
 
 export interface Ending { by: FinishRequest["by"]; outcome?: CallOutcome; /** Why the call never started. */ problem?: unknown }
 
 export interface SessionHost {
   answer(body: AnswerRequest): Promise<CallTicket>;
   connected(interactionId?: string): Promise<unknown>;
-  finish(body: FinishRequest): Promise<FinishSaved>;
+  /** Takes over the end of the call, and sends it until the server has it. Twice must be safe. */
+  finish(body: FinishRequest): void;
   /** Null when this page has no engine of that kind. */
   engineFor(ticket: CallTicket): CallEngine | null;
 }
@@ -27,7 +25,7 @@ export interface SessionEvents extends Pick<EngineEvents, "state" | "line" | "le
 
 export interface CallSession {
   hangUp(): void;
-  /** The page is going away. Sends the finish if it has not arrived yet. */
+  /** The page is going away. */
   leave(): void;
 }
 
@@ -41,24 +39,15 @@ export function startSession(host: SessionHost, mic: AnswerRequest["mic"], on: S
   let seconds = 0;
   let connectedAt = 0;
   let ending: Ending | null = null;
-  let isSaved = false;
+  let isSent = false;
   let cause: "timeout" | null = null;
   const timers: ReturnType<typeof setTimeout>[] = [];
 
-  const send = async () => {
-    if (!ending || isSaved || !isAnswered) return;
+  const send = () => {
+    if (!ending || isSent || !isAnswered) return;
+    isSent = true;
     const { by, outcome } = ending;
-    await host.finish({ by, seconds, ...(outcome && { outcome: outcome as FinishRequest["outcome"] }) });
-    isSaved = true;
-  };
-  const sendUntilSaved = async () => {
-    for (let attempt = 1; !isSaved && attempt <= FINISH_TRIES; attempt++) {
-      try {
-        return await send();
-      } catch {
-        await new Promise((resolve) => setTimeout(resolve, FINISH_AGAIN_MS));
-      }
-    }
+    host.finish({ by, seconds, ...(outcome && { outcome: outcome as FinishRequest["outcome"] }) });
   };
   const close = (how: Ending) => {
     if (ending) return;
@@ -66,7 +55,7 @@ export function startSession(host: SessionHost, mic: AnswerRequest["mic"], on: S
     seconds = connectedAt ? Math.round((Date.now() - connectedAt) / 1000) : 0;
     timers.forEach(clearTimeout);
     on.over(how);
-    void sendUntilSaved();
+    send();
   };
 
   const run = async () => {
@@ -78,7 +67,7 @@ export function startSession(host: SessionHost, mic: AnswerRequest["mic"], on: S
     isAnswered = true;
     for (;;) {
       // Hung up while the answer was on its way. The server has a running call now, so it must hear the end.
-      if (ending) return void sendUntilSaved();
+      if (ending) return send();
       const current = ticket;
       const { maxSeconds } = current;
       engine = host.engineFor(current);
@@ -120,9 +109,8 @@ export function startSession(host: SessionHost, mic: AnswerRequest["mic"], on: S
     leave() {
       // Stopping sends the finish at once, together with what the person has answered so far.
       if (!ending) this.hangUp();
-      else void send().catch(() => {});
       // The reply to the answer may never be read here, but the server may have a running call.
-      if (!isAnswered) void host.finish({ by: "user", seconds: 0 }).catch(() => {});
+      if (!isAnswered) host.finish({ by: "user", seconds: 0 });
     },
   };
 }

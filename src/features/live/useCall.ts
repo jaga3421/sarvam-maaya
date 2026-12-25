@@ -10,6 +10,8 @@ import { unlockSound } from "@/live/sound";
 import { useWakeLock } from "@/live/useWakeLock";
 import { api } from "../api";
 import { problemOf } from "../home/useHome";
+import { sayMoved } from "../home/words";
+import { sendFinish } from "../unsent";
 import { askForMicrophone, letGo, type Microphone } from "./microphone";
 import type { LiveEvent } from "./state";
 
@@ -39,6 +41,7 @@ export function decisionWord(decision: Decision): NonNullable<CallOutcome["decis
 }
 
 interface Options {
+  owner: string;
   /** The call on screen, with its workout as it stands now. */
   call: CallCard | null;
   dispatch: Dispatch<LiveEvent>;
@@ -48,12 +51,13 @@ interface Options {
 }
 
 /** Everything of one call that is not the page: microphone, sound, screen lock, engine, and the one finish. */
-export function useCall({ call, dispatch, reload, meter }: Options) {
+export function useCall({ owner, call, dispatch, reload, meter }: Options) {
   const [talk, setTalk] = useState<Talk>(SILENT);
   const [isBusy, setBusy] = useState(false);
   const session = useRef<CallSession | null>(null);
   const engine = useRef<ScriptedEngine | null>(null);
   const workoutId = useRef("");
+  const asking = useRef<Talk["asking"]>(null);
   const settle = useRef<((result: Answered | null) => void) | null>(null);
   // Made in the tap on Answer and aborted when that call is no longer wanted. Whatever comes back later is let go at once.
   const wanted = useRef<AbortController | null>(null);
@@ -90,28 +94,33 @@ export function useCall({ call, dispatch, reload, meter }: Options) {
   };
 
   /** Opens a question over the call and waits for its answer. */
-  const ask = (asking: "time" | "pain") => new Promise<Answered | null>((resolve) => {
+  const ask = (what: "time" | "pain") => new Promise<Answered | null>((resolve) => {
     settle.current = resolve;
-    update({ asking });
+    asking.current = what;
+    update({ asking: what });
   });
   const answerQuestion = (result: Answered | null) => {
+    asking.current = null;
     update({ asking: null });
     settle.current?.(result);
     settle.current = null;
   };
 
   const act = async (callId: string, effect: Effect): Promise<Answered | null> => {
-    const refresh = async () => {
+    const refresh = async (note?: string) => {
       const status = await api.getCall(callId);
       workoutId.current = status.call.workout.id;
-      dispatch({ type: "refreshed", call: status.call, home: status.home });
+      dispatch({ type: "refreshed", call: status.call, home: status.home, note });
     };
     switch (effect.kind) {
-      case "decide":
-        await api.decide(workoutId.current, effect.decision);
+      case "decide": {
+        const { home, ...result } = await api.decide(workoutId.current, effect.decision);
+        // Another workout had to make room, which the coach does not say.
+        const note = result.shifted || result.dropped ? sayMoved(result, home.timeZone) : undefined;
         // Saved. A failed refresh only leaves the card as it was.
-        await refresh().catch(() => {});
+        await refresh(note).catch(() => {});
         return { decision: decisionWord(effect.decision) };
+      }
       case "pick_time": {
         const answer = await ask("time");
         if (answer) await refresh().catch(() => {});
@@ -136,11 +145,7 @@ export function useCall({ call, dispatch, reload, meter }: Options) {
     session.current = startSession({
       answer: (body) => api.answer(id, body),
       connected: (interactionId) => api.connected(id, { ...(interactionId && { interactionId }) }),
-      finish: async (body) => {
-        const saved = await api.finish(id, body);
-        dispatch({ type: "refreshed", call: saved.call, home: saved.home });
-        return saved;
-      },
+      finish: (body) => sendFinish(owner, id, body, (saved) => dispatch({ type: "refreshed", call: saved.call, home: saved.home })),
       engineFor(ticket) {
         if (ticket.engine !== "scripted") return null;
         engine.current = scriptedEngine({
@@ -181,7 +186,8 @@ export function useCall({ call, dispatch, reload, meter }: Options) {
         session.current = null;
         wanted.current = null;
         setBusy(false);
-        answerQuestion(null);
+        // The time can be up while someone is telling what hurts. That question stays until it is answered.
+        if (asking.current !== "pain") answerQuestion(null);
         // The ring was over before the answer got there, so the server says what to show.
         if (!hasStarted && problem) drop();
         else dispatch({ type: "over", how: by === "network" || by === "error" ? "lost" : "finished" });
@@ -199,6 +205,7 @@ export function useCall({ call, dispatch, reload, meter }: Options) {
       wanted.current = stop;
       const sound = unlockSound();
       const asked = askForMicrophone();
+      answerQuestion(null);
       setBusy(true);
       setTalk(SILENT);
       dispatch({ type: "answered" });

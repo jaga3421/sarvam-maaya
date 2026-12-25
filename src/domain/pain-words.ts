@@ -22,9 +22,13 @@ const CHEST = [
 
 /** Urgent alone. */
 const URGENT = [
-  /(?<![a-z])(?:faint|dizz|breathless|mayakk?am|chakk?ar)[a-z]*/,
-  /(?<![a-z])(?:can ?not|can'?t|could ?not|couldn'?t|unable to|not able to|trouble|difficulty|hard to|struggl[a-z]*)(?![a-z]).{0,25}breath/,
+  /(?<![a-z])(?:faint|dizz|breathless|mayakk?am|chakk?ar|light ?head)[a-z]*/,
+  /(?<![a-z])(?:can ?not|can'?t|could ?not|couldn'?t|unable to|not able to|trouble|difficulty|hard time|struggl[a-z]*)(?![a-z]).{0,25}breath/,
+  // Not over a comma: "hard to do, breathed well" is fine.
+  /(?<![a-z])hard to [^,.;!?]{0,25}breath/,
   /(?<![a-z])(?:short|shortness|out) of breath/,
+  // "Squeeze your chest" is a cue, so these need "in" or a word like it.
+  /(?<![a-z])(?:squeez(?:e|ing)|burn(?:ing)?) (?:(?:feeling|sensation) )?(?:in|inside|across|around|over) (?:(?:of|my|the|whole|entire|middle|cent(?:er|re)|left|right|upper|lower|front|side|part) ){0,6}chest(?! ?press(?!ure))/,
   // Tightness, pressure or heaviness in the chest. Only small words and words for a place may stand between, so
   // "chest up, core tight" stays quiet. "Heavy" needs a verb or a feeling: "went heavy on chest" is about weights.
   /(?<![a-z])chest ?(?:(?:is|was|feels?|felt|feeling|gets?|got|getting|has|had|a|bit|little|some|very|so|really|too) ){0,4}(?:tight|pressure)/,
@@ -33,7 +37,7 @@ const URGENT = [
   /(?<![a-z])breath(?:ing|e)? (?:(?:is|was|feels?|felt|gets?|got|became|getting) )(?:(?:very|so|really|a|bit|too) ){0,3}(?:hard|heavy|tough)/,
   /(?<![a-z])breath(?:ing|e)? ?(?:(?:is|was|feels?|felt|gets?|got|became|very|so|really|a|bit) ){0,3}(?:trouble|difficult|problem|issue)/,
   /(?<![a-z])(?:pass|black)(?:ed|es|ing)?[ -]?out(?![a-z])/,
-  /स(?:ाँ|ां)स.{0,25}(?:नही|तकलीफ|दिक्कत|परेशानी|मुश्किल|फूल)/, /(?<![a-z])saa?ns.{0,25}(?:nahi|takleef|dikkat|phoo?l|fool)/,
+  /स(?:ाँ|ां)स.{0,25}(?:नही|तकलीफ|दिक्कत|परेशानी|मुश्किल|फूल)/, /(?<![a-z])saa?ns.{0,25}(?:nahi|takleef|dikkat|ph(?:oo?|u)l|fool)/,
   /மயக்க/, /மூச்ச/, /चक्कर/,
 ];
 
