@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import { SAMPLE_TICKET } from "@/features/lab/sample-ticket";
+import { readUpdate, readPain } from "@/domain/voice-tools";
+import { existsSync } from "node:fs";
 import { read } from "../boundary/files";
 
 // The dashboard is filled in by hand from these files, so they must agree with each other and with the app.
@@ -34,4 +36,19 @@ it("every tool named in the instructions exists, and holds placeholders only", (
     expect(body.call_token).toBe("{{call_token}}");
     expect(Object.keys(body)).toEqual(expect.arrayContaining(Object.keys(filled_by_the_agent)));
   }
+});
+
+it("every tool has its route, and the bodies hold just the fields that the app reads", () => {
+  const bodies = tools.map(({ curl }) => {
+    const path = curl.match(/YOUR_DOMAIN(\/api\/hooks\/voice\/[\w-]+)'/)![1]!;
+    expect(existsSync(`src/app${path}/route.ts`), path).toBe(true);
+    return JSON.parse(curl.match(/ -d '(.*)'$/)![1]!) as Record<string, string>;
+  });
+  expect(bodies.map((body) => Object.keys(body))).toEqual([
+    ["call_token", "action", "day", "time", "in_minutes"],
+    ["call_token", "area", "urgent"],
+    ["call_token", "interaction_id", "seconds", "decision", "feeling", "pain_area"],
+  ]);
+  expect(readUpdate(bodies[0]!)).toEqual({ decision: { action: "confirm" } });
+  expect(readPain(bodies[1]!)).toEqual({ area: "other", urgent: false });
 });

@@ -18,6 +18,11 @@ const env = {
   INVITE_REQUIRED: "1",
   INVITE_CODE: "test-invite",
   SARVAM_FAKE: "1",
+  SARVAM_ORG_ID: "",
+  SARVAM_WORKSPACE_ID: "",
+  SARVAM_PRE_AGENT_ID: "",
+  SARVAM_PRE_AGENT_VERSION: "",
+  VOICE_HOOK_SECRET: "",
   SARVAM_API_KEY: "",
   sarvam_key: "",
   ENGINE_PRE: "scripted",
@@ -26,6 +31,15 @@ const env = {
   LAB_ENABLED: "1",
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: pushKeys.getPublicKey("base64url"),
   VAPID_PRIVATE_KEY: pushKeys.getPrivateKey("base64url").padStart(43, "A"),
+};
+
+/** A second server from the same build, on the next port, whose first call can go live. The tests play the voice service. */
+const voicePort = port + 1;
+export const VOICE = { origin: `http://localhost:${voicePort}`, hookSecret: "test-only-hook-secret-that-is-long-enough-00000" };
+const voiceEnv = {
+  ...env, APP_ORIGIN: VOICE.origin, ENGINE_PRE: "voice_agent", VOICE_ENABLED: "1", VOICE_BUILD_LIMIT_MINUTES: "5000",
+  VOICE_HOOK_SECRET: VOICE.hookSecret, SARVAM_ORG_ID: "test-org", SARVAM_WORKSPACE_ID: "test-workspace",
+  SARVAM_PRE_AGENT_ID: "test-agent", SARVAM_PRE_AGENT_VERSION: "1",
 };
 
 export default defineConfig({
@@ -43,11 +57,9 @@ export default defineConfig({
     { name: "phone", use: { viewport: { width: 360, height: 740 } } },
     { name: "desktop", use: { viewport: { width: 1280, height: 800 } } },
   ],
-  webServer: {
-    command: `pnpm exec next build && pnpm exec next start --port ${port}`,
-    url: origin,
-    env,
-    timeout: 180_000,
-    reuseExistingServer: false,
-  },
+  // They start in this order, so the second one finds the build.
+  webServer: [
+    { command: `pnpm exec next build && pnpm exec next start --port ${port}`, url: origin, env, timeout: 180_000, reuseExistingServer: false },
+    { command: `pnpm exec next start --port ${voicePort}`, url: VOICE.origin, env: voiceEnv, timeout: 60_000, reuseExistingServer: false },
+  ],
 });

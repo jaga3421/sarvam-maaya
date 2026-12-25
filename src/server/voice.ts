@@ -1,10 +1,81 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { fakeVoiceLinks } from "@/adapters/sarvam/fake";
 import { sarvamVoiceLinks } from "@/adapters/sarvam/voice-link";
+import { DomainError } from "@/domain/errors";
 import type { VoiceLinks } from "@/ports/voice";
-import { getConfig } from "./config";
+import type { VoiceDeps } from "@/services/voice";
+import type { HookBody } from "@/services/voice-hooks";
+import { ConfigError, getConfig, getVoiceConfig, getVoiceHookSecret } from "./config";
+import { getDeps, getStores } from "./container";
+import { empty, json, readBody, route } from "./http";
 
 /** The fake when there is no key to use. */
 export function getVoiceLinks(): VoiceLinks {
   const { sarvamApiKey } = getConfig();
   return sarvamApiKey === null ? fakeVoiceLinks : sarvamVoiceLinks(sarvamApiKey);
 }
+
+/** Null when a setting is missing or wrong. The test page says which one. */
+function setting<T>(read: () => T): T | null {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof ConfigError) return null;
+    throw error;
+  }
+}
+
+const hash = (value: string): string => createHash("sha256").update(value).digest("hex");
+
+const agentFor: VoiceDeps["voice"]["agentFor"] = (kind) => {
+  const { enginePre, voiceEnabled } = getConfig();
+  // The live second call comes with handoff 2.
+  if (kind !== "pre_workout" || enginePre !== "voice_agent") return null;
+  if (!voiceEnabled) return "off";
+  // Without the secret the agent could save nothing that was agreed, so that is no call to offer.
+  const agent = setting(() => getVoiceConfig("pre"));
+  return agent && setting(getVoiceHookSecret) ? { version: agent.agentVersion } : null;
+};
+
+export function getVoiceDeps() {
+  return {
+    ...getDeps(),
+    usage: getStores().usage,
+    tokens: {
+      hash,
+      make() {
+        const value = randomBytes(16).toString("base64url");
+        return { value, hash: hash(value) };
+      },
+    },
+    voice: { agentFor, buildMinutes: getConfig().voiceBuildLimitMinutes },
+  };
+}
+
+/** The largest honest request is a few hundred bytes. */
+const HOOK_BYTES = 4_096;
+
+function isAgent(request: Request): boolean {
+  const secret = setting(getVoiceHookSecret);
+  const given = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+  if (!secret || !given) return false;
+  // Hashed first, so that both sides have one length and the time says nothing.
+  return timingSafeEqual(createHash("sha256").update(given).digest(), createHash("sha256").update(secret).digest());
+}
+
+/** A route that only the voice agent may call. Nothing of the body is read before the secret fits. */
+export const voiceHook = (name: string, work: (deps: ReturnType<typeof getVoiceDeps>, body: HookBody) => Promise<object | void>) =>
+  route({ name, signedIn: false }, async ({ request }) => {
+    if (!isAgent(request)) throw new DomainError("NOT_SIGNED_IN");
+    const bytes = await readBody(request, HOOK_BYTES);
+    let body: unknown;
+    try {
+      body = JSON.parse(bytes.toString("utf8"));
+    } catch {
+      body = null;
+    }
+    // Without an object there is no token either.
+    if (typeof body !== "object" || body === null || Array.isArray(body)) throw new DomainError("NOT_FOUND");
+    const reply = await work(getVoiceDeps(), body as HookBody);
+    return reply ? json(reply) : empty();
+  });

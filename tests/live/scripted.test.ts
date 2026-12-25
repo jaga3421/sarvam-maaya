@@ -147,7 +147,7 @@ it("hanging up ends it once, with what was answered", async () => {
 // The session around an engine.
 
 const saved = {} as FinishSaved;
-function setUpSession(engineFor?: (ticket: CallTicket) => CallEngine | null) {
+function setUpSession(engineFor?: (ticket: CallTicket) => CallEngine | null | Promise<CallEngine | null>) {
   const { engine } = setUp();
   const host = {
     answer: vi.fn(async (_body: { mic: string; fallbackFrom?: string }): Promise<CallTicket> => TICKET),
@@ -263,4 +263,61 @@ it("ends once when its signal is aborted, also before the start", async () => {
   expect(stopped.ended.mock.calls).toEqual([[{ by: "user" }]]);
   expect(before.load).not.toHaveBeenCalled();
   expect(stopped.load).not.toHaveBeenCalled();
+});
+
+const LIVE = { ...TICKET, engine: "voice_agent", agent: {} } as unknown as CallTicket;
+const liveEngine = () => {
+  const engine: CallEngine = {
+    kind: "voice_agent", setMuted() {}, stop: async () => {},
+    start: vi.fn(async (_ticket, on, signal) => {
+      on.connected("interaction-1");
+      signal.addEventListener("abort", () => on.ended({ by: "user" }));
+    }),
+  };
+  return engine;
+};
+
+it.each(["hangUp", "leave"] as const)("%s while the voice file loads: the call ends at once and never begins", async (way) => {
+  const engine = liveEngine();
+  let arrive = () => {};
+  const { host, on, start } = setUpSession(() => new Promise((resolve) => (arrive = () => resolve(engine))));
+  host.answer.mockResolvedValue(LIVE);
+  const session = start();
+  await pass(0);
+  session[way]();
+  expect(on.over.mock.calls).toEqual([[{ by: "user" }]]);
+  expect(host.finish).toHaveBeenCalledWith({ by: "user", seconds: 0 });
+  arrive();
+  await pass(1_000);
+  expect(engine.start).not.toHaveBeenCalled();
+  expect(host.answer).toHaveBeenCalledTimes(1);
+  expect(on.live).not.toHaveBeenCalled();
+});
+
+it("a voice file that cannot load leads to the script, and with no connection at all to an end", async () => {
+  const { engine } = setUp();
+  const load = (ticket: CallTicket) => (ticket.engine === "voice_agent" ? Promise.reject(new Error("offline")) : engine);
+  const online = setUpSession(load);
+  online.host.answer.mockResolvedValueOnce(LIVE);
+  online.start();
+  await pass(0);
+  expect(online.host.answer).toHaveBeenLastCalledWith({ mic: "granted", fallbackFrom: "voice_agent" });
+  expect(online.on.live).toHaveBeenCalledTimes(1);
+
+  const offline = setUpSession(load);
+  offline.host.answer.mockResolvedValueOnce(LIVE).mockRejectedValue({ retryable: true });
+  offline.start();
+  await pass(0);
+  expect(offline.on.over.mock.calls).toEqual([[{ by: "error", problem: { retryable: true } }]]);
+  expect(offline.host.finish).toHaveBeenCalledWith({ by: "error", seconds: 0 });
+});
+
+it("what the person told on the screen goes with the end of a live call", async () => {
+  const { host, start } = setUpSession(() => liveEngine());
+  host.answer.mockResolvedValue(LIVE);
+  const session = start();
+  await pass(2_000);
+  const told = { pain: { area: "knee", urgent: true }, source: "taps" } as const;
+  session.hangUp(told);
+  expect(host.finish.mock.calls).toEqual([[{ by: "user", seconds: 2, outcome: told }]]);
 });

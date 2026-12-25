@@ -3,7 +3,7 @@ import type {
   SpeechRequest,
 } from "@/contracts/calls";
 import type { Script } from "@/contracts/script";
-import { answerCall, connectCall, finishCall, putOff } from "@/domain/answered";
+import { answerCall, connectCall, finishCall, minutesUsed, putOff } from "@/domain/answered";
 import { DomainError } from "@/domain/errors";
 import { buildFacts, raisedMistake } from "@/domain/facts";
 import { LIMITS } from "@/domain/limits";
@@ -11,11 +11,13 @@ import { mistakeTopic } from "@/domain/progress";
 import { buildScript } from "@/domain/script/build";
 import type { PlainLine } from "@/domain/script/types";
 import { sayWhen } from "@/domain/time";
+import { voiceWords } from "@/domain/voice-ticket";
 import type { Call, Id, Instant, UserDoc } from "@/domain/types";
 import type { RateStore } from "@/ports/rate";
 import type { Speech } from "@/ports/speech";
 import type { Actor } from "@/ports/store";
 import { change, type Deps } from "./deps";
+import { chooseEngine, type VoiceDeps } from "./voice";
 import { callCard, homeView, needProfile, workoutView } from "./views";
 
 export interface LineSigner {
@@ -49,31 +51,76 @@ export const respond = (deps: Deps, actor: Actor, { callId, choice }: { callId: 
     return { doc: next, result: { when, moved, home: homeView(next, ctx.now) } };
   });
 
-/** Every call runs by taps until the live coach is added here. That needs no microphone and no minutes, so it always works. */
-export const answer = (
-  deps: Deps & { lines: LineSigner }, actor: Actor, { callId, fallbackFrom }: { callId: Id } & AnswerRequest,
-): Promise<CallTicket> =>
-  change(deps, actor, (doc, ctx) => {
-    const { doc: next, result: call } = answerCall(doc, ctx, { callId, engine: "scripted", fallbackFrom });
-    const workout = doc.workouts.find((item) => item.id === call.workoutId);
-    const mistake = workout && raisedMistake(doc, workout);
-    const script = buildScript(call, buildFacts(doc, ctx, call), mistake ? mistakeTopic(mistake) : "");
-    const signed = ({ lang, display, speech }: PlainLine): Line => ({ lang, display, speech, sig: deps.lines.sign({ lang, speech }) });
-    const ready: Script = { ...script, steps: script.steps.map((step) => ({ ...step, say: step.say.map(signed) })) };
-    const minutes = call.kind === "post_workout" ? LIMITS.minutesPostCall : LIMITS.minutesPreCall;
-    return { doc: next, result: { callId, kind: call.kind, maxSeconds: minutes * 60, engine: "scripted", script: ready } };
+/**
+ * Answers a ring with a live call if one is possible, else with the script, which always is. So voice can never be a
+ * reason for a refusal. The minutes are reserved before the call is saved, and given back when it does not go live.
+ */
+export async function answer(
+  deps: Deps & VoiceDeps & { lines: LineSigner }, actor: Actor, { callId, mic, fallbackFrom }: { callId: Id } & AnswerRequest,
+): Promise<CallTicket> {
+  const before = await change(deps, actor, (doc, ctx) => {
+    const { timeZone } = needProfile(doc);
+    const was = doc.calls.find((item) => item.id === callId)?.engine;
+    // Refuses here what can no longer be answered, so nothing is reserved for it. This is not saved.
+    const { result: call } = answerCall(doc, ctx, { callId, engine: "scripted", fallbackFrom });
+    return { doc, result: { kind: call.kind, timeZone, was } };
   });
+  const { version, reason } = await chooseEngine(deps, actor, { ...before, callId, mic, fallbackFrom });
+  const token = version === undefined ? null : deps.tokens.make();
+  try {
+    // Linked first: a token without its call opens nothing, but a call whose token is unknown could save nothing.
+    if (token) await deps.store.linkToken(token.hash, { userId: actor.userId, callId }, LIMITS.callTokenMinutes * 60);
+    const ticket = await change<CallTicket>(deps, actor, (doc, ctx) => {
+      const { doc: next, result: call } = answerCall(doc, ctx, {
+        callId, engine: token ? "voice_agent" : "scripted", fallbackFrom, ...(token && { tokenHash: token.hash }),
+      });
+      const facts = buildFacts(doc, ctx, call);
+      const minutes = call.kind === "post_workout" ? LIMITS.minutesPostCall : LIMITS.minutesPreCall;
+      const shared = { callId, kind: call.kind, maxSeconds: minutes * 60 };
+      if (token && version !== undefined && call.engine === "voice_agent") {
+        const agent = {
+          slot: "pre" as const, version, userIdentifier: callId, callToken: token.value, ...voiceWords(facts, needProfile(doc).language.code),
+        };
+        return { doc: next, result: { ...shared, engine: "voice_agent" as const, agent } };
+      }
+      const workout = doc.workouts.find((item) => item.id === call.workoutId);
+      const mistake = workout && raisedMistake(doc, workout);
+      const script = buildScript(call, facts, mistake ? mistakeTopic(mistake) : "");
+      const signed = ({ lang, display, speech }: PlainLine): Line => ({ lang, display, speech, sig: deps.lines.sign({ lang, speech }) });
+      const ready: Script = { ...script, steps: script.steps.map((step) => ({ ...step, say: step.say.map(signed) })) };
+      return { doc: next, result: { ...shared, ...(reason && { fallbackReason: reason }), engine: "scripted" as const, script: ready } };
+    });
+    if (ticket.engine === "scripted" && (token || before.was === "voice_agent")) await deps.usage.settle(callId, 0);
+    return ticket;
+  } catch (error) {
+    // Another answer may have won in the meantime. Its live call keeps the minutes.
+    const isLive = await change(deps, actor, (doc) => ({
+      doc, result: doc.calls.some((call) => call.id === callId && call.state === "in_call" && call.engine === "voice_agent"),
+    })).catch(() => true);
+    if (token && !isLive) await deps.usage.settle(callId, 0);
+    throw error;
+  }
+}
 
 export const connected = (deps: Deps, actor: Actor, input: { callId: Id } & ConnectedRequest): Promise<void> =>
   change(deps, actor, (doc, ctx) => ({ doc: connectCall(doc, ctx, input), result: undefined }));
 
 /** The transcript is not read or kept yet. */
-export const finish = (deps: Deps, actor: Actor, { callId, by, outcome }: { callId: Id } & FinishRequest): Promise<FinishSaved> =>
-  change(deps, actor, (doc, ctx) => {
+export async function finish(
+  deps: Deps & VoiceDeps, actor: Actor, { callId, by, seconds, outcome }: { callId: Id } & FinishRequest,
+): Promise<FinishSaved> {
+  const { minutes, ...saved } = await change(deps, actor, (doc, ctx) => {
     needProfile(doc);
     const { doc: next, result: call } = finishCall(doc, ctx, { callId, by, outcome });
-    return { doc: next, result: { call: cardOf(next, call, ctx.now), home: homeView(next, ctx.now) } };
+    return { doc: next, result: {
+      call: cardOf(next, call, ctx.now), home: homeView(next, ctx.now),
+      minutes: call.engine === "voice_agent" ? minutesUsed(call, seconds) : null,
+    } };
   });
+  // Only the first settling counts, so a repeat is harmless.
+  if (minutes !== null) await deps.usage.settle(callId, minutes);
+  return saved;
+}
 
 /** Speaks one line of a running call. Only lines that our server wrote, or this would be free speech for anyone. */
 export async function speech(

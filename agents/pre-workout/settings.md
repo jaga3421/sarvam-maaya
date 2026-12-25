@@ -99,7 +99,9 @@ The docs do not say whether the second nudge's seconds count from the first nudg
 
 ## 6. Tools
 
-The addresses in `tools.json` do not exist in the app yet. They come with a later issue. For the first voice test you can add the tools now and hear "I could not save that. You can change it in the app.", or add them later and accept that nothing can be saved. Both are fine for that test.
+The app answers at the three addresses in `tools.json`. It accepts a request only with the right secret and the token of a running call. The first voice test (T1) belongs to no call, so there every tool fails and you hear "I could not save that. You can change it in the app." That is right. The second test (T2) saves for real.
+
+If you change a field name here, the app no longer understands it. The fields and the answers are fixed.
 
 1. Make the secret that proves to the app that a request comes from this agent.
    1. In your own terminal, run `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`. It prints 32 random bytes as 43 letters, digits, `-` and `_`.
@@ -132,6 +134,16 @@ The addresses in `tools.json` do not exist in the app yet. They come with a late
 
 3. Put them in the site's environment settings on Vercel, and in `.env.local` for a local run. Set `LAB_ENABLED=1` too, and leave `SARVAM_FAKE` empty. Then deploy again, or restart the local server.
 4. Open `/app/lab/voice` on the phone. It lists by name anything that is still missing.
+5. After T1 has passed, let real calls go live: set `ENGINE_PRE=voice_agent` and `VOICE_ENABLED=1`, and deploy again. Then run T2 on the same page. To switch every live call off at once, set `VOICE_ENABLED=0`: people then get the short scripted call.
+
+| Limit | Value |
+|---|---|
+| One call | 3 minutes |
+| One person a day | 10 minutes, so three calls |
+| At the same moment | 4 calls |
+| The whole app, until it is changed | 190 minutes, or `VOICE_BUILD_LIMIT_MINUTES` |
+
+Over a limit, and while any value from the table above is missing, the scripted call takes over. Nobody sees an error.
 
 The API docs accept an ID either as a short name or as a UUID. They do not say this for the address that opens a web call **[check]**. If the test says the voice service did not answer, try the other form.
 

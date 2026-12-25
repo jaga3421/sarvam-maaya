@@ -38,7 +38,7 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
   const call = "call" in state ? state.call : state.view === "log" ? (state.after ?? null) : null;
   const meter = useRef<HTMLDivElement>(null);
   const reload = () => void load(call?.id ?? null);
-  const { talk, answer, choose, hangUp, answerQuestion } = useCall({ owner, call, dispatch, reload, meter });
+  const { talk, answer, choose, hurts, toggleMute, hangUp, answerQuestion } = useCall({ owner, call, dispatch, reload, meter });
   const [pain, setPain] = useState<Pain | null>(null);
   const [stoppedCall, setStoppedCall] = useState<Id | null>(null);
 
@@ -136,7 +136,10 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
       case "call":
         return (
           <>
-            <CallView call={state.call} news={state.news} talk={talk} meter={meter} onChoose={choose} onHangUp={hangUp} />
+            <CallView
+              call={state.call} news={state.news} talk={talk} meter={meter}
+              onChoose={choose} onHurts={() => void hurts()} onMute={toggleMute} onHangUp={hangUp}
+            />
             <Sheet keepHistory open={talk.asking === "time"} title="Later today" onClose={() => answerQuestion(null)}>
               {talk.asking === "time" && (
                 <PickTime workoutId={state.call.workout.id} onSaved={(decision) => answerQuestion({ decision: decisionWord(decision) })} />

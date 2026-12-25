@@ -1,47 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { fakeSarvam, watchMicrophones } from "./sarvam";
 
 // The real voice SDK runs here against a made-up server. Chrome plays a beep as the microphone.
 test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
-
-const SOCKET = "wss://voice.test/socket?ticket=opens-one-call";
 
 test.beforeEach(async ({ context, baseURL }) => {
   const reply = await context.request.post("/api/v1/invite", { data: { code: "test-invite" }, headers: { origin: baseURL! } });
   expect(reply.status()).toBe(204);
 });
-
-/** Half a second of a quiet tone, as the 16-bit sound that the agent sends. */
-function sound(): string {
-  const samples = Int16Array.from({ length: 8_000 }, (_, i) => Math.round(4_000 * Math.sin(i / 8)));
-  return Buffer.from(samples.buffer).toString("base64");
-}
-
-/** Stands in for Sarvam. Returns what the page sent, and a way to speak for the agent. */
-async function fakeSarvam(page: Page) {
-  const headers: Record<string, string>[] = [];
-  const messages: Record<string, unknown>[] = [];
-  let send: (message: Record<string, unknown>) => void = () => {};
-  let drop = () => {};
-  await page.route("**/api/voice-link/**", (route) => {
-    headers.push(route.request().headers());
-    return route.fulfill({ json: { url: SOCKET, reference_id: "ref-1" } });
-  });
-  await page.routeWebSocket(/voice\.test/, (socket) => {
-    send = (message) => socket.send(JSON.stringify(message));
-    drop = () => void socket.close({ code: 1011, reason: "gone" });
-    socket.onMessage((text) => {
-      const message = JSON.parse(String(text)) as Record<string, unknown>;
-      messages.push(message);
-      if (message.type !== "client.action.interaction_start") return;
-      send({ type: "server.action.interaction_connected", interaction_id: "interaction-1", reference_id: "ref-1" });
-      send({ type: "server.event.transcription", role: "bot", content: "Hi Asha, ready?" });
-      send({ type: "server.media.audio_chunk", audio_base64: sound(), status: "pending" });
-      send({ type: "server.media.audio_chunk", status: "completed" });
-    });
-  });
-  return { headers, messages, send: (message: Record<string, unknown>) => send(message), drop: () => drop() };
-}
 
 const result = (page: Page) => page.locator("pre");
 
@@ -139,23 +106,6 @@ test("the microphone page records, plays and asks twice", async ({ page }) => {
   expect(text).toMatch(/Round 2: allowed/);
   expect(text).toContain("Heard the recording: yes");
 });
-
-/** Remembers every microphone the page opens. Gives the number of those that are on. */
-async function watchMicrophones(page: Page) {
-  await page.addInitScript(() => {
-    const opened: MediaStreamTrack[] = [];
-    const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-    navigator.mediaDevices.getUserMedia = async (wanted) => {
-      const stream = await ask(wanted);
-      opened.push(...stream.getTracks());
-      return stream;
-    };
-    Object.assign(window, { microphones: opened });
-  });
-  const count = (state: string) => page.evaluate((state) =>
-    (window as unknown as { microphones: MediaStreamTrack[] }).microphones.filter((track) => !state || track.readyState === state).length, state);
-  return { on: () => count("live"), opened: () => count("") };
-}
 
 test("leaving while the voice files load starts no call and leaves no microphone on", async ({ page }) => {
   const sarvam = await fakeSarvam(page);

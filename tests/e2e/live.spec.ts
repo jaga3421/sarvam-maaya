@@ -66,8 +66,12 @@ for (const [way, act] of [["tap", (page: Page, name: string) => button(page, nam
       const [address, length] = await page.evaluate(() => [location.href, history.length]);
 
       await expect(heading(page, "Coach is calling")).toBeVisible();
+      await page.evaluate(() => {
+        navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(window, { wasAsked: true }));
+      });
       await expect(page.getByText(/^Before your workout, to/)).toBeVisible();
-      await expect(page.getByText("Uses your microphone.")).toBeVisible();
+      // A scripted call never listens, so nobody is asked.
+      await expect(page.getByText("Uses your microphone.")).toBeHidden();
       await act(page, "Answer");
       await expect(page.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible();
       await expect(page.getByText("One thing to work on: Lower your chest until your elbows are well bent.")).toBeVisible({ timeout: 20_000 });
@@ -80,6 +84,7 @@ for (const [way, act] of [["tap", (page: Page, name: string) => button(page, nam
 
       expect(await page.evaluate(() => [location.href, history.length])).toEqual([address, length]);
       expect(finishes).toHaveLength(1);
+      expect(await page.evaluate(() => "wasAsked" in window)).toBe(false);
       expect(spoken.length).toBe(6);
       expect(new Set(spoken)).toEqual(new Set([sound === "with sound" ? 200 : 502]));
       const { call } = await read<{ call: CallCard }>(page, `/calls/${id}`);
@@ -173,43 +178,6 @@ test("a failed save keeps the question open, and a dropped page finishes the cal
   await expect.poll(async () => (await read<{ call: CallCard }>(page, `/calls/${id}`)).call.state).toBe("completed");
 });
 
-/** A microphone that opens only when the test says so, and counts how many are open. */
-const slowMicrophone = (page: Page) => page.addInitScript(() => {
-  const state = { asked: 0, open: 0, allow: () => {} };
-  Object.assign(window, { testMic: state });
-  navigator.mediaDevices.getUserMedia = () => {
-    state.asked++;
-    return new Promise((resolve) => (state.allow = () => {
-      state.open++;
-      resolve({ getTracks: () => [{ stop: () => state.open-- }] } as unknown as MediaStream);
-    }));
-  };
-});
-type TestMic = { testMic: { asked: number; open: number; allow: () => void } };
-const openMicrophones = (page: Page) => page.evaluate(() => (window as unknown as TestMic).testMic.open);
-const allow = (page: Page) => page.evaluate(() => (window as unknown as TestMic).testMic.allow());
-
-test("going back while the microphone question is open leaves nothing on", async ({ page }) => {
-  await slowMicrophone(page);
-  await signIn(page);
-  const id = await ring(page);
-  const answers: string[] = [];
-  page.on("request", (request) => void (request.url().endsWith("/answer") && answers.push(request.url())));
-  await page.goto("/app/home");
-  await page.getByRole("link", { name: "Answer" }).click();
-  await button(page, "Answer").dblclick();
-  await expect(heading(page, "Connecting to your coach…")).toBeVisible();
-  expect(await page.evaluate(() => (window as unknown as TestMic).testMic.asked)).toBe(1);
-  // The router keeps the same page alive here, so nothing but our own clean-up can help.
-  await page.goBack();
-  await expect(page.getByText("Hi Asha")).toBeVisible();
-  await allow(page);
-  await expect.poll(() => openMicrophones(page)).toBe(0);
-  await page.waitForTimeout(500);
-  expect(answers).toEqual([]);
-  expect((await read<{ call: CallCard }>(page, `/calls/${id}`)).call.state).toBe("ringing");
-});
-
 test("going back during a call ends it, and the coach falls silent", async ({ page }) => {
   await page.addInitScript(() => {
     const real = AudioBufferSourceNode.prototype.start;
@@ -232,24 +200,6 @@ test("going back during a call ends it, and the coach falls silent", async ({ pa
   await page.waitForTimeout(3_000);
   expect(await starts()).toBe(before);
   expect((await read<{ call: CallCard }>(page, `/calls/${id}`)).call.state).toBe("completed");
-});
-
-test("losing the connection while answering says so, lets the microphone go, and can be tried again", async ({ page, context }) => {
-  await slowMicrophone(page);
-  await signIn(page);
-  await page.goto(`/app/live?call=${await ring(page)}`);
-  await button(page, "Answer").click();
-  await context.setOffline(true);
-  await allow(page);
-  await expect(heading(page, "We could not load this page.")).toBeVisible({ timeout: 15_000 });
-  expect(await openMicrophones(page)).toBe(0);
-  await context.setOffline(false);
-  await page.getByRole("button", { name: "Try again" }).click();
-  await button(page, "Answer").click();
-  await allow(page);
-  await expect(page.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible();
-  // The scripted coach does not listen.
-  expect(await openMicrophones(page)).toBe(0);
 });
 
 test("something hurts ends the call with the fixed words", async ({ page }) => {

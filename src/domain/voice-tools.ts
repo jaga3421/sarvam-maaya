@@ -1,0 +1,171 @@
+import { mergeOutcome } from './answered';
+import { currentWorkout } from './calls';
+import type { Ctx } from './ctx';
+import { DomainError } from './errors';
+import { LIMITS } from './limits';
+import { painWords } from './pain-words';
+import { reportPain } from './safety';
+import { applyDecision, type Decision, type DecisionResult } from './schedule';
+import { addMinutes, sayWhen } from './time';
+import type { BodyArea, Call, CallEvent, CallOutcome, Id, UserDoc } from './types';
+
+// What the voice agent may do during a call. A language model fills these values in, so nothing in them is trusted.
+
+const AREAS: readonly string[] = ['neck', 'shoulder', 'elbow', 'wrist', 'back', 'hip', 'knee', 'ankle', 'other'] satisfies BodyArea[];
+const isArea = (text: string): text is BodyArea => AREAS.includes(text);
+const MAX_VALUE = 200;
+const MAX_FEELING = 120;
+
+/** Trimmed and in lower case. Nothing, "null" and "none" are all empty. */
+export function clean(value: unknown): string {
+  if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') return '';
+  const text = String(value).slice(0, MAX_VALUE).trim().toLowerCase();
+  return text === 'null' || text === 'none' ? '' : text;
+}
+
+export interface ToolReply { ok: boolean; say: string; start: string }
+const refuse = (say: string): ToolReply => ({ ok: false, say, start: '' });
+const NOT_CLEAR = 'I did not get the time. Ask for the day and the time.';
+
+export interface UpdateInput { action?: unknown; day?: unknown; time?: unknown; in_minutes?: unknown }
+
+/** The decision, or what the agent should say to get one. */
+export function readUpdate(input: UpdateInput): { decision: Decision } | { ask: string } {
+  const [action, day, given, minutes] = [clean(input.action), clean(input.day), clean(input.time), clean(input.in_minutes)];
+  if (action === 'confirm' || action === 'skip') return { decision: { action } };
+  if (action !== 'move') return { ask: NOT_CLEAR };
+  if (minutes) {
+    const inMinutes = /^\d{1,6}$/.test(minutes) ? Number(minutes) : 0;
+    return inMinutes > 0 ? { decision: { action, to: { inMinutes } } } : { ask: NOT_CLEAR };
+  }
+  if (day !== '' && day !== 'today' && day !== 'tomorrow') return { ask: NOT_CLEAR };
+  if (!given) {
+    if (day === 'tomorrow') return { decision: { action, to: { day } } };
+    return { ask: day === 'today' ? 'Ask what time today.' : NOT_CLEAR };
+  }
+  const time = given.padStart(5, '0');
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) return { ask: NOT_CLEAR };
+  return { decision: { action, to: { day: day || 'today', time } } };
+}
+
+const dayIn = (when: string): string => when.split(' at ')[0]!;
+
+function sayDecided(action: Decision['action'], { when, shifted, dropped }: DecisionResult): ToolReply {
+  if (action === 'skip') return { ok: true, say: `Saved. No workout ${dayIn(when)}.`, start: '' };
+  if (action === 'confirm') return { ok: true, say: `Saved. The workout stays ${when}.`, start: when };
+  const other = shifted ? ` The one planned for ${dayIn(when)} moves to ${dayIn(shifted.when)}.`
+    : dropped ? ` No other day was free for the one planned for ${dayIn(when)}, so that one is skipped.` : '';
+  return { ok: true, say: `Saved. The workout is ${when}.${other}`, start: when };
+}
+
+/** What the agent should say about a refusal, or null when this is no matter for a conversation. */
+export function sayRefused(error: unknown, decision: Decision): ToolReply | null {
+  if (!(error instanceof DomainError)) return null;
+  switch (error.code) {
+    case 'TIME_PAST': {
+      const { suggestion } = error.details ?? {};
+      return refuse(`That time has already passed. ${typeof suggestion === 'string' ? `Suggest ${suggestion}.` : 'Ask for a new time.'}`);
+    }
+    case 'TIME_RANGE': {
+      const isSoon = decision.action === 'move' && 'inMinutes' in decision.to && decision.to.inMinutes < LIMITS.minLeadMinutes;
+      return refuse(isSoon ? `That is too soon. Offer a time at least ${LIMITS.minLeadMinutes} minutes from now.` : 'That is too far away. Offer today or tomorrow.');
+    }
+    case 'WORKOUT_CLOSED':
+      return refuse('This workout is already closed. It can be changed in the app.');
+    case 'CONFLICT':
+      return refuse('I could not save that. You can change it in the app.');
+    default:
+      return null;
+  }
+}
+
+/**
+ * The call a token belongs to. Everything that does not fit is NOT_FOUND, so an answer never tells which part was
+ * wrong. A new answer gives the call a new token, and stepping down to the script takes it away.
+ */
+export function callOfToken(doc: UserDoc, ctx: Ctx, { callId, hash, orClosed }: { callId: Id; hash: string; orClosed?: boolean }): Call {
+  const call = doc.calls.find((item) => item.id === callId);
+  const isValid = call?.tokenHash === hash && !!call.tokenExpiresAt && call.tokenExpiresAt > ctx.now;
+  const isRunning = call?.state === 'in_call';
+  const hasJustClosed = !!orClosed && (call?.state === 'completed' || call?.state === 'failed')
+    && !!call.endedAt && addMinutes(call.endedAt, LIMITS.callTokenMinutes) > ctx.now;
+  if (!call || !isValid || !(isRunning || hasJustClosed)) throw new DomainError('NOT_FOUND');
+  return call;
+}
+
+type Action = Exclude<CallEvent['action'], 'link'>;
+type Worked<T> = { doc: UserDoc; response: T; outcome?: CallOutcome };
+
+/**
+ * Runs a tool once. The same request straight after itself gets the saved reply and changes nothing. Only the latest
+ * one counts: "4 PM", then "5 PM", then "4 PM" again must end at 4.
+ */
+function once<T extends object>(doc: UserDoc, ctx: Ctx, call: Call, action: Action, key: string, work: () => Worked<T>): { doc: UserDoc; result: T } {
+  const latest = call.events.findLast((event) => event.action === action);
+  if (latest?.key === key) return { doc, result: latest.response as T };
+  const { doc: next, response, outcome } = work();
+  const event: CallEvent = { at: ctx.now, action, key, response: response as Record<string, unknown> };
+  return {
+    doc: { ...next, calls: next.calls.map((item) => (item.id === call.id
+      ? { ...item, ...(outcome && { outcome }), events: [...item.events, event] } : item)) },
+    result: response,
+  };
+}
+
+export function updateByVoice(doc: UserDoc, ctx: Ctx, call: Call, decision: Decision): { doc: UserDoc; result: ToolReply } {
+  return once(doc, ctx, call, 'update_workout', JSON.stringify(decision), () => {
+    // Moving to another day makes a copy, so the call may be about a newer workout than the one it began with.
+    const workout = currentWorkout(doc, call.workoutId);
+    if (!workout) throw new DomainError('NOT_FOUND');
+    const { doc: next, result } = applyDecision(doc, ctx, { workoutId: workout.id, decision });
+    const word = decision.action === 'confirm' ? 'confirmed' : decision.action === 'skip' ? 'skipped'
+      : dayIn(sayWhen(result.startAt, ctx.now, doc.profile!.timeZone)) === 'today' ? 'later_today' : 'tomorrow';
+    return {
+      doc: next, response: sayDecided(decision.action, result),
+      outcome: { ...call.outcome, decision: word, source: 'tool' },
+    };
+  });
+}
+
+/** An unknown place becomes "other". Words such as "chest" are urgent whatever the agent thought. */
+export function readPain(input: { area?: unknown; urgent?: unknown }): { area: BodyArea; urgent: boolean } {
+  const place = clean(input.area);
+  const urgent = ['yes', 'true', '1', 'urgent'].includes(clean(input.urgent)) || painWords(`${place} pain`)?.urgent === true;
+  return { area: isArea(place) ? place : 'other', urgent };
+}
+
+export function painByVoice(
+  doc: UserDoc, ctx: Ctx, call: Call, pain: { area: BodyArea; urgent: boolean },
+): { doc: UserDoc; result: { ok: boolean; say: string } } {
+  return once(doc, ctx, call, 'report_pain', `${pain.area}:${pain.urgent}`, () => {
+    const { doc: next, result } = reportPain(doc, ctx, { ...pain, source: 'call' });
+    return {
+      doc: next, response: { ok: true, say: result.text },
+      outcome: { ...mergeOutcome(call.outcome, { pain, source: 'tool' }), source: 'tool' },
+    };
+  });
+}
+
+export interface EndedInput { interaction_id?: unknown; decision?: unknown; feeling?: unknown; pain_area?: unknown }
+
+/** What the agent noted after the call. It only fills gaps, and never moves a workout. */
+export function endedByVoice(doc: UserDoc, ctx: Ctx, call: Call, input: EndedInput): UserDoc {
+  const word = clean(input.decision);
+  const decision = (['confirmed', 'later_today', 'tomorrow', 'skipped'] as const).find((item) => item === word);
+  const note = clean(input.feeling).replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').slice(0, MAX_FEELING);
+  const place = clean(input.pain_area);
+  const pain = isArea(place) ? { area: place, urgent: false } : undefined;
+  const interactionId = typeof input.interaction_id === 'string' ? input.interaction_id.trim() : '';
+
+  return once(doc, ctx, call, 'call_ended', JSON.stringify([decision, note, pain?.area]), () => {
+    const isNew = pain && !call.outcome?.pain && !call.events.some((event) => event.action === 'report_pain');
+    const next = isNew ? reportPain(doc, ctx, { ...pain, source: 'call' }).doc : doc;
+    const told = decision || note || pain;
+    const withId = !call.interactionId && interactionId && interactionId.length <= MAX_VALUE
+      ? { ...next, calls: next.calls.map((item) => (item.id === call.id ? { ...item, interactionId } : item)) } : next;
+    return {
+      doc: withId, response: {},
+      ...(told && { outcome: mergeOutcome(call.outcome, { ...(decision && { decision }), ...(note && { note }), ...(pain && { pain }), source: 'hook' }) }),
+    };
+  }).doc;
+}

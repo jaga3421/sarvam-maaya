@@ -29,6 +29,9 @@ export async function askForMicrophone(): Promise<Microphone> {
   }
 }
 
+/** For a call that cannot go live: nobody is asked for a microphone that would not be used. */
+export const NOT_ASKED: Microphone = { state: "not_asked", stream: null };
+
 export const letGo = ({ stream }: Microphone): void => {
   if (stream) stopAll(stream);
 };

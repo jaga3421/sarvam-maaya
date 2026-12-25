@@ -1,0 +1,48 @@
+import type { Ctx } from "@/domain/ctx";
+import { DomainError } from "@/domain/errors";
+import type { Call, UserDoc } from "@/domain/types";
+import {
+  callOfToken, endedByVoice, painByVoice, readPain, readUpdate, sayRefused, type ToolReply, updateByVoice,
+} from "@/domain/voice-tools";
+import { change, type Deps } from "./deps";
+import type { VoiceDeps } from "./voice";
+
+/** What the voice agent sent. Only the names below are ever read, so a user ID in it means nothing. */
+export type HookBody = Record<string, unknown>;
+
+const MAX_TOKEN = 100;
+
+/** Finds the person through the token alone, then runs the rule on that one call. */
+async function onCall<T>(
+  deps: Deps & VoiceDeps, body: HookBody, rule: (doc: UserDoc, ctx: Ctx, call: Call) => { doc: UserDoc; result: T }, orClosed = false,
+): Promise<T> {
+  const token = body.call_token;
+  if (typeof token !== "string" || !token || token.length > MAX_TOKEN) throw new DomainError("NOT_FOUND");
+  const hash = deps.tokens.hash(token);
+  const found = await deps.store.findByToken(hash);
+  if (!found) throw new DomainError("NOT_FOUND");
+  return change(deps, { kind: "system", userId: found.userId, reason: "voice_hook" }, (doc, ctx) =>
+    rule(doc, ctx, callOfToken(doc, ctx, { callId: found.callId, hash, orClosed })));
+}
+
+/** A refusal is a normal reply, because the agent has to say it. */
+export async function updateWorkout(deps: Deps & VoiceDeps, body: HookBody): Promise<ToolReply> {
+  const read = readUpdate(body);
+  if ("ask" in read) {
+    return onCall(deps, body, (doc) => ({ doc, result: { ok: false, say: read.ask, start: "" } }));
+  }
+  try {
+    return await onCall(deps, body, (doc, ctx, call) => updateByVoice(doc, ctx, call, read.decision));
+  } catch (error) {
+    const reply = sayRefused(error, read.decision);
+    if (reply) return reply;
+    throw error;
+  }
+}
+
+export const reportPain = (deps: Deps & VoiceDeps, body: HookBody): Promise<{ ok: boolean; say: string }> =>
+  onCall(deps, body, (doc, ctx, call) => painByVoice(doc, ctx, call, readPain(body)));
+
+/** Often arrives after the page has closed the call. */
+export const callEnded = (deps: Deps & VoiceDeps, body: HookBody): Promise<void> =>
+  onCall(deps, body, (doc, ctx, call) => ({ doc: endedByVoice(doc, ctx, call, body), result: undefined }), true);

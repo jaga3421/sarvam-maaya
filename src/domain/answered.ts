@@ -47,24 +47,28 @@ export function putOff(
 
 /**
  * Turns a ringing call into a running one. The same answer sent twice, or a step down from an engine that did not
- * start, gets the running call again. Everything else is CALL_CLOSED.
+ * start, gets the running call again. Everything else is CALL_CLOSED. Once a call runs by script it stays there.
+ * `tokenHash` is for the live engine: each answer replaces the token, and the script has none.
  */
 export function answerCall(
-  doc: UserDoc, ctx: Ctx, { callId, engine, fallbackFrom }: { callId: Id; engine: EngineKind; fallbackFrom?: EngineKind },
+  doc: UserDoc, ctx: Ctx,
+  { callId, engine, fallbackFrom, tokenHash }: { callId: Id; engine: EngineKind; fallbackFrom?: EngineKind; tokenHash?: string },
 ): { doc: UserDoc; result: Call } {
   const call = find(doc, callId);
+  const token = tokenHash && { tokenHash, tokenExpiresAt: addMinutes(ctx.now, LIMITS.callTokenMinutes) };
   if (call.state === 'in_call' && !call.connectedAt) {
     const isRepeat = !!call.answeredAt && addSeconds(call.answeredAt, REPEAT_SECONDS) > ctx.now;
     if (!fallbackFrom && !isRepeat) throw new DomainError('CALL_CLOSED', { from: call.state, to: 'in_call' });
-    if (call.engine === engine) return { doc, result: call };
-    const result: Call = { ...call, engine };
+    if (call.engine === 'scripted') return { doc, result: call };
+    const { tokenHash: _, tokenExpiresAt: __, ...rest } = call;
+    const result: Call = { ...rest, engine, ...token };
     return { doc: replace(doc, result), result };
   }
   assertCallTransition(call, 'in_call');
   const workout = doc.workouts.find((item) => item.id === call.workoutId);
   // Remembered now, because the call itself can change the workout it was about.
   const mistake = workout && raisedMistake(doc, workout);
-  const result: Call = { ...call, state: 'in_call', answeredAt: ctx.now, engine, ...(mistake && { mistakeId: mistake.id }) };
+  const result: Call = { ...call, state: 'in_call', answeredAt: ctx.now, engine, ...token, ...(mistake && { mistakeId: mistake.id }) };
   return { doc: replace(doc, result), result };
 }
 
@@ -75,23 +79,40 @@ export function connectCall(doc: UserDoc, ctx: Ctx, { callId, interactionId }: {
   return replace(doc, { ...call, connectedAt: ctx.now, ...(interactionId && { interactionId }) });
 }
 
+/** Adds what is still missing. What was saved first stays, but an urgent pain report always counts. */
+export function mergeOutcome(saved: CallOutcome | undefined, more: CallOutcome): CallOutcome {
+  if (!saved) return more;
+  const pain = more.pain?.urgent ? more.pain : (saved.pain ?? more.pain);
+  return { ...more, ...saved, ...(pain && { pain }) };
+}
+
+const addsTo = (saved: CallOutcome | undefined, more: CallOutcome): boolean =>
+  !saved || Object.keys(more).some((key) => !(key in saved)) || (!!more.pain?.urgent && !saved.pain?.urgent);
+
+/** The live minutes to count for a closed call. Never more than one call may last, however late its end arrived. */
+export function minutesUsed({ connectedAt, endedAt }: Call, seconds: number): number {
+  const measured = connectedAt && endedAt ? (Date.parse(endedAt) - Date.parse(connectedAt)) / 1000 : seconds;
+  return Math.min(Math.ceil(measured / 60), LIMITS.minutesPreCall);
+}
+
 /** Ends a call once. A repeat, or a call that was closed in another way, stays as it is. */
 export function finishCall(
   doc: UserDoc, ctx: Ctx, { callId, by, outcome }: { callId: Id; by: NonNullable<Call['endedBy']>; outcome?: CallOutcome },
 ): { doc: UserDoc; result: Call } {
   const call = find(doc, callId);
   if (call.state === 'completed' || call.state === 'failed') {
-    // The clock or another window ended it before the person's own page could tell us. Its answers still count, once.
-    if (!outcome || call.outcome) return { doc, result: call };
-    const result: Call = { ...call, outcome };
-    return { doc: withFelt(replace(doc, result), call, outcome), result };
+    // The clock, the coach or another window ended it before the person's own page could tell us. What is new still counts.
+    if (!outcome || !addsTo(call.outcome, outcome)) return { doc, result: call };
+    const result: Call = { ...call, outcome: mergeOutcome(call.outcome, outcome) };
+    const next = replace(doc, result);
+    return { doc: call.outcome?.felt ? next : withFelt(next, call, outcome), result };
   }
   if (call.state !== 'in_call' && call.state !== 'ringing' && call.state !== 'scheduled') return { doc, result: call };
   if (call.state !== 'in_call') throw new DomainError('CALL_CLOSED', { from: call.state, to: 'completed' });
 
   const state = by === 'network' || by === 'error' ? 'failed' : 'completed';
   assertCallTransition(call, state);
-  const result: Call = { ...call, state, endedBy: by, endedAt: ctx.now, ...(outcome && { outcome }) };
+  const result: Call = { ...call, state, endedBy: by, endedAt: ctx.now, ...(outcome && { outcome: mergeOutcome(call.outcome, outcome) }) };
   let next = replace(doc, result);
   if (state === 'completed' && call.mistakeId) {
     next = { ...next, mistakes: next.mistakes.map((mistake) =>

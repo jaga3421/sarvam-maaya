@@ -49,7 +49,7 @@ export function Incoming({ call, dispatch, onAnswer }: Props) {
         <button type="button" className={styles.answer} onClick={onAnswer} disabled={saving !== null}>
           Answer
         </button>
-        <p className={styles.small}>Uses your microphone.</p>
+        {call.usesMic && <p className={styles.small}>Uses your microphone.</p>}
         <div className={styles.pair}>
           <button type="button" className={styles.option} onClick={() => void respond("later")} disabled={saving !== null} aria-busy={saving === "later" || undefined}>
             Later

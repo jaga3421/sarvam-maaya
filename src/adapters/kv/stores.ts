@@ -4,7 +4,7 @@ import type { RateStore } from "@/ports/rate";
 import type { ReserveResult, UsageStore, UserStore } from "@/ports/store";
 import { encodeDoc, liveUntil, wholeMinutes } from "../document";
 import type { Kv } from "./client";
-import { RESERVE } from "./reserve";
+import { CHECK, RESERVE } from "./reserve";
 import { SAVE } from "./save";
 import { SETTLE } from "./settle";
 
@@ -71,6 +71,10 @@ export function kvUsageStore(kv: Kv, prefix = KEY_PREFIX): UsageStore {
   const callKey = (callId: Id) => `${prefix}usage:call:${callId}`;
 
   return {
+    async check({ userId, minutes, date, now, caps }) {
+      const args = [wholeMinutes(minutes), Math.floor(Date.parse(now) / 1000), caps.daily, caps.build, caps.live];
+      return (await kv.eval(CHECK, [total, dayKey(date, userId), live], args.map(String))) as ReserveResult;
+    },
     async reserve({ userId, callId, minutes: asked, date, now, caps }) {
       const minutes = wholeMinutes(asked);
       const nowSeconds = Math.floor(Date.parse(now) / 1000);

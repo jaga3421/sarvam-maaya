@@ -25,7 +25,11 @@ export interface WorkoutView extends WorkoutCard {
   sets: { id: Id; exerciseId: string; source: SetSource; reps?: number; holdSeconds?: number; faultyReps: Partial<Record<FaultCode, number>> }[];
   leftOut: { name: string; why: string }[];       // "Needs dumbbells", "You told us your knee hurts"
 }
-export interface CallCard { id: Id; kind: CallKind; state: CallState; engine?: EngineKind; workout: WorkoutCard; ringEndsAt?: Instant }
+export interface CallCard {
+  id: Id; kind: CallKind; state: CallState; engine?: EngineKind; workout: WorkoutCard; ringEndsAt?: Instant;
+  /** Set while it rings and only by /live and /calls/active: answering now can start a live call, so ask for the microphone. */
+  usesMic?: true;
+}
 export interface HomeView {
   serverNow: Instant; timeZone: string; displayName: string; demo: boolean;
   next: WorkoutCard | null; upcoming: WorkoutCard[];
@@ -70,7 +74,8 @@ export const RespondRequest = z.strictObject({ choice: z.enum(["later", "tomorro
 export type RespondRequest = z.infer<typeof RespondRequest>;
 
 export const AnswerRequest = z.strictObject({
-  mic: z.enum(["granted", "denied", "missing"]), fallbackFrom: z.enum(["voice_agent", "press_to_talk", "scripted"]).optional(),
+  // not_asked: the ring did not promise a live call
+  mic: z.enum(["granted", "denied", "missing", "not_asked"]), fallbackFrom: z.enum(["voice_agent", "press_to_talk", "scripted"]).optional(),
 });
 export type AnswerRequest = z.infer<typeof AnswerRequest>;
 
