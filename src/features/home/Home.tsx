@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
@@ -50,7 +51,11 @@ export function Home() {
       </div>
 
       <div role="alert" className={styles.alert}>
-        {isRinging && <p className={styles.ringing}>Coach is calling</p>}
+        {isRinging && (
+          <p className={styles.ringing}>
+            Coach is calling <Link href={`/app/live?call=${home.activeCall!.id}`}>Answer</Link>
+          </p>
+        )}
       </div>
       {problem && (
         <Banner tone="warn">

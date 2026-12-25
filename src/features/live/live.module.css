@@ -1,0 +1,62 @@
+/* The ring and the call cover the whole screen in plum. */
+main.dark[class] { max-width: none; }
+.dark { position: fixed; z-index: 5; inset: 0; gap: 1rem; padding: max(1.5rem, env(safe-area-inset-top)) max(20px, calc(50vw - 15rem)) max(1.25rem, env(safe-area-inset-bottom)); background: var(--call-bg); color: var(--call-ink); overflow-y: auto; overscroll-behavior: contain; --focus: var(--sun); }
+.incoming { justify-content: space-between; text-align: center; }
+.who { display: grid; gap: 0.5rem; padding-top: 1rem; }
+.dark .who h1 { font-size: clamp(2rem, 11cqw, 2.75rem); }
+.who p { font-size: 1.1875rem; text-wrap: balance; }
+.small { text-align: center; }
+.problem:empty { display: none; }
+.problem { padding: 0.75rem 1rem; border-radius: 1rem; background: #fdeae7; color: var(--bad); font-weight: 600; text-align: left; }
+
+/* The coach: a sun with rings. --level is how loud it speaks, from 0 to 1. */
+.coach { --level: 0; position: relative; display: grid; flex: 0 1 auto; place-items: center; align-self: center; width: min(9rem, 26dvh); aspect-ratio: 1; margin: 1.75rem; }
+.coach > * { grid-area: 1 / 1; }
+.coach span { width: 100%; height: 100%; border-radius: 50%; background: var(--sun); opacity: 0.22; transform: scale(calc(1.12 + var(--level) * 0.35)); transition: transform 0.12s linear; }
+.coach span + span { opacity: 0.14; transform: scale(calc(1.26 + var(--level) * 0.75)); }
+/* Above the rings, which their movement would otherwise lift over it. */
+.figure { position: relative; z-index: 1; width: 100%; height: 100%; border-radius: 50%; background: var(--sun); overflow: hidden; }
+.ringing span { animation: ring 2.4s ease-out infinite; }
+.ringing span + span { animation-delay: 0.35s; }
+@keyframes ring { 0% { transform: scale(1); opacity: 0.5; } 70%, 100% { transform: scale(1.7); opacity: 0; } }
+
+.answers { display: grid; gap: 0.75rem; }
+.answer, .option, .end { min-height: 3.25rem; padding: 0.7rem 1rem; border: 2px solid transparent; border-radius: 1.625rem; font: 700 1.0625rem/1.25 var(--font-body), system-ui, sans-serif; cursor: pointer; transition: transform 0.15s; }
+.answer { min-height: 5rem; border-radius: 2.5rem; background: var(--action); color: #fff; font-size: 1.5rem; }
+.option { border-color: rgb(255 227 214 / 0.55); background: transparent; color: var(--call-ink); }
+.option:hover:not(:disabled) { border-color: var(--call-ink); }
+.end { background: var(--call-ink); color: var(--bad); }
+.answer:active:not(:disabled), .option:active:not(:disabled), .end:active { transform: scale(0.97); }
+.answer:disabled, .option:disabled { opacity: 0.5; cursor: default; }
+.option[aria-busy] { opacity: 1; background: rgb(255 227 214 / 0.18); }
+.pair, .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: 0.75rem; }
+/* Never three beside one alone. */
+@media (min-width: 30rem) { .choices { grid-template-columns: 1fr 1fr; } }
+.choices .option { background: var(--call-ink); color: var(--call-bg); }
+
+.bar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; }
+.dark .bar h1 { font-size: 1.375rem; }
+.timer { display: flex; gap: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.note { color: var(--call-ink); }
+.note summary { min-height: 3rem; padding: 0.7rem 0; font-weight: 600; cursor: pointer; }
+.said { display: grid; flex: 1 0 auto; align-content: center; gap: 0.5rem; }
+.said p { overflow-wrap: anywhere; }
+.line { font: 750 clamp(1.375rem, 6.5vw, 1.75rem)/1.2 var(--font-display), system-ui, sans-serif; font-stretch: 88%; text-wrap: pretty; }
+.line:focus { outline: none; }
+.about { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: 0.75rem 1rem; border-radius: 1.125rem; background: rgb(255 227 214 / 0.12); }
+.flip { color: var(--sun); animation: flip 0.5s ease-out; }
+@keyframes flip { from { transform: rotateX(90deg); } }
+
+/* Before and after a call the page is light again. */
+.after { gap: 1.25rem; padding-top: 1.5rem; }
+.outcome { font-size: 1.25rem; }
+.afterActions { display: grid; gap: 0.75rem; margin-top: auto; padding-top: 2rem; }
+.home { display: grid; place-items: center; min-height: 3.25rem; padding: 0.75rem 1.5rem; border: 2px solid var(--line-strong); border-radius: 1.625rem; background: var(--card); color: var(--ink); font-weight: 700; line-height: 1.25; text-decoration: none; }
+.main { border-color: transparent; background: var(--action); color: #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  .coach span, .answer, .option, .end { transition: none; }
+  .coach span { transform: scale(1.12); }
+  .coach span + span { transform: scale(1.26); }
+  .ringing span, .flip { animation: none; }
+}

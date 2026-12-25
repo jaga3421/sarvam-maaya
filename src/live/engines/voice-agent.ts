@@ -41,6 +41,7 @@ export function voiceAgentEngine({ lab = false }: { lab?: boolean } = {}): CallE
     kind: "voice_agent",
 
     async start(ticket, on, signal) {
+      if (ticket.engine !== "voice_agent") throw new Error("This ticket is for another engine");
       if (hangUp) throw new Error("This engine has already been started");
       if (isStopped || signal.aborted) {
         hangUp = async () => {};

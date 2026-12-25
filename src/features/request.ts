@@ -23,7 +23,7 @@ const TIME_LIMIT_MS = 15_000;
 interface Reply { ok: boolean; status: number; text: string }
 
 /** The time limit covers the whole answer, so a body that stops halfway ends too. */
-async function send(method: string, path: string, body: unknown, limitMs: number): Promise<Reply> {
+async function send(method: string, path: string, body: unknown, limitMs: number, keepalive: boolean): Promise<Reply> {
   const tries = method === "GET" ? GET_TRIES : 1;
   for (let attempt = 1; ; attempt++) {
     try {
@@ -31,6 +31,7 @@ async function send(method: string, path: string, body: unknown, limitMs: number
         method,
         headers: body === undefined ? undefined : { "Content-Type": "application/json" },
         body: body === undefined ? undefined : JSON.stringify(body),
+        keepalive,
         signal: AbortSignal.timeout(limitMs),
       });
       return { ok: response.ok, status: response.status, text: await response.text() };
@@ -58,12 +59,14 @@ interface Options {
   limitMs?: number;
   /** For work in the background: without a session it fails quietly and does not open the sign-in page. */
   staysHere?: boolean;
+  /** The browser still sends it when the page closes. */
+  keepalive?: boolean;
 }
 
 export async function request<T>(
-  method: string, path: string, body?: unknown, { limitMs = TIME_LIMIT_MS, staysHere = false }: Options = {},
+  method: string, path: string, body?: unknown, { limitMs = TIME_LIMIT_MS, staysHere = false, keepalive = false }: Options = {},
 ): Promise<T> {
-  const { ok, status, text } = await send(method, path, body, limitMs);
+  const { ok, status, text } = await send(method, path, body, limitMs, keepalive);
   const reply = parse(text);
   if (ok && (reply !== null || status === 204)) return (status === 204 ? undefined : reply) as T;
 

@@ -1,4 +1,5 @@
 import { DomainError } from "@/domain/errors";
+import type { Speech } from "@/ports/speech";
 import type { VoiceLinks } from "@/ports/voice";
 
 // Used when SARVAM_FAKE is 1. Nothing here reaches the network.
@@ -6,5 +7,29 @@ import type { VoiceLinks } from "@/ports/voice";
 export const fakeVoiceLinks: VoiceLinks = {
   open: async () => {
     throw new DomainError("UPSTREAM");
+  },
+};
+
+const RATE = 8_000;
+
+/** Half a second of a soft tone as a WAV file, so that a test run has something real to play. */
+export const fakeSpeech: Speech = {
+  speak: async () => {
+    const samples = RATE / 2;
+    const file = Buffer.alloc(44 + samples * 2);
+    file.write("RIFF", 0);
+    file.writeUInt32LE(36 + samples * 2, 4);
+    file.write("WAVEfmt ", 8);
+    file.writeUInt32LE(16, 16);
+    file.writeUInt16LE(1, 20); // PCM
+    file.writeUInt16LE(1, 22); // one channel
+    file.writeUInt32LE(RATE, 24);
+    file.writeUInt32LE(RATE * 2, 28);
+    file.writeUInt16LE(2, 32);
+    file.writeUInt16LE(16, 34);
+    file.write("data", 36);
+    file.writeUInt32LE(samples * 2, 40);
+    for (let i = 0; i < samples; i++) file.writeInt16LE(Math.round(Math.sin((i / RATE) * 2 * Math.PI * 330) * 3_000), 44 + i * 2);
+    return new Uint8Array(file);
   },
 };

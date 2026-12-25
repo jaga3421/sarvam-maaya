@@ -1,5 +1,6 @@
 import type { CallCard, HomeView, LiveView, MoveView, WorkoutCard, WorkoutView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
+import { currentWorkout } from "@/domain/calls";
 import { DomainError } from "@/domain/errors";
 import { EXERCISES } from "@/domain/library/exercises";
 import { FAULTS } from "@/domain/library/faults";
@@ -62,7 +63,7 @@ export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutV
 }
 
 export function callCard(doc: UserDoc, call: Call, now: Instant): CallCard | null {
-  const workout = doc.workouts.find((item) => item.id === call.workoutId);
+  const workout = currentWorkout(doc, call.workoutId);
   if (!workout) return null;
   const { id, kind, state, engine, ringingAt } = call;
   return {

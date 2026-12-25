@@ -10,6 +10,18 @@ const KINDS: CallKind[] = ['pre_workout', 'reminder', 'post_workout'];
 export const isOpen = (call: Call): boolean =>
   call.state === 'scheduled' || call.state === 'ringing' || call.state === 'in_call';
 
+/** The workout as it stands now: a change of date closes the old one and makes a copy. */
+export function currentWorkout(doc: UserDoc, workoutId: Id): Workout | undefined {
+  let workout = doc.workouts.find((item) => item.id === workoutId);
+  while (workout?.state === 'moved') {
+    const { id } = workout;
+    const copy = doc.workouts.find((item) => item.movedFrom === id);
+    if (!copy) break;
+    workout = copy;
+  }
+  return workout;
+}
+
 function dueTimes(workout: Workout, profile: Profile): Record<CallKind, Instant> {
   const callTime = toInstant(workout.date, profile.callTime, profile.timeZone);
   const latest = addMinutes(workout.startAt, -LIMITS.preCallLeadMinutes);

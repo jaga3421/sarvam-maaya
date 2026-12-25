@@ -1,4 +1,7 @@
-import type { CallCard, CallCreated, CreateCall, HomeView, LiveView, WorkoutView } from "@/contracts/calls";
+import type {
+  AnswerRequest, CallCard, CallCreated, CallStatus, CallTicket, ConnectedRequest, CreateCall, FinishRequest,
+  FinishSaved, HomeView, Line, LiveView, RespondRequest, RespondSaved, WorkoutView,
+} from "@/contracts/calls";
 import type { ConsentRequest, ConsentSaved, ProfileInput, ProfileSaved, ProfileView } from "@/contracts/profile";
 import type {
   DecisionSaved, LogRequest, LogSaved, PainRequest, PainSaved, SetSaved, StartRequest, TypeRequest,
@@ -11,6 +14,9 @@ export { ApiError } from "./request";
 
 // Signed-in pages call the API only through this file. The sign-in page has its own, login/api.ts.
 
+const SPEECH_LIMIT_MS = 12_000;
+
+const call = (id: Id, part = "") => `/calls/${encodeURIComponent(id)}${part}`;
 const workout = (id: Id, part = "") => `/workouts/${encodeURIComponent(id)}${part}`;
 
 export const api = {
@@ -28,5 +34,18 @@ export const api = {
   sendLog: (id: Id, body: LogRequest) => request<LogSaved>("POST", workout(id, "/log"), body),
   createCall: (body: CreateCall) => request<CallCreated>("POST", "/calls", body),
   getActiveCall: () => request<{ call: CallCard | null }>("GET", "/calls/active"),
+  getCall: (id: Id) => request<CallStatus>("GET", call(id)),
+  respond: (id: Id, body: RespondRequest) => request<RespondSaved>("POST", call(id, "/respond"), body),
+  answer: (id: Id, body: AnswerRequest) => request<CallTicket>("POST", call(id, "/answer"), body),
+  connected: (id: Id, body: ConnectedRequest) => request<void>("POST", call(id, "/connected"), body),
+  finish: (id: Id, body: FinishRequest) => request<FinishSaved>("POST", call(id, "/finish"), body, { keepalive: true }),
+  /** The sound of one line, or null. The call goes on as text without it, so there is no error to show. */
+  speak: async (id: Id, { speech, lang, sig }: Line): Promise<ArrayBuffer | null> => {
+    const response = await fetch(`/api/v1${call(id, "/speech")}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ speech, lang, sig }),
+      signal: AbortSignal.timeout(SPEECH_LIMIT_MS),
+    }).catch(() => null);
+    return response?.ok ? response.arrayBuffer() : null;
+  },
   reportPain: (body: PainRequest) => request<PainSaved>("POST", "/pain", body),
 };

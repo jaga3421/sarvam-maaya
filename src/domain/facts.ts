@@ -8,7 +8,7 @@ import { currentMistake, justFixed, sessionOf } from './mistakes';
 import { mistakeTopic, notTheirChoice } from './progress';
 import { capitalise } from './text';
 import { localDate, sayNow, sayPastDay, sayWhen } from './time';
-import type { Call, LanguageChoice, LogEntry, PlannedMove, UserDoc, Workout } from './types';
+import type { Call, LanguageChoice, LogEntry, Mistake, PlannedMove, UserDoc, Workout } from './types';
 
 type SharedFact = 'user_name' | 'local_now' | 'language_style' | 'form_point' | 'form_cue' | 'form_trend' | 'meal_tip';
 type FirstCallFact = SharedFact | 'last_status' | 'last_summary' | 'today_plan' | 'today_start' | 'stretch_tip';
@@ -85,9 +85,14 @@ function languageStyle({ code, mix }: LanguageChoice): string {
   return `Everyday spoken ${LANGUAGE_NAMES[code]} mixed with common English words such as workout, set and time.`;
 }
 
-function formFacts(doc: UserDoc, workout: Workout): Record<'form_point' | 'form_cue' | 'form_trend', string> {
+/** The one form point a call about this workout brings up, if there is one. */
+export function raisedMistake(doc: UserDoc, workout: Workout): Mistake | undefined {
   const exerciseIds = [...workout.items, ...(workout.log?.entries ?? [])].map((item) => item.exerciseId);
-  const mistake = currentMistake(doc, exerciseIds) ?? justFixed(doc, exerciseIds);
+  return currentMistake(doc, exerciseIds) ?? justFixed(doc, exerciseIds);
+}
+
+function formFacts(doc: UserDoc, workout: Workout): Record<'form_point' | 'form_cue' | 'form_trend', string> {
+  const mistake = raisedMistake(doc, workout);
   if (!mistake) return { form_point: NONE, form_cue: NONE, form_trend: NONE };
   if (mistake.state === 'fixed') {
     return { form_point: `${capitalise(mistakeTopic(mistake))} looks good now`, form_cue: NONE, form_trend: 'fixed' };

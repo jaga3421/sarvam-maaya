@@ -1,0 +1,29 @@
+// What the scripted coach says. Each function gives one or more whole sentences.
+// Tamil is not here: a speaker has to check those lines first. Until then everyone hears English.
+
+export const LINES = {
+  hello: (name: string) => `Hi ${name}, this is Maaya, your AI coach.`,
+  last: {
+    done: 'Last time you finished your workout. Nice.',
+    skipped: 'The last workout did not happen. That is fine, we start again.',
+    none: 'This is our first workout together.',
+  },
+  workOn: (cue: string) => `One thing to work on: ${cue}.`,
+  plan: (start: string) => `Your workout is ${start}. Does that still work?`,
+  ok: (mealTip: string) => joined('Done, it is saved.', mealTip, 'See you then!'),
+  skip: 'Okay, no workout today. See you at the next one.',
+
+  wellDone: (name: string) => `Well done, ${name}. Workout finished.`,
+  nextTime: (point: string, cue: string) => `${point}. Next time: ${cue}.`,
+  improving: (topic: string) => `Your ${topic} is improving. Keep going.`,
+  fixed: (topic: string) => `Your ${topic} looks good now.`,
+  felt: 'How did it feel?',
+  next: (start: string, recoveryTip: string, mealTip: string) => joined(start && `Next one is ${start}.`, recoveryTip, mealTip),
+  notLogged: (name: string) => `Hi ${name}. There is no workout saved for today. What happened?`,
+  offer: 'No problem. Shall we do it tomorrow?',
+  bye: 'Okay. Talk to you soon!',
+} as const;
+
+function joined(...sentences: string[]): string {
+  return sentences.filter(Boolean).join(' ');
+}

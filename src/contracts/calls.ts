@@ -1,8 +1,11 @@
 import { z } from "zod";
 import type { DayMark } from "@/domain/progress";
+import type { DecisionResult } from "@/domain/schedule";
 import type {
   CallKind, CallState, EngineKind, FaultCode, Id, Instant, LocalDate, MistakeState, PushUpVariant, SetSource, WorkoutState, WorkoutType,
 } from "@/domain/types";
+import { Area, FeltAnswer } from "./basics";
+import type { Script } from "./script";
 
 export interface MoveView {
   exerciseId: string; name: string; variant?: PushUpVariant; sets: number; reps?: number; holdSeconds?: number;
@@ -30,21 +33,58 @@ export interface HomeView {
 }
 export interface LiveView { call: CallCard | null; workout: WorkoutView | null; show: "incoming" | "call" | "workout" | "idle" }
 
-/**
- * What the browser gets when a call is answered. The other engines, press_to_talk and scripted, join this type
- * together with their own code.
- */
+export interface Line {
+  display: string;                 // shown on screen
+  speech: string;                  // sent to text to speech
+  lang: string;                    // speech code, such as en-IN
+  sig: string;                     // proves that our server wrote this line
+}
+
+/** What the browser gets when a call is answered. press_to_talk joins this type only if it is ever built. */
 export type CallTicket = {
   callId: Id; kind: CallKind; maxSeconds: number;
   fallbackReason?: "mic" | "daily" | "build" | "live" | "off" | "failed";
-} & {
+} & ({
   engine: "voice_agent";
   agent: {
     slot: "pre" | "post"; version: number;
     userIdentifier: Id;                              // the call's ID, never the user's
     languageName: string; greeting: string; variables: Record<string, string>; callToken: string;
   };
-};
+} | { engine: "scripted"; script: Script });
+export type VoiceTicket = Extract<CallTicket, { engine: "voice_agent" }>;
+
+export interface CallStatus { call: CallCard; workout: WorkoutView; home: HomeView }
+/** `moved` is set after "tomorrow". `when` is null when no new call was planned. */
+export interface RespondSaved { when: string | null; moved: DecisionResult | null; home: HomeView }
+export interface FinishSaved { call: CallCard; home: HomeView }
+
+export const RespondRequest = z.strictObject({ choice: z.enum(["later", "tomorrow"]) });
+export type RespondRequest = z.infer<typeof RespondRequest>;
+
+export const AnswerRequest = z.strictObject({
+  mic: z.enum(["granted", "denied", "missing"]), fallbackFrom: z.enum(["voice_agent", "press_to_talk", "scripted"]).optional(),
+});
+export type AnswerRequest = z.infer<typeof AnswerRequest>;
+
+export const ConnectedRequest = z.strictObject({ interactionId: z.string().min(1).max(200).optional() });
+export type ConnectedRequest = z.infer<typeof ConnectedRequest>;
+
+export const FinishRequest = z.strictObject({
+  by: z.enum(["user", "coach", "timeout", "network", "error"]), seconds: z.int().min(0).max(3600),
+  outcome: z.strictObject({
+    decision: z.enum(["confirmed", "later_today", "tomorrow", "skipped"]).optional(), felt: FeltAnswer.optional(),
+    pain: z.strictObject({ area: Area, urgent: z.boolean() }).optional(), note: z.string().max(500).optional(),
+    source: z.enum(["taps", "client_transcript"]),               // the other sources are the server's own
+  }).optional(),
+  transcript: z.array(z.strictObject({ who: z.enum(["coach", "you"]), text: z.string().max(400) })).max(80).optional(),
+});
+export type FinishRequest = z.infer<typeof FinishRequest>;
+
+export const SpeechRequest = z.strictObject({
+  speech: z.string().min(1).max(1000), lang: z.string().max(10), sig: z.string().max(100),
+});
+export type SpeechRequest = z.infer<typeof SpeechRequest>;
 
 export const CreateCall = z.strictObject({
   kind: z.enum(["pre_workout", "post_workout"]),

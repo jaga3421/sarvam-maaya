@@ -1,0 +1,109 @@
+import type { FirstCallFacts, SecondCallFacts } from '../facts';
+import type { Call } from '../types';
+import { LINES } from './lines';
+import type { Choice, PlainLine, ScriptOf, StepOf } from './types';
+
+type Script = ScriptOf<PlainLine>;
+type Step = StepOf<PlainLine>;
+
+const HURTS: Choice = { label: 'Something hurts', effect: { kind: 'pain' }, next: null };
+
+// For English the words on screen and the words spoken are the same.
+const say = (text: string): PlainLine[] => [{ display: text, speech: text, lang: 'en-IN' }];
+/** The facts write "none" when there is nothing to say. */
+const known = (fact: string): string => (fact === 'none' ? '' : fact);
+
+/**
+ * A whole call that works by taps. `topic` names the form point, such as "push-up depth"; the facts only hold
+ * the finished sentence.
+ */
+export function buildScript(call: Pick<Call, 'kind'>, facts: FirstCallFacts | SecondCallFacts, topic: string): Script {
+  if (call.kind === 'post_workout') return secondCall(facts as SecondCallFacts, topic);
+  return firstCall(facts as FirstCallFacts, topic);
+}
+
+/** Steps that follow each other without a question. */
+function inOrder(steps: (Omit<Step, 'choices' | 'next'> | null)[], then: string): Step[] {
+  const real = steps.filter((step) => step !== null);
+  return real.map((step, index) => ({ ...step, choices: [], next: real[index + 1]?.id ?? then }));
+}
+
+function firstCall(facts: FirstCallFacts, topic: string): Script {
+  // A fixed mistake is good news and has no cue, so it is never something to work on.
+  const form = facts.form_trend === 'fixed' ? LINES.fixed(topic) : known(facts.form_cue) && LINES.workOn(facts.form_cue);
+  return {
+    start: 'hello',
+    steps: [
+      ...inOrder([
+        { id: 'hello', say: say(LINES.hello(facts.user_name)) },
+        { id: 'last', say: say(LINES.last[facts.last_status as keyof typeof LINES.last]) },
+        form ? { id: 'form', say: say(form) } : null,
+      ], 'plan'),
+      {
+        id: 'plan', say: say(LINES.plan(facts.today_start)),
+        choices: [
+          { label: 'Yes, that works', effect: { kind: 'decide', decision: { action: 'confirm' } }, next: 'ok' },
+          { label: 'Later today', effect: { kind: 'pick_time' }, next: 'ok' },
+          { label: 'Tomorrow', effect: { kind: 'decide', decision: { action: 'move', to: { day: 'tomorrow' } } }, next: 'ok' },
+          { label: 'Not today', effect: { kind: 'decide', decision: { action: 'skip' } }, next: 'skip' },
+          HURTS,
+        ],
+      },
+      { id: 'ok', say: say(LINES.ok(known(facts.meal_tip))), choices: [], next: null },
+      { id: 'skip', say: say(LINES.skip), choices: [], next: null },
+    ],
+  };
+}
+
+function secondCall(facts: SecondCallFacts, topic: string): Script {
+  const bye: Step = { id: 'bye', say: say(LINES.bye), choices: [], next: null };
+  if (facts.workout_status !== 'done') return notDone(facts, bye);
+
+  const form = {
+    none: '', fixed: LINES.fixed(topic), improving: LINES.improving(topic),
+    new: LINES.nextTime(facts.form_point, facts.form_cue), same: LINES.nextTime(facts.form_point, facts.form_cue),
+  }[facts.form_trend];
+  return {
+    start: 'hello',
+    steps: [
+      ...inOrder([
+        { id: 'hello', say: say(LINES.wellDone(facts.user_name)) },
+        form ? { id: 'form', say: say(form) } : null,
+      ], 'felt'),
+      {
+        id: 'felt', say: say(LINES.felt),
+        choices: [
+          { label: 'Easy', effect: { kind: 'felt', felt: 'easy' }, next: 'next' },
+          { label: 'Just right', effect: { kind: 'felt', felt: 'right' }, next: 'next' },
+          { label: 'Hard', effect: { kind: 'felt', felt: 'hard' }, next: 'next' },
+          HURTS,
+        ],
+      },
+      { id: 'next', say: say(LINES.next(known(facts.next_start), known(facts.recovery_tip), known(facts.meal_tip))), choices: [], next: 'bye' },
+      bye,
+    ],
+  };
+}
+
+function notDone(facts: SecondCallFacts, bye: Step): Script {
+  // A skipped workout is closed: it cannot be logged, moved or skipped again, so the coach only asks.
+  const isClosed = facts.workout_status === 'skipped';
+  const next = isClosed ? 'bye' : 'offer';
+  const hello: Step = {
+    id: 'hello', say: say(LINES.notLogged(facts.user_name)),
+    choices: [
+      ...(isClosed ? [] : [{ label: 'I did train', effect: { kind: 'open_log' as const }, next: null }]),
+      { label: 'No time', next },
+      { label: 'Too tired', next },
+      HURTS,
+    ],
+  };
+  const offer: Step = {
+    id: 'offer', say: say(LINES.offer),
+    choices: [
+      { label: 'Yes, tomorrow', effect: { kind: 'decide', decision: { action: 'move', to: { day: 'tomorrow' } } }, next: 'bye' },
+      { label: 'No, skip it', effect: { kind: 'decide', decision: { action: 'skip' } }, next: 'bye' },
+    ],
+  };
+  return { start: 'hello', steps: isClosed ? [hello, bye] : [hello, offer, bye] };
+}

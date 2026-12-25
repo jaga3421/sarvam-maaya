@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import { buildFacts, type FirstCallFacts, type SecondCallFacts } from '@/domain/facts';
+import { buildScript } from '@/domain/script/build';
+import type { PlainLine, ScriptOf } from '@/domain/script/types';
+import type { CallKind, WorkoutState } from '@/domain/types';
+import { ctxAt, docOf, workoutOn } from './build';
+
+const FIRST: FirstCallFacts = {
+  user_name: 'Asha', local_now: 'x', language_style: 'x', last_status: 'done', last_summary: 'x', today_plan: 'x',
+  today_start: 'today at 7:00 PM', form_point: '3 of 10 push-ups were not deep enough', form_cue: 'Lower your chest', form_trend: 'new',
+  meal_tip: 'Drink some water.', stretch_tip: 'x',
+};
+const SECOND: SecondCallFacts = {
+  user_name: 'Asha', local_now: 'x', language_style: 'x', workout_status: 'done', workout_summary: 'x', next_plan: 'x',
+  next_start: 'tomorrow at 7:00 PM', form_point: FIRST.form_point, form_cue: FIRST.form_cue, form_trend: 'same',
+  meal_tip: 'Dal and rice.', recovery_tip: 'Sleep well.',
+};
+const first = (changes: Partial<FirstCallFacts> = {}) => buildScript({ kind: 'pre_workout' }, { ...FIRST, ...changes }, 'push-up depth');
+const second = (changes: Partial<SecondCallFacts> = {}) => buildScript({ kind: 'post_workout' }, { ...SECOND, ...changes }, 'push-up depth');
+type Script = ScriptOf<PlainLine>;
+
+/** Everything said until the end, taking the choice with the given label at each question. */
+function play({ start, steps }: Script, ...labels: string[]): string[] {
+  const said: string[] = [];
+  let id: string | null | undefined = start;
+  while (id) {
+    const step = steps.find((item) => item.id === id)!;
+    said.push(...step.say.map((line) => line.display));
+    id = step.choices.length > 0 ? step.choices.find((choice) => choice.label === labels[0])!.next : step.next;
+    if (step.choices.length > 0) labels.shift();
+  }
+  return said;
+}
+const labels = (script: Script, id: string) => script.steps.find((step) => step.id === id)?.choices.map((choice) => choice.label);
+
+describe('first call', () => {
+  it('says hello, the last workout, the form point and the plan, then saves', () => {
+    expect(play(first(), 'Yes, that works')).toEqual([
+      'Hi Asha, this is Maaya, your AI coach.', 'Last time you finished your workout. Nice.', 'One thing to work on: Lower your chest.',
+      'Your workout is today at 7:00 PM. Does that still work?', 'Done, it is saved. Drink some water. See you then!']);
+    expect(play(first({ last_status: 'skipped' }), 'Not today').slice(-1)).toEqual(['Okay, no workout today. See you at the next one.']);
+    expect(labels(first(), 'plan')).toEqual(['Yes, that works', 'Later today', 'Tomorrow', 'Not today', 'Something hurts']);
+  });
+  it('leaves out what there is nothing to say about', () => {
+    expect(play(first({ last_status: 'none', form_point: 'none', form_cue: 'none', form_trend: 'none', meal_tip: 'none' }), 'Tomorrow')).toEqual([
+      'Hi Asha, this is Maaya, your AI coach.', 'This is our first workout together.', 'Your workout is today at 7:00 PM. Does that still work?',
+      'Done, it is saved. See you then!']);
+  });
+  it('tells a fixed mistake as good news, never as something to work on', () => {
+    const said = play(first({ form_trend: 'fixed', form_cue: 'none', form_point: 'Push-up depth looks good now' }), 'Tomorrow').join(' ');
+    expect(said).toContain('Your push-up depth looks good now.');
+    expect(said).not.toContain('work on');
+  });
+});
+
+describe('second call', () => {
+  it('praises, brings up the form, asks how it felt, and looks ahead', () => {
+    expect(play(second(), 'Hard')).toEqual([
+      'Well done, Asha. Workout finished.', '3 of 10 push-ups were not deep enough. Next time: Lower your chest.', 'How did it feel?',
+      'Next one is tomorrow at 7:00 PM. Sleep well. Dal and rice.', 'Okay. Talk to you soon!']);
+    expect(labels(second(), 'felt')).toEqual(['Easy', 'Just right', 'Hard', 'Something hurts']);
+  });
+  it.each([
+    ['improving', 'Your push-up depth is improving. Keep going.'], ['fixed', 'Your push-up depth looks good now.'],
+  ])('says %s as good news', (form_trend, text) => expect(play(second({ form_trend }), 'Easy')[1]).toBe(text));
+  it('has no form line and no next line without them', () => {
+    expect(play(second({ form_trend: 'none', next_start: 'none' }), 'Easy')).toEqual([
+      'Well done, Asha. Workout finished.', 'How did it feel?', 'Sleep well. Dal and rice.', 'Okay. Talk to you soon!']);
+  });
+  it('asks what happened when nothing was logged', () => {
+    const script = second({ workout_status: 'not_logged' });
+    expect(labels(script, 'hello')).toEqual(['I did train', 'No time', 'Too tired', 'Something hurts']);
+    expect(play(script, 'No time', 'Yes, tomorrow')).toEqual([
+      'Hi Asha. There is no workout saved for today. What happened?', 'No problem. Shall we do it tomorrow?', 'Okay. Talk to you soon!']);
+  });
+  it('offers nothing that a skipped workout can no longer do', () => {
+    const script = second({ workout_status: 'skipped' });
+    expect(labels(script, 'hello')).toEqual(['No time', 'Too tired', 'Something hurts']);
+    expect(play(script, 'Too tired')).toHaveLength(2);
+  });
+});
+
+it.each<[CallKind, WorkoutState]>([
+  ['pre_workout', 'planned'], ['post_workout', 'done'], ['post_workout', 'skipped'], ['post_workout', 'planned'],
+])('every %s script of a %s workout says real words and leads somewhere', (kind, state) => {
+  const doc = docOf(undefined, { workouts: [workoutOn('w', '2026-12-26', { state })] });
+  const call = { id: 'c', workoutId: 'w', kind, dueAt: '', state: 'ringing', attempt: 1, origin: 'manual', events: [] } as const;
+  const { start, steps } = buildScript({ kind }, buildFacts(doc, ctxAt(), { ...call, events: [] }), '');
+  const ids = steps.map((step) => step.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(ids).toContain(start);
+  for (const step of steps) {
+    for (const next of [step.next, ...step.choices.map((choice) => choice.next)]) if (next) expect(ids).toContain(next);
+    for (const line of step.say) {
+      expect(line.speech).toBe(line.display);
+      expect(line.speech).not.toMatch(/undefined|none|\{|\.\.|: \./);
+    }
+  }
+});
