@@ -1,16 +1,19 @@
 import { FocusHeading } from "@/components/ui/FocusHeading";
+import { PERSON_CARDS } from "@/contracts/session";
+import { PersonCards } from "./PersonCards";
 import styles from "./login.module.css";
 
 /**
- * Holds the place of the person cards until sample people exist.
+ * The choice of a person, for invited visitors.
  * Keep this a server component. The scripts of a page go to every visitor, also before the code is right, so text
  * for invited people must stay on the server and be passed down to client parts as props.
  */
-export function Welcome() {
+export function People() {
   return (
     <div className={styles.form}>
-      <FocusHeading>You’re in.</FocusHeading>
-      <p>Your code works on this device from now on. There is nothing more to see yet, so come back soon.</p>
+      <FocusHeading>Who is training today?</FocusHeading>
+      <PersonCards cards={PERSON_CARDS} busyText="Setting up…" />
+      <p>These people are made up. Nothing here is real health data.</p>
     </div>
   );
 }

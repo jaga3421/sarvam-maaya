@@ -1,0 +1,115 @@
+import type { Ctx } from '@/domain/ctx';
+import { confirmLog } from '@/domain/log';
+import { recordSet } from '@/domain/mistakes';
+import { fillPlan, pickMoves } from '@/domain/plan';
+import { addDays, addMinutes, localDate, localTime, roundUp, toInstant, weekday } from '@/domain/time';
+import type {
+  Instant, LocalDate, LogEntry, PersonaId, PlannedMove, Profile, SetResult, UserDoc, Workout, WorkoutType,
+} from '@/domain/types';
+
+// All people here are invented.
+
+const TIME_ZONE = 'Asia/Kolkata';
+const WORKOUT_TIME = '19:00';
+
+type Day = [daysBefore: number, type: WorkoutType, end: 'done' | 'skipped'];
+interface Sample { person: Partial<Profile>; heightCm: number; weightKg: number; days: Day[]; hasShallowPushUps: boolean }
+
+const ASHA: Partial<Profile> = {
+  displayName: 'Asha', language: { code: 'ta', mix: true }, experience: 'new', loadKg: 3, food: 'veg', weeklyGoal: 4,
+};
+
+/** Oldest day first. The day four before is a rest day. */
+const SAMPLES: Record<Exclude<PersonaId, 'fresh_start'>, Sample> = {
+  sample_beginner: {
+    person: ASHA, heightCm: 162, weightKg: 64, hasShallowPushUps: true,
+    days: [[5, 'resistance', 'skipped'], [3, 'calisthenics', 'done'], [2, 'resistance', 'done'], [1, 'calisthenics', 'done']],
+  },
+  skipped_yesterday: {
+    person: ASHA, heightCm: 162, weightKg: 64, hasShallowPushUps: true,
+    days: [[5, 'calisthenics', 'done'], [3, 'resistance', 'done'], [2, 'calisthenics', 'done'], [1, 'calisthenics', 'skipped']],
+  },
+  not_a_beginner: {
+    person: {
+      displayName: 'Ravi', language: { code: 'en', mix: false }, experience: 'regular', loadKg: 10, food: 'non_veg', weeklyGoal: 5,
+    },
+    heightCm: 174, weightKg: 72, hasShallowPushUps: false,
+    days: [[5, 'resistance', 'done'], [3, 'calisthenics', 'done'], [2, 'resistance', 'done'], [1, 'calisthenics', 'done']],
+  },
+};
+
+/** A private copy of a sample person. Every date is counted from now, so nothing goes stale. */
+export function buildPersona(id: PersonaId, ctx: Ctx): UserDoc {
+  const empty: UserDoc = {
+    schema: 1, version: 1, userId: ctx.newId(), kind: 'fresh', persona: id, createdAt: ctx.now, profile: null, consents: {},
+    workouts: [], sets: [], mistakes: [], calls: [], devices: [],
+  };
+  if (id === 'fresh_start') return empty;
+
+  const { person, heightCm, weightKg, days, hasShallowPushUps } = SAMPLES[id];
+  const today = localDate(ctx.now, TIME_ZONE);
+  const clock = localTime(ctx.now, TIME_ZONE);
+  const base = clock >= '22:00' ? addDays(today, 1) : today;
+  const profile: Profile = {
+    displayName: '', timeZone: TIME_ZONE, language: { code: 'en', mix: false }, experience: 'new',
+    equipment: ['mat', 'dumbbells'], workoutTime: WORKOUT_TIME, callTime: '08:00', restDays: [weekday(addDays(base, 3))],
+    weeklyGoal: 4, goals: ['strength'], injuries: [], food: 'none', reminderMinutes: 30,
+    measurements: [{ date: addDays(base, -7), heightCm, weightKg }], adultConfirmed: true, ...person,
+  };
+
+  let doc: UserDoc = { ...empty, kind: 'sample', profile };
+  const newestPushUps = days.filter(([, type, end]) => type === 'calisthenics' && end === 'done').at(-1);
+  for (const day of days) {
+    const [daysBefore, type, end] = day;
+    const workout = newWorkout(ctx, doc, profile, addDays(base, -daysBefore), type);
+    if (hasShallowPushUps && day === newestPushUps) {
+      workout.items = workout.items.map((item) => item.exerciseId === 'push_up' ? { ...item, sets: 2, reps: 10 } : item);
+      doc = finish(recordSet(add(doc, workout), ctx, shallowPushUps(ctx, workout)), ctx, workout);
+    } else if (end === 'done') {
+      doc = finish(add(doc, workout), ctx, workout);
+    } else {
+      doc = add(doc, { ...workout, state: 'skipped', reason: 'day_passed' });
+    }
+  }
+
+  // In the evening it starts an hour from now, so that "today at …" can still be tried.
+  const isEvening = base === today && clock >= '18:00';
+  const startAt = isEvening ? roundUp(addMinutes(ctx.now, 60), 5) : undefined;
+  return fillPlan(add(doc, newWorkout(ctx, doc, profile, base, 'calisthenics', startAt)), ctx);
+}
+
+const add = (doc: UserDoc, workout: Workout): UserDoc => ({ ...doc, workouts: [...doc.workouts, workout] });
+
+function newWorkout(ctx: Ctx, doc: UserDoc, profile: Profile, date: LocalDate, type: WorkoutType, at?: Instant): Workout {
+  const items = pickMoves(profile, type, doc.workouts);
+  return {
+    id: ctx.newId(), date, startAt: at ?? toInstant(date, WORKOUT_TIME, TIME_ZONE), state: 'planned', type, items,
+    virtualPt: profile.experience !== 'regular' && items.some((item) => item.exerciseId === 'push_up'),
+    createdAt: doc.createdAt,
+  };
+}
+
+/** Logs every planned set, 40 minutes after the start. */
+function finish(doc: UserDoc, ctx: Ctx, workout: Workout): UserDoc {
+  const then: Ctx = { ...ctx, now: addMinutes(workout.startAt, 40) };
+  const log = { entries: workout.items.map(asPlanned), felt: 'right' as const, source: 'typed' as const };
+  return confirmLog(doc, then, { workoutId: workout.id, log }).doc;
+}
+
+function asPlanned({ exerciseId, variant, sets, reps, holdSeconds, weightKg }: PlannedMove): LogEntry {
+  const amount = reps === undefined ? { holdSeconds } : { reps };
+  const set = { ...amount, ...(weightKg !== undefined && { weightKg }) };
+  return { exerciseId, ...(variant && { variant }), sets: Array.from({ length: sets }, () => ({ ...set })) };
+}
+
+/** Ten push-ups on the knees. The third, sixth and ninth are not deep enough. */
+function shallowPushUps(ctx: Ctx, workout: Workout): SetResult {
+  return {
+    id: ctx.newId(), workoutId: workout.id, exerciseId: 'push_up', variant: 'knee', source: 'simulated', reps: 10,
+    startedAt: addMinutes(workout.startAt, 2), endedAt: addMinutes(workout.startAt, 3), faultyReps: {},
+    perRep: Array.from({ length: 10 }, (_, index) => {
+      const isShallow = (index + 1) % 3 === 0;
+      return { index, angles: { elbow: isShallow ? 118 : 92 }, faults: isShallow ? ['pushup.shallow' as const] : [] };
+    }),
+  };
+}
