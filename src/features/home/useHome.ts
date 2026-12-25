@@ -1,0 +1,81 @@
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { HomeView } from "@/contracts/calls";
+import { api, ApiError } from "../api";
+
+const REFRESH_MS = 60_000;
+
+export interface Problem { message: string; retryable: boolean }
+
+export const problemOf = (error: unknown): Problem =>
+  error instanceof ApiError ? error : { message: "Something went wrong. Try again.", retryable: true };
+
+/** The home data, kept fresh while the page is looked at. A failed refresh leaves the last data in place. */
+export function useHome() {
+  const router = useRouter();
+  const [home, setHome] = useState<HomeView | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [isRetrying, setRetrying] = useState(false);
+  // Only the newest answer counts: a slow refresh must not undo a change that was saved after it began.
+  const turn = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const mine = ++turn.current;
+    try {
+      const next = await api.getHome();
+      if (mine !== turn.current) return;
+      setHome(next);
+      setProblem(null);
+    } catch (error) {
+      if (mine !== turn.current) return;
+      const code = error instanceof ApiError ? error.code : null;
+      // The API client is already on its way to the sign-in page.
+      if (code === "NOT_SIGNED_IN") return;
+      if (code === "PROFILE_NEEDED") return router.replace("/app/onboarding");
+      setProblem(problemOf(error));
+    }
+    setRetrying(false);
+  }, [router]);
+
+  const retry = () => {
+    setRetrying(true);
+    void refresh();
+  };
+
+  /** Takes the home data that came back with a saved change. */
+  const accept = useCallback((next: HomeView) => {
+    turn.current++;
+    setHome(next);
+    setProblem(null);
+    setRetrying(false);
+  }, []);
+
+  useEffect(() => {
+    // The first load, as a task of its own like every later one.
+    const first = setTimeout(() => void refresh(), 0);
+    // Without a connection the layout says so, and the page refreshes when it is back.
+    const again = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) void refresh();
+    };
+    const timer = setInterval(again, REFRESH_MS);
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("online", again);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("online", again);
+    };
+  }, [refresh]);
+
+  // A ring ends between two refreshes.
+  const { activeCall, serverNow } = home ?? {};
+  const ringLeft = activeCall?.ringEndsAt && serverNow ? Date.parse(activeCall.ringEndsAt) - Date.parse(serverNow) : null;
+  useEffect(() => {
+    if (ringLeft === null) return;
+    const timer = setTimeout(() => void refresh(), Math.max(0, ringLeft) + 1_000);
+    return () => clearTimeout(timer);
+  }, [ringLeft, refresh]);
+
+  return { home, problem, isRetrying, retry, refresh, accept };
+}
