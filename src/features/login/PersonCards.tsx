@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { announce } from "@/components/ui/Status";
@@ -24,6 +24,8 @@ export function PersonCards({ cards, busyText }: Props) {
   const [sending, setSending] = useState(false);
   const busy = sending || opening;
   const note = useRef<HTMLDivElement>(null);
+  // The next page is there, so nothing is being set up any more.
+  useEffect(() => () => announce(""), []);
 
   const choose = async (persona: PersonaId) => {
     setChosen(persona);

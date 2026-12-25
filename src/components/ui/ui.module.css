@@ -3,13 +3,13 @@
 /* Button: both texts share one grid cell, so the wider one sets the width and nothing moves while busy. */
 .button { display: inline-grid; place-items: center; min-height: 3.25rem; min-width: 3rem; padding: 0.75rem 1.5rem; border: 2px solid transparent; border-radius: 1.625rem; font: 700 1.0625rem/1.25 var(--font-body), system-ui, sans-serif; text-align: center; cursor: pointer; transition: transform 0.15s, background-color 0.15s; }
 .button > span { grid-area: 1 / 1; }
-.button:active:not(:disabled) { transform: scale(0.97); }
-.button:disabled { cursor: default; }
-.button:disabled:not([aria-busy]) { opacity: 0.5; }
+.button:active:not(:disabled, [aria-disabled]) { transform: scale(0.97); }
+.button:is(:disabled, [aria-disabled]) { cursor: default; }
+.button:disabled { opacity: 0.5; }
 .main { background: var(--action); color: #fff; }
-.main:hover:not(:disabled) { background: var(--action-dark); }
+.main:hover:not(:disabled, [aria-disabled]) { background: var(--action-dark); }
 .plain { background: var(--card); border-color: var(--line-strong); color: var(--ink); }
-.plain:hover:not(:disabled) { border-color: var(--ink); }
+.plain:hover:not(:disabled, [aria-disabled]) { border-color: var(--ink); }
 .quiet { background: transparent; padding-inline: 0.75rem; color: var(--ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.25em; }
 .danger { background: var(--card); border-color: var(--bad); color: var(--bad); }
 .unseen { visibility: hidden; }
@@ -43,7 +43,7 @@
 .stepper { display: grid; grid-template-columns: clamp(48px, 3.5rem, 56px) minmax(4rem, 7rem) clamp(48px, 3.5rem, 56px); gap: 0.5rem; }
 .stepper .input { padding-inline: 0.25rem; text-align: center; font-variant-numeric: tabular-nums; }
 .stepper button, .close { display: grid; place-items: center; min-width: 48px; min-height: 48px; border: 0; border-radius: 18px; background: var(--tint); color: var(--ink); cursor: pointer; }
-.stepper button:disabled { opacity: 0.4; cursor: default; }
+.stepper button:disabled, .close:disabled { opacity: 0.4; cursor: default; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .chip { position: relative; display: flex; }

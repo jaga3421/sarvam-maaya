@@ -240,3 +240,13 @@ describe("devices", () => {
     }
   });
 });
+
+it("home knows about an open injury and the rest after an urgent report", async () => {
+  expect(await getHome(deps, actor)).toMatchObject({ hasInjury: false, restUntil: null });
+  await report(deps, actor, { area: "knee", urgent: true, source: "set" });
+  expect(await getHome(deps, actor)).toMatchObject({ hasInjury: true, restUntil: "tomorrow at 9:00 AM" });
+  now = addMinutes(MORNING, 24 * 60);
+  expect((await getHome(deps, actor)).restUntil).toBeNull();
+  await edit((doc) => ({ ...doc, profile: { ...doc.profile!, injuries: doc.profile!.injuries.map((injury) => ({ ...injury, cleared: true })) } }));
+  expect((await getHome(deps, actor)).hasInjury).toBe(false);
+});

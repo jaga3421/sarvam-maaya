@@ -1,6 +1,6 @@
 import type { CallCard, HomeView, LiveView, MoveView, WorkoutCard, WorkoutView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
-import { currentWorkout } from "@/domain/calls";
+import { currentWorkout, isResting } from "@/domain/calls";
 import { DomainError } from "@/domain/errors";
 import { EXERCISES } from "@/domain/library/exercises";
 import { FAULTS } from "@/domain/library/faults";
@@ -97,6 +97,8 @@ export function homeView(doc: UserDoc, now: Instant): HomeView {
     serverNow: now, timeZone: profile.timeZone, displayName: profile.displayName, demo: doc.kind !== "real",
     next: next ?? null, upcoming: later.slice(0, UPCOMING),
     streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now), insight: insight(doc),
+    restUntil: isResting(doc, now) ? sayWhen(doc.restUntil!, now, profile.timeZone) : null,
+    hasInjury: profile.injuries.some((injury) => !injury.cleared),
     activeCall: call ? callCard(doc, call, now) : null,
     pushReady: doc.devices.length > 0, callsConsent: doc.consents.calls?.granted ?? false,
   };

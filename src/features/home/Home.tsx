@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
@@ -19,14 +19,25 @@ const momentOf = ({ next, serverNow, timeZone }: HomeView): string => `${dayOf(s
 export function Home() {
   const { home, problem, isRetrying, retry, refresh, accept } = useHome();
   const [news, setNews] = useState({ text: "", about: "" });
+  const main = useRef<HTMLElement>(null);
+  const wasUsed = useRef(false);
+  // A tapped button can be gone with what it did. Then a keyboard goes on here, and not at the top of the browser.
+  useEffect(() => {
+    if (wasUsed.current && document.activeElement === document.body) main.current?.focus({ preventScroll: true });
+    wasUsed.current = false;
+  }, [home, problem]);
+  const again = () => {
+    wasUsed.current = true;
+    retry();
+  };
 
   if (!home) {
     return (
-      <main className={styles.home} aria-busy={!problem}>
+      <main ref={main} tabIndex={-1} className={styles.home} aria-busy={!problem}>
         {problem ? (
           <>
             <h1>We could not load your plan.</h1>
-            <ErrorNote error={problem} onRetry={retry} />
+            <ErrorNote error={problem} onRetry={again} />
           </>
         ) : (
           <Loading />
@@ -36,6 +47,7 @@ export function Home() {
   }
 
   const saved = (next: HomeView, text: string) => {
+    wasUsed.current = true;
     accept(next);
     setNews({ text, about: momentOf(next) });
   };
@@ -44,7 +56,7 @@ export function Home() {
   const isRinging = home.activeCall?.state === "ringing";
 
   return (
-    <main className={styles.home}>
+    <main ref={main} tabIndex={-1} className={styles.home}>
       <div className={styles.top}>
         <p>Hi {home.displayName}</p>
         {home.demo && <p className={styles.demo}>Demo data</p>}
@@ -60,7 +72,7 @@ export function Home() {
       {problem && (
         <Banner tone="warn">
           <p>Could not refresh.</p>
-          <Button tone="quiet" className={styles.retry} busy={isRetrying} busyText="Trying…" onClick={retry}>
+          <Button tone="quiet" className={styles.retry} busy={isRetrying} busyText="Trying…" onClick={again}>
             Try again
           </Button>
         </Banner>

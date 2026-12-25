@@ -15,6 +15,8 @@ export interface DecisionResult {
   workoutId: Id;                 // the new workout's ID after a change of date
   state: WorkoutState; startAt: Instant; when: string;     // sayWhen()
   shifted?: { workoutId: Id; when: string };
+  /** The workout that had to make room and found no free day, so it is skipped. `when` is where it was. */
+  dropped?: { workoutId: Id; when: string };
 }
 
 type Move = Extract<Decision, { action: 'move' }>;
@@ -73,11 +75,11 @@ export function applyDecision(
 const replace = (doc: UserDoc, workout: Workout): UserDoc =>
   ({ ...doc, workouts: doc.workouts.map((item) => item.id === workout.id ? workout : item) });
 
-function finish(doc: UserDoc, ctx: Ctx, profile: Profile, workout: Workout, shifted?: DecisionResult['shifted']): Outcome {
+function finish(doc: UserDoc, ctx: Ctx, profile: Profile, workout: Workout, other: Pick<DecisionResult, 'shifted' | 'dropped'> = {}): Outcome {
   const when = sayWhen(workout.startAt, ctx.now, profile.timeZone);
   return {
     doc,
-    result: { workoutId: workout.id, state: workout.state, startAt: workout.startAt, when, ...(shifted && { shifted }) },
+    result: { workoutId: workout.id, state: workout.state, startAt: workout.startAt, when, ...other },
   };
 }
 
@@ -104,13 +106,14 @@ function changeDate(doc: UserDoc, ctx: Ctx, profile: Profile, workout: Workout, 
   if (!freeDay) {
     const dropped = { ...replace(doc, { ...inTheWay, state: 'skipped', reason: 'no_slot' }), calls: cancelCalls(doc.calls, inTheWay.id) };
     const moved = transfer(dropped, ctx, profile, workout, startAt, 'user_moved');
-    return finish(moved.doc, ctx, profile, moved.workout);
+    const was = sayWhen(inTheWay.startAt, ctx.now, profile.timeZone);
+    return finish(moved.doc, ctx, profile, moved.workout, { dropped: { workoutId: inTheWay.id, when: was } });
   }
   const ownTime = localTime(inTheWay.startAt, profile.timeZone);
   const shifted = transfer(doc, ctx, profile, inTheWay, toInstant(freeDay, ownTime, profile.timeZone), 'shifted');
   const moved = transfer(shifted.doc, ctx, profile, workout, startAt, 'user_moved');
   const when = sayWhen(shifted.workout.startAt, ctx.now, profile.timeZone);
-  return finish(moved.doc, ctx, profile, moved.workout, { workoutId: shifted.workout.id, when });
+  return finish(moved.doc, ctx, profile, moved.workout, { shifted: { workoutId: shifted.workout.id, when } });
 }
 
 const isActive = (workout: Workout): boolean =>

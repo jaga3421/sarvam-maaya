@@ -1,10 +1,12 @@
 .home { gap: 1.25rem; padding-bottom: 4.5rem; }
+.home:focus { outline: none; }
 .home section h2 { font: 700 1.0625rem/1.3 var(--font-body), system-ui, sans-serif; letter-spacing: 0; }
 .home ul, .home ol { margin: 0; padding: 0; list-style: none; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .type { text-transform: capitalize; }
 
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; font-weight: 700; font-size: 1.125rem; }
+.top p { min-width: 0; overflow-wrap: anywhere; }
 .demo { padding: 0.15rem 0.75rem; border-radius: 1rem; background: var(--tint); font-size: 1rem; font-weight: 600; }
 /* Always on the page, so that screen readers hear the change. An empty one takes no room. */
 .alert:empty { margin-top: -1.25rem; }
@@ -56,8 +58,9 @@
 .later { padding: 0.25rem 20px 0; container-type: inline-size; }
 .later li { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) auto; gap: 0 0.75rem; padding: 0.7rem 0; border-bottom: 1px solid var(--line); }
 .later li > * { overflow-wrap: anywhere; }
-/* With very large text each part gets its own line. */
-@container (max-width: 14em) { .later li { grid-template-columns: minmax(0, 1fr); } }
+/* On a narrow screen the type goes below, so that no word is broken. With very large text each part gets its own line. */
+@container (max-width: 17.25em) { .later li { grid-template-columns: minmax(0, 1fr) auto; } .later li > :nth-child(2) { grid-row: 2; } }
+@container (max-width: 11em) { .later li { grid-template-columns: minmax(0, 1fr); } }
 
 .ringing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.75rem 0.75rem 0.75rem 20px; border-radius: 1.25rem; background: var(--ink); color: #ffe3d6; font-weight: 700; font-size: 1.25rem; }
 

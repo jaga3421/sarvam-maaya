@@ -8,14 +8,17 @@ interface Props extends ComponentProps<"button"> {
   busyText?: string;
 }
 
-export function Button({ tone = "main", busy = false, busyText, disabled, className, children, ...rest }: Props) {
+export function Button({ tone = "main", busy = false, busyText, disabled, className, children, onClick, ...rest }: Props) {
   return (
     <button
       type="button"
       {...rest}
       className={[styles.button, styles[tone], className].filter(Boolean).join(" ")}
-      disabled={disabled || busy}
+      // A disabled button loses the keyboard focus, so a busy one only ignores taps. That also stops a second submit.
+      disabled={disabled && !busy}
+      aria-disabled={busy || undefined}
       aria-busy={busy || undefined}
+      onClick={busy ? (event) => event.preventDefault() : onClick}
     >
       <span className={busy && busyText ? styles.unseen : undefined}>{children}</span>
       {busyText && <span className={busy ? undefined : styles.unseen}>{busyText}</span>}

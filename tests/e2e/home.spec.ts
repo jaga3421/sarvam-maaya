@@ -150,17 +150,21 @@ for (const [mark, text] of [["done", "Today’s workout is done. Nice work."], [
   });
 }
 
-test("with no workout, and while the coach rings", async ({ page }) => {
+for (const [name, state, text] of [
+  ["", {}, "Nothing planned for the next days."],
+  [" and an open injury", { hasInjury: true }, "Rest until your injury is cleared."],
+  [" and the rest after an urgent report", { hasInjury: true, restUntil: "tomorrow at 3:00 PM" }, "You are resting until tomorrow at 3:00 PM."],
+] as const) test(`with no workout${name}, and while the coach rings`, async ({ page }) => {
   await signIn(page, "sample_beginner");
   await changeHome(page, ({ next, serverNow }) => ({
-    next: null, upcoming: [],
+    next: null, upcoming: [], ...state,
     activeCall: {
       id: randomUUID(), kind: "pre_workout", state: "ringing", workout: next!, ringEndsAt: new Date(Date.parse(serverNow) + 50_000).toISOString(),
     },
   }));
   await page.goto("/app/home");
   await expect(page.getByRole("heading", { name: "Nothing planned." })).toBeVisible();
-  await expect(page.getByText("Rest until your injury is cleared.")).toBeVisible();
+  await expect(page.getByText(text)).toBeVisible();
   await expect(page.getByText("Coach is calling")).toBeVisible();
   await expect(page.getByRole("button")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Coming up" })).toBeHidden();
@@ -242,4 +246,129 @@ test("fits the screen at twice the text size", async ({ page }) => {
   expect(cut).toEqual([]);
   await page.getByRole("button", { name: "Change time" }).click();
   expect(await fits(page)).toBe(true);
+});
+
+/** Words that a line break cuts in two. */
+const brokenWords = (page: Page) => page.locator("main").evaluate((main) => {
+  const broken: string[] = [];
+  const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (const { 0: word, index } of node.textContent!.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      if (new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1) broken.push(word);
+    }
+  }
+  return broken;
+});
+
+for (const [width, size] of [[320, 100], [360, 115]] as const) {
+  test(`breaks no word at ${width} px and ${size}% text`, async ({ page }) => {
+    await signIn(page, "sample_beginner");
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto("/app/home");
+    await expect(page.getByText("Hi Asha")).toBeVisible();
+    await page.addStyleTag({ content: `html { font-size: ${size}% !important }` });
+    expect(await brokenWords(page)).toEqual([]);
+    expect(await fits(page)).toBe(true);
+    await shot(page, `narrow-${width}`);
+  });
+}
+
+for (const letter of ["m", "மா"]) {
+  test(`a name of 40 letters, such as ${letter}, stays on the page`, async ({ page }) => {
+    await signIn(page, "sample_beginner");
+    const displayName = letter.repeat(40 / letter.length);
+    await changeHome(page, () => ({ displayName }));
+    await page.goto("/app/home");
+    await expect(page.getByText(displayName)).toBeVisible();
+    expect(await fits(page)).toBe(true);
+    await shot(page, "name");
+  });
+}
+
+for (const [name, open, save] of [["Change time", "Change time", "Save"], ["Skip", "Skip", "Skip it"]] as const) {
+  test(`${name}: the sheet stays while it saves, so that a failure is seen`, async ({ page }) => {
+    await signIn(page, "sample_beginner");
+    await page.goto("/app/home");
+    let fail = () => {};
+    const held = new Promise<void>((resolve) => (fail = resolve));
+    let count = 0;
+    await page.route("**/decision", async (route) => {
+      count++;
+      await held;
+      await route.abort();
+    }, { times: 1 });
+    await page.getByRole("button", { name: open, exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    if (name === "Change time") {
+      await dialog.getByRole("radio", { name: "Tomorrow" }).check();
+      await dialog.getByLabel("Time").fill("18:30");
+    }
+    await dialog.getByRole("button", { name: save }).focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => count).toBe(1);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect(dialog.getByRole("button", { name: "Close" })).toBeDisabled();
+    await page.goBack();
+    await page.goBack();
+    await expect(dialog).toBeVisible();
+    fail();
+    await expect(dialog.getByText("We could not connect.")).toBeVisible();
+    // The keyboard is still where it was, and the second try works.
+    await expect(dialog.getByRole("button", { name: save })).toBeFocused();
+    expect(count).toBe(1);
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("button", { name: open, exact: true })).toBeFocused();
+    await expect(page).toHaveURL(/\/app\/home$/);
+
+    // Closing works again, by Back too.
+    await page.getByRole("button", { name: open, exact: true }).click();
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/\/app\/home$/);
+  });
+
+  test(`${name}: a workout closed elsewhere offers nothing that cannot work`, async ({ page }) => {
+    const { next } = await signIn(page, "sample_beginner");
+    await page.goto("/app/home");
+    await page.getByRole("button", { name: open, exact: true }).click();
+    const headers = { origin: test.info().project.use.baseURL! };
+    await page.context().request.post(`/api/v1/workouts/${next!.id}/decision`, { data: { action: "skip" }, headers });
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: save }).click();
+    await expect(dialog.getByText(/already closed/)).toBeVisible();
+    await expect(dialog.getByRole("button")).toHaveText(["", "Okay"]);
+    await expect(dialog.getByRole("button", { name: "Okay" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
+  });
+}
+
+test("the keyboard goes on where the page changed", async ({ page }) => {
+  await signIn(page, "sample_beginner");
+  await page.route("**/api/v1/home", (route) => route.fulfill({ status: 500, body: "" }), { times: 1 });
+  await page.goto("/app/home");
+  await page.getByRole("button", { name: "Try again" }).press("Enter");
+  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.locator("main")).toBeFocused();
+
+  // The offer after a time that has passed is the next thing to press.
+  await page.getByRole("button", { name: "Change time" }).press("Enter");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Today" }).check();
+  await dialog.getByLabel("Time").fill("00:00");
+  await dialog.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(dialog.getByRole("button", { name: /^(Today|Tomorrow) at 12:00/ })).toBeFocused();
+});
+
+test("“Setting up…” does not stay over home", async ({ page }) => {
+  await page.context().request.post("/api/v1/invite", { data: { code: "test-invite" }, headers: { origin: test.info().project.use.baseURL! } });
+  await page.goto("/login");
+  await page.getByRole("button", { name: /Asha/ }).first().click();
+  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Setting up…")).toHaveCount(0, { timeout: 500 });
 });

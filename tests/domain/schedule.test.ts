@@ -162,7 +162,8 @@ describe('a new date', () => {
     const tuesday = on(later, '2026-12-29');
     const taken = ['2027-01-05', '2027-01-12', '2027-01-19'].map((date): Workout => ({ ...tuesday, id: date, date }));
     const { doc, result } = decide({ ...later, profile, workouts: [...later.workouts, ...taken] }, TOMORROW, monday, on(later, '2026-12-28').id);
-    expect(result.shifted).toBeUndefined();
+    expect(result).not.toHaveProperty('shifted');
+    expect(result.dropped).toEqual({ workoutId: tuesday.id, when: 'tomorrow at 7:00 PM' });
     expect(doc.workouts.find((workout) => workout.id === tuesday.id)).toMatchObject({ state: 'skipped', reason: 'no_slot' });
     expect(callsOf(doc, tuesday.id).every((call) => call.state === 'cancelled')).toBe(true);
   });

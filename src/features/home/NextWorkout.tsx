@@ -5,13 +5,13 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Mark } from "@/components/ui/Mark";
-import { Sheet } from "@/components/ui/Sheet";
+import { Sheet, useKeepSheetOpen } from "@/components/ui/Sheet";
 import type { HomeView, WorkoutCard } from "@/contracts/calls";
 import { api, ApiError } from "../api";
-import { ChangeTime } from "./ChangeTime";
+import { ChangeTime, Closed } from "./ChangeTime";
 import styles from "./home.module.css";
 import { type Problem, problemOf } from "./useHome";
-import { aboutToday, dayOf, splitWhen, untilStart } from "./words";
+import { aboutNothing, aboutToday, dayOf, splitWhen, untilStart } from "./words";
 
 interface Props {
   home: HomeView;
@@ -76,7 +76,7 @@ export function NextWorkout({ home, onSaved, onStale }: Props) {
         ) : (
           <>
             <h1 className={styles.nothing}>Nothing planned.</h1>
-            <p>Rest until your injury is cleared.</p>
+            <p>{aboutNothing(home)}</p>
           </>
         )}
       </section>
@@ -87,6 +87,7 @@ export function NextWorkout({ home, onSaved, onStale }: Props) {
             workout={changing}
             home={home}
             onStale={onStale}
+            onClose={() => setChanging(null)}
             onSaved={(saved, news) => {
               setChanging(null);
               onSaved(saved, news);
@@ -116,6 +117,8 @@ interface SkipProps { workout: WorkoutCard; onKeep: () => void; onSaved: (home: 
 function Skip({ workout, onKeep, onSaved, onStale }: SkipProps) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  const [isClosed, setClosed] = useState(false);
+  useKeepSheetOpen(busy);
 
   const skip = async () => {
     setBusy(true);
@@ -125,9 +128,13 @@ function Skip({ workout, onKeep, onSaved, onStale }: SkipProps) {
     } catch (error) {
       setBusy(false);
       setProblem(problemOf(error));
-      if (error instanceof ApiError && error.code === "WORKOUT_CLOSED") onStale();
+      if (!(error instanceof ApiError) || error.code !== "WORKOUT_CLOSED") return;
+      setClosed(true);
+      onStale();
     }
   };
+
+  if (isClosed && problem) return <Closed problem={problem} onClose={onKeep} />;
 
   return (
     <>

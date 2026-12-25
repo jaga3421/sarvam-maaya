@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
+import { useKeepSheetOpen } from "@/components/ui/Sheet";
 import type { WorkoutView } from "@/contracts/calls";
 import type { WorkoutType } from "@/domain/types";
 import { api, ApiError } from "../api";
@@ -23,6 +24,7 @@ interface Props {
 /** The three kinds of workout, for a sheet. */
 export function ChangeType({ workout, onChanged, onStale }: Props) {
   const [busy, setBusy] = useState<WorkoutType | null>(null);
+  useKeepSheetOpen(busy !== null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [isRefused, setRefused] = useState(false);
 
