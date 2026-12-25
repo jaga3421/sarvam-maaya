@@ -115,6 +115,17 @@ const startsWithPt = (profile: Profile, items: PlannedMove[]): boolean =>
   profile.experience !== 'regular'
   && items.some((item) => item.exerciseId === 'push_up' && item.variant !== 'wall');
 
+/**
+ * Whether a workout takes its day. One closed for a rest day or an injury does not, so the day fills again
+ * once that is gone. The exception is `pain` today: someone who just reported chest pain must not get
+ * a new workout for the same day.
+ */
+function takesDay(workout: Workout, today: LocalDate): boolean {
+  if (workout.state !== 'skipped') return true;
+  if (workout.reason === 'pain') return workout.date === today;
+  return workout.reason !== 'no_slot';
+}
+
 /** Adds the missing workouts, and their calls if the user agreed to calls, for the next seven days. */
 export function fillPlan(doc: UserDoc, ctx: Ctx): UserDoc {
   const { profile } = doc;
@@ -125,7 +136,8 @@ export function fillPlan(doc: UserDoc, ctx: Ctx): UserDoc {
 
   for (let ahead = 0; ahead < LIMITS.planDays; ahead++) {
     const date = addDays(today, ahead);
-    if (profile.restDays.includes(weekday(date)) || doc.workouts.some((workout) => workout.date === date)) continue;
+    if (profile.restDays.includes(weekday(date))) continue;
+    if (doc.workouts.some((workout) => workout.date === date && takesDay(workout, today))) continue;
     const startAt = toInstant(date, profile.workoutTime, profile.timeZone);
     if (startAt <= ctx.now) continue;
     const type = typeFor(profile, date);

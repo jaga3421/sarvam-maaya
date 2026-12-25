@@ -173,6 +173,40 @@ describe('rebuildPlan', () => {
   });
 });
 
+describe('a day that was closed for a rest day or an injury', () => {
+  const start = fillPlan(docOf(), ctxAt());
+  const change = (doc: UserDoc, changes: Partial<Profile>, now = NOW) =>
+    rebuildPlan({ ...doc, profile: profileOf(changes) }, ctxAt(now), doc.profile);
+  const dates = (doc: UserDoc) => active(doc).map((workout) => workout.date).sort();
+
+  it('fills again when the injury is cleared, but not today', () => {
+    const hurt = change(start, { injuries: EVERYWHERE });
+    expect(active(hurt)).toEqual([]);
+    const better = change(hurt, { injuries: EVERYWHERE.map((item) => ({ ...item, cleared: true })) }, '2026-12-26T02:40:00.000Z');
+    expect(dates(better)).toEqual(dates(start).slice(1));
+    expect(fillPlan(better, ctxAt('2026-12-26T02:45:00.000Z'))).toBe(better);
+  });
+  it('fills again when the rest day is removed', () => {
+    const resting = change(start, { restDays: [1, 7] });
+    expect(dates(resting)).not.toContain(MONDAY);
+    const back = change(resting, {}, '2026-12-26T02:40:00.000Z');
+    expect(dates(back)).toEqual(dates(start));
+    expect(back.workouts.filter((workout) => workout.date === MONDAY).map((workout) => workout.state)).toEqual(['skipped', 'planned']);
+    expect(fillPlan(back, ctxAt('2026-12-26T02:45:00.000Z'))).toBe(back);
+  });
+  it('gives no new workout today after pain stopped it', () => {
+    const stopped = { ...start, workouts: start.workouts.map((workout, i) =>
+      i === 0 ? { ...workout, state: 'skipped' as const, reason: 'pain' as const } : workout) };
+    expect(fillPlan(stopped, ctxAt())).toBe(stopped);
+  });
+  it('does not pile up skipped workouts while everything stays blocked', () => {
+    let doc = change(start, { injuries: EVERYWHERE });
+    const count = doc.workouts.length;
+    for (let day = 1; day <= 10; day++) doc = fillPlan(doc, ctxAt(new Date(Date.parse(NOW) + day * 86_400_000).toISOString()));
+    expect(doc.workouts).toHaveLength(count);
+  });
+});
+
 describe('leftOut', () => {
   it('gives one reason for each move', () => {
     const list = leftOut(profileOf({ equipment: [], injuries: [injury('knee')] }));
