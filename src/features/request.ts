@@ -53,16 +53,22 @@ function parse(text: string): unknown {
   }
 }
 
-/** `limitMs` is how long to wait for the answer. An audio upload needs longer than the usual 15 seconds. */
+interface Options {
+  /** How long to wait for the answer. An audio upload needs longer than the usual 15 seconds. */
+  limitMs?: number;
+  /** For work in the background: without a session it fails quietly and does not open the sign-in page. */
+  staysHere?: boolean;
+}
+
 export async function request<T>(
-  method: string, path: string, body?: unknown, { limitMs = TIME_LIMIT_MS }: { limitMs?: number } = {},
+  method: string, path: string, body?: unknown, { limitMs = TIME_LIMIT_MS, staysHere = false }: Options = {},
 ): Promise<T> {
   const { ok, status, text } = await send(method, path, body, limitMs);
   const reply = parse(text);
   if (ok && (reply !== null || status === 204)) return (status === 204 ? undefined : reply) as T;
 
   const error = (reply as Partial<ErrorBody> | null)?.error;
-  if (error?.code === "NOT_SIGNED_IN") window.location.assign("/login");
+  if (error?.code === "NOT_SIGNED_IN" && !staysHere) window.location.assign("/login");
   const { code = "INTERNAL", message = "Something went wrong on our side.", retryable = true, details } = error ?? {};
   throw new ApiError(status, code, message, retryable, details);
 }

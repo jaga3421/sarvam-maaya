@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Status } from "@/components/ui/Status";
+import { ServiceWorkerSetup } from "@/features/push/ServiceWorkerSetup";
 import styles from "./app.module.css";
 
 export const metadata: Metadata = {
@@ -9,6 +10,9 @@ export const metadata: Metadata = {
   openGraph: null,
   twitter: null,
   robots: { index: false, follow: false },
+  // Linked here and not from a file in src/app, which would add it to the intro page too.
+  manifest: "/app.webmanifest",
+  icons: { icon: "/icon.svg", apple: "/icons/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: "Maaya", statusBarStyle: "default" },
 };
 
@@ -19,6 +23,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <div className={styles.app}>
       {children}
       <Status />
+      <ServiceWorkerSetup />
     </div>
   );
 }

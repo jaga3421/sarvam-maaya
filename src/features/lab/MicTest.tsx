@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Stepper } from "@/components/ui/Stepper";
+import { deviceKind, isInstalled } from "../push/browser";
 import styles from "./lab.module.css";
 import { Report, type ReportLine, type ReportWords } from "./Report";
 import { micPermission } from "./watch";
@@ -37,17 +38,6 @@ function record(stream: MediaStream): Promise<Blob> {
     setTimeout(() => recorder.state !== "inactive" && recorder.stop(), RECORD_MS);
   });
 }
-
-function deviceKind(): string {
-  const agent = navigator.userAgent;
-  if (/iPhone|iPod/.test(agent)) return "iPhone";
-  // An iPad says it is a Mac, but no Mac has a touch screen.
-  if (/iPad/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)) return "iPad";
-  return /Android/.test(agent) ? "Android" : "desktop";
-}
-
-const isInstalled = (): boolean =>
-  matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 
 export function MicTest({ words }: { words: MicWords }) {
   const [step, setStep] = useState<keyof MicWords["steps"] | null>(null);

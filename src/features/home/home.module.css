@@ -27,6 +27,13 @@
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .actions button:first-child { flex: 1 1 auto; max-width: 100%; }
 
+.coach { display: grid; gap: 1rem; }
+.calls { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.calls button { flex: 1 1 auto; padding-inline: 1rem; }
+.calls button:first-child { flex-grow: 2; }
+.countdown { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 5rem; padding: 0.75rem 20px; border-radius: 1.75rem; background: var(--ink); color: #ffe3d6; font-weight: 700; }
+.countdown b { font: 850 3.25rem/1 var(--font-display), system-ui, sans-serif; font-stretch: 82%; font-variant-numeric: tabular-nums; }
+
 .week { display: grid; gap: 1rem; padding: 1.25rem 20px; border-radius: 1.75rem; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
 .numbers { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.5rem 0.75rem; }
 .numbers > div { text-align: right; }

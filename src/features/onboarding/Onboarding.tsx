@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/Button";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorNote } from "@/components/ui/ErrorNote";
-import { ApiError, api } from "../api";
+import { ApiError } from "../api";
+import { leave } from "../leave";
 import { checkStep, type Draft, emptyDraft, PLAN, type Problems } from "./draft";
 import { PlanView } from "./PlanView";
 import { STEP_VIEWS } from "./steps";
@@ -41,13 +42,12 @@ const Waiting = () => (
 function OtherPerson() {
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
-  const leave = async () => {
+  const goBack = async () => {
     setLeaving(true);
     setError(null);
     try {
-      await api.endSession();
+      await leave();
       clearSaved();
-      window.location.assign("/login");   // a full load, so nothing of this session stays in memory
     } catch (reason) {
       setError(reason instanceof ApiError ? reason : { message: "Something went wrong. Try again.", retryable: true });
       setLeaving(false);
@@ -56,7 +56,7 @@ function OtherPerson() {
   return (
     <div className={styles.other}>
       {error && <ErrorNote error={error} />}
-      <Button tone="quiet" busy={leaving} busyText="Leaving…" onClick={leave}>Choose another person</Button>
+      <Button tone="quiet" busy={leaving} busyText="Leaving…" onClick={goBack}>Choose another person</Button>
     </div>
   );
 }

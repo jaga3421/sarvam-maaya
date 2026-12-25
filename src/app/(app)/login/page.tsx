@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Door } from "@/features/login/Door";
 import { InviteForm } from "@/features/login/InviteForm";
@@ -8,5 +9,7 @@ import { isInvited, placeOfVisitor } from "@/server/session";
 export default async function LoginPage() {
   const place = await placeOfVisitor();
   if (place) redirect(place);
-  return <Door>{(await isInvited()) ? <People /> : <InviteForm />}</Door>;
+  // An iPad calls itself a Mac. The page finds out the rest in the browser.
+  const mayNeedInstall = /iPhone|iPod|iPad|Macintosh/.test((await headers()).get("user-agent") ?? "");
+  return <Door>{(await isInvited()) ? <People mayNeedInstall={mayNeedInstall} /> : <InviteForm />}</Door>;
 }

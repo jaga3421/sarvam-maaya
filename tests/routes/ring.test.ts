@@ -3,9 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GET as active } from "@/app/api/v1/calls/active/route";
 import { POST as ask } from "@/app/api/v1/calls/route";
 import { POST as consents } from "@/app/api/v1/consents/route";
-import { DELETE as forget, POST as remember } from "@/app/api/v1/devices/route";
+import { DELETE as forget, GET as states, POST as remember } from "@/app/api/v1/devices/route";
 import { GET as home } from "@/app/api/v1/home/route";
-import { POST as enter } from "@/app/api/v1/session/route";
+import { DELETE as end, POST as enter } from "@/app/api/v1/session/route";
 import { POST as log } from "@/app/api/v1/workouts/[id]/log/route";
 import { seal } from "@/server/cookies";
 import { lines, ORIGIN, post, setUpServer } from "./setup";
@@ -112,4 +112,43 @@ it("refuses what it must", async () => {
   expect(await code(call(ask, cookie, { kind: "pre_workout", delaySeconds: 0 }))).toEqual([403, "CONSENT_NEEDED"]);
   expect((await call(forget, cookie, { endpoint: "unknown" }, { method: "DELETE" })).status).toBe(204);
   expect(later).toHaveLength(0);
+});
+
+it("does not ring a phone for the person who left it", async () => {
+  const first = await signIn();
+  const phone = device();
+  await call(remember, first, phone);
+  const { id } = (await call(ask, first, { kind: "pre_workout", delaySeconds: 20 })).body.call;
+  // What leaving does, and then what the page of the next person does.
+  await call(forget, first, { endpoint: phone.endpoint }, { method: "DELETE" });
+  await call(end, first, {}, { method: "DELETE" });
+  const second = await signIn();
+  await call(remember, second, phone);
+
+  const work = later[0]!();
+  await vi.advanceTimersByTimeAsync(20_000);
+  await work;
+  expect(sendNotification).not.toHaveBeenCalled();
+  expect((await call(active, second)).body.call).toBeNull();
+  expect((await call(active, first)).body.call.id).toBe(id);   // the ring itself was not lost
+
+  const { body } = await call(ask, second, { kind: "pre_workout", delaySeconds: 0 });
+  const next = later[1]!();
+  await vi.advanceTimersByTimeAsync(0);
+  await next;
+  expect(sendNotification).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(sendNotification.mock.calls[0]![1]).notification.tag).toBe(body.call.id);
+});
+
+it("shows how the last push went, without the address", async () => {
+  const cookie = await signIn();
+  await call(remember, cookie, device());
+  expect((await call(states, cookie)).body).toEqual({ devices: [{ platform: "android", failures: 0 }] });
+  await call(ask, cookie, { kind: "pre_workout", delaySeconds: 0 });
+  const work = later[0]!();
+  await vi.advanceTimersByTimeAsync(0);
+  await work;
+  expect((await call(states, cookie)).body).toEqual({
+    devices: [{ platform: "android", lastStatus: 201, lastOkAt: "2026-12-26T03:30:00.000Z", failures: 0 }],
+  });
 });
