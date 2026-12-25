@@ -1,0 +1,111 @@
+"use client";
+
+import { useState } from "react";
+import { Banner } from "@/components/ui/Banner";
+import { Button } from "@/components/ui/Button";
+import { ErrorNote } from "@/components/ui/ErrorNote";
+import { Skeleton } from "@/components/ui/Skeleton";
+import type { HomeView } from "@/contracts/calls";
+import styles from "./home.module.css";
+import { NextWorkout } from "./NextWorkout";
+import { useHome } from "./useHome";
+import { Week } from "./Week";
+import { dayOf, shortDay, splitWhen } from "./words";
+
+const momentOf = ({ next, serverNow, timeZone }: HomeView): string => `${dayOf(serverNow, timeZone)} ${next?.id} ${next?.startAt}`;
+
+export function Home() {
+  const { home, problem, isRetrying, retry, refresh, accept } = useHome();
+  const [news, setNews] = useState({ text: "", about: "" });
+
+  if (!home) {
+    return (
+      <main className={styles.home} aria-busy={!problem}>
+        {problem ? (
+          <>
+            <h1>We could not load your plan.</h1>
+            <ErrorNote error={problem} onRetry={retry} />
+          </>
+        ) : (
+          <Loading />
+        )}
+      </main>
+    );
+  }
+
+  const saved = (next: HomeView, text: string) => {
+    accept(next);
+    setNews({ text, about: momentOf(next) });
+  };
+  // Words such as "tomorrow" are wrong on another day, and the note is old once the plan changes again.
+  const isNewsFresh = news.about === momentOf(home);
+  const isRinging = home.activeCall?.state === "ringing";
+
+  return (
+    <main className={styles.home}>
+      <div className={styles.top}>
+        <p>Hi {home.displayName}</p>
+        {home.demo && <p className={styles.demo}>Demo data</p>}
+      </div>
+
+      <div role="alert" className={styles.alert}>
+        {isRinging && <p className={styles.ringing}>Coach is calling</p>}
+      </div>
+      {problem && (
+        <Banner tone="warn">
+          <p>Could not refresh.</p>
+          <Button tone="quiet" className={styles.retry} busy={isRetrying} busyText="Trying…" onClick={retry}>
+            Try again
+          </Button>
+        </Banner>
+      )}
+      <div role="status" className={styles.alert}>
+        {isNewsFresh && (
+          <Banner>
+            <p>{news.text}</p>
+          </Banner>
+        )}
+      </div>
+
+      <NextWorkout home={home} onSaved={saved} onStale={() => void refresh()} />
+      <Week home={home} />
+
+      <section className={styles.note}>
+        <h2>Form note</h2>
+        <p>{home.insight.text}</p>
+      </section>
+
+      {home.upcoming.length > 0 && (
+        <section className={styles.later}>
+          <h2>Coming up</h2>
+          <ul>
+            {home.upcoming.map((workout) => {
+              const { day, clock, half } = splitWhen(workout.when);
+              return (
+                <li key={workout.id}>
+                  <b>{day === "Today" || day === "Tomorrow" ? day : shortDay(workout.date)}</b>
+                  <span className={styles.type}>{workout.type}</span>
+                  <span>
+                    {clock} {half}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+    </main>
+  );
+}
+
+function Loading() {
+  return (
+    <>
+      <p className={styles.unseen}>Loading your plan…</p>
+      <Skeleton width="7rem" height="1.6rem" />
+      <Skeleton height="27rem" />
+      <Skeleton height="14rem" />
+      <Skeleton height="8.5rem" />
+    </>
+  );
+}
