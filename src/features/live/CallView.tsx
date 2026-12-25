@@ -19,11 +19,8 @@ interface Props {
   onHangUp: () => void;
 }
 
-/**
- * "Something hurts" has its own button during the whole call. "I did train" waits for the log view, which is not
- * built yet.
- */
-const isShown = ({ effect }: Choice): boolean => effect?.kind !== "pain" && effect?.kind !== "open_log";
+/** "Something hurts" has its own button during the whole call. */
+const isShown = ({ effect }: Choice): boolean => effect?.kind !== "pain";
 
 export function CallView({ call, news, talk, meter, onChoose, onHangUp }: Props) {
   const { step, coach, you, isActing, isWrappingUp, startedAt, problem } = talk;

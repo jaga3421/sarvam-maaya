@@ -62,6 +62,7 @@ export function NextWorkout({ home, onSaved, onStale }: Props) {
                 {next.state === "in_progress" ? "Continue workout" : "Start workout"}
               </Link>
             )}
+            {isToday && <Link href="/app/live?log=1" className={styles.did}>I did train</Link>}
             {next.state !== "in_progress" && (
               <div className={styles.actions}>
                 <Button tone="plain" onClick={() => setChanging(next)}>

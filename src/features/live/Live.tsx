@@ -9,11 +9,12 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import type { WorkoutCard, WorkoutView } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
 import { api } from "../api";
+import { Log } from "../log/Log";
+import { Saved } from "../log/Saved";
 import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { sendPain } from "../pain/send";
 import { StartWorkout } from "../workout/StartWorkout";
-import { Trained } from "../workout/Trained";
 import { Workout } from "../workout/Workout";
 import { CallCoach, GoHome } from "./actions";
 import { CallView } from "./CallView";
@@ -21,7 +22,7 @@ import { Coach } from "./Coach";
 import { Ended } from "./Ended";
 import { Incoming } from "./Incoming";
 import styles from "./live.module.css";
-import { canTrain } from "./state";
+import { canTrain, type Wants } from "./state";
 import { PickTime } from "./PickTime";
 import { decisionWord, useCall } from "./useCall";
 import { useLive } from "./useLive";
@@ -30,8 +31,8 @@ import { useLive } from "./useLive";
  * One page for the ring, the call and what comes after it. Its address never changes, because an installed iPhone
  * app may then ask for the microphone again. So nothing in here may use the router, a Link or the history.
  */
-export function Live({ callId, starts }: { callId: Id | null; starts: boolean }) {
-  const { state, dispatch, load } = useLive(callId, starts);
+export function Live({ callId, wants }: { callId: Id | null; wants: Wants }) {
+  const { state, dispatch, load } = useLive(callId, wants);
   const call = "call" in state ? state.call : null;
   const meter = useRef<HTMLDivElement>(null);
   const reload = () => void load(call?.id ?? null);
@@ -68,7 +69,7 @@ export function Live({ callId, starts }: { callId: Id | null; starts: boolean })
       return (
         <main className={styles.after}>
           <FocusHeading>We could not load this page.</FocusHeading>
-          <ErrorNote error={state.problem} onRetry={() => void load(callId, starts)} />
+          <ErrorNote error={state.problem} onRetry={() => void load(callId, wants)} />
           <div className={styles.afterActions}>
             <GoHome />
           </div>
@@ -77,9 +78,19 @@ export function Live({ callId, starts }: { callId: Id | null; starts: boolean })
     case "idle":
       return <Idle workout={state.workout} note={state.note} onStart={train} />;
     case "workout":
-      return <Workout key={state.workout.id} workout={state.workout} onFinish={(workout, done) => dispatch({ type: "trained", workout, done })} />;
-    case "trained":
-      return <Trained workout={state.workout} done={state.done} onBack={() => train(state.workout)} />;
+      return <Workout key={state.workout.id} workout={state.workout} onFinish={(workout, done) => dispatch({ type: "log", workout, done })} />;
+    case "log":
+      return (
+        <Log
+          key={state.workout.id}
+          workout={state.workout}
+          done={state.done}
+          onBack={() => train(state.workout)}
+          onSaved={(logged) => dispatch({ type: "logged", logged })}
+        />
+      );
+    case "saved":
+      return <Saved logged={state.logged} />;
     case "incoming":
       return <Incoming key={state.call.id} call={state.call} dispatch={dispatch} onAnswer={() => answer(state.call)} />;
     case "connecting":

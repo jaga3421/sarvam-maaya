@@ -71,12 +71,12 @@ describe('second call', () => {
     const script = second({ workout_status: 'not_logged' });
     expect(labels(script, 'hello')).toEqual(['I did train', 'No time', 'Too tired', 'Something hurts']);
     expect(play(script, 'No time', 'Yes, tomorrow')).toEqual([
-      'Hi Asha. There is no workout saved for today. What happened?', 'No problem. Shall we do it tomorrow?', 'Okay. Talk to you soon!']);
+      'Hi Asha. There is no workout saved for today, and that is okay. What happened?', 'No problem. Shall we do it tomorrow?', 'Okay. Talk to you soon!']);
   });
   it('offers nothing that a skipped workout can no longer do', () => {
     const script = second({ workout_status: 'skipped' });
     expect(labels(script, 'hello')).toEqual(['No time', 'Too tired', 'Something hurts']);
-    expect(play(script, 'Too tired')).toHaveLength(2);
+    expect(play(script, 'Too tired')).toEqual(['Hi Asha. No workout today, and that is okay. What happened?', 'Okay. Talk to you soon!']);
   });
 });
 

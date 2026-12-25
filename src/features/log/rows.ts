@@ -1,0 +1,93 @@
+import type { WorkoutView } from "@/contracts/calls";
+import type { LogRequest } from "@/contracts/workouts";
+import { EXERCISES } from "@/domain/library/exercises";
+import { spokenName } from "@/domain/library/names";
+import { capitalise } from "@/domain/text";
+import type { PushUpVariant } from "@/domain/types";
+import type { DoneSet, DoneSets } from "../workout/progress";
+
+/** One set as it is typed. An empty amount saves nothing. */
+export interface SetRow {
+  amount: string;
+  weight: string;
+  /** Counted by a camera or the test page, so it cannot be changed here. */
+  isCounted: boolean;
+}
+export interface MoveRow {
+  exerciseId: string;
+  variant?: PushUpVariant;
+  name: string;
+  isHold: boolean;
+  eachSide: boolean;
+  hasWeight: boolean;
+  /** Reps or seconds of each planned set. Null for a move that is no longer in the plan. */
+  planned: number | null;
+  sets: SetRow[];
+}
+
+export const MOST_SETS = 10;
+const MOST = { reps: 200, seconds: 1800, kg: 200 };
+
+const text = (value: number | undefined): string => (value === undefined ? "" : String(value));
+
+/** The rows of a log: what was done, then empty ones up to the plan. A move that was taken out keeps what was done. */
+export function rowsOf(workout: Pick<WorkoutView, "items" | "type">, done: DoneSets): MoveRow[] {
+  const typed = (sets: DoneSet[], isHold: boolean): SetRow[] =>
+    sets.map((set) => ({ amount: text(isHold ? set.holdSeconds : set.reps), weight: text(set.weightKg), isCounted: set.id !== undefined }));
+
+  const planned = workout.items.map(({ exerciseId, variant, name, holdSeconds, reps, eachSide, weightKg, sets }): MoveRow => {
+    const isHold = holdSeconds !== undefined;
+    const known = typed(done[exerciseId] ?? [], isHold);
+    const blank = Array.from({ length: Math.max(0, sets - known.length) }, () => ({ amount: "", weight: text(weightKg), isCounted: false }));
+    return {
+      exerciseId, ...(variant && { variant }), name, isHold, eachSide, hasWeight: weightKg !== undefined || workout.type === "resistance",
+      planned: holdSeconds ?? reps ?? null, sets: [...known, ...blank].slice(0, MOST_SETS),
+    };
+  });
+  const gone = Object.entries(done).flatMap(([exerciseId, sets]): MoveRow[] => {
+    const move = EXERCISES.find(({ id }) => id === exerciseId);
+    if (!move || sets.length === 0 || workout.items.some((item) => item.exerciseId === exerciseId)) return [];
+    const variant = sets.find((set) => set.variant)?.variant;
+    const isHold = move.measure === "hold";
+    return [{
+      exerciseId, ...(variant && { variant }), name: capitalise(spokenName(exerciseId, variant)), isHold, eachSide: move.eachSide,
+      hasWeight: sets.some((set) => set.weightKg !== undefined), planned: null, sets: typed(sets, isHold).slice(0, MOST_SETS),
+    }];
+  });
+  return [...planned, ...gone];
+}
+
+type Part = "amount" | "weight";
+export interface Wrong { move: number; set: number; part: Part; message: string }
+
+/** null for an empty box, undefined for something that is no allowed number. */
+function read(typed: string, most: number, isWhole: boolean): number | null | undefined {
+  if (typed.trim() === "") return null;
+  const number = Number(typed.replace(",", "."));
+  return Number.isFinite(number) && number >= 0 && number <= most && (!isWhole || Number.isInteger(number)) ? number : undefined;
+}
+
+/** What to send, and every box that has to change first. A set of 0 did not happen, so it is left out like an empty one. */
+export function readRows(rows: readonly MoveRow[]): { entries: LogRequest["entries"]; wrong: Wrong[] } {
+  const wrong: Wrong[] = [];
+  const entries = rows.flatMap((row, move) => {
+    const sets = row.sets.flatMap((one, set) => {
+      const amount = read(one.amount, row.isHold ? MOST.seconds : MOST.reps, !row.isHold);
+      const weight = row.hasWeight ? read(one.weight, MOST.kg, false) : null;
+      if (amount === undefined) {
+        const message = row.isHold ? `Enter 0 to ${MOST.seconds} seconds, or leave it empty.` : `Enter a whole number from 0 to ${MOST.reps}, or leave it empty.`;
+        wrong.push({ move, set, part: "amount", message });
+      }
+      // The weight of a set that did not happen does not matter.
+      if (amount && weight === undefined) wrong.push({ move, set, part: "weight", message: `Enter 0 to ${MOST.kg} kg, or leave it empty.` });
+      if (!amount) return [];
+      return [{ ...(row.isHold ? { holdSeconds: amount } : { reps: amount }), ...(typeof weight === "number" && { weightKg: weight }) }];
+    });
+    return sets.length > 0 ? [{ exerciseId: row.exerciseId, ...(row.variant && { variant: row.variant }), sets }] : [];
+  });
+  return { entries, wrong };
+}
+
+/** "10, 8" or "15 s, 15 s". */
+export const saySets = (sets: LogRequest["entries"][number]["sets"]): string =>
+  sets.map(({ reps, holdSeconds, weightKg }) => `${holdSeconds === undefined ? reps : `${holdSeconds} s`}${weightKg ? ` × ${weightKg} kg` : ""}`).join(", ");

@@ -1,6 +1,10 @@
 import type { CallCard, HomeView, LiveView, WorkoutCard, WorkoutView } from "@/contracts/calls";
 import type { Problem } from "../home/useHome";
+import type { Logged } from "../log/Log";
 import type { DoneSets } from "../workout/progress";
+
+/** What the page was opened for: "Start workout" or "I did train" on home. */
+export type Wants = "workout" | "log" | null;
 
 /** What /app/live shows. The address stays the same in all of them. */
 export type LiveState =
@@ -8,19 +12,21 @@ export type LiveState =
   | { view: "failed"; problem: Problem }
   | { view: "idle"; workout: WorkoutCard | null; note: string }
   | { view: "workout"; workout: WorkoutView }
-  /** After the last set, or "Finish" before it. Nothing is logged yet. */
-  | { view: "trained"; workout: WorkoutView; done: DoneSets }
+  /** `done` comes from the workout that has just ended here. Null when the log was opened by itself. */
+  | { view: "log"; workout: WorkoutView; done: DoneSets | null }
+  | { view: "saved"; logged: Logged }
   | { view: "incoming"; call: CallCard }
   | { view: "connecting"; call: CallCard }
-  | { view: "call"; call: CallCard; news: string }
+  /** `toLog`: the person said that they did train, so the log follows the call. */
+  | { view: "call"; call: CallCard; news: string; toLog?: WorkoutView }
   /** `closed`: it had ended before this page got to it. `elsewhere`: another window has it. */
   | { view: "ended"; how: "finished" | "lost" | "missed" | "closed" | "elsewhere"; call: CallCard; home: HomeView | null };
 
 export type LiveEvent =
-  /** `starts`: the page was opened with "Start workout". */
-  | { type: "loaded"; live: LiveView; named: CallCard | null; starts?: boolean }
+  | { type: "loaded"; live: LiveView; named: CallCard | null; wants?: Wants }
   | { type: "train"; workout: WorkoutView }
-  | { type: "trained"; workout: WorkoutView; done: DoneSets }
+  | { type: "log"; workout: WorkoutView; done: DoneSets | null }
+  | { type: "logged"; logged: Logged }
   | { type: "failed"; problem: Problem }
   /** The call that rings now, or null, as the server says between calls. */
   | { type: "active"; call: CallCard | null }
@@ -37,9 +43,9 @@ export type LiveEvent =
 export const INITIAL: LiveState = { view: "loading" };
 
 /** Between calls the page looks for a ring, and only then may a ring take over. */
-export const isBetweenCalls = ({ view }: LiveState): boolean => view === "idle" || view === "incoming" || view === "ended";
+export const isBetweenCalls = ({ view }: LiveState): boolean => view === "idle" || view === "incoming" || view === "ended" || view === "saved";
 
-/** A workout of a later day cannot be started, and a closed one is over. */
+/** A workout of a later day cannot be started or logged, and a closed one is over. */
 export const canTrain = ({ state, when }: WorkoutCard): boolean =>
   state === "in_progress" || ((state === "planned" || state === "confirmed") && when.startsWith("today "));
 
@@ -52,9 +58,11 @@ export function reduce(state: LiveState, event: LiveEvent): LiveState {
   switch (event.type) {
     case "loaded": {
       // Asked for before a tap on Answer or Start. It must not hide a call or a workout that is on.
-      if (["connecting", "call", "workout", "trained"].includes(state.view)) return state;
-      const { live, named, starts } = event;
-      if (starts && live.workout && canTrain(live.workout)) return { view: "workout", workout: live.workout };
+      if (["connecting", "call", "workout", "log"].includes(state.view)) return state;
+      const { live, named, wants } = event;
+      if (wants && live.workout && canTrain(live.workout)) {
+        return wants === "log" ? { view: "log", workout: live.workout, done: null } : { view: "workout", workout: live.workout };
+      }
       if (live.call) return live.show === "incoming" ? { view: "incoming", call: live.call } : closed(live.call);
       // An old notification can be tapped late. A planned call is nothing to look at yet.
       if (named && named.state !== "scheduled" && named.state !== "ringing") return closed(named);
@@ -63,9 +71,12 @@ export function reduce(state: LiveState, event: LiveEvent): LiveState {
       return { view: "idle", workout: live.workout, note: "" };
     }
     case "train":
-      return ["idle", "ended", "trained"].includes(state.view) ? { view: "workout", workout: event.workout } : state;
-    case "trained":
-      return state.view === "workout" ? { view: "trained", workout: event.workout, done: event.done } : state;
+      return ["idle", "ended", "log"].includes(state.view) ? { view: "workout", workout: event.workout } : state;
+    case "log":
+      if (state.view === "call") return { ...state, toLog: event.workout };
+      return state.view === "workout" ? { view: "log", workout: event.workout, done: event.done } : state;
+    case "logged":
+      return state.view === "log" ? { view: "saved", logged: event.logged } : state;
     case "failed":
       return state.view === "loading" || state.view === "failed" ? { view: "failed", problem: event.problem } : state;
     case "active":
@@ -89,6 +100,7 @@ export function reduce(state: LiveState, event: LiveEvent): LiveState {
       return { ...state, call, news: whatChanged(state.call.workout, call.workout) ?? state.news };
     }
     case "over":
+      if (state.view === "call" && state.toLog) return { view: "log", workout: state.toLog, done: null };
       return state.view === "connecting" || state.view === "call" ? { view: "ended", how: event.how, call: state.call, home: null } : state;
   }
 }

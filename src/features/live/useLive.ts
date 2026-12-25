@@ -3,18 +3,18 @@ import type { CallCard } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
 import { api, ApiError } from "../api";
 import { problemOf } from "../home/useHome";
-import { INITIAL, isBetweenCalls, reduce } from "./state";
+import { INITIAL, isBetweenCalls, reduce, type Wants } from "./state";
 
 const POLL_MS = 4_000;
 
 /** The state of the page, loaded once and then kept in step with the server between calls. */
-export function useLive(firstCallId: Id | null, starts: boolean) {
+export function useLive(firstCallId: Id | null, wants: Wants) {
   const [state, dispatch] = useReducer(reduce, INITIAL);
 
-  const load = useCallback(async (callId: Id | null, starts = false) => {
+  const load = useCallback(async (callId: Id | null, wants: Wants = null) => {
     try {
       const [live, named] = await Promise.all([api.getLive(callId ?? undefined), callId ? find(callId) : null]);
-      dispatch({ type: "loaded", live, named, starts });
+      dispatch({ type: "loaded", live, named, wants });
     } catch (error) {
       // The API client is already on its way to the sign-in page.
       if (error instanceof ApiError && error.code === "NOT_SIGNED_IN") return;
@@ -23,9 +23,9 @@ export function useLive(firstCallId: Id | null, starts: boolean) {
   }, []);
 
   useEffect(() => {
-    const first = setTimeout(() => void load(firstCallId, starts), 0);
+    const first = setTimeout(() => void load(firstCallId, wants), 0);
     return () => clearTimeout(first);
-  }, [load, firstCallId, starts]);
+  }, [load, firstCallId, wants]);
 
   const look = useEffectEvent(async () => {
     if (document.visibilityState !== "visible") return;

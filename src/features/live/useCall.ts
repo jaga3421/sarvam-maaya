@@ -122,7 +122,9 @@ export function useCall({ call, dispatch, reload, meter }: Options) {
       case "felt":
         return { felt: effect.felt };
       case "open_log":
-        return null;
+        // The call ends after this answer, and the log takes its place.
+        dispatch({ type: "log", workout: await api.getWorkout(workoutId.current), done: null });
+        return {};
     }
   };
 

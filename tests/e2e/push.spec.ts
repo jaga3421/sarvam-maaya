@@ -335,7 +335,7 @@ test("a missed call has a line on home", async ({ page, context }) => {
     await route.fulfill({ response, json: { ...(await response.json()), missedCall: "today at 7:05 PM" } });
   });
   await page.goto("/app/home");
-  await expect(page.getByText("You missed a call from the coach, today at 7:05 PM.")).toBeVisible();
+  await expect(page.getByText("The coach called you today at 7:05 PM.")).toBeVisible();
   await shot(page, "missed");
 });
 
