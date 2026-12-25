@@ -2,7 +2,7 @@ import { isResting } from './calls';
 import type { Ctx } from './ctx';
 import { DomainError } from './errors';
 import { applyNextTargets } from './targets';
-import { assertWorkoutTransition } from './transitions';
+import { assertDayHasCome, assertWorkoutTransition } from './transitions';
 import type { Call, Id, UserDoc, WorkoutLog } from './types';
 
 /**
@@ -18,6 +18,7 @@ export function confirmLog(
   const waiting = secondCalls.find((call) => call.state === 'scheduled');
   if (workout.state === 'done') return { doc, result: { postCallId: waiting?.id ?? null } };
   assertWorkoutTransition(workout.state, 'done');
+  assertDayHasCome(doc, workout, ctx.now);
 
   // The planned second call is already missed when someone logs late, so make one, unless it took place.
   const tookPlace = secondCalls.some((call) => ['ringing', 'in_call', 'completed'].includes(call.state));

@@ -29,6 +29,11 @@ const reps = z.int().min(0).max(200);
 const holdSeconds = z.number().min(0).max(1800);
 const weightKg = z.number().min(0).max(200);
 
+const MAX_CHECKED = 200;
+/** A checked set has one item for each rep, or for each full second of a hold, as far as the list can go. */
+const checkedItems = (set: { reps?: number; holdSeconds?: number }): number =>
+  Math.min(MAX_CHECKED, set.reps ?? Math.floor(set.holdSeconds ?? 0));
+
 /** The service also checks that the set ended within 24 hours of now. */
 export const SetRequest: z.ZodType<SetResultType> = z.strictObject({
   id: Id, workoutId: Id, exerciseId: ExerciseId, variant: Variant.optional(),
@@ -37,14 +42,14 @@ export const SetRequest: z.ZodType<SetResultType> = z.strictObject({
   reps: reps.optional(), holdSeconds: holdSeconds.optional(), weightKg: weightKg.optional(),
   perRep: z.array(z.strictObject({
     index: z.int().min(0).max(200), angles: z.record(z.string().max(40), z.number()), faults: z.array(Fault).max(FAULT_ORDER.length),
-  })).max(200),
+  })).max(MAX_CHECKED),
   faultyReps: z.partialRecord(Fault, z.int().min(0)),        // counted again by recordSet
   focusFault: Fault.optional(), rulesVersion: z.string().max(40).optional(),
   quality: z.strictObject({ readingsPerSecond: z.number().min(0), pausedMs: z.number().min(0) }).optional(),
 })
   .refine((set) => set.endedAt > set.startedAt, { path: ["endedAt"] })
   .refine((set) => set.reps !== undefined || set.holdSeconds !== undefined, { path: ["reps"] })
-  .refine((set) => set.source !== "camera" || set.reps === undefined || set.perRep.length === set.reps, { path: ["perRep"] })
+  .refine((set) => !["camera", "simulated"].includes(set.source) || set.perRep.length === checkedItems(set), { path: ["perRep"] })
   .refine((set) => set.perRep.every((rep) => rep.faults.every((fault) => FAULTS[fault].exerciseId === set.exerciseId)), { path: ["perRep"] })
   .refine((set) => !set.focusFault || FAULTS[set.focusFault].exerciseId === set.exerciseId, { path: ["focusFault"] });
 export interface SetSaved { mistake: Mistake | null; workout: WorkoutView }

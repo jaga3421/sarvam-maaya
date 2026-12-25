@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { flushSync } from "react-dom";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { announce } from "@/components/ui/Status";
 import type { PersonaId } from "@/domain/types";
@@ -22,6 +23,7 @@ export function PersonCards({ cards, busyText }: Props) {
   const [opening, startOpening] = useTransition();
   const [sending, setSending] = useState(false);
   const busy = sending || opening;
+  const note = useRef<HTMLDivElement>(null);
 
   const choose = async (persona: PersonaId) => {
     setChosen(persona);
@@ -31,15 +33,26 @@ export function PersonCards({ cards, busyText }: Props) {
     try {
       const { next } = await signIn.start({ persona });
       startOpening(() => router.replace(next));
-    } catch (reason) {
-      setError(reason instanceof ApiError ? reason : { message: "Something went wrong. Try again.", retryable: true });
-    } finally {
       setSending(false);
+    } catch (reason) {
+      announce("");
+      flushSync(() => {
+        setSending(false);
+        setError(reason instanceof ApiError ? reason : { message: "Something went wrong. Try again.", retryable: true });
+      });
+      // The tapped card may be far below the message.
+      note.current?.scrollIntoView({ block: "center" });
+      note.current?.focus({ preventScroll: true });
     }
   };
 
   return (
     <>
+      {error && (
+        <div ref={note} tabIndex={-1} className={styles.note}>
+          <ErrorNote error={error} onRetry={chosen ? () => choose(chosen) : undefined} />
+        </div>
+      )}
       <ul className={styles.people}>
         {cards.map(({ id, title, text }) => {
           const isStarting = busy && chosen === id;
@@ -53,7 +66,6 @@ export function PersonCards({ cards, busyText }: Props) {
           );
         })}
       </ul>
-      {error && <ErrorNote error={error} onRetry={chosen ? () => choose(chosen) : undefined} />}
     </>
   );
 }

@@ -131,6 +131,17 @@ describe("a day", () => {
     expect(outcome(await call(start, cookie, { id, body: { virtualPt: true } }))).toEqual([409, "WORKOUT_CLOSED"]);
     expect(outcome(await call(sets, cookie, { id, body: setOf(id) }))).toEqual([409, "WORKOUT_CLOSED"]);
   });
+  it("does not start, count or log a workout of a later day", async () => {
+    const cookie = await signIn();
+    const before = await homeOf(cookie);
+    const { id } = before.upcoming[0]!;
+    for (const [handler, body] of [[start, { virtualPt: true }], [sets, setOf(id)], [log, LOG]] as const) {
+      expect(outcome(await call(handler, cookie, { id, body }))).toEqual([400, "INVALID_INPUT"]);
+    }
+    expect(await homeOf(cookie)).toEqual(before);
+    vi.setSystemTime(new Date(`${before.upcoming[0]!.date}T00:00:00+05:30`));
+    expect((await call(start, cookie, { id, body: { virtualPt: true } })).status).toBe(200);
+  });
   it("explains a time that cannot be", async () => {
     const cookie = await signIn();
     const { id } = (await homeOf(cookie)).next!;

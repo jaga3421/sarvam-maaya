@@ -27,7 +27,7 @@ export const changeType = (deps: Deps, actor: Actor, input: { workoutId: Id } & 
 
 export const start = (deps: Deps, actor: Actor, input: { workoutId: Id } & StartRequest): Promise<WorkoutView> =>
   change(deps, actor, (doc, ctx) => {
-    const next = startWorkout(doc, input);
+    const next = startWorkout(doc, ctx, input);
     return { doc: next, result: workoutView(next, input.workoutId, ctx.now) };
   });
 

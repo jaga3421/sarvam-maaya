@@ -103,8 +103,15 @@ test("choosing a person starts a session, and a visitor with one is sent on", as
 
   // A failure is explained, and the same card can be tried again.
   await page.route("**/api/v1/session", (route) => route.abort(), { times: 1 });
+  await cards.last().click();
+  const problem = page.getByText("We could not connect. Check your internet and try again.");
+  await expect(problem).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Try again" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("Setting up…")).toHaveCount(0);
+  expect(await problem.evaluate((element) => document.activeElement !== document.body && document.activeElement!.contains(element))).toBe(true);
+  await page.route("**/api/v1/session", (route) => route.abort(), { times: 1 });
   await cards.first().click();
-  await expect(page.getByText("We could not connect. Check your internet and try again.")).toBeVisible();
+  await expect(problem).toBeVisible();
 
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
