@@ -81,7 +81,9 @@ export function memoryUsageStore(): UsageStore {
       total += used - call.minutes;
       days.set(call.day, (days.get(call.day) ?? 0) + used - call.minutes);
       live.delete(callId);
-      calls.set(callId, { ...call, minutes: used, settled: true });
+      // Nothing was used, so the same call may reserve again and every cap is checked.
+      if (used === 0) calls.delete(callId);
+      else calls.set(callId, { ...call, minutes: used, settled: true });
     },
     async totalMinutes() {
       return total;
