@@ -57,6 +57,7 @@ export interface Consents { calls?: Consent; camera?: Consent }
 export interface Device {
   id: Id; endpoint: string; keys: { p256dh: string; auth: string };
   platform: 'ios' | 'android' | 'desktop'; createdAt: Instant; lastOkAt?: Instant; failures: number;
+  lastStatus?: number;                   // the push service's last answer, 0 for none
 }
 
 export interface PlannedMove {

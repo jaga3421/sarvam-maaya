@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { DayMark } from "@/domain/progress";
 import type {
   CallKind, CallState, EngineKind, FaultCode, Id, Instant, LocalDate, MistakeState, PushUpVariant, SetSource, WorkoutState, WorkoutType,
@@ -44,3 +45,10 @@ export type CallTicket = {
     languageName: string; greeting: string; variables: Record<string, string>; callToken: string;
   };
 };
+
+export const CreateCall = z.strictObject({
+  kind: z.enum(["pre_workout", "post_workout"]),
+  delaySeconds: z.union([z.literal(0), z.literal(20), z.literal(60), z.literal(120)]),
+});
+export type CreateCall = z.infer<typeof CreateCall>;
+export interface CallCreated { call: CallCard }

@@ -104,7 +104,8 @@ interface Problem {
   at?: string;
 }
 
-function describe(error: unknown): Problem {
+/** What may be logged about an error. */
+export function describe(error: unknown): Problem {
   if (error instanceof DomainError) return { code: error.code };
   // This one names variables and never holds a value.
   if (error instanceof ConfigError) return { code: "INTERNAL", cause: error.message };

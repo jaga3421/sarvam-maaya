@@ -18,6 +18,9 @@ import { seal } from "@/server/cookies";
 import { profileOf } from "../domain/build";
 import { lines, ORIGIN, post, setUpServer } from "./setup";
 
+// Next.js allows after() only inside a real request. tests/routes/ring.test.ts checks what runs in it.
+vi.mock("next/server", () => ({ after: () => {} }));
+
 // 9 AM in India, so that the sample workout is still ahead today.
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-12-26T03:30:00.000Z"), toFake: ["Date"] });

@@ -2,11 +2,12 @@ import { randomUUID } from "node:crypto";
 import { connectKv } from "@/adapters/kv/client";
 import { kvRateStore, kvUsageStore, kvUserStore } from "@/adapters/kv/stores";
 import { memoryRateStore, memoryUsageStore, memoryUserStore } from "@/adapters/memory/stores";
+import { webPushSender } from "@/adapters/push/web-push";
 import { buildPersona } from "@/dummy/personas";
 import type { RateStore } from "@/ports/rate";
 import type { UsageStore, UserStore } from "@/ports/store";
 import type { Deps } from "@/services/deps";
-import { type Config, ConfigError, getConfig } from "./config";
+import { type Config, ConfigError, getConfig, getPushConfig } from "./config";
 
 export interface Stores {
   store: UserStore;
@@ -36,4 +37,6 @@ export const getDeps = (): Deps => ({
   clock: () => new Date().toISOString(),
   ids: () => randomUUID(),
   people: buildPersona,
+  push: webPushSender(getPushConfig),
+  appOrigin: getConfig().appOrigin,
 });

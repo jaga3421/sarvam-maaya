@@ -1,7 +1,7 @@
 import type { Ctx } from './ctx';
 import { DomainError } from './errors';
 import { LIMITS } from './limits';
-import { addMinutes, toInstant } from './time';
+import { addMinutes, addSeconds, localDate, toInstant } from './time';
 import { assertCallTransition } from './transitions';
 import type { Call, CallKind, Id, Instant, Profile, UserDoc, Workout } from './types';
 
@@ -88,4 +88,46 @@ export function claimCall(doc: UserDoc, ctx: Ctx, callId: Id): { doc: UserDoc; r
   if (doc.calls.some((other) => other.state === 'ringing' || other.state === 'in_call')) throw new DomainError('CALL_BUSY');
   const result: Call = { ...call, state: 'ringing', ringingAt: ctx.now };
   return { doc: { ...doc, calls: doc.calls.map((item) => item.id === callId ? result : item) }, result };
+}
+
+/**
+ * Plans the call the user asked for. It takes over the waiting call of that kind, so the coach does not ring for
+ * the same thing twice, and becomes `manual`: it may ring early and during rest.
+ */
+export function askForCall(
+  doc: UserDoc, ctx: Ctx, { kind, delaySeconds }: { kind: 'pre_workout' | 'post_workout'; delaySeconds: number },
+): { doc: UserDoc; result: Call } {
+  if (!doc.profile) throw new DomainError('PROFILE_NEEDED');
+  if (!doc.consents.calls?.granted) throw new DomainError('CONSENT_NEEDED');
+  if (doc.calls.some((call) => call.state === 'ringing' || call.state === 'in_call')) throw new DomainError('CALL_BUSY');
+
+  const today = localDate(ctx.now, doc.profile.timeZone);
+  const byStart = [...doc.workouts].sort((a, b) => a.startAt.localeCompare(b.startAt));
+  const workout = kind === 'pre_workout'
+    ? byStart.find(({ state }) => state === 'planned' || state === 'confirmed' || state === 'in_progress')
+    : byStart.findLast(({ state, date }) => date === today && (state === 'done' || state === 'skipped'));
+  if (!workout) throw new DomainError('NOT_FOUND');
+
+  const waiting = doc.calls.find((call) => call.workoutId === workout.id && call.kind === kind && call.state === 'scheduled');
+  const dueAt = addSeconds(ctx.now, delaySeconds);
+  const result: Call = waiting ? { ...waiting, origin: 'manual', dueAt } : {
+    id: ctx.newId(), workoutId: workout.id, kind, dueAt, state: 'scheduled', attempt: 1, origin: 'manual', events: [],
+  };
+  const calls = waiting ? doc.calls.map((call) => call === waiting ? result : call) : [...doc.calls, result];
+  return { doc: { ...doc, calls }, result };
+}
+
+/** The normal ring goes first, because only that one sends a push. */
+const LOST_AFTER_SECONDS = 15;
+
+/**
+ * Rings a call whose own ring got lost: one the user asked for, or the second call of a done workout. Other
+ * calls do not ring by themselves in handoff 1. Returns the same document when there is none.
+ */
+export function claimLostCall(doc: UserDoc, ctx: Ctx): UserDoc {
+  if (doc.calls.some((call) => call.state === 'ringing' || call.state === 'in_call')) return doc;
+  const isDone = (id: Id) => doc.workouts.some((workout) => workout.id === id && workout.state === 'done');
+  const lost = doc.calls.find((call) => call.state === 'scheduled' && addSeconds(call.dueAt, LOST_AFTER_SECONDS) <= ctx.now
+    && (call.origin === 'manual' || (call.kind === 'post_workout' && isDone(call.workoutId) && !isResting(doc, ctx.now))));
+  return lost ? claimCall(doc, ctx, lost.id).doc : doc;
 }

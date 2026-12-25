@@ -6,10 +6,12 @@ import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { ErrorNote } from "@/components/ui/ErrorNote";
+import { ApiError, api } from "../api";
 import { checkStep, type Draft, emptyDraft, PLAN, type Problems } from "./draft";
 import { PlanView } from "./PlanView";
 import { STEP_VIEWS } from "./steps";
-import { readSaved, type Saved, writeDone, writeSaved } from "./storage";
+import { clearSaved, readSaved, type Saved, writeDone, writeSaved } from "./storage";
 import styles from "./onboarding.module.css";
 
 interface Props { userId: string; hasProfile: boolean }
@@ -34,6 +36,30 @@ const Waiting = () => (
     <Skeleton height="12rem" />
   </div>
 );
+
+/** The way back for someone who tapped the wrong card. */
+function OtherPerson() {
+  const [leaving, setLeaving] = useState(false);
+  const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
+  const leave = async () => {
+    setLeaving(true);
+    setError(null);
+    try {
+      await api.endSession();
+      clearSaved();
+      window.location.assign("/login");   // a full load, so nothing of this session stays in memory
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason : { message: "Something went wrong. Try again.", retryable: true });
+      setLeaving(false);
+    }
+  };
+  return (
+    <div className={styles.other}>
+      {error && <ErrorNote error={error} />}
+      <Button tone="quiet" busy={leaving} busyText="Leaving…" onClick={leave}>Choose another person</Button>
+    </div>
+  );
+}
 
 function Start({ userId, hasProfile }: Props) {
   const router = useRouter();
@@ -127,6 +153,7 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
         <FocusHeading key={step}>{title}</FocusHeading>
       </div>
       <View draft={draft} problems={problems} change={change} />
+      {step === 1 && <OtherPerson />}
       <div className={styles.actions}>
         {step > 1 && <Button tone="plain" onClick={back}>Back</Button>}
         <Button type="submit">{step === STEP_VIEWS.length ? "See my plan" : "Next"}</Button>

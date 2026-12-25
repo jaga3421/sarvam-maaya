@@ -27,5 +27,7 @@ const write = (value: unknown): void => {
 };
 
 export const writeSaved = (userId: string, saved: Saved): void => write({ userId, ...saved });
+/** For someone who leaves before the end. */
+export const clearSaved = (): void => write(null);
 /** Drops the answers but keeps a mark, because Back can bring this page up again as it was before the save. */
 export const writeDone = (userId: string): void => write({ userId, done: true });

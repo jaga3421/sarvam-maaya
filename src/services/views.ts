@@ -61,7 +61,7 @@ export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutV
   };
 }
 
-function callCard(doc: UserDoc, call: Call, now: Instant): CallCard | null {
+export function callCard(doc: UserDoc, call: Call, now: Instant): CallCard | null {
   const workout = doc.workouts.find((item) => item.id === call.workoutId);
   if (!workout) return null;
   const { id, kind, state, engine, ringingAt } = call;
@@ -72,7 +72,7 @@ function callCard(doc: UserDoc, call: Call, now: Instant): CallCard | null {
 }
 
 /** The call that rings or runs. The rules allow one at a time. */
-const activeCall = (doc: UserDoc): Call | undefined =>
+export const activeCall = (doc: UserDoc): Call | undefined =>
   doc.calls.find((call) => call.state === "in_call") ?? doc.calls.find((call) => call.state === "ringing");
 
 /** Open workouts, soonest first. One left open from last night comes before today's. */

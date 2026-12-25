@@ -2,6 +2,7 @@ import type { Ctx } from "@/domain/ctx";
 import { DomainError } from "@/domain/errors";
 import type { Id, Instant, PersonaId, UserDoc } from "@/domain/types";
 import { normalise } from "@/domain/upkeep";
+import type { PushSender } from "@/ports/push";
 import type { Actor, UserStore } from "@/ports/store";
 
 export interface Deps {
@@ -10,6 +11,9 @@ export interface Deps {
   ids: () => Id;
   /** Builds a private copy of a sample person. */
   people: (id: PersonaId, ctx: Ctx) => UserDoc;
+  push: PushSender;
+  /** Our own address, for links that open from outside the app. */
+  appOrigin: string;
 }
 
 export const newCtx = (deps: Deps): Ctx => ({ now: deps.clock(), newId: deps.ids });

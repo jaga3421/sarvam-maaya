@@ -1,4 +1,4 @@
-import type { HomeView, LiveView, WorkoutView } from "@/contracts/calls";
+import type { CallCard, CallCreated, CreateCall, HomeView, LiveView, WorkoutView } from "@/contracts/calls";
 import type { ConsentRequest, ConsentSaved, ProfileInput, ProfileSaved, ProfileView } from "@/contracts/profile";
 import type {
   DecisionSaved, LogRequest, LogSaved, PainRequest, PainSaved, SetSaved, StartRequest, TypeRequest,
@@ -26,5 +26,7 @@ export const api = {
   startWorkout: (id: Id, body: StartRequest) => request<WorkoutView>("POST", workout(id, "/start"), body),
   sendSet: (id: Id, body: SetResult) => request<SetSaved>("POST", workout(id, "/sets"), body),
   sendLog: (id: Id, body: LogRequest) => request<LogSaved>("POST", workout(id, "/log"), body),
+  createCall: (body: CreateCall) => request<CallCreated>("POST", "/calls", body),
+  getActiveCall: () => request<{ call: CallCard | null }>("GET", "/calls/active"),
   reportPain: (body: PainRequest) => request<PainSaved>("POST", "/pain", body),
 };
