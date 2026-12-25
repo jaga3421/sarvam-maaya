@@ -1,0 +1,133 @@
+# maaya-pre-workout: set it up in the Sarvam dashboard
+
+This folder is the original. The dashboard holds a copy. When something changes, change it here first, then there, then commit a new version there.
+
+- `instructions.md`: the text for the Instructions box.
+- `tools.json`: the three tools, with cURL commands to paste.
+- This file: every other setting, in the order to do it.
+
+Names were checked against [Sarvam's docs](https://docs.sarvam.ai/voice-agents/quickstart) on 26 December 2026, without opening the dashboard. **[check]** marks what the docs do not say. If a label differs, trust the screen and correct this file.
+
+## 1. Before the first call
+
+1. Sign in at [indus.sarvam.ai](https://indus.sarvam.ai) as an **Owner** of the organisation. Only an Owner can change the data policy.
+2. Pick the organisation and the workspace in the switcher at the top of the left sidebar.
+3. Go to **Settings → Workspace → Data policy**.
+   - Under **Product overrides**, turn on **Voice Agents**, pick **1 day** and save. Without a period, calls are kept for ever. "No retention" is not possible for Voice Agents.
+   - Leave **Public signed URLs** off.
+4. Recording: every connected call is recorded by default. The docs name a setting, `enable_stitched_audio`, but not where to turn it off **[check]**. If you find a switch, turn it off. If not, the 1-day period above limits it.
+5. Note the credit balance under **Settings → Billing** (**Credits Left**). Look again after the first test, to learn what a call costs. The list price is ₹3.50 a minute on pay as you go, and every call is rounded up to a whole minute.
+
+## 2. Make the agent
+
+1. Open [Agents](https://indus.sarvam.ai/samvaad/build/my-agents) under **Build** and choose **Create from Scratch**. Do not choose the prompt box: that lets Genie write the agent.
+2. In the **···** menu choose **Edit name** and enter `maaya-pre-workout`.
+3. Keep it a single-state agent. Never press **Convert to multi-state**: it cannot be undone.
+
+## 3. Variables
+
+Do this before the instructions, so that the names exist when you paste the text. Open the **Variables** tab.
+
+### Input variables
+
+| Name | Default value |
+|---|---|
+| `user_name` | there |
+| `local_now` | none |
+| `language_style` | Simple Indian English. |
+| `last_status` | none |
+| `last_summary` | none |
+| `today_plan` | none |
+| `today_start` | none |
+| `form_point` | none |
+| `form_cue` | none |
+| `form_trend` | none |
+| `meal_tip` | none |
+| `stretch_tip` | none |
+| `call_token` | none |
+
+For `call_token` only, turn **off** the switch that sends the variable to the LLM. Tools can still use it. Never write it in the instructions: a variable named there is always sent.
+
+### Output variables
+
+| Name | Data type | Values | Extraction prompt |
+|---|---|---|---|
+| `decision` | Enum | `confirmed`, `later_today`, `tomorrow`, `skipped`, `none` | The last thing the person agreed about the workout time |
+| `feeling` | String | | How the person said they feel, in at most ten English words. Empty if not said |
+| `pain_area` | Enum | `neck`, `shoulder`, `elbow`, `wrist`, `back`, `hip`, `knee`, `ankle`, `other`, `none` | Body part the person said hurts |
+
+Leave the **Successful when** rule empty.
+
+## 4. Greeting and instructions
+
+Open the **Instruction** tab.
+
+1. **Greeting:** `Hi {{user_name}}, this is Maaya, your AI workout coach. Is this a good time?`
+   The app sends its own greeting for each call. Whether that replaces this one is not documented **[check in the first test]**: the test page sends a Tamil greeting, so an English one means it was not replaced.
+2. **Instructions:** paste all of `instructions.md`.
+3. Check that each `{{name}}` became a variable chip. If one stayed plain text, delete it, type `@` and pick the variable **[check: the docs show `@`, and do not say that pasted names are converted]**.
+4. Do not accept Genie's suggestions. They would make the dashboard differ from this folder.
+
+## 5. Settings
+
+Open the **Settings** tab.
+
+| Setting | Value |
+|---|---|
+| Starting language | English. The app sets the language for each call |
+| Switch language during call | On |
+| Languages allowed | English, Tamil, Hindi |
+| Output numbers in Indic | Off |
+| Voice model | Bulbul V4. V3 ended on 30 November 2026 |
+| Voice | Yours to choose. Listen in Tamil and English with the play button |
+| Per-language voices | Off |
+| Model temperature | 0.3 |
+| Knowledge bases | None |
+| Let callers interrupt | On |
+| Sound sensitivity | Medium |
+| Eagerness to respond | Normal |
+| Background sound | No sound |
+| Nudge quiet callers | On. After 8 seconds: `Are you still there?` After 8 more: `Shall I keep the workout as planned?` Then **Generate translations** |
+| Hang up after unanswered nudges | On |
+| Max call length | 3 minutes |
+| Voicemail, call transfer | Off |
+| Important words (Advanced) | Add one at a time: Maaya, push-up, plank, glute bridge, cat-cow, goblet squat, Warrior |
+| Protect sensitive info (Advanced) | On |
+
+The docs do not say whether the second nudge's seconds count from the first nudge or from the start of the silence **[check]**. The aim is 8 seconds, then 8 more.
+
+## 6. Tools
+
+The addresses in `tools.json` do not exist in the app yet. They come with a later issue. For the first voice test you can add the tools now and hear "I could not save that. You can change it in the app.", or add them later and accept that nothing can be saved. Both are fine for that test.
+
+1. Go to **Settings → Secrets** in the main menu and add `VOICE_HOOK_SECRET`, with the same value as in the app's own settings. Never paste it into a tool, a prompt or this folder.
+2. In the agent, open the **Tools** tab and add an **API tool** (the inline menu calls it **HTTP**) for each entry in `tools.json`:
+   1. Enter the `name` and the `description`.
+   2. Set **When should this tool run?** to the value of `when`.
+   3. Paste the `curl` text, after replacing `YOUR_DOMAIN`. Leave `YOUR_VOICE_HOOK_SECRET` as it is.
+   4. Under **Auth**, choose **bearer token** and the secret from step 1. Then delete the `Authorization` line that the paste made under **Headers**.
+   5. In the body, check that `call_token` is the variable chip. If not, type `@` and pick it.
+   6. For `update_workout` and `report_pain`, set the response template, **Max wait** (8 seconds) and **If it fails** from the file.
+   7. For `call_ended`, replace `PICK_INTERACTION_ID` and `PICK_CALL_LENGTH`: type `@` and pick **Interaction ID** and **Call Length**. A hook that runs at the end has no response template.
+3. The fields under `filled_by_the_agent` must be filled by the model during the call. The docs do not say how to mark them **[check]**. Look for a setting beside each body field, and use the text in `tools.json` as its description. If there is none, stop here and report it: the spec has another way.
+4. Do not press **Test** yet. It would send a real request to the site.
+
+## 7. Commit and connect it to the app
+
+1. Open the version selector beside the agent's name, such as `v4 · Draft`, and choose **Commit agent**. The app can only call a committed version. Commit again after every change.
+2. Collect these values:
+
+| Name in the app | Where to find it |
+|---|---|
+| `SARVAM_ORG_ID` | **Settings → Organisation → General**, or the dashboard address |
+| `SARVAM_WORKSPACE_ID` | **Settings → Workspace → General**, or the dashboard address |
+| `SARVAM_PRE_AGENT_ID` | The agent's **···** menu, **Copy agent ID** |
+| `SARVAM_PRE_AGENT_VERSION` | The number of the version you committed: 4 for `v4` |
+| `SARVAM_API_KEY` | **Settings → API Key**. Make it in the same workspace as the agent |
+
+3. Put them in the site's environment settings on Vercel, and in `.env.local` for a local run. Set `LAB_ENABLED=1` too, and leave `SARVAM_FAKE` empty. Then deploy again, or restart the local server.
+4. Open `/app/lab/voice` on the phone. It lists by name anything that is still missing.
+
+The API docs accept an ID either as a short name or as a UUID. They do not say this for the address that opens a web call **[check]**. If the test says the voice service did not answer, try the other form.
+
+After every new version, change `SARVAM_PRE_AGENT_VERSION` too. Otherwise the app keeps calling the old one.

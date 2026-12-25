@@ -28,3 +28,19 @@ export interface HomeView {
   activeCall: CallCard | null; pushReady: boolean; callsConsent: boolean;
 }
 export interface LiveView { call: CallCard | null; workout: WorkoutView | null; show: "incoming" | "call" | "workout" | "idle" }
+
+/**
+ * What the browser gets when a call is answered. The other engines, press_to_talk and scripted, join this type
+ * together with their own code.
+ */
+export type CallTicket = {
+  callId: Id; kind: CallKind; maxSeconds: number;
+  fallbackReason?: "mic" | "daily" | "build" | "live" | "off" | "failed";
+} & {
+  engine: "voice_agent";
+  agent: {
+    slot: "pre" | "post"; version: number;
+    userIdentifier: Id;                              // the call's ID, never the user's
+    languageName: string; greeting: string; variables: Record<string, string>; callToken: string;
+  };
+};
