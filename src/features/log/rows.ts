@@ -1,9 +1,9 @@
 import type { WorkoutView } from "@/contracts/calls";
-import type { LogRequest } from "@/contracts/workouts";
+import type { KeptLog, LogRequest } from "@/contracts/workouts";
 import { EXERCISES } from "@/domain/library/exercises";
 import { spokenName } from "@/domain/library/names";
 import { capitalise } from "@/domain/text";
-import type { PushUpVariant } from "@/domain/types";
+import type { Felt, PushUpVariant } from "@/domain/types";
 import type { DoneSet, DoneSets } from "../workout/progress";
 
 /** One set as it is typed. An empty amount saves nothing. */
@@ -25,6 +25,9 @@ export interface MoveRow {
   sets: SetRow[];
 }
 
+export const FEELINGS: { value: Felt; label: string }[] = [
+  { value: "easy", label: "Easy" }, { value: "right", label: "Just right" }, { value: "hard", label: "Hard" },
+];
 export const MOST_SETS = 10;
 const MOST = { reps: 200, seconds: 1800, kg: 200 };
 
@@ -87,6 +90,15 @@ export function readRows(rows: readonly MoveRow[]): { entries: LogRequest["entri
   });
   return { entries, wrong };
 }
+
+/** Whether two logs say the same. The database can change the order of the fields, so only what counts is compared. */
+export const isSameLog = (one: KeptLog, other: KeptLog): boolean => {
+  const said = ({ entries, felt, note }: KeptLog) => JSON.stringify([
+    entries.map(({ exerciseId, sets }) => [exerciseId, sets.map(({ reps, holdSeconds, weightKg }) => [reps, holdSeconds, weightKg || 0])]),
+    felt ?? null, note ?? "",
+  ]);
+  return said(one) === said(other);
+};
 
 /** "10, 8" or "15 s, 15 s". */
 export const saySets = (sets: LogRequest["entries"][number]["sets"]): string =>

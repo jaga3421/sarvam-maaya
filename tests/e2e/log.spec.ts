@@ -283,3 +283,121 @@ for (const [name, sizes] of [["wide", WINDOWS], ["large", SMALL]] as const) for 
     await check("saved");
   });
 }
+
+/** The first log, whose reply got lost on the way back. */
+async function saveAndLoseReply(page: Page) {
+  await box(page, "Squat, set 1, reps").fill("8");
+  await page.getByLabel("Easy", { exact: true }).click();
+  await page.route("**/log", async (route) => {
+    await route.fetch();
+    await route.abort();
+  }, { times: 1 });
+  await button(page, "Confirm and save").click();
+  await expect(page.getByText("We could not connect.")).toBeVisible();
+}
+const OLD_ONE = "This workout was already saved with these numbers. What you changed later was not saved.";
+
+test("the saved page shows what is kept, not what was changed after a lost reply", async ({ page }) => {
+  await today(page);
+  await didTrain(page);
+  await saveAndLoseReply(page);
+  await box(page, "Squat, set 1, reps").fill("12");
+  await page.getByLabel("Hard", { exact: true }).click();
+  await button(page, "Confirm and save").click();
+  await expect(heading(page, "Saved.")).toBeVisible();
+  await expect(page.getByRole("listitem")).toHaveText(["Squat8"]);
+  await expect(page.getByText("It felt: Easy")).toBeVisible();
+  await expect(page.getByText(OLD_ONE)).toBeVisible();
+});
+
+test("the same log again after a lost reply says nothing about changes", async ({ page }) => {
+  await today(page);
+  await didTrain(page);
+  await saveAndLoseReply(page);
+  await button(page, "Confirm and save").click();
+  await expect(heading(page, "Saved.")).toBeVisible();
+  await expect(page.getByRole("listitem")).toHaveText(["Squat8"]);
+  await expect(page.getByText(OLD_ONE)).toHaveCount(0);
+});
+
+test("a second tab shows the log of the first one", async ({ page, context }) => {
+  await today(page);
+  await didTrain(page);
+  const other = await context.newPage();
+  await didTrain(other);
+  await box(page, "Squat, set 1, reps").fill("8");
+  await button(page, "Confirm and save").click();
+  await expect(heading(page, "Saved.")).toBeVisible();
+  await expect(page.getByText(OLD_ONE)).toHaveCount(0);
+  await box(other, "Plank, set 1, seconds").fill("20");
+  await button(other, "Confirm and save").click();
+  await expect(heading(other, "Saved.")).toBeVisible();
+  await expect(other.getByRole("listitem")).toHaveText(["Squat8"]);
+  await expect(other.getByText(OLD_ONE)).toBeVisible();
+});
+
+for (const answer of ["nothing hurts", "a report"]) test(`after ${answer}, the page leads to the number that stopped the log`, async ({ page }) => {
+  const workout = await today(page);
+  await didTrain(page);
+  const first = box(page, "Knee push-up, set 1, reps");
+  await first.fill("8 reps");
+  await box(page, "Note (optional)").fill("My knee hurts a bit");
+  await button(page, "Confirm and save").click();
+  const sheet = page.getByRole("dialog");
+  if (answer === "nothing hurts") await sheet.getByRole("button", { name: "No, nothing hurts" }).click();
+  else {
+    await sheet.getByLabel("No", { exact: true }).click();
+    await sheet.getByRole("button", { name: "Continue" }).click();
+    await button(page, "Okay").click();
+  }
+  await expect(first).toBeFocused();
+  await expect(first).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("Enter a whole number from 0 to 200, or leave it empty.")).toBeInViewport({ ratio: 1 });
+  // Typing in another move does not pull the focus back.
+  await box(page, "Squat, set 1, reps").pressSequentially("12");
+  await expect(box(page, "Squat, set 1, reps")).toHaveValue("12");
+  await first.fill("8");
+  await button(page, "Confirm and save").click();
+  await expect(heading(page, "Saved.")).toBeVisible();
+  expect(await stateOf(page, workout)).toBe("done");
+});
+
+for (const works of [true, false]) test(`pain advice does not wait for a slow server, and the log ${works ? "is saved" : "that fails says so"} after it`, async ({ page }) => {
+  const workout = await today(page);
+  const sent: string[] = [];
+  page.on("request", (request) => void (/\/(log|pain)$/.test(request.url()) && sent.push(request.url().split("/").at(-1)!)));
+  await didTrain(page);
+  await box(page, "Squat, set 1, reps").fill("8");
+  await box(page, "Note (optional)").fill("My knee hurts a bit");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let isBroken = !works;
+  await page.route("**/log", async (route) => {
+    await held;
+    await (isBroken ? route.abort() : route.continue());
+  });
+  await button(page, "Confirm and save").click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("No", { exact: true }).click();
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await expect(heading(page, "Take care of it")).toBeVisible({ timeout: 5_000 });
+  await button(page, "Okay").click();
+  await expect(button(page, "Saving…")).toBeInViewport();
+  await expect(button(page, "Saving…")).toHaveAttribute("aria-busy", "true");
+  // The report waits for the log.
+  expect(sent).toEqual(["log"]);
+  release();
+  if (!works) {
+    await expect(page.getByText("We could not connect.")).toBeInViewport();
+    await expect(box(page, "Squat, set 1, reps")).toHaveValue("8");
+    await expect(box(page, "Note (optional)")).toHaveValue("My knee hurts a bit");
+    await expect.poll(() => sent.at(-1)).toBe("pain");
+    isBroken = false;
+    await button(page, "Confirm and save").click();
+  }
+  await expect(heading(page, "Saved.")).toBeVisible();
+  await expect(page.getByRole("listitem")).toHaveText(["Squat8"]);
+  await expect(page.getByText(OLD_ONE)).toHaveCount(0);
+  expect(await stateOf(page, workout)).toBe("done");
+  await expect.poll(async () => (await read<ProfileView>(page, "/profile")).profile!.injuries.length).toBe(1);
+});

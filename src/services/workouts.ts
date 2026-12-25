@@ -49,5 +49,6 @@ export const confirmLog = (deps: Deps, actor: Actor, { workoutId, log }: { worko
   change(deps, actor, (doc, ctx) => {
     needProfile(doc);
     const { doc: next, result } = applyLog(doc, ctx, { workoutId, log });
-    return { doc: next, result: { ...result, home: homeView(next, ctx.now) } };
+    const { entries, felt, note } = next.workouts.find(({ id }) => id === workoutId)!.log!;
+    return { doc: next, result: { ...result, log: { entries, ...(felt && { felt }), ...(note && { note }) }, home: homeView(next, ctx.now) } };
   });

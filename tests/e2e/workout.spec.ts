@@ -551,3 +551,13 @@ for (const size of SMALL) test(`large text can be read and reached at ${size.wid
     expect(bar, where).toBe("static");
   });
 });
+
+test("pain advice in a workout does not wait for a server that never answers", async ({ page }) => {
+  await open(page, await today(page));
+  await page.route("**/pain", () => {});
+  await button(page, "Something hurts").click();
+  await page.getByLabel("Wrist", { exact: true }).click();
+  await page.getByLabel("No", { exact: true }).click();
+  await button(page, "Continue").click();
+  await expect(heading(page, "Take care of it")).toBeVisible({ timeout: 5_000 });
+});

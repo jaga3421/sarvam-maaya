@@ -179,6 +179,9 @@ describe("a workout", () => {
     expect(saved.postCallId).not.toBeNull();
     expect(saved.home.streak).toEqual({ current: 4, best: 4 });
     expect(await confirmLog(deps, actor, { workoutId, log })).toEqual(saved);
+    // The first one stays, and the reply says so.
+    const later = { ...log, felt: "hard" as const, note: "later", entries: [{ exerciseId: "squat", sets: [{ reps: 99 }] }] };
+    expect((await confirmLog(deps, actor, { workoutId, log: later })).log).toEqual(saved.log);
     expect(await code(start(deps, actor, { workoutId, virtualPt: true }))).toBe("WORKOUT_CLOSED");
   });
 });

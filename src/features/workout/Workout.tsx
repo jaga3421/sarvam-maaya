@@ -101,7 +101,7 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
     </div>
   );
   const report = async (told: Pain) => {
-    const saved = sendPain(owner, { ...told, exerciseId, source: "set" });
+    const saved = sendPain(owner, { ...told, exerciseId, source: "set" }, () => void refresh());
     // Urgent advice does not wait for the connection.
     if (told.urgent) close();
     else {
@@ -109,7 +109,6 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
       // The server takes out every move that loads the place. This one goes now, also without a connection.
       setHurting((all) => [...all, exerciseId]);
       dispatch({ type: "skip", exerciseId });
-      void refresh();
     }
     setAsking(null);
     setPain({ ...told, exerciseId });
