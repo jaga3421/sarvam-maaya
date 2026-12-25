@@ -7,7 +7,9 @@ const FILTERED = ["warn", "error"] as const;
 let users = 0;
 let original: Pick<Console, (typeof SILENT)[number] | (typeof FILTERED)[number]> | null = null;
 
-const isFromSdk = (first: unknown): boolean => typeof first === "string" && /^(?:\[SDK\]|Raw message:)/.test(first);
+// Its warnings and errors come with the signed address or with pieces of messages.
+const SDK_TEXT = /^(?:\[SDK\]|Raw message:|WebSocket error|Failed to parse server message:|Error (?:processing|handling) |Error in audio input callback:)/;
+const isFromSdk = (first: unknown): boolean => typeof first === "string" && SDK_TEXT.test(first);
 
 /** Keeps the SDK out of the console until the returned function is called. Two calls may overlap for a moment. */
 export function quietConsole(): () => void {

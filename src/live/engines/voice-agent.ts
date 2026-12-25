@@ -35,12 +35,17 @@ export function voiceAgentEngine({ lab = false }: { lab?: boolean } = {}): CallE
   let agent: ConversationAgent | null = null;
   let muted = false;
   let hangUp: (() => Promise<void>) | null = null;
+  let isStopped = false;
 
   return {
     kind: "voice_agent",
 
-    async start(ticket, on) {
+    async start(ticket, on, signal) {
       if (hangUp) throw new Error("This engine has already been started");
+      if (isStopped || signal.aborted) {
+        hangUp = async () => {};
+        return on.ended({ by: "user" });
+      }
       const restoreConsole = quietConsole();
       let phase: "starting" | "live" | "over" = "starting";
       let playingUntil = 0;
@@ -57,6 +62,7 @@ export function voiceAgentEngine({ lab = false }: { lab?: boolean } = {}): CallE
       /** The SDK keeps the microphone open after the coach hangs up or the line drops, so this always runs. */
       const release = async () => {
         clearTimeout(timer);
+        signal.removeEventListener("abort", onAbort);
         await Promise.race([Promise.resolve(agent?.stop()).catch(() => {}), wait(STOP_WAIT_MS)]);
         restoreConsole();
       };
@@ -89,6 +95,8 @@ export function voiceAgentEngine({ lab = false }: { lab?: boolean } = {}): CallE
       };
       const timer = setTimeout(() => fail("timeout"), LIMITS.connectSeconds * 1000);
       hangUp = () => end({ by: "user" });
+      const onAbort = () => void hangUp?.();
+      signal.addEventListener("abort", onAbort);
       on.state("connecting");
 
       const run = async () => {
@@ -180,6 +188,7 @@ export function voiceAgentEngine({ lab = false }: { lab?: boolean } = {}): CallE
     },
 
     async stop() {
+      isStopped = true;
       await hangUp?.();
     },
   };

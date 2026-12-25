@@ -9,6 +9,8 @@ export interface Findings {
   requests: number;
   requestsWithKey: number;
   scripts: number;
+  /** Blocked, or too slow. They were not searched. */
+  scriptsUnread: number;
   scriptsWithWord: number;
   scriptsWithValue: number;
 }
@@ -17,6 +19,8 @@ export interface Findings {
 const WORD = /api[-]?key/i;
 /** The word followed by a text long enough to be a key. */
 const VALUE = /api[-]?key["'`]?\s*[:=,]\s*["'`][\w.-]{16,}["'`]/i;
+
+const SEARCH_MS = 5_000;
 
 /** Undefined where the browser cannot tell. */
 export async function micPermission(): Promise<PermissionState | undefined> {
@@ -27,17 +31,19 @@ export async function micPermission(): Promise<PermissionState | undefined> {
   }
 }
 
-async function searchScripts(): Promise<Pick<Findings, "scripts" | "scriptsWithWord" | "scriptsWithValue">> {
+async function searchScripts(): Promise<Pick<Findings, "scripts" | "scriptsUnread" | "scriptsWithWord" | "scriptsWithValue">> {
   const loaded = performance.getEntriesByType("resource").map((entry) => entry.name);
   const tags = [...document.scripts].map((script) => script.src);
   const addresses = [...new Set([...loaded, ...tags])].filter((address) => /\.js(?:\?|$)/.test(address));
+  const signal = AbortSignal.timeout(SEARCH_MS);
   const texts = await Promise.all(
     // Extensions and blocked scripts cannot be read. They are not ours.
-    addresses.map((address) => fetch(address).then((response) => response.text(), () => null)),
+    addresses.map((address) => fetch(address, { signal }).then((response) => response.text()).catch(() => null)),
   );
   const read = [...texts.filter((text) => text !== null), ...[...document.scripts].map((script) => script.text)].filter(Boolean);
   return {
     scripts: read.length,
+    scriptsUnread: texts.filter((text) => text === null).length,
     scriptsWithWord: read.filter((text) => WORD.test(text)).length,
     scriptsWithValue: read.filter((text) => VALUE.test(text)).length,
   };

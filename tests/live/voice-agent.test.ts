@@ -36,11 +36,13 @@ class FakeAgent {
   static last: FakeAgent;
   static link: () => Promise<void> = async () => {};
   static neverStops = false;
+  static made = 0;
   stops = 0;
   isMuted = false;
   isLineOpen = false;
   constructor(readonly options: Options) {
     FakeAgent.last = this;
+    FakeAgent.made++;
   }
   async start() {
     this.options.stateCallback("connecting");
@@ -88,6 +90,7 @@ beforeEach(() => {
   FakeAudio.waitForMic = Promise.resolve();
   FakeAgent.link = async () => {};
   FakeAgent.neverStops = false;
+  FakeAgent.made = 0;
   print.mockClear();
   console.log = print;
 });
@@ -108,11 +111,12 @@ async function begin(options?: { lab?: boolean }) {
   const engine = voiceAgentEngine(options);
   engines.push(engine);
   const on = listener();
-  const started = engine.start(SAMPLE_TICKET, on);
+  const control = new AbortController();
+  const started = engine.start(SAMPLE_TICKET, on, control.signal);
   const outcome = vi.fn();
   started.then(() => outcome("started"), (error: { reason: string }) => outcome(error.reason));
   await settle();
-  return { engine, on, outcome, agent: FakeAgent.last };
+  return { engine, on, outcome, control, agent: FakeAgent.last };
 }
 
 async function live() {
@@ -281,6 +285,45 @@ it("hanging up while it connects is an ending by the user, not a failure", async
   expect(on.connected).not.toHaveBeenCalled();
 });
 
+it.each([
+  ["stopped before it starts", "stop"], ["aborted before it starts", "before"], ["aborted while the voice package loads", "loading"],
+])("never opens a line or a microphone when it is %s", async (_, when) => {
+  const engine = voiceAgentEngine();
+  const on = listener();
+  const control = new AbortController();
+  if (when === "stop") await engine.stop();
+  if (when === "before") control.abort();
+  const started = engine.start(SAMPLE_TICKET, on, control.signal);
+  if (when === "loading") control.abort();
+  await started;
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(FakeAgent.made).toBe(0);
+  expect(on.ended).toHaveBeenCalledExactlyOnceWith({ by: "user" });
+  expect(on.connected).not.toHaveBeenCalled();
+  console.log("the console is back");
+  expect(print).toHaveBeenCalledTimes(1);
+});
+
+it("closes the line and the microphone when the page goes away, at any later point", async () => {
+  let give = () => {};
+  FakeAgent.link = () => new Promise((resolve) => (give = resolve));
+  const linking = await begin();
+  linking.control.abort();
+  give();
+  await settle();
+  expect(linking.agent.isLineOpen).toBe(false);
+  expect(linking.agent.options.audioInterface.isOpen).toBe(false);
+  expect(linking.on.ended).toHaveBeenCalledExactlyOnceWith({ by: "user" });
+
+  FakeAgent.link = async () => {};
+  const { on, agent, control } = await live();
+  expect(agent.options.audioInterface.isOpen).toBe(true);
+  control.abort();
+  await settle();
+  expect(agent.options.audioInterface.isOpen).toBe(false);
+  expect(on.ended).toHaveBeenCalledExactlyOnceWith({ by: "user" });
+});
+
 it("does not wait more than 2 seconds for the SDK to stop", async () => {
   const { engine, on } = await live();
   FakeAgent.neverStops = true;
@@ -310,6 +353,9 @@ it("keeps the SDK out of the console during a call, also when two calls overlap"
   try {
     const first = await live();
     console.error("Raw message:", { content: "private words" });
+    console.error("WebSocket error:", { target: { url: "secret-address" } });
+    console.error("Error processing WebSocket message:", new SyntaxError("private words"));
+    console.error("Failed to parse server message:", new SyntaxError("private words"));
     console.error("a real problem");
     expect(print).not.toHaveBeenCalled();
     expect(error.mock.calls).toEqual([["a real problem"]]);

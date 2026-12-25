@@ -25,14 +25,20 @@ const URGENT = [
   /(?<![a-z])(?:faint|dizz|breathless|mayakk?am|chakk?ar)[a-z]*/,
   /(?<![a-z])(?:can ?not|can'?t|could ?not|couldn'?t|unable to|not able to|trouble|difficulty|hard to|struggl[a-z]*)(?![a-z]).{0,25}breath/,
   /(?<![a-z])(?:short|shortness|out) of breath/,
-  // Chest tightness or pressure. Only small words may stand between, so "chest up, core tight" stays quiet.
+  // Tightness, pressure or heaviness in the chest. Only small words and words for a place may stand between, so
+  // "chest up, core tight" stays quiet. "Heavy" needs a verb or a feeling: "went heavy on chest" is about weights.
   /(?<![a-z])chest ?(?:(?:is|was|feels?|felt|feeling|gets?|got|getting|has|had|a|bit|little|some|very|so|really|too) ){0,4}(?:tight|pressure)/,
-  /(?<![a-z])(?:tight(?:ness|ening)?|pressure) (?:(?:in|on|across|around|over|of|my|the) ){0,3}chest(?! ?press(?!ure))/,
+  /(?<![a-z])chest (?:(?:is|was|feels?|felt|feeling|gets?|got|getting) )(?:(?:a|bit|little|very|so|really|too|feeling|getting) ){0,3}heav/,
+  /(?<![a-z])(?:(?:tight(?:ness|ening)?|pressure|heaviness)|heavy(?= feeling| sensation)) (?:(?:feeling|sensation|in|on|across|around|over|inside|of|my|the|whole|entire|middle|cent(?:er|re)|(?:left|right|upper|lower|front)|side|part) ){0,8}chest(?! ?press(?!ure))/,
+  /(?<![a-z])breath(?:ing|e)? (?:(?:is|was|feels?|felt|gets?|got|became|getting) )(?:(?:very|so|really|a|bit|too) ){0,3}(?:hard|heavy|tough)/,
   /(?<![a-z])breath(?:ing|e)? ?(?:(?:is|was|feels?|felt|gets?|got|became|very|so|really|a|bit) ){0,3}(?:trouble|difficult|problem|issue)/,
   /(?<![a-z])(?:pass|black)(?:ed|es|ing)?[ -]?out(?![a-z])/,
-  /स(?:ाँ|ां)स.{0,25}(?:नही|तकलीफ|दिक्कत|परेशानी|मुश्किल|फूल)/, /(?<![a-z])saa?ns.{0,25}(?:nahi|takleef|dikkat)/,
+  /स(?:ाँ|ां)स.{0,25}(?:नही|तकलीफ|दिक्कत|परेशानी|मुश्किल|फूल)/, /(?<![a-z])saa?ns.{0,25}(?:nahi|takleef|dikkat|phoo?l|fool)/,
   /மயக்க/, /மூச்ச/, /चक्कर/,
 ];
+
+/** Cues for good form, not reports. "My chest" or "chest tightness" would be a report, so they are not here. */
+const FORM_CUES = /(?<![a-z])(?:(?:keep|keeping|hold|holding) (?:your |the )?|press with (?:your |the )?)chest tight(?![a-z])/g;
 
 const AREAS: [BodyArea, RegExp][] = [
   ['neck', /(?<![a-z])neck/], ['shoulder', /(?<![a-z])shoulder/], ['elbow', /(?<![a-z])elbow/], ['wrist', /(?<![a-z])wrist/],
@@ -42,10 +48,10 @@ const AREAS: [BodyArea, RegExp][] = [
 
 /** A guess to fill in the pain question, or null. A hit never acts by itself. */
 export function painWords(text: string): { area: BodyArea | null; urgent: boolean } | null {
-  const plain = text.normalize('NFC').toLowerCase().replace(/[\u2018\u2019`]/g, '\'').replace(/\s+/g, ' ');
-  const has = (patterns: RegExp[]) => patterns.some((pattern) => pattern.test(plain));
+  const plain = text.normalize('NFC').toLowerCase().replace(/[\u2018\u2019`]/g, '\'').replace(/(?<=\p{L})[-\u2010\u2011](?=\p{L})/gu, ' ').replace(/\s+/g, ' ');
+  const has = (patterns: RegExp[], where = plain) => patterns.some((pattern) => pattern.test(where));
   const hurts = has(PAIN);
-  const urgent = has(URGENT) || (hurts && has(CHEST));
+  const urgent = has(URGENT, plain.replace(FORM_CUES, ' ; ')) || (hurts && has(CHEST));
   if (!urgent && !hurts) return null;
   return { area: AREAS.find(([, pattern]) => pattern.test(plain))?.[0] ?? null, urgent };
 }
