@@ -1,3 +1,4 @@
+import { isResting } from './calls';
 import type { Ctx } from './ctx';
 import { DomainError } from './errors';
 import { applyNextTargets } from './targets';
@@ -20,8 +21,10 @@ export function confirmLog(
 
   // The planned second call is already missed when someone logs late, so make one, unless it took place.
   const tookPlace = secondCalls.some((call) => ['ringing', 'in_call', 'completed'].includes(call.state));
+  // During rest only a call the user asked for goes on.
+  const mayRing = !isResting(doc, ctx.now) || waiting?.origin === 'manual';
   let due: Call | undefined;
-  if (doc.consents.calls?.granted && !tookPlace) {
+  if (doc.consents.calls?.granted && !tookPlace && mayRing) {
     due = waiting ? { ...waiting, dueAt: ctx.now } : {
       id: ctx.newId(), workoutId, kind: 'post_workout', dueAt: ctx.now, state: 'scheduled', attempt: 1, origin: 'plan', events: [],
     };

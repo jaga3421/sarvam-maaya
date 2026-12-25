@@ -87,7 +87,7 @@ function changeTime(doc: UserDoc, ctx: Ctx, profile: Profile, workout: Workout, 
   let calls = doc.calls.map((call) =>
     call.workoutId === workout.id && call.kind === 'pre_workout' && call.state === 'scheduled' && call.dueAt > latestFirstCall
       ? { ...call, state: 'cancelled' as const } : call);
-  if (doc.consents.calls?.granted) calls = retimeCalls(calls, next, profile, ctx, ['reminder', 'post_workout']);
+  if (doc.consents.calls?.granted) calls = retimeCalls(calls, next, profile, ctx, doc.restUntil, ['reminder', 'post_workout']);
   return finish({ ...replace(doc, next), calls }, ctx, profile, next);
 }
 
@@ -134,7 +134,7 @@ function transfer(
     id: ctx.newId(), date: localDate(startAt, profile.timeZone), startAt, state: 'planned', type: workout.type,
     items: workout.items, virtualPt: workout.virtualPt, movedFrom: workout.id, createdAt: ctx.now,
   };
-  const fresh = doc.consents.calls?.granted ? callsFor(copy, profile, ctx) : [];
+  const fresh = doc.consents.calls?.granted ? callsFor(copy, profile, ctx, doc.restUntil) : [];
   const calls = replaceCalls(doc.calls, (call) => call.workoutId === workout.id && call.state === 'scheduled', fresh);
   const closed = replace(doc, { ...workout, state: 'moved', reason });
   return { doc: { ...closed, workouts: [...closed.workouts, copy], calls: [...calls, ...fresh] }, workout: copy };

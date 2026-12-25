@@ -118,5 +118,6 @@ export interface UserDoc {
   kind: 'sample' | 'fresh' | 'real'; persona?: PersonaId; createdAt: Instant;
   profile: Profile | null;               // null until onboarding is finished
   consents: Consents;
+  restUntil?: Instant;                   // after an urgent pain report, section 7.10
   workouts: Workout[]; sets: SetResult[]; mistakes: Mistake[]; calls: Call[]; devices: Device[];
 }

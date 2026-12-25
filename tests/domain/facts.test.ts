@@ -37,6 +37,13 @@ describe('the first call', () => {
     expect(facts(docWith([tomorrow]), 'pre_workout', NOW, 'tomorrow')).toMatchObject({
       today_start: 'tomorrow at 7:00 PM', last_status: 'none', last_summary: 'none' });
   });
+  it('says "none" in lower case when there are no moves', () => {
+    expect(facts(docWith([{ ...today, items: [] }]), 'pre_workout').today_plan).toBe('none');
+    const blank = { ...today, ...doneLog([{ exerciseId: 'plank', sets: [{}] }]) };
+    expect(facts(docWith([blank]), 'post_workout').workout_summary).toBe('none');
+    expect(facts(docWith([{ ...blank, id: 'before', date: '2026-12-25', startAt: '2026-12-25T13:30:00.000Z' }, today]), 'pre_workout').last_summary)
+      .toBe('Yesterday: the calisthenics workout was done');
+  });
   it('says kindly that the last one did not happen, and never that pain stopped one', () => {
     const skipped = { ...yesterday, state: 'skipped' as const, reason: 'day_passed' as const, log: undefined };
     expect(facts(docWith([skipped, today]), 'pre_workout')).toMatchObject({

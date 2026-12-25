@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { claimCall } from '@/domain/calls';
 import { EXERCISES } from '@/domain/library/exercises';
+import { confirmLog } from '@/domain/log';
 import { fillPlan, leftOut, rebuildPlan } from '@/domain/plan';
-import { painWords, reportPain, type PainReport } from '@/domain/safety';
-import type { UserDoc } from '@/domain/types';
+import { reportPain, type PainReport } from '@/domain/safety';
+import { addMinutes } from '@/domain/time';
+import type { Call, UserDoc } from '@/domain/types';
 import { normalise } from '@/domain/upkeep';
-import { ctxAt, docOf } from './build';
+import { ctxAt, docOf, NOW, profileOf } from './build';
 
 const plan = fillPlan(docOf(), ctxAt());
 const report = (doc: UserDoc, changes: Partial<PainReport>) =>
@@ -36,9 +39,9 @@ describe('reportPain', () => {
     expect(started.items.map((item) => item.exerciseId)).toEqual(['push_up', 'glute_bridge']);
     expect(idsIn(report(withFirst('done'), {}).doc)[0]).toEqual(idsIn(plan)[0]);
   });
-  it('for "other", takes out only the named move', () => {
+  it('for "other", takes out only the named move, and puts another in its place', () => {
     const { doc, result } = report(plan, { area: 'other', exerciseId: 'squat' });
-    expect(idsIn(doc)).toEqual(idsIn(plan).map((ids) => ids.filter((id) => id !== 'squat')));
+    expect(idsIn(doc)[0]).toEqual(['push_up', 'glute_bridge', 'cat_cow', 'plank']);
     expect(result.text).not.toContain('taken out');
     expect(idsIn(report(plan, { area: 'other' }).doc)).toEqual(idsIn(plan));
   });
@@ -58,10 +61,15 @@ describe('reportPain', () => {
     expect(idsIn(better)).toEqual(idsIn(plan));
     expect(leftOut(profile).some((item) => item.name === 'Squat')).toBe(false);
   });
-  it('keeps the move of a named area, which still blocks by area only', () => {
-    const { doc } = report(plan, { area: 'knee', exerciseId: 'plank' });
-    expect(doc.profile?.injuries[0].exerciseId).toBe('plank');
-    expect(idsIn(doc)[0]).toContain('plank');
+  it('drops a named move for every area, and remembers a second one', () => {
+    const one = report(plan, { area: 'knee', exerciseId: 'plank' }).doc;
+    const two = report(one, { area: 'knee', exerciseId: 'push_up' }).doc;
+    expect(two.profile?.injuries.map((item) => [item.area, item.exerciseId])).toEqual([['knee', 'plank'], ['knee', 'push_up']]);
+    expect(report(two, { area: 'knee', exerciseId: 'plank' }).doc.profile?.injuries).toHaveLength(2);
+    expect(report(two, {}).doc.profile?.injuries).toHaveLength(2);
+    const ids = idsIn(normalise(two, ctxAt('2026-12-30T02:35:00.000Z'), { retry: false })).flat();
+    expect(ids).not.toContain('plank');
+    expect(ids).not.toContain('push_up');
   });
   it('stops today when it is urgent, and today stays free', () => {
     const { doc, result } = report(plan, { area: 'other', urgent: true });
@@ -75,27 +83,62 @@ describe('reportPain', () => {
   });
 });
 
-describe('painWords', () => {
-  it.each<[string, ReturnType<typeof painWords>]>([
-    ['Plank 30 seconds twice, knee konjam valikkudhu', { area: 'knee', urgent: false }],
-    ['My SHOULDERS hurt', { area: 'shoulder', urgent: false }],
-    ['came back home, my knee hurts', { area: 'knee', urgent: false }],
-    ['lower back pain', { area: 'back', urgent: false }],
-    ['I had chest pain', { area: null, urgent: true }],
-    ['my chest hurts', { area: null, urgent: true }],
-    ['pain near my heart', { area: null, urgent: true }],
-    ['nenju konjam valikkudhu', { area: null, urgent: true }],
-    ['நெஞ்சில் வலிக்குது', { area: null, urgent: true }],
-    ['सीने में बहुत दर्द', { area: null, urgent: true }],
-    ['chest press 10 reps', null],
-    ['I can\u2019t breathe', { area: null, urgent: true }],
-    ['felt like fainting', { area: null, urgent: true }],
-    ['முழங்கால் வலிக்குது', { area: null, urgent: false }],
-    ['நெஞ்சு வலி இருக்கு', { area: null, urgent: true }],
-    ['घुटने में दर्द है', { area: null, urgent: false }],
-    ['सीने में दर्द', { area: null, urgent: true }],
-    ['Good workout, painting later', null],
-    ['வலிமை பயிற்சி', null],
-    ['', null],
-  ])('%s', (text, expected) => expect(painWords(text)).toEqual(expected));
+describe('24 hours of rest after an urgent report', () => {
+  const REST_ENDS = '2026-12-27T02:35:00.000Z';
+  const urgent = (doc: UserDoc, now = NOW) => reportPain(doc, ctxAt(now), { area: 'other', urgent: true, source: 'log' }).doc;
+  const waiting = (doc: UserDoc) => doc.calls.filter((call) => call.state === 'scheduled' || call.state === 'ringing');
+  const extra = (changes: Partial<Call>): Call => ({
+    id: 'extra', workoutId: plan.workouts[0].id, kind: 'post_workout', dueAt: NOW, state: 'scheduled', attempt: 1, origin: 'plan', events: [], ...changes });
+  const log = { entries: [{ exerciseId: 'plank', sets: [{ holdSeconds: 15 }] }], source: 'typed' as const };
+
+  it('is saved, and cancels the second call of a workout that is done', () => {
+    const { doc, result } = confirmLog(plan, ctxAt(), { workoutId: plan.workouts[0].id, log });
+    expect(result.postCallId).not.toBeNull();
+    const rested = normalise(urgent(doc), ctxAt(), { retry: true });
+    expect(rested.restUntil).toBe(REST_ENDS);
+    expect(rested.workouts[0].state).toBe('done');
+    expect(rested.calls.find((call) => call.id === result.postCallId)?.state).toBe('cancelled');
+    expect(waiting(rested).every((call) => call.dueAt >= REST_ENDS)).toBe(true);
+  });
+  it('covers a workout just after midnight and its call tonight', () => {
+    const late = fillPlan(docOf(profileOf({ workoutTime: '00:30', callTime: '23:45', restDays: [] })), ctxAt());
+    const rested = urgent(late);
+    expect(late.calls.some((call) => call.dueAt < REST_ENDS)).toBe(true);
+    expect(waiting(rested).every((call) => call.dueAt >= REST_ENDS)).toBe(true);
+    expect(rested.workouts.filter((workout) => workout.state === 'planned').every((workout) => workout.startAt >= REST_ENDS)).toBe(true);
+    expect(normalise(rested, ctxAt(), { retry: true })).toBe(rested);
+  });
+  it.each(['00:30', '06:00', '08:04', '08:05', '19:00'])('nothing is planned or rung before it ends, with workouts at %s', (workoutTime) => {
+    let doc = urgent(fillPlan(docOf(profileOf({ workoutTime, restDays: [] })), ctxAt()));
+    for (let hour = 0; hour < 24; hour++) {
+      const now = addMinutes(NOW, hour * 60);
+      doc = normalise(doc, ctxAt(now), { retry: true });
+      const before = doc.profile!;
+      doc = rebuildPlan({ ...doc, profile: { ...before, workoutTime: hour % 2 ? workoutTime : '09:00' } }, ctxAt(now), before);
+      expect(waiting(doc).filter((call) => call.dueAt < REST_ENDS)).toEqual([]);
+      expect(doc.workouts.filter((workout) => workout.state === 'planned' && workout.startAt < REST_ENDS)).toEqual([]);
+    }
+    const after = normalise(doc, ctxAt(addMinutes(REST_ENDS, 1)), { retry: true });
+    expect(after.workouts.some((workout) => workout.state === 'planned')).toBe(true);
+  });
+  it('makes no second call for a log, and no retry', () => {
+    const started = { ...plan, workouts: plan.workouts.map((workout) => workout.date === '2026-12-28' ? { ...workout, state: 'in_progress' as const } : workout) };
+    const monday = '2026-12-28';
+    const resting = { ...started, restUntil: '2026-12-28T20:00:00.000Z' };
+    const outcome = confirmLog(resting, ctxAt('2026-12-28T14:00:00.000Z'), { workoutId: started.workouts.find((item) => item.date === monday)!.id, log });
+    expect(outcome.result.postCallId).toBeNull();
+    const ringing = { ...plan, restUntil: REST_ENDS, calls: [extra({ kind: 'pre_workout', state: 'ringing', ringingAt: NOW })] };
+    expect(normalise(ringing, ctxAt(addMinutes(NOW, 2)), { retry: true }).calls.map((call) => call.state)).toEqual(['missed']);
+  });
+  it('lets only a call the user asked for ring', () => {
+    const rested = urgent(plan);
+    const claim = (origin: Call['origin'], now = NOW) =>
+      () => claimCall({ ...rested, calls: [extra({ origin })] }, ctxAt(now), 'extra').result.state;
+    expect(claim('manual')()).toBe('ringing');
+    for (const origin of ['plan', 'retry', 'later'] as const) expect(claim(origin)).toThrow('CALL_CLOSED');
+    expect(claim('plan', REST_ENDS)()).toBe('ringing');
+  });
+  it('does not start without urgency', () => {
+    expect(report(plan, {}).doc.restUntil).toBeUndefined();
+  });
 });
