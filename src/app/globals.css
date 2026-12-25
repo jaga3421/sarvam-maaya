@@ -25,7 +25,7 @@ h2 { font-size: clamp(2.9rem, 6.6vw, 6.4rem); line-height: 0.93; font-weight: 85
 
 .wordmark {
   position: absolute; inset: clamp(1rem, 3vh, 2.5rem) 0 auto; display: flex; justify-content: center;
-  font-family: var(--font-display), system-ui, sans-serif; font-size: 27vw; line-height: 0.86; font-weight: 900; color: var(--rani); user-select: none;
+  font-family: var(--font-display), system-ui, sans-serif; font-size: 24vw; line-height: 0.86; font-weight: 900; color: var(--rani); user-select: none;
 }
 .wordmark span { flex: 0 1 auto; font-stretch: 100%; animation: breathe 5.5s ease-in-out calc(var(--i) * -0.62s) infinite; }
 @keyframes breathe { 0%, 100% { font-stretch: 55%; } 50% { font-stretch: 114%; } }
@@ -48,7 +48,7 @@ footer { position: absolute; z-index: 2; inset: auto var(--gutter) clamp(1.1rem,
   .fold, .fold-two, .fold-three { align-items: flex-end; }
   .fold { padding-bottom: 2.2rem; }
   .fold-three { padding-bottom: 5rem; }
-  .wordmark { top: 4.5rem; font-size: 28vw; }
+  .wordmark { top: 4.5rem; font-size: 24.5vw; }
   .days { height: 3.6rem; margin-top: 1.5rem; }
   .move { margin-top: 1.4rem; }
 }
