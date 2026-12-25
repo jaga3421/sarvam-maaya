@@ -81,10 +81,12 @@ async function run(): Promise<void> {
   isRunning = false;
 }
 
-/** Resolves after the first try, whatever came of it. `isFirst` puts it before what still waits. */
+/** Resolves after the first try or 3 seconds, whatever came of it. `isFirst` puts it before what still waits. */
 export function post(letter: Letter, { isFirst = false } = {}): Promise<void> {
   return new Promise((tried) => {
     const item: Item = { ...letter, tried };
+    // A server that never answers must not hold up what the person has to read next.
+    setTimeout(tried, SLOW_MS);
     items = isFirst ? [item, ...items] : [...items, item];
     if (trouble === "lost") setTrouble("none");
     // A closing page has no time to wait for its turn.

@@ -665,3 +665,17 @@ test("a tab knows the new person as soon as the other tab shows home", async ({ 
   expect(sent).toEqual([]);
   expect(await kept(page)).toBeNull();
 });
+
+test("the advice does not wait for a server that never answers", async ({ page }) => {
+  await signIn(page);
+  await noSound(page);
+  await page.goto(`/app/live?call=${await ring(page)}`);
+  await button(page, "Answer").click();
+  await page.route("**/api/v1/pain", () => {});
+  await button(page, "Something hurts").click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("radio", { name: "Knee" }).check();
+  await sheet.getByRole("radio", { name: "No", exact: true }).check();
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await expect(heading(page, "Take care of it")).toBeVisible({ timeout: 6_000 });
+});
