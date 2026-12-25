@@ -1,0 +1,368 @@
+import { randomUUID } from "node:crypto";
+import { expect, type Page, test } from "@playwright/test";
+import type { CallCard, HomeView } from "@/contracts/calls";
+
+test.describe.configure({ timeout: 90_000 });
+test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
+
+const origin = () => ({ origin: test.info().project.use.baseURL! });
+async function send<T>(page: Page, path: string, data: unknown): Promise<T> {
+  const response = await page.context().request.post(`/api/v1${path}`, { data, headers: origin() });
+  expect(response.ok(), `${path}: ${response.status()}`).toBe(true);
+  return (await response.text().then((text) => (text ? JSON.parse(text) : null))) as T;
+}
+const read = async <T>(page: Page, path: string): Promise<T> => (await page.context().request.get(`/api/v1${path}`)).json() as Promise<T>;
+
+async function signIn(page: Page, persona = "sample_beginner"): Promise<HomeView> {
+  await send(page, "/invite", { code: "test-invite" });
+  await send(page, "/session", { persona });
+  await send(page, "/consents", { kind: "calls", granted: true });
+  return read(page, "/home");
+}
+/** The coach rings now, through the real ring service. */
+async function ring(page: Page): Promise<string> {
+  const { call } = await send<{ call: CallCard }>(page, "/calls", { kind: "pre_workout", delaySeconds: 0 });
+  await expect.poll(async () => (await read<HomeView>(page, "/home")).activeCall?.state).toBe("ringing");
+  return call.id;
+}
+/** A done workout. Its second call rings by itself 10 seconds later. */
+async function logToday(page: Page): Promise<void> {
+  let { next } = await read<HomeView>(page, "/home");
+  // Late in the evening the sample person's workout is already tomorrow's, and cannot be logged yet.
+  if (!next!.when.startsWith("today")) {
+    ({ home: { next } } = await send<{ home: HomeView }>(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } }));
+  }
+  await send(page, `/workouts/${next!.id}/log`, { entries: [{ exerciseId: "push_up", variant: "knee", sets: [{ reps: 10 }, { reps: 10 }] }], source: "typed" });
+}
+const noSound = (page: Page) => page.route("**/speech", (route) => route.fulfill({ status: 502, body: "" }));
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
+
+async function shot(page: Page, name: string) {
+  if (!process.env.SHOTS) return;
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${process.env.SHOTS}/live-${name}-${page.viewportSize()!.width}.png` });
+}
+/** Presses a button the way someone without a pointer does. */
+async function press(page: Page, name: string) {
+  for (let i = 0; i < 25; i++) {
+    if (await button(page, name).evaluate((element) => element === document.activeElement)) return page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+  }
+  throw new Error(`${name} cannot be reached by keyboard`);
+}
+
+for (const [way, act] of [["tap", (page: Page, name: string) => button(page, name).click()], ["keyboard", press]] as const) {
+  for (const sound of ["with sound", "without sound"] as const) {
+    test(`the first call by ${way}, ${sound}`, async ({ page }) => {
+      await signIn(page);
+      const id = await ring(page);
+      if (sound === "without sound") await noSound(page);
+      const spoken: number[] = [];
+      page.on("response", (response) => void (response.url().endsWith("/speech") && spoken.push(response.status())));
+      const finishes: string[] = [];
+      page.on("request", (request) => void (request.url().endsWith("/finish") && finishes.push(request.url())));
+      await page.goto(`/app/live?call=${id}`);
+      const [address, length] = await page.evaluate(() => [location.href, history.length]);
+
+      await expect(heading(page, "Coach is calling")).toBeVisible();
+      await expect(page.getByText(/^Before your workout, to/)).toBeVisible();
+      await expect(page.getByText("Uses your microphone.")).toBeVisible();
+      await act(page, "Answer");
+      await expect(page.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible();
+      await expect(page.getByText("One thing to work on: Lower your chest until your elbows are well bent.")).toBeVisible({ timeout: 20_000 });
+      await expect(button(page, "Yes, that works")).toBeVisible({ timeout: 20_000 });
+      await shot(page, `question-${sound.replace(" ", "-")}`);
+      await act(page, "Yes, that works");
+      await expect(page.getByText(/^Done, it is saved\. .* See you then!$/)).toBeVisible();
+      await expect(heading(page, "Call ended")).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByText(/^Workout: to/)).toBeVisible();
+
+      expect(await page.evaluate(() => [location.href, history.length])).toEqual([address, length]);
+      expect(finishes).toHaveLength(1);
+      expect(spoken.length).toBe(6);
+      expect(new Set(spoken)).toEqual(new Set([sound === "with sound" ? 200 : 502]));
+      const { call } = await read<{ call: CallCard }>(page, `/calls/${id}`);
+      expect(call).toMatchObject({ state: "completed", workout: { state: "confirmed" } });
+      await page.getByRole("link", { name: "Home" }).click();
+      await expect(page).toHaveURL(/\/app\/home$/);
+    });
+
+    test(`the second call by ${way}, ${sound}`, async ({ page }) => {
+      await signIn(page);
+      await logToday(page);
+      if (sound === "without sound") await noSound(page);
+      await page.goto("/app/live");
+      const address = page.url();
+      // No reload: the page finds the ring by itself.
+      await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText("After your workout", { exact: true })).toBeVisible();
+      await expect(button(page, "Tomorrow")).toBeHidden();
+      await act(page, "Answer");
+      await expect(page.getByText("Well done, Asha. Workout finished.")).toBeVisible();
+      await expect(button(page, "Hard")).toBeVisible({ timeout: 20_000 });
+      await act(page, "Hard");
+      await expect(page.getByText(/^Next one is /)).toBeVisible();
+      await expect(heading(page, "Call ended")).toBeVisible({ timeout: 25_000 });
+      await expect(page.getByText(/^Next workout: /)).toBeVisible();
+      expect(page.url()).toBe(address);
+    });
+  }
+}
+
+test("later today changes the time on home, and a past time makes an offer", async ({ page }) => {
+  await signIn(page);
+  await noSound(page);
+  const id = await ring(page);
+  await page.goto("/app/home");
+  await page.getByRole("link", { name: "Answer" }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/live\\?call=${id}$`));
+  await shot(page, "incoming");
+  const address = page.url();
+  await button(page, "Answer").click();
+  await button(page, "Later today").click({ timeout: 30_000 });
+  const sheet = page.getByRole("dialog");
+  // Closed without an answer: the question stays.
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(button(page, "Later today")).toBeEnabled();
+  await button(page, "Later today").click();
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet.getByText("Choose a time.")).toBeVisible();
+  // Midnight today has always passed. The offer is noon today, or midnight tomorrow once noon has passed too.
+  await sheet.getByLabel("New time today").fill("00:00");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet.getByText("That time has already passed.")).toBeVisible();
+  await shot(page, "time");
+  const offer = sheet.getByRole("button", { name: /^(Today at 12:00 PM|Tomorrow at 12:00 AM)$/ });
+  const when = (await offer.innerText()).replace(/^T/, "t");
+  await offer.click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText(`Moved to ${when}`)).toBeVisible();
+  await shot(page, "moved");
+  await expect(heading(page, "Call ended")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(`Workout: ${when}`)).toBeVisible();
+  await shot(page, "ended");
+  expect(page.url()).toBe(address);
+  await page.getByRole("link", { name: "Home" }).click();
+  await expect(heading(page, "12:00")).toBeVisible();
+});
+
+test("later and tomorrow on the ringing screen", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/app/live?call=${await ring(page)}`);
+  await button(page, "Later").click();
+  await expect(page.getByText("Okay. Tap Call coach now when you are ready.")).toBeVisible();
+  await shot(page, "later");
+  await button(page, "Call coach now").click();
+  await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 25_000 });
+  await button(page, "Tomorrow").click();
+  await expect(page.getByText(/^Your workout is now tomorrow at 7:00 PM\./)).toBeVisible();
+});
+
+test("a failed save keeps the question open, and a dropped page finishes the call", async ({ page }) => {
+  await signIn(page);
+  await noSound(page);
+  const id = await ring(page);
+  await page.goto(`/app/live?call=${id}`);
+  await button(page, "Answer").click();
+  await page.route("**/decision", (route) => route.abort(), { times: 1 });
+  await button(page, "Not today").click({ timeout: 30_000 });
+  await expect(page.getByRole("alert").filter({ hasText: "We could not connect." })).toBeVisible();
+  await expect(button(page, "Yes, that works")).toBeEnabled();
+  await page.goto("/app/home");
+  await expect.poll(async () => (await read<{ call: CallCard }>(page, `/calls/${id}`)).call.state).toBe("completed");
+});
+
+/** A microphone that opens only when the test says so, and counts how many are open. */
+const slowMicrophone = (page: Page) => page.addInitScript(() => {
+  const state = { asked: 0, open: 0, allow: () => {} };
+  Object.assign(window, { testMic: state });
+  navigator.mediaDevices.getUserMedia = () => {
+    state.asked++;
+    return new Promise((resolve) => (state.allow = () => {
+      state.open++;
+      resolve({ getTracks: () => [{ stop: () => state.open-- }] } as unknown as MediaStream);
+    }));
+  };
+});
+type TestMic = { testMic: { asked: number; open: number; allow: () => void } };
+const openMicrophones = (page: Page) => page.evaluate(() => (window as unknown as TestMic).testMic.open);
+const allow = (page: Page) => page.evaluate(() => (window as unknown as TestMic).testMic.allow());
+
+test("going back while the microphone question is open leaves nothing on", async ({ page }) => {
+  await slowMicrophone(page);
+  await signIn(page);
+  const id = await ring(page);
+  const answers: string[] = [];
+  page.on("request", (request) => void (request.url().endsWith("/answer") && answers.push(request.url())));
+  await page.goto("/app/home");
+  await page.getByRole("link", { name: "Answer" }).click();
+  await button(page, "Answer").dblclick();
+  await expect(heading(page, "Connecting to your coach…")).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as TestMic).testMic.asked)).toBe(1);
+  // The router keeps the same page alive here, so nothing but our own clean-up can help.
+  await page.goBack();
+  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await allow(page);
+  await expect.poll(() => openMicrophones(page)).toBe(0);
+  await page.waitForTimeout(500);
+  expect(answers).toEqual([]);
+  expect((await read<{ call: CallCard }>(page, `/calls/${id}`)).call.state).toBe("ringing");
+});
+
+test("going back during a call ends it, and the coach falls silent", async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = AudioBufferSourceNode.prototype.start;
+    Object.assign(window, { starts: 0 });
+    AudioBufferSourceNode.prototype.start = function (...when) {
+      (window as unknown as { starts: number }).starts++;
+      return real.apply(this, when);
+    };
+  });
+  const starts = () => page.evaluate(() => (window as unknown as { starts: number }).starts);
+  await signIn(page);
+  const id = await ring(page);
+  await page.goto("/app/home");
+  await page.getByRole("link", { name: "Answer" }).click();
+  await button(page, "Answer").click();
+  await expect.poll(starts).toBeGreaterThan(0);
+  await page.goBack();
+  await expect(page.getByText("Hi Asha")).toBeVisible();
+  const before = await starts();
+  await page.waitForTimeout(3_000);
+  expect(await starts()).toBe(before);
+  expect((await read<{ call: CallCard }>(page, `/calls/${id}`)).call.state).toBe("completed");
+});
+
+test("losing the connection while answering says so, lets the microphone go, and can be tried again", async ({ page, context }) => {
+  await slowMicrophone(page);
+  await signIn(page);
+  await page.goto(`/app/live?call=${await ring(page)}`);
+  await button(page, "Answer").click();
+  await context.setOffline(true);
+  await allow(page);
+  await expect(heading(page, "We could not load this page.")).toBeVisible({ timeout: 15_000 });
+  expect(await openMicrophones(page)).toBe(0);
+  await context.setOffline(false);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await button(page, "Answer").click();
+  await allow(page);
+  await expect(page.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible();
+  // The scripted coach does not listen.
+  expect(await openMicrophones(page)).toBe(0);
+});
+
+test("something hurts ends the call with the fixed words", async ({ page }) => {
+  await signIn(page);
+  await noSound(page);
+  await page.goto(`/app/live?call=${await ring(page)}`);
+  await button(page, "Answer").click();
+  await button(page, "Something hurts").click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await expect(sheet.getByText("Choose yes or no.")).toBeVisible();
+  await expect(sheet.getByRole("radio", { checked: true })).toHaveCount(0);
+  await shot(page, "pain");
+  await sheet.getByRole("radio", { name: "Knee" }).check();
+  await sheet.getByRole("radio", { name: "No", exact: true }).check();
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("I have taken out the moves that load your knee.")).toBeVisible();
+  await shot(page, "advice");
+  await button(page, "Stop for today").click();
+  await expect(heading(page, "Call ended")).toBeVisible();
+  await expect(page.getByText("Workout skipped.")).toBeVisible();
+  const { next } = await read<HomeView>(page, "/home");
+  expect(next!.moves.map((move) => move.name)).not.toContain("Squat");
+});
+
+test("urgent pain gives the number to dial, also with no connection", async ({ page }) => {
+  await signIn(page);
+  await noSound(page);
+  await page.goto(`/app/live?call=${await ring(page)}`);
+  await button(page, "Answer").click();
+  await button(page, "Something hurts").click();
+  await page.route("**/pain", (route) => route.abort(), { times: 1 });
+  await page.getByRole("dialog").getByRole("radio", { name: "Yes" }).check();
+  await page.getByRole("dialog").getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("In India, dial 112.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Call 112" })).toHaveAttribute("href", "tel:112");
+  await shot(page, "urgent");
+  // Sent again by itself.
+  await expect.poll(async () => (await read<HomeView>(page, "/home")).next?.when.startsWith("today"), { timeout: 15_000 }).not.toBe(true);
+  await button(page, "Close").click();
+  await expect(heading(page, "Call ended")).toBeVisible();
+});
+
+test("a tapped notification opens its call here, without a new address, and never breaks into a call", async ({ page }) => {
+  await signIn(page);
+  await noSound(page);
+  const id = await ring(page);
+  // Without its own look for a ring, only the notification can bring the call up.
+  await page.route("**/calls/active", (route) => route.abort());
+  await page.route("**/api/v1/live", (route) => route.fulfill({ json: { call: null, workout: null, show: "idle" } }), { times: 1 });
+  await page.goto("/app/live");
+  await expect(heading(page, "No call right now")).toBeVisible();
+  const address = page.url();
+  const tap = () => page.evaluate((path) => {
+    navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "open", path } }));
+  }, `/app/live?call=${id}`);
+  await tap();
+  await expect(heading(page, "Coach is calling")).toBeVisible();
+  // Its reply is slow, and the person answers first.
+  await page.route((url) => url.pathname === "/api/v1/live", async (route) => {
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await route.fulfill({ response });
+  });
+  const reply = page.waitForResponse((response) => response.url().includes("/live?call="));
+  await tap();
+  await button(page, "Answer").click();
+  await reply;
+  await tap();
+  await expect(button(page, "Yes, that works")).toBeVisible({ timeout: 30_000 });
+  expect(page.url()).toBe(address);
+});
+
+test("missed, ended, taken elsewhere, and nothing at all", async ({ page, context }) => {
+  await signIn(page);
+  await page.goto("/app/live");
+  await expect(heading(page, "No call right now")).toBeVisible();
+  await shot(page, "idle");
+
+  const id = await ring(page);
+  await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 10_000 });
+  const other = await context.newPage();
+  await other.goto(`/app/live?call=${id}`);
+  await button(other, "Answer").click();
+  await expect(other.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible();
+  await page.bringToFront();
+  await expect(heading(page, "A call is already on.")).toBeVisible({ timeout: 10_000 });
+  await button(page, "End that call").click();
+  await expect(heading(page, "This call has ended.")).toBeVisible();
+  await page.goto(`/app/live?call=${randomUUID()}`);
+  await expect(heading(page, "No call right now")).toBeVisible();
+
+  await page.route(`**/calls/${id}`, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { call: CallCard };
+    await route.fulfill({ response, json: { ...body, call: { ...body.call, state: "missed" } } });
+  });
+  await page.goto(`/app/live?call=${id}`);
+  await expect(heading(page, "You missed this call.")).toBeVisible();
+  await expect(button(page, "Call coach now")).toBeVisible();
+  await shot(page, "missed");
+});
+
+test("fits the screen at twice the text size", async ({ page }) => {
+  await signIn(page);
+  await noSound(page);
+  await page.goto(`/app/live?call=${await ring(page)}`);
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" });
+  const fits = () => page.locator("main").evaluate((main) => main.scrollWidth <= main.clientWidth);
+  expect(await fits()).toBe(true);
+  await shot(page, "200-incoming");
+  await button(page, "Answer").click();
+  await expect(button(page, "Tomorrow")).toBeVisible({ timeout: 30_000 });
+  expect(await fits()).toBe(true);
+  await shot(page, "200-call");
+});

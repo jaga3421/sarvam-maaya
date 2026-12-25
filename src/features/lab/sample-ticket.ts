@@ -1,4 +1,4 @@
-import type { CallTicket } from "@/contracts/calls";
+import type { VoiceTicket } from "@/contracts/calls";
 import type { FirstCallFacts } from "@/domain/facts";
 import { LIMITS } from "@/domain/limits";
 
@@ -20,7 +20,7 @@ const facts: FirstCallFacts = {
   stretch_tip: "Roll your shoulders slowly before you start.",
 };
 
-export const SAMPLE_TICKET: CallTicket = {
+export const SAMPLE_TICKET: VoiceTicket = {
   callId: "00000000-0000-4000-8000-000000000001",
   kind: "pre_workout",
   maxSeconds: LIMITS.minutesPreCall * 60,

@@ -1,0 +1,120 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Banner } from "@/components/ui/Banner";
+import { ErrorNote } from "@/components/ui/ErrorNote";
+import { FocusHeading } from "@/components/ui/FocusHeading";
+import { Sheet } from "@/components/ui/Sheet";
+import { Skeleton } from "@/components/ui/Skeleton";
+import type { WorkoutCard } from "@/contracts/calls";
+import type { Id } from "@/domain/types";
+import { api } from "../api";
+import { PainAdvice } from "../pain/PainAdvice";
+import { type Pain, PainQuestions } from "../pain/PainQuestions";
+import { sendPain } from "../pain/send";
+import { CallCoach, GoHome } from "./actions";
+import { CallView } from "./CallView";
+import { Coach } from "./Coach";
+import { Ended } from "./Ended";
+import { Incoming } from "./Incoming";
+import styles from "./live.module.css";
+import { PickTime } from "./PickTime";
+import { decisionWord, useCall } from "./useCall";
+import { useLive } from "./useLive";
+
+/**
+ * One page for the ring, the call and what comes after it. Its address never changes, because an installed iPhone
+ * app may then ask for the microphone again. So nothing in here may use the router, a Link or the history.
+ */
+export function Live({ callId }: { callId: Id | null }) {
+  const { state, dispatch, load } = useLive(callId);
+  const call = "call" in state ? state.call : null;
+  const meter = useRef<HTMLDivElement>(null);
+  const reload = () => void load(call?.id ?? null);
+  const { talk, answer, choose, hangUp, answerQuestion } = useCall({ call, dispatch, reload, meter });
+  const [pain, setPain] = useState<Pain | null>(null);
+
+  const report = async (told: Pain) => {
+    const saved = sendPain({ ...told, source: "call" });
+    // Urgent advice does not wait for the connection.
+    if (!told.urgent) await saved;
+    setPain(told);
+    answerQuestion({ pain: told });
+  };
+  const canStop = call && ["planned", "confirmed"].includes(call.workout.state);
+  const stop = async () => {
+    await api.decide(call!.workout.id, { action: "skip" });
+    const now = await api.getCall(call!.id);
+    dispatch({ type: "refreshed", call: now.call, home: now.home });
+  };
+
+  if (pain) return <PainAdvice pain={pain} onClose={() => setPain(null)} onStop={canStop ? stop : null} />;
+
+  switch (state.view) {
+    case "loading":
+      return (
+        <main className={styles.after} aria-busy="true">
+          <Skeleton height="3rem" />
+          <Skeleton height="14rem" />
+        </main>
+      );
+    case "failed":
+      return (
+        <main className={styles.after}>
+          <FocusHeading>We could not load this page.</FocusHeading>
+          <ErrorNote error={state.problem} onRetry={() => void load(callId)} />
+          <div className={styles.afterActions}>
+            <GoHome />
+          </div>
+        </main>
+      );
+    case "idle":
+      return <Idle workout={state.workout} note={state.note} />;
+    case "incoming":
+      return <Incoming key={state.call.id} call={state.call} dispatch={dispatch} onAnswer={() => answer(state.call)} />;
+    case "connecting":
+      return (
+        <main className={`${styles.dark} ${styles.incoming}`}>
+          <div className={styles.who}>
+            <FocusHeading>Connecting to your coach…</FocusHeading>
+          </div>
+          <Coach isRinging />
+          <div className={styles.answers}>
+            <button type="button" className={styles.end} onClick={hangUp}>
+              End call
+            </button>
+          </div>
+        </main>
+      );
+    case "call":
+      return (
+        <>
+          <CallView call={state.call} news={state.news} talk={talk} meter={meter} onChoose={choose} onHangUp={hangUp} />
+          <Sheet keepHistory open={talk.asking === "time"} title="Later today" onClose={() => answerQuestion(null)}>
+            {talk.asking === "time" && (
+              <PickTime workoutId={state.call.workout.id} onSaved={(decision) => answerQuestion({ decision: decisionWord(decision) })} />
+            )}
+          </Sheet>
+          <Sheet keepHistory open={talk.asking === "pain"} title="Something hurts" onClose={() => answerQuestion(null)}>
+            {talk.asking === "pain" && <PainQuestions onReport={report} />}
+          </Sheet>
+        </>
+      );
+    case "ended":
+      return <Ended key={`${state.call.id}${state.how}`} state={state} reload={reload} />;
+  }
+}
+
+function Idle({ workout, note }: { workout: WorkoutCard | null; note: string }) {
+  return (
+    <main className={styles.after}>
+      <FocusHeading>{note ? "All set" : "No call right now"}</FocusHeading>
+      {note && <Banner><p>{note}</p></Banner>}
+      {workout && <p className={styles.outcome}>Workout: <strong>{workout.when}</strong></p>}
+      <div className={styles.afterActions}>
+        {workout && <CallCoach kind="pre_workout">Call coach now</CallCoach>}
+        <GoHome />
+      </div>
+    </main>
+  );
+}

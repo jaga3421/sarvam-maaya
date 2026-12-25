@@ -112,6 +112,7 @@ export interface Call {
   endedBy?: 'user' | 'coach' | 'network' | 'timeout' | 'error'; endReason?: string;
   tokenHash?: string; tokenExpiresAt?: Instant; interactionId?: string;
   outcome?: CallOutcome; events: CallEvent[]; replacedBy?: Id;
+  mistakeId?: Id;                        // the form point it brought up, set on answer
 }
 
 export interface UserDoc {

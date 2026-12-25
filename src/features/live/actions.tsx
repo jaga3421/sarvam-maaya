@@ -1,0 +1,54 @@
+"use client";
+
+import { type ReactNode, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { ErrorNote } from "@/components/ui/ErrorNote";
+import type { CreateCall } from "@/contracts/calls";
+import { unlockSound } from "@/live/sound";
+import { api } from "../api";
+import { problemOf, type Problem } from "../home/useHome";
+import styles from "./live.module.css";
+
+/** A lost ring starts 15 seconds late. After this long there is none. */
+const GIVE_UP_MS = 25_000;
+
+/** Asks for a call now. The page looks for the ring by itself. */
+export function CallCoach({ kind, children }: { kind: CreateCall["kind"]; children: ReactNode }) {
+  const [isBusy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const call = async () => {
+    // This tap also lets the ring make a sound.
+    unlockSound();
+    setBusy(true);
+    setProblem(null);
+    try {
+      await api.createCall({ kind, delaySeconds: 0 });
+      // The ring replaces this button. If it is still here then, the ring never came.
+      setTimeout(() => {
+        setBusy(false);
+        setProblem({ message: "The coach is not ringing now. You can call again.", retryable: false });
+      }, GIVE_UP_MS);
+    } catch (error) {
+      setProblem(problemOf(error));
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      {problem && <ErrorNote error={problem} />}
+      <Button busy={isBusy} busyText="Calling…" onClick={() => void call()}>
+        {children}
+      </Button>
+    </>
+  );
+}
+
+/** The only way out of /app/live. A plain link, so that the whole page and its microphone go away. */
+export function GoHome({ isMain = false }: { isMain?: boolean }) {
+  return (
+    // oxlint-disable-next-line next/no-html-link-for-pages -- on purpose, see above
+    <a href="/app/home" className={isMain ? `${styles.home} ${styles.main}` : styles.home}>
+      Home
+    </a>
+  );
+}

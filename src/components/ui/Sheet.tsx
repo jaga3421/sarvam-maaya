@@ -8,11 +8,13 @@ interface Props {
   title: string;
   /** Called for Back, Escape, a tap outside and the close button. Set `open` to false here. */
   onClose: () => void;
+  /** Leaves the browser history alone, for pages whose address must never change. Back then leaves the page. */
+  keepHistory?: boolean;
   children: ReactNode;
 }
 
 /** Opens from the bottom over the page. The page behind cannot be reached until it closes. */
-export function Sheet({ open, title, onClose, children }: Props) {
+export function Sheet({ open, title, onClose, keepHistory = false, children }: Props) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useEffectEvent(onClose);
@@ -21,6 +23,7 @@ export function Sheet({ open, title, onClose, children }: Props) {
     if (!open) return;
     const element = dialog.current;
     element?.showModal();
+    if (keepHistory) return () => element?.close();
     // One history entry for the open sheet, so that Back closes it and stays on the page.
     if (window.history.state?.sheet !== id) window.history.pushState({ ...window.history.state, sheet: id }, "");
     const onBack = () => {
@@ -31,7 +34,7 @@ export function Sheet({ open, title, onClose, children }: Props) {
       window.removeEventListener("popstate", onBack);
       element?.close();
     };
-  }, [open, id]);
+  }, [open, id, keepHistory]);
 
   // Closed in any other way: take the extra history entry away again.
   useEffect(() => {
