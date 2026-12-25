@@ -1,0 +1,121 @@
+export type Id = string;                 // lower-case UUID
+export type Instant = string;            // UTC, exactly as Date.prototype.toISOString() writes it
+export type LocalDate = string;          // 2026-12-26
+export type LocalTime = string;          // 07:00, 24-hour
+export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;   // ISO: Monday is 1
+
+export type WorkoutType = 'calisthenics' | 'yoga' | 'resistance';
+export type Equipment = 'mat' | 'chair' | 'dumbbells' | 'band' | 'bottles_backpack';
+export type Goal = 'strength' | 'stamina' | 'mobility' | 'habit';
+export type Experience = 'new' | 'returning' | 'regular';     // new and returning are beginners
+export type FoodPreference = 'veg' | 'egg' | 'non_veg' | 'vegan' | 'none';
+export type BodyArea = 'neck' | 'shoulder' | 'elbow' | 'wrist' | 'back' | 'hip' | 'knee' | 'ankle' | 'other';
+export type Felt = 'easy' | 'right' | 'hard';
+export type LanguageCode = 'en' | 'hi' | 'ta' | 'te' | 'bn' | 'mr' | 'gu' | 'kn' | 'ml' | 'pa' | 'or' | 'as';
+export interface LanguageChoice { code: LanguageCode; mix: boolean }   // Tanglish is { code: 'ta', mix: true }
+
+export type PushUpVariant = 'wall' | 'knee' | 'full';
+export type FaultCode =
+  | 'pushup.shallow' | 'pushup.hips_sag'
+  | 'warrior2.knee_shallow' | 'warrior2.arms_low'
+  | 'curl.half_rep' | 'curl.elbow_drift';
+
+export type CallKind = 'pre_workout' | 'reminder' | 'post_workout';
+export type CallState = 'scheduled' | 'ringing' | 'in_call' | 'completed' | 'moved' | 'missed' | 'cancelled' | 'failed';
+export type WorkoutState = 'planned' | 'confirmed' | 'in_progress' | 'done' | 'moved' | 'skipped';
+export type MistakeState = 'open' | 'improving' | 'fixed';
+export type EngineKind = 'voice_agent' | 'press_to_talk' | 'scripted';
+export type SetSource = 'camera' | 'simulated' | 'voice' | 'typed';
+export type PersonaId = 'sample_beginner' | 'skipped_yesterday' | 'fresh_start' | 'not_a_beginner';
+
+export interface Measurement { date: LocalDate; heightCm: number; weightKg: number; waistCm?: number }
+export interface Injury { id: Id; area: BodyArea; since: LocalDate; cleared: boolean; source: 'setup' | 'call' | 'log' | 'set' }
+
+export interface Profile {
+  displayName: string;
+  timeZone: string;                      // IANA name, such as Asia/Kolkata
+  language: LanguageChoice;
+  experience: Experience;
+  equipment: Equipment[];                // empty means none
+  loadKg?: number;                       // the weight they own, per hand
+  workoutTime: LocalTime;                // clock times, so they survive a time-zone change
+  callTime: LocalTime;
+  restDays: Weekday[];
+  weeklyGoal: number;
+  goals: Goal[];                         // the first one steers the plan
+  injuries: Injury[];
+  food: FoodPreference;
+  reminderMinutes: 15 | 30;
+  measurements: Measurement[];           // newest last
+  adultConfirmed: true;
+}
+
+export interface Consent { granted: boolean; at: Instant }
+export interface Consents { calls?: Consent; camera?: Consent }
+
+export interface Device {
+  id: Id; endpoint: string; keys: { p256dh: string; auth: string };
+  platform: 'ios' | 'android' | 'desktop'; createdAt: Instant; lastOkAt?: Instant; failures: number;
+}
+
+export interface PlannedMove {
+  exerciseId: string; variant?: PushUpVariant; sets: number;
+  reps?: number; holdSeconds?: number;   // exactly one of the two
+  eachSide: boolean; weightKg?: number;
+}
+export interface LoggedSet { reps?: number; holdSeconds?: number; weightKg?: number }
+export interface LogEntry { exerciseId: string; variant?: PushUpVariant; sets: LoggedSet[] }
+export interface WorkoutLog {
+  entries: LogEntry[]; note?: string; felt?: Felt;
+  source: 'typed' | 'voice' | 'sets'; confirmedAt: Instant;
+}
+export interface Workout {
+  id: Id; date: LocalDate; startAt: Instant; state: WorkoutState; type: WorkoutType;
+  items: PlannedMove[]; virtualPt: boolean; movedFrom?: Id;
+  reason?: 'user_moved' | 'shifted' | 'user_skipped' | 'day_passed' | 'no_slot' | 'pain';
+  log?: WorkoutLog; createdAt: Instant; doneAt?: Instant;
+}
+
+export interface RepResult { index: number; angles: Record<string, number>; faults: FaultCode[] }
+export interface SetResult {
+  id: Id;                                // made on the phone, so sending twice is harmless
+  workoutId: Id; exerciseId: string; variant?: PushUpVariant; source: SetSource;
+  startedAt: Instant; endedAt: Instant;
+  reps?: number; holdSeconds?: number; weightKg?: number;
+  perRep: RepResult[]; faultyReps: Partial<Record<FaultCode, number>>;
+  focusFault?: FaultCode; rulesVersion?: string;
+  quality?: { readingsPerSecond: number; pausedMs: number };
+}
+
+export interface Mistake {
+  id: Id; exerciseId: string; fault: FaultCode; state: MistakeState;
+  firstSeenAt: Instant; lastSeenAt: Instant; timesRaised: number;
+  baselineRate: number; latestRate: number;            // faulty reps divided by counted reps
+  openedInWorkoutId: Id; latestWorkoutId: Id;
+}
+
+export interface CallOutcome {
+  decision?: 'confirmed' | 'later_today' | 'tomorrow' | 'skipped';
+  felt?: Felt; pain?: { area: BodyArea; urgent: boolean }; note?: string;
+  source: 'tool' | 'hook' | 'pulled' | 'client_transcript' | 'taps';
+}
+export interface CallEvent {
+  at: Instant; action: 'link' | 'update_workout' | 'report_pain' | 'call_ended';
+  key: string; response: Record<string, unknown>;
+}
+export interface Call {
+  id: Id; workoutId: Id; kind: CallKind; dueAt: Instant; state: CallState;
+  attempt: 1 | 2; origin: 'plan' | 'manual' | 'retry' | 'later';
+  engine?: EngineKind; ringingAt?: Instant; answeredAt?: Instant; connectedAt?: Instant; endedAt?: Instant;
+  endedBy?: 'user' | 'coach' | 'network' | 'timeout' | 'error'; endReason?: string;
+  tokenHash?: string; tokenExpiresAt?: Instant; interactionId?: string;
+  outcome?: CallOutcome; events: CallEvent[]; replacedBy?: Id;
+}
+
+export interface UserDoc {
+  schema: 1; version: number; userId: Id;
+  kind: 'sample' | 'fresh' | 'real'; persona?: PersonaId; createdAt: Instant;
+  profile: Profile | null;               // null until onboarding is finished
+  consents: Consents;
+  workouts: Workout[]; sets: SetResult[]; mistakes: Mistake[]; calls: Call[]; devices: Device[];
+}
