@@ -8,7 +8,6 @@ Maaya is a workout coach for beginners, built around light equipment or none. It
 
 - call you in the app before and after each workout
 - build the day's workout from the equipment you have
-- correct your form live through the phone camera, if you want it
 - talk through your main mistake in the call right after, and check it again next time
 
 ## Status
