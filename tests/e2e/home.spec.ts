@@ -50,8 +50,7 @@ for (const [persona, name, streak, note] of [
     if (persona === "skipped_yesterday") await expect(week(page)).toContainText("Best: 3");
     else await expect(week(page)).not.toContainText("Best");
     await expect(page.getByText(note)).toBeVisible();
-    // Nothing here that later issues bring.
-    await expect(page.getByRole("button")).toHaveText(["Change time", "Skip"]);
+    await expect(page.getByRole("button")).toHaveText(["Change time", "Skip", "Let the coach call you"]);
     expect(await fits(page)).toBe(true);
     await shot(page, persona);
   });

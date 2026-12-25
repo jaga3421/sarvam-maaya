@@ -1,7 +1,12 @@
+import { createECDH } from "node:crypto";
 import { defineConfig } from "@playwright/test";
 
 const port = Number(process.env.E2E_PORT ?? 3390);
 const origin = `http://localhost:${port}`;
+
+// Made for this run only. The tests never reach a push service.
+const pushKeys = createECDH("prime256v1");
+pushKeys.generateKeys();
 
 // Next.js also loads the local env files, but a name set here wins, even when it is empty.
 // So a run never has the real key and never depends on local settings.
@@ -19,6 +24,8 @@ const env = {
   ENGINE_POST: "scripted",
   VOICE_ENABLED: "0",
   LAB_ENABLED: "1",
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: pushKeys.getPublicKey("base64url"),
+  VAPID_PRIVATE_KEY: pushKeys.getPrivateKey("base64url").padStart(43, "A"),
 };
 
 export default defineConfig({

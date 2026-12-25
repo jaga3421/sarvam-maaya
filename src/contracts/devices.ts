@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isPushAddress } from "@/domain/devices";
-import type { Id } from "@/domain/types";
+import type { Device, Id } from "@/domain/types";
 
 const endpoint = z.string().refine(isPushAddress);
 const key = (bytes: number) => z.string().regex(/^[A-Za-z0-9_-]+={0,2}$/).refine((text) => Math.floor((text.replace(/=+$/, "").length * 3) / 4) === bytes);
@@ -16,3 +16,7 @@ export interface DeviceSaved { id: Id }
 
 export const DeviceRemoval = z.strictObject({ endpoint: z.string().max(1000) });
 export type DeviceRemoval = z.infer<typeof DeviceRemoval>;
+
+/** How the last push to each device went. Without its address, which works like a key. */
+export type DeviceState = Pick<Device, "platform" | "lastStatus" | "lastOkAt" | "failures">;
+export interface DeviceStates { devices: DeviceState[] }

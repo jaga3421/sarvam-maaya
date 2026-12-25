@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { HomeView } from "@/contracts/calls";
+import { CallCoach } from "./CallCoach";
 import styles from "./home.module.css";
 import { NextWorkout } from "./NextWorkout";
 import { useHome } from "./useHome";
@@ -68,6 +69,7 @@ export function Home() {
       </div>
 
       <NextWorkout home={home} onSaved={saved} onStale={() => void refresh()} />
+      <CallCoach home={home} onChange={() => void refresh()} />
       <Week home={home} />
 
       <section className={styles.note}>
