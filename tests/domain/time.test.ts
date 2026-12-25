@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, addHours, addMinutes, addSeconds, epochDay, localDate, localTime, roundUp, sayWhen, toInstant, weekday, weekStart } from '@/domain/time';
+import { addDays, addHours, addMinutes, addSeconds, epochDay, localDate, localTime, roundUp, sayNow, sayPastDay, sayWhen, toInstant, weekday, weekStart } from '@/domain/time';
 
 const NOW = '2026-12-26T02:35:00.000Z';   // Saturday, 8:05 AM in India
 const IST = 'Asia/Kolkata';
@@ -93,4 +93,11 @@ describe('sayWhen', () => {
     expect(sayWhen(toInstant('2026-12-27', '07:00', IST), now, IST)).toBe('today at 7:00 AM');
     expect(sayWhen(toInstant('2026-12-28', '07:00', IST), now, IST)).toBe('tomorrow at 7:00 AM');
   });
+});
+
+it('sayNow and sayPastDay', () => {
+  expect(sayNow(NOW, IST)).toBe('Saturday 26 December, 8:05 AM');
+  const say = (date: string) => sayPastDay(date, '2026-12-26');
+  expect(['2026-12-26', '2026-12-25', '2026-12-24', '2026-12-20', '2026-12-19'].map(say)).toEqual(
+    ['Today', 'Yesterday', 'Thursday', 'Sunday', 'Saturday 19 December']);
 });

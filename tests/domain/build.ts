@@ -1,5 +1,5 @@
 import type { Ctx } from '@/domain/ctx';
-import type { BodyArea, Injury, Profile, UserDoc } from '@/domain/types';
+import type { BodyArea, FaultCode, Injury, Profile, SetResult, UserDoc, Workout } from '@/domain/types';
 
 export const NOW = '2026-12-26T02:35:00.000Z';   // Saturday, 8:05 AM in India
 
@@ -27,5 +27,26 @@ export function docOf(profile: Profile | null = profileOf(), changes: Partial<Us
     schema: 1, version: 1, userId: 'user-1', kind: 'sample', createdAt: NOW, profile,
     consents: { calls: { granted: true, at: NOW } },
     workouts: [], sets: [], mistakes: [], calls: [], devices: [], ...changes,
+  };
+}
+
+/** A push-up workout on a day, planned as 2x10 and 2x15 s of plank. */
+export const workoutOn = (id: string, date: string, changes: Partial<Workout> = {}): Workout => ({
+  id, date, startAt: `${date}T13:30:00.000Z`, state: 'planned', type: 'calisthenics', virtualPt: true, createdAt: NOW,
+  items: [
+    { exerciseId: 'push_up', variant: 'knee', sets: 2, reps: 10, eachSide: false },
+    { exerciseId: 'plank', sets: 2, holdSeconds: 15, eachSide: false },
+  ],
+  ...changes,
+});
+
+/** A checked set of push-ups in which the first reps have the given faults. */
+export function pushUps(workoutId: string, reps: number, faulty: Partial<Record<FaultCode, number>>, changes: Partial<SetResult> = {}): SetResult {
+  const faults = Object.entries(faulty) as [FaultCode, number][];
+  return {
+    id: `set-${++count}`, workoutId, exerciseId: 'push_up', variant: 'knee', source: 'simulated', startedAt: NOW, endedAt: NOW, reps,
+    perRep: Array.from({ length: reps }, (_, index) => ({
+      index, angles: {}, faults: faults.filter(([, times]) => index < times).map(([fault]) => fault) })),
+    faultyReps: {}, ...changes,
   };
 }
