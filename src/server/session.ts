@@ -1,7 +1,7 @@
 import type { SessionStarted } from "@/contracts/session";
 import { DomainError } from "@/domain/errors";
 import type { Actor } from "@/ports/store";
-import { getConfig } from "./config";
+import { ConfigError, getConfig, getVoiceConfig } from "./config";
 import { getStores } from "./container";
 import { readCookie, unseal } from "./cookies";
 
@@ -15,9 +15,21 @@ export async function isInvited(request?: Request): Promise<boolean> {
   return getConfig().inviteCode === null || unseal(cookie)?.inv === 1;
 }
 
-/** Whether the test pages may be shown to this visitor. */
-export async function canOpenLab(): Promise<boolean> {
-  return (await isInvited()) && getConfig().labEnabled;
+/** Whether this visitor may use the test pages. */
+export async function canOpenLab(request?: Request): Promise<boolean> {
+  return (await isInvited(request)) && getConfig().labEnabled;
+}
+
+/** What still stops a live call, by the names of the settings and never their values. For the test page. */
+export function voiceProblems(slot: "pre" | "post"): readonly string[] {
+  const problems = getConfig().sarvamApiKey === null ? ["SARVAM_FAKE is 1, so no real call can be made"] : [];
+  try {
+    getVoiceConfig(slot);
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    problems.push(...error.problems);
+  }
+  return problems;
 }
 
 /** The only place that makes a user actor. */

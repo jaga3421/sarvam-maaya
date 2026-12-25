@@ -1,16 +1,28 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Card } from "@/components/ui/Card";
+import styles from "@/features/lab/lab.module.css";
 import { canOpenLab } from "@/server/session";
-import styles from "./lab.module.css";
+
+const TESTS = [
+  { href: "/app/lab/voice", name: "T1. Live call", what: "Talk to the coach for two minutes." },
+  { href: "/app/lab/mic", name: "T6a. Microphone", what: "See how often the phone asks, and hear a recording." },
+];
 
 export default async function LabPage() {
   if (!(await canOpenLab())) notFound();
   return (
-    <main className={styles.lab}>
+    <main className={styles.page}>
       <h1>Lab</h1>
-      <Card>
-        <p>No tests here yet.</p>
-      </Card>
+      <ul className={styles.links}>
+        {TESTS.map(({ href, name, what }) => (
+          <li key={href}>
+            <Link href={href} prefetch={false}>
+              <b>{name}</b>
+              <span>{what}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </main>
   );
 }
