@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import type { HomeView, WorkoutCard } from "@/contracts/calls";
+import { checkStep, type Draft, emptyDraft, firstWrong, pick, problemsOf, stepOf, toProfile, withRestDays } from "@/features/onboarding/draft";
+import { planDays, reasons } from "@/features/onboarding/week";
+import { injury, NOW, profileOf } from "../domain/build";
+
+const full: Draft = {
+  ...emptyDraft("Asia/Kolkata"), displayName: " Asha ", adult: true, experience: "new", kit: ["mat", "dumbbells"], loadKg: 3,
+  goals: ["habit", "strength"], hurts: ["nothing"],
+};
+const wrongOn = (step: number, changes: Partial<Draft>) => Object.keys(checkStep(step, { ...full, ...changes }, NOW));
+
+describe("each step", () => {
+  it("passes when it is complete, whatever the other steps hold", () => {
+    for (let step = 1; step <= 7; step++) expect(checkStep(step, full, NOW)).toEqual({});
+    expect(checkStep(1, { ...emptyDraft("Asia/Kolkata"), displayName: "Asha", adult: true }, NOW)).toEqual({});
+  });
+  it.each<[number, Partial<Draft>, string[]]>([
+    [1, { displayName: "  " }, ["displayName"]], [1, { displayName: "a".repeat(41) }, ["displayName"]],
+    [1, { adult: false }, ["adult"]], [1, { timeZone: "Mars/Base" }, ["timeZone"]],
+    [2, { heightCm: 119 }, ["heightCm"]], [2, { heightCm: 231 }, ["heightCm"]], [2, { heightCm: null }, ["heightCm"]],
+    [2, { weightKg: 29.9 }, ["weightKg"]], [2, { weightKg: 64.25 }, ["weightKg"]], [2, { weightKg: 251 }, ["weightKg"]],
+    [2, { waistCm: 39 }, ["waistCm"]], [2, { waistCm: 201 }, ["waistCm"]], [2, { waistCm: 80.5 }, []],
+    [3, { experience: null }, ["experience"]],
+    [4, { kit: [] }, ["kit"]], [4, { kit: ["nothing"] }, []], [4, { loadKg: 0.4 }, ["loadKg"]], [4, { loadKg: 31 }, ["loadKg"]],
+    [4, { kit: ["mat"], loadKg: 31 }, []],
+    [5, { workoutTime: "" }, ["workoutTime"]], [5, { callTime: "" }, ["callTime"]],
+    [5, { weeklyGoal: 7 }, ["weeklyGoal"]], [5, { weeklyGoal: 1.5 }, ["weeklyGoal"]], [5, { weeklyGoal: null }, ["weeklyGoal"]],
+    [5, { restDays: [1, 2, 3, 4, 5, 6, 7], weeklyGoal: 1 }, ["restDays"]],
+    [6, { goals: [] }, ["goals"]], [7, { hurts: [] }, ["hurts"]], [7, { hurts: ["knee", "other"] }, []],
+  ])("step %i with %j", (step, changes, wrong) => expect(wrongOn(step, changes)).toEqual(wrong));
+
+  it("finds the first step to correct, also from the names the server sends", () => {
+    expect(firstWrong(full, NOW)).toBeNull();
+    expect(firstWrong({ ...full, goals: [], weightKg: 5 }, NOW)).toMatchObject({ step: 2, problems: { weightKg: expect.any(String) } });
+    expect(stepOf(problemsOf(["measurements.0.waistCm"], full))).toBe(2);
+    expect(stepOf(problemsOf(["injuries", "adultConfirmed"], full))).toBe(1);
+    expect(stepOf(problemsOf(["constructor", ""], full))).toBeNull();
+  });
+});
+
+it("makes the request, without what does not apply", () => {
+  expect(toProfile({ ...full, mix: true, hurts: ["knee"] }, NOW)).toMatchObject({
+    displayName: "Asha", language: { code: "en", mix: false }, equipment: ["mat", "dumbbells"], loadKg: 3, goals: ["habit", "strength"],
+    injuries: [{ area: "knee", since: "2026-12-26", cleared: false, source: "setup" }],
+    measurements: [{ date: "2026-12-26", heightCm: 165, weightKg: 65 }],
+  });
+  const none = toProfile({ ...full, kit: ["nothing"] }, NOW);
+  expect(none).toMatchObject({ equipment: [], injuries: [] });
+  expect(none).not.toHaveProperty("loadKg");
+});
+
+it("keeps the weekly goal within the training days", () => {
+  expect(withRestDays(full, [1, 2, 3, 4, 5])).toMatchObject({ weeklyGoal: 2 });
+  expect(withRestDays({ ...full, weeklyGoal: 2 }, [7])).toMatchObject({ weeklyGoal: 4 });
+  expect(withRestDays({ ...full, weeklyGoal: 2, goalChosen: true }, [7])).toMatchObject({ weeklyGoal: 2 });
+});
+
+it("lets nothing and the other answers exclude each other", () => {
+  expect(pick(["mat"], ["mat", "nothing"])).toEqual(["nothing"]);
+  expect(pick(["nothing"], ["nothing", "mat"])).toEqual(["mat"]);
+  expect(pick(["nothing"], [])).toEqual([]);
+});
+
+describe("the plan", () => {
+  const card = (date: string) => ({ id: date, date } as WorkoutCard);
+  const home = { serverNow: NOW, timeZone: "Asia/Kolkata", next: card("2026-12-28"), upcoming: [card("2026-12-29")] } as HomeView;
+  it("names all seven days and says why one is empty", () => {
+    const days = planDays({ profile: profileOf({ workoutTime: "08:00" }), home });
+    expect(days.map(({ name }) => name)).toEqual([
+      "Today, 26 December", "Tomorrow, 27 December", "Monday, 28 December", "Tuesday, 29 December", "Wednesday, 30 December",
+      "Thursday, 31 December", "Friday, 1 January",
+    ]);
+    expect(days.map(({ workout, note }) => (workout ? "" : note)).slice(0, 5)).toEqual([
+      "Your workout time has passed for today.", "Rest", "", "", "Nothing planned. No move is safe for you now.",
+    ]);
+  });
+  it("groups the moves that are left out by reason", () => {
+    const groups = reasons(profileOf({ equipment: [], injuries: [injury("knee")] }));
+    expect(groups.find(({ why }) => why === "Needs dumbbells")?.names).toContain("Curl");
+    expect(groups.find(({ why }) => why === "You told us your knee hurts")?.names).toContain("Squat");
+    expect(new Set(groups.map(({ why }) => why)).size).toBe(groups.length);
+  });
+});

@@ -47,6 +47,14 @@ export function Field({ label, hint, error, className, ...input }: Words & Omit<
   );
 }
 
+export function SelectField({ label, hint, error, className, ...select }: Words & Omit<ComponentProps<"select">, "id">) {
+  return (
+    <FieldFrame label={label} hint={hint} error={error}>
+      {(ids) => <select {...select} {...ids} className={[styles.input, styles.select, className].filter(Boolean).join(" ")} />}
+    </FieldFrame>
+  );
+}
+
 interface TimeProps extends Words, Omit<ComponentProps<"input">, "id" | "type" | "value" | "onChange"> {
   /** HH:MM, or empty. */
   value: string;

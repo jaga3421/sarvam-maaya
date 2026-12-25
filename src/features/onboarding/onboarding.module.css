@@ -1,0 +1,46 @@
+.setup { min-width: 0; }
+.step { display: flex; flex: 1; flex-direction: column; gap: 1.5rem; }
+.step > * { min-width: 0; }
+.step :is(input, select, button) { scroll-margin-block: 1rem 7rem; }
+.top { display: grid; gap: 0.75rem; padding-top: 0.25rem; }
+.top > p { color: var(--ink-soft); font-weight: 600; }
+.track { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.375rem; }
+.track span { height: 0.5rem; border-radius: 0.25rem; background: var(--line); }
+.track .reached { background: var(--sun); }
+.waiting { display: grid; gap: 1rem; padding-top: 1rem; }
+.soft { color: var(--ink-soft); }
+.zone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+.zone p { min-width: 0; overflow-wrap: anywhere; }
+.mark { margin-left: 0.4rem; padding: 0.1rem 0.6rem; border-radius: 1rem; background: var(--sun); color: var(--ink); font-style: normal; }
+
+.actions { display: flex; gap: 0.75rem; margin: auto -20px calc(-1 * max(1.5rem, env(safe-area-inset-bottom))); padding: 0.75rem 20px max(1rem, env(safe-area-inset-bottom)); background: var(--bg); }
+.actions > * { flex: 1 1 0; }
+.actions > :last-child:not(:first-child) { flex-grow: 2; }
+.choices { flex-wrap: wrap; }
+.choices > *, .choices > :last-child:not(:first-child) { flex: 1 1 auto; padding-inline: 0.75rem; }
+
+.days { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.day, .rest { display: grid; gap: 0.35rem; padding: 1rem 20px; border-radius: 1.5rem; }
+.day { background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+.rest { background: var(--tint); }
+.days h2 { font: inherit; color: var(--ink-soft); font-weight: 600; }
+.kind { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; font-size: 1.25rem; font-weight: 700; }
+.kind span { font-size: 1.0625rem; }
+.day ul { margin: 0; padding: 0; list-style: none; }
+.day ul li { display: flex; justify-content: space-between; gap: 1rem; padding-block: 0.2rem; }
+.day ul li span:last-child { flex: none; max-width: 60%; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+.leftOut { display: grid; gap: 0.75rem; }
+.leftOut h2 { font-size: 1.25rem; font-weight: 700; }
+.leftOut dl { display: grid; gap: 0.75rem; margin: 0; }
+.leftOut dt { font-weight: 600; }
+.leftOut dd { margin: 0; color: var(--ink-soft); }
+
+/* Always in reach on a phone. With very large text it would cover too much, so there it stays at the end. */
+@media (min-height: 36rem) {
+  .actions { position: sticky; z-index: 1; bottom: 0; box-shadow: 0 -1px 0 var(--line); }
+}
+@media (min-width: 34rem) {
+  .setup { padding-top: 2rem; }
+  .step { flex: 0 1 auto; }
+}
