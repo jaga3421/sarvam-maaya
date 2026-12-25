@@ -208,3 +208,23 @@ test("needs a session, and keeps a finished person out", async ({ page, context,
   await page.goto("/app/onboarding");
   await page.waitForURL("**/login");
 });
+
+test("someone who chose the wrong card can go back to the cards", async ({ page, context }) => {
+  await page.getByLabel("Your name").fill("Meena");
+  await page.route("**/api/v1/session", (route) => route.abort(), { times: 1 });
+  await page.getByRole("button", { name: "Choose another person" }).click();
+  await expect(page.getByText("We could not connect.")).toBeVisible();
+  await expect(page.getByLabel("Your name")).toHaveValue("Meena");
+  await page.getByRole("button", { name: "Choose another person" }).click();
+  await expect(heading(page)).toHaveText("Who is training today?");
+  expect((await context.cookies()).map(({ name }) => name)).not.toContain("maaya_session");
+  await page.getByRole("button", { name: /Start fresh/ }).click();
+  await expect(heading(page)).toHaveText("About you");
+  await expect(page.getByLabel("Your name")).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Choose another person" })).toBeVisible();
+  await page.getByLabel("Your name").fill("Meena");
+  await tap(page, "I am 18 or older");
+  await next(page);
+  await expect(heading(page)).toHaveText("Your body");
+  await expect(page.getByRole("button", { name: "Choose another person" })).toHaveCount(0);
+});
