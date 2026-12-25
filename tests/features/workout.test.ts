@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SetRequest } from "@/contracts/workouts";
 import type { MoveView } from "@/contracts/calls";
 import { simulatedSet } from "@/features/lab/simulated-set";
-import { advance, currentMove, hasBegun, holdAt, lastSkipped, type Progress, setsOf, START } from "@/features/workout/progress";
+import { advance, currentMove, hasBegun, holdAt, lastSet, lastSkipped, type Progress, setsOf, START } from "@/features/workout/progress";
 import { clearProgress, readProgress, writeProgress } from "@/features/workout/storage";
 
 const move = (exerciseId: string, more: Partial<MoveView> = {}): MoveView =>
@@ -100,7 +100,7 @@ it("drops other workouts, clears what is over, and leaves the rest of the storag
 
 it("reads back numbers and IDs only", () => {
   kept.set("maaya.workout.w1", JSON.stringify({ done: { push_up: [{ reps: 7, id: "a", variant: "knee", note: "my knee hurts", weightKg: "5" }] }, skipped: ["plank", 3], restUntil: "x", note: "pain" }));
-  expect(readProgress("w1")).toEqual({ done: { push_up: [{ reps: 7, id: "a", variant: "knee" }] }, skipped: ["plank"], restUntil: null, firstSide: null });
+  expect(readProgress("w1")).toEqual({ done: { push_up: [{ reps: 7, id: "a", variant: "knee" }] }, order: [], skipped: ["plank"], restUntil: null, firstSide: null });
 });
 
 it("works without storage", () => {
@@ -122,17 +122,37 @@ it.each([[10, 3, 0], [10, 1, 2], [200, 200, 0], [1, 0, 1], [7, 5, 7]])("a simula
 });
 
 it("takes back the last set or the first side, and never a counted set", () => {
+  const undo = (from: Progress) => advance(from, { type: "undo" });
   const two = done(advance(done(START, PUSH), { type: "rested" }), PUSH, 8);
-  const undo = (from: Progress, exerciseId = "push_up") => advance(from, { type: "undo", exerciseId });
   expect(currentMove(ITEMS, two)).toBe(1);
+  expect(lastSet(ITEMS, two)).toEqual({ move: PUSH, number: 2 });
   expect(setsOf(undo(two), "push_up")).toEqual([{ reps: 10 }]);
   expect(currentMove(ITEMS, undo(two))).toBe(0);
   expect(undo(done(START, PUSH)).restUntil).toBeNull();
-  const side = advance(two, { type: "side", seconds: 5 });
-  expect(undo(side, "plank")).toEqual(two);
-  const counted: Progress = { ...START, done: { push_up: [{ id: "a", reps: 5 }] } };
-  expect(undo(counted)).toBe(counted);
+  expect(undo(advance(two, { type: "side", seconds: 5 }))).toEqual(two);
   expect(undo(START)).toBe(START);
+  const sets = [{ id: "a", exerciseId: "push_up", source: "simulated", reps: 5 }];
+  const counted = advance(done(START, PUSH), { type: "synced", workout: { sets } as never });
+  expect(lastSet(ITEMS, counted)).toEqual({ move: PUSH, number: 1 });
+  expect(setsOf(undo(counted), "push_up")).toEqual([{ id: "a", reps: 5 }]);
+  expect(lastSet(ITEMS, undo(counted))).toBeNull();
+});
+
+it("takes back what was done last, not what is last in the list", () => {
+  const later = done(advance(START, { type: "skip", exerciseId: "push_up" }), PLANK);
+  const all = done(done(advance(later, { type: "unskip", exerciseId: "push_up" }), PUSH), PUSH);
+  expect(lastSet(ITEMS, all)).toEqual({ move: PUSH, number: 2 });
+  expect(advance(all, { type: "undo" }).done).toEqual({ plank: [{ reps: 10 }], push_up: [{ reps: 10 }] });
+  // Skipped or taken out since: its set stays in the log, and nothing older is offered.
+  expect(lastSet(ITEMS, advance(all, { type: "skip", exerciseId: "push_up" }))).toBeNull();
+  expect(lastSet([PLANK], all)).toBeNull();
+  writeProgress("w1", all);
+  expect(readProgress("w1").order).toEqual(["plank", "push_up", "push_up"]);
+  // Kept by an older version of the page.
+  kept.set("maaya.workout.w1", JSON.stringify({ ...all, order: undefined }));
+  expect(readProgress("w1").order).toEqual(["plank", "push_up", "push_up"]);
+  kept.set("maaya.workout.w1", JSON.stringify({ ...all, order: ["squat"] }));
+  expect(readProgress("w1").order).toHaveLength(3);
 });
 
 it("finds the move that was skipped last and can still be done", () => {

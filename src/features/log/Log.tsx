@@ -19,7 +19,7 @@ import { GoHome } from "../live/actions";
 import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { sendPain, soon } from "../pain/send";
-import { advance, canUndo, currentMove, type DoneSets, lastSkipped, type ProgressEvent } from "../workout/progress";
+import { advance, currentMove, type DoneSets, lastSet, lastSkipped, type ProgressEvent } from "../workout/progress";
 import { clearProgress, readProgress, writeProgress } from "../workout/storage";
 import styles from "./log.module.css";
 import { MoveFields } from "./MoveFields";
@@ -93,7 +93,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   const canGoOn = done !== null && currentMove(workout.items, progress) !== -1;
   // The last tap in the workout can have been a wrong one, and it led here.
   const skipped = done !== null && !canGoOn ? lastSkipped(workout.items, progress) : undefined;
-  const last = done !== null && !canGoOn ? workout.items.at(-1) : undefined;
+  const last = done !== null && !canGoOn ? lastSet(workout.items, progress) : null;
   const goBack = (event: ProgressEvent) => {
     writeProgress(workout.id, advance(progress, event));
     onBack();
@@ -104,8 +104,8 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
       {skipped && (
         <Button tone={tone} disabled={isBusy} onClick={() => goBack({ type: "unskip", exerciseId: skipped.exerciseId })}>Back to {skipped.name}</Button>
       )}
-      {last && last !== skipped && canUndo(progress, last.exerciseId) && (
-        <Button tone={tone} disabled={isBusy} onClick={() => goBack({ type: "undo", exerciseId: last.exerciseId })}>Take back the last set</Button>
+      {last && (
+        <Button tone={tone} disabled={isBusy} onClick={() => goBack({ type: "undo" })}>Take back set {last.number} of {last.move.name}</Button>
       )}
     </>
   );
@@ -247,7 +247,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
         <Button type="submit" busy={isBusy} busyText="Saving…">Confirm and save</Button>
         <div className={styles.more}>
           {waysBack("quiet")}
-          <Button tone="quiet" disabled={isBusy} onClick={() => setAsking({ guess: null, saves: false })}>Something hurts</Button>
+          <Button tone="quiet" data-always disabled={isBusy} onClick={() => setAsking({ guess: null, saves: false })}>Something hurts</Button>
           {isEmpty && skipButton}
         </div>
         <GoHome />

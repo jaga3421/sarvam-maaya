@@ -433,7 +433,7 @@ test("the last set can be taken back, in the rest, in the next move and at the e
     if (set < last.sets) await button(page, "Skip rest").click();
   }
   await expect(heading(page, "How did it go?")).toBeVisible();
-  await button(page, "Take back the last set").click();
+  await button(page, `Take back set ${last.sets} of ${last.name}`).click();
   await expect(heading(page, last.name)).toBeVisible();
   expect((await progressOf(page, workout)).done[last.exerciseId]).toHaveLength(last.sets - 1);
 });
@@ -507,6 +507,56 @@ test("\"Change type\" says why it cannot, for a saved set and for another tab", 
   await expect(page.getByText("This workout is already closed.")).toHaveCount(0);
 });
 
+test("the log takes back the set that was done last, not the last one in the list", async ({ page }) => {
+  const workout = await today(page);
+  const [first, ...others] = workout.items;
+  await open(page, workout);
+  await button(page, "Skip this move").click();
+  await button(page, "Set 1 done").click();
+  await button(page, "Skip this move").click();
+  for (const item of others.slice(1)) {
+    await expect(heading(page, item.name)).toBeVisible();
+    await button(page, "Skip this move").click();
+  }
+  await expect(heading(page, "How did it go?")).toBeVisible();
+  // Everything but the first move is done, as if by hand.
+  await page.evaluate(({ key, moves }) => {
+    const done = Object.fromEntries(moves.map(({ exerciseId, sets }) => [exerciseId, Array.from({ length: sets }, () => ({ reps: 8, holdSeconds: 15 }))]));
+    localStorage.setItem(key, JSON.stringify({ done, order: moves.flatMap(({ exerciseId, sets }) => Array(sets).fill(exerciseId)), skipped: [], restUntil: null, firstSide: null }));
+  }, { key: `maaya.workout.${workout.id}`, moves: others.map(({ exerciseId, sets }) => ({ exerciseId, sets })) });
+  await page.goto("/app/live");
+  await expect(heading(page, first.name)).toBeVisible();
+  await button(page, "Set 1 done").click();
+  await page.reload();
+  await button(page, "Skip rest").click();
+  await expect(button(page, "Take back set 1")).toBeVisible();
+  await button(page, "Set 2 done").click();
+  await expect(heading(page, "How did it go?")).toBeVisible();
+  await button(page, `Take back set 2 of ${first.name}`).click();
+  await expect(heading(page, first.name)).toBeVisible();
+  const { done } = await progressOf(page, workout);
+  expect([done[first.exerciseId].length, done[others.at(-1)!.exerciseId].length]).toEqual([1, others.at(-1)!.sets]);
+});
+
+/** "Something hurts" is there without scrolling, at the start and further down, and lies on nothing that matters at the start. */
+async function expectSafety(page: Page, where: string) {
+  const hurts = button(page, "Something hurts");
+  await expect(hurts, where).toHaveCount(1);
+  await page.locator("main").evaluate((main) => main.scrollTo(0, 0));
+  const box = (await hurts.boundingBox())!;
+  expect(box.height, where).toBeGreaterThanOrEqual(44);
+  for (const other of [page.getByRole("heading", { level: 1 }), page.locator("main button").filter({ hasText: /done$|^Skip rest$|^Start hold$|^Stop$/ })]) {
+    const it = await other.boundingBox();
+    expect(!it || it.y >= box.y + box.height || it.y + it.height <= box.y, `${where}: covers something`).toBe(true);
+  }
+  for (const part of [0, 0.5, 1]) {
+    await page.locator("main").evaluate((main, at) => main.scrollTo(0, main.scrollHeight * at), part);
+    await expect(hurts, `${where} at ${part}`).toBeInViewport({ ratio: 1 });
+    await hurts.click({ trial: true, position: { x: 10, y: 24 } });
+  }
+  await page.locator("main").evaluate((main) => main.scrollTo(0, 0));
+}
+
 /** The move, a rest and a hold, each checked. */
 async function eachView(page: Page, name: string, check: (where: string) => Promise<void>) {
   const { id } = await today(page);
@@ -537,6 +587,7 @@ for (const size of WINDOWS) test(`one column in a window of ${size.width} x ${si
     await shot(page, where);
     await expectColumn(page, where);
     await expectReachable(page, where);
+    await expectSafety(page, where);
   });
 });
 
@@ -546,6 +597,7 @@ for (const size of SMALL) test(`large text can be read and reached at ${size.wid
     await largeText(page);
     await shot(page, where);
     await expectReachable(page, where);
+    await expectSafety(page, where);
     // The bar must not cover what has to be read.
     const bar = await page.locator("main").evaluate((main) => getComputedStyle(main.lastElementChild!).position);
     expect(bar, where).toBe("static");
@@ -560,4 +612,27 @@ test("pain advice in a workout does not wait for a server that never answers", a
   await page.getByLabel("No", { exact: true }).click();
   await button(page, "Continue").click();
   await expect(heading(page, "Take care of it")).toBeVisible({ timeout: 5_000 });
+});
+
+test("while taps are ignored the main button is paler, and \"Something hurts\" works at once, also in the log", async ({ page }) => {
+  await page.clock.install();
+  await open(page, await today(page));
+  await expect(button(page, "Set 1 done")).toBeEnabled();
+  await expect(button(page, "Set 1 done")).toHaveCSS("opacity", "1");
+  // The clock stands still, so the moment does not end.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+  await button(page, "Set 1 done").click();
+  await expect(button(page, "Skip rest")).toHaveCSS("opacity", "0.7");
+  await button(page, "Something hurts").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.clock.runFor(1_000);
+  await expect(button(page, "Skip rest")).toHaveCSS("opacity", "1");
+  await button(page, "Skip rest").click();
+  await page.clock.runFor(1_000);
+  await button(page, "Finish").click();
+  await expect(heading(page, "How did it go?")).toBeVisible();
+  await expect(page.locator("main")).toHaveCSS("pointer-events", "none");
+  await button(page, "Something hurts").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
 });
