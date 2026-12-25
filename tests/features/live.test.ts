@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { CallCard, LiveView, WorkoutCard } from "@/contracts/calls";
+import type { CallCard, LiveView, WorkoutCard, WorkoutView } from "@/contracts/calls";
 import type { CallState } from "@/domain/types";
 import { INITIAL, isBetweenCalls, type LiveEvent, type LiveState, reduce } from "@/features/live/state";
 
@@ -23,6 +23,29 @@ it.each<[CallState, string]>([
 ])("an old notification of a %s call shows %s", (state, shown) => {
   const now = run(loaded(null, call(state)));
   expect(now.view === "ended" ? now.how : now.view).toBe(shown);
+});
+
+it("opens a workout only when asked to, or when it is under way", () => {
+  const view = (changes: Partial<WorkoutView>) => ({ ...workout, items: [], sets: [], leftOut: [], virtualPt: false, restSeconds: 60, ...changes });
+  const open = (changes: Partial<WorkoutView>, starts: boolean, named: CallCard | null = null) =>
+    run({ type: "loaded", live: { call: null, workout: view(changes), show: "workout" }, named, starts }).view;
+  expect(open({}, false)).toBe("idle");
+  expect(open({}, true)).toBe("workout");
+  expect(open({ when: "tomorrow at 7:00 AM" }, true)).toBe("idle");
+  expect(open({ state: "in_progress" }, false)).toBe("workout");
+  expect(open({ state: "in_progress" }, false, call("missed"))).toBe("ended");
+});
+
+it("nothing takes the place of a workout that is on", () => {
+  const view: WorkoutView = { ...workout, items: [], sets: [], leftOut: [], virtualPt: false, restSeconds: 60 };
+  const on = run(loaded(null), { type: "train", workout: view });
+  expect(on.view).toBe("workout");
+  expect(isBetweenCalls(on)).toBe(false);
+  for (const late of [ringing, loaded(null), { type: "active", call: call("ringing") } as LiveEvent]) expect(reduce(on, late)).toBe(on);
+  const after = reduce(on, { type: "trained", workout: view, done: {} });
+  expect(after.view).toBe("trained");
+  expect(reduce(after, { type: "train", workout: view }).view).toBe("workout");
+  expect(run(...talking, { type: "train", workout: view }).view).toBe("call");
 });
 
 it("goes through a whole call and says what changed", () => {

@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { DayMark } from "@/domain/progress";
 import type { DecisionResult } from "@/domain/schedule";
 import type {
-  CallKind, CallState, EngineKind, FaultCode, Id, Instant, LocalDate, MistakeState, PushUpVariant, SetSource, WorkoutState, WorkoutType,
+  CallKind, CallState, EngineKind, FaultCode, Id, Instant, LocalDate, MistakeState, PushUpVariant, SetSource, Workout, WorkoutState, WorkoutType,
 } from "@/domain/types";
 import { Area, FeltAnswer } from "./basics";
 import type { Script } from "./script";
@@ -18,7 +18,10 @@ export interface WorkoutCard {
 }
 export interface WorkoutView extends WorkoutCard {
   items: MoveView[]; virtualPt: boolean;
-  focus?: { exerciseId: string; fault: FaultCode; cue: string };
+  /** The one mistake to work on. `point` says what went wrong in the latest checked set, `rate` how often. */
+  focus?: { exerciseId: string; fault: FaultCode; cue: string; point: string; state: MistakeState; rate: number };
+  restSeconds: number;
+  reason?: Workout["reason"];                     // why it was closed
   sets: { id: Id; exerciseId: string; source: SetSource; reps?: number; holdSeconds?: number; faultyReps: Partial<Record<FaultCode, number>> }[];
   leftOut: { name: string; why: string }[];       // "Needs dumbbells", "You told us your knee hurts"
 }

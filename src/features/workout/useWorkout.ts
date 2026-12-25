@@ -1,0 +1,83 @@
+import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
+import type { MoveView, WorkoutView } from "@/contracts/calls";
+import { api, ApiError } from "../api";
+import { type Problem, problemOf } from "../home/useHome";
+import { advance, type DoneSet, type Progress } from "./progress";
+import { readProgress, writeProgress } from "./storage";
+
+const LOOK_EVERY_MS = 15_000;
+
+/**
+ * The workout and the progress in it. Starts it on the server, and then looks now and then whether something closed
+ * or changed it elsewhere, such as an urgent pain report in another tab.
+ */
+export function useWorkout(first: WorkoutView) {
+  const [workout, setWorkout] = useState(first);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [isLater, setLater] = useState(false);
+  const [progress, dispatch] = useReducer(advance, first, (view): Progress => advance(readProgress(view.id), { type: "synced", workout: view }));
+  const { id } = first;
+  const isStarted = useRef(false);
+  // Only the newest answer counts: a slow look must not undo a change that was saved after it began.
+  const turn = useRef(0);
+
+  useEffect(() => writeProgress(id, progress), [id, progress]);
+
+  const accept = useCallback((next: WorkoutView) => {
+    turn.current++;
+    setWorkout(next);
+    setProblem(null);
+    dispatch({ type: "synced", workout: next });
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const mine = ++turn.current;
+    try {
+      const next = isStarted.current ? await api.getWorkout(id) : await api.startWorkout(id, { virtualPt: first.virtualPt });
+      isStarted.current = true;
+      if (mine === turn.current) accept(next);
+    } catch (error) {
+      if (mine !== turn.current) return;
+      const code = error instanceof ApiError ? error.code : null;
+      if (code === "NOT_SIGNED_IN") return;   // the API client is already on its way to the sign-in page
+      if (code === "INVALID_INPUT") return setLater(true);
+      if (code === "WORKOUT_CLOSED") {
+        // The next look asks how it was closed. Until then nothing more can be done in it.
+        isStarted.current = true;
+        setWorkout((old) => ({ ...old, state: "skipped" }));
+        return void api.getWorkout(id).then(accept, () => {});
+      }
+      // The moves are on the screen already, so a workout goes on without a connection.
+      if (!isStarted.current) setProblem(problemOf(error));
+    }
+  }, [id, first.virtualPt, accept]);
+
+  const isOpen = ["planned", "confirmed", "in_progress"].includes(workout.state) && !isLater;
+  const look = useEffectEvent(() => {
+    if (document.visibilityState === "visible" && isOpen) void refresh();
+  });
+  useEffect(() => {
+    const begin = setTimeout(() => look(), 0);
+    const again = () => look();
+    const timer = setInterval(again, LOOK_EVERY_MS);
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("online", again);
+    return () => {
+      clearTimeout(begin);
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("online", again);
+    };
+  }, []);
+
+  /** Adds a set, and starts the rest that may follow it. */
+  const save = (move: MoveView, set: DoneSet) => dispatch({ type: "set", move, set, now: Date.now(), restSeconds: workout.restSeconds });
+
+  /** For an urgent report, which closes the workout also when the server has not heard of it yet. */
+  const close = () => {
+    turn.current++;
+    setWorkout((old) => ({ ...old, state: "skipped", reason: "pain" }));
+  };
+
+  return { workout, progress, dispatch, save, problem, isLater, isOpen, accept, refresh, close };
+}

@@ -8,13 +8,13 @@ import { INITIAL, isBetweenCalls, reduce } from "./state";
 const POLL_MS = 4_000;
 
 /** The state of the page, loaded once and then kept in step with the server between calls. */
-export function useLive(firstCallId: Id | null) {
+export function useLive(firstCallId: Id | null, starts: boolean) {
   const [state, dispatch] = useReducer(reduce, INITIAL);
 
-  const load = useCallback(async (callId: Id | null) => {
+  const load = useCallback(async (callId: Id | null, starts = false) => {
     try {
       const [live, named] = await Promise.all([api.getLive(callId ?? undefined), callId ? find(callId) : null]);
-      dispatch({ type: "loaded", live, named });
+      dispatch({ type: "loaded", live, named, starts });
     } catch (error) {
       // The API client is already on its way to the sign-in page.
       if (error instanceof ApiError && error.code === "NOT_SIGNED_IN") return;
@@ -23,9 +23,9 @@ export function useLive(firstCallId: Id | null) {
   }, []);
 
   useEffect(() => {
-    const first = setTimeout(() => void load(firstCallId), 0);
+    const first = setTimeout(() => void load(firstCallId, starts), 0);
     return () => clearTimeout(first);
-  }, [load, firstCallId]);
+  }, [load, firstCallId, starts]);
 
   const look = useEffectEvent(async () => {
     if (document.visibilityState !== "visible") return;

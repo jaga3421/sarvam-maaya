@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
@@ -56,6 +57,11 @@ export function NextWorkout({ home, onSaved, onStale }: Props) {
                 </li>
               ))}
             </ul>
+            {isToday && (
+              <Link href="/app/live?start=1" className={styles.start}>
+                {next.state === "in_progress" ? "Continue workout" : "Start workout"}
+              </Link>
+            )}
             {next.state !== "in_progress" && (
               <div className={styles.actions}>
                 <Button tone="plain" onClick={() => setChanging(next)}>

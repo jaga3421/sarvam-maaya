@@ -62,9 +62,9 @@ export function Notifications({ onReady }: { onReady: () => void }) {
   );
 }
 
-/** A refusal cannot be asked again, so the way leads through the settings. */
+/** The browser does not ask again, and may never have asked. So the way leads through the settings. */
 function howToAllow(): string {
   const kind = deviceKind();
-  if (kind === "iPhone" || kind === "iPad") return "You refused notifications. To allow them, open Settings, Notifications, Maaya.";
-  return "You refused notifications. To allow them, tap the icon beside the address, then open this page again.";
+  if (kind === "iPhone" || kind === "iPad") return "Notifications are blocked. To allow them, open Settings, Notifications, Maaya.";
+  return "Notifications are blocked. To allow them, tap the icon beside the address, then open this page again.";
 }

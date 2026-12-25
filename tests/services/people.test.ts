@@ -113,10 +113,16 @@ describe("a workout", () => {
     const workout = await getWorkout(deps, actor, await nextId(actor));
     expect(workout.items[0]).toMatchObject({ name: "Knee push-up", formCheck: "not_yet", cue: "Chest lower, then push the floor away." });
     expect(workout.items[0].steps).toHaveLength(3);
-    expect(workout.focus).toEqual({ exerciseId: "push_up", fault: "pushup.shallow", cue: "Lower your chest until your elbows are well bent" });
+    expect(workout.focus).toEqual({
+      exerciseId: "push_up", fault: "pushup.shallow", cue: "Lower your chest until your elbows are well bent",
+      point: "3 of 10 push-ups were not deep enough", state: "open", rate: 0.3,
+    });
+    expect(workout.restSeconds).toBe(60);
     expect(workout.leftOut).toEqual([{ name: "Reverse lunge", why: "For later: a harder move" }]);
     const ravi = await enter("not_a_beginner");
-    expect((await getWorkout(deps, ravi, await nextId(ravi))).items.every((item) => item.formCheck === "off")).toBe(true);
+    const regular = await getWorkout(deps, ravi, await nextId(ravi));
+    expect(regular.items.every((item) => item.formCheck === "off")).toBe(true);
+    expect(regular.restSeconds).toBe(90);
   });
   it("of somebody else is not found, whatever you do with it", async () => {
     const [one, two] = [await enter(), await enter()];
