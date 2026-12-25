@@ -109,7 +109,7 @@ test("after a refusal the coach rings in the open app only, and home says so", a
   await page.getByRole("dialog").getByRole("button", { name: /^Yes/ }).click();
   await expect(page.getByText("Notifications are off, so the coach can only ring while the app is open.")).toBeAttached();
   await expect(page.getByText("The coach can only ring while the app is open.", { exact: true })).toBeVisible();
-  await expect(page.getByText(/^You refused notifications\./)).toBeVisible();
+  await expect(page.getByText(/^Notifications are blocked\./)).toBeVisible();
   await expect(page.getByRole("button", { name: "Turn on notifications" })).toHaveCount(0);
   await shot(page, "refused");
   await page.getByRole("button", { name: "Call coach now" }).click();
