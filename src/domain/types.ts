@@ -29,7 +29,8 @@ export type SetSource = 'camera' | 'simulated' | 'voice' | 'typed';
 export type PersonaId = 'sample_beginner' | 'skipped_yesterday' | 'fresh_start' | 'not_a_beginner';
 
 export interface Measurement { date: LocalDate; heightCm: number; weightKg: number; waistCm?: number }
-export interface Injury { id: Id; area: BodyArea; since: LocalDate; cleared: boolean; source: 'setup' | 'call' | 'log' | 'set' }
+export interface Injury { id: Id; area: BodyArea; since: LocalDate; cleared: boolean; source: 'setup' | 'call' | 'log' | 'set';
+  exerciseId?: string }                 // the move that hurt. For `other` it stays out of every plan until cleared
 
 export interface Profile {
   displayName: string;

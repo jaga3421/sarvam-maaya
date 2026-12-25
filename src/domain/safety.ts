@@ -27,8 +27,10 @@ export function reportPain(
   const today = localDate(ctx.now, profile.timeZone);
 
   let next = doc;
-  if (!profile.injuries.some((injury) => injury.area === area && !injury.cleared)) {
-    const injury: Injury = { id: ctx.newId(), area, since: today, cleared: false, source };
+  const isKnown = profile.injuries.some((injury) => !injury.cleared && injury.area === area
+    && (area !== 'other' || injury.exerciseId === exerciseId));   // "other" is one injury for each move
+  if (!isKnown) {
+    const injury: Injury = { id: ctx.newId(), area, since: today, cleared: false, source, ...(exerciseId && { exerciseId }) };
     next = { ...doc, profile: { ...profile, injuries: [...profile.injuries, injury] } };
   }
   if (area !== 'other') next = rebuildPlan(next, ctx);
@@ -71,6 +73,8 @@ const PAIN_WORDS = [
   'pain', 'painful', 'hurt', 'hurts', 'hurting', 'injury', 'vali', 'valikkudhu', 'valikuthu',
   'வலி', 'வலிக்குது', 'வலிக்கிறது', 'dard', 'दर्द',
 ];
+/** Any pain word next to one of these is urgent. */
+const HEART_WORDS = ['chest', 'heart', 'nenju', 'nenjil', 'nenjula', 'நெஞ்ச', 'seene', 'सीने'];
 const AREA_WORDS: [BodyArea, string[]][] = [
   ['neck', ['neck']], ['shoulder', ['shoulder', 'shoulders']], ['elbow', ['elbow', 'elbows']],
   ['wrist', ['wrist', 'wrists']], ['hip', ['hip', 'hips']], ['knee', ['knee', 'knees']], ['ankle', ['ankle', 'ankles']],
@@ -88,7 +92,8 @@ function hasWord(text: string, words: string[]): boolean {
 /** A guess to fill in the pain question, or null. A hit never acts by itself. */
 export function painWords(text: string): { area: BodyArea | null; urgent: boolean } | null {
   const plain = text.normalize('NFC').toLowerCase().replaceAll('\u2019', '\'').replace(/\s+/g, ' ');
-  const urgent = hasWord(plain, URGENT_WORDS);
-  if (!urgent && !hasWord(plain, PAIN_WORDS)) return null;
+  const hurts = hasWord(plain, PAIN_WORDS);
+  const urgent = hasWord(plain, URGENT_WORDS) || (hurts && hasWord(plain, HEART_WORDS));
+  if (!urgent && !hurts) return null;
   return { area: AREA_WORDS.find(([, words]) => hasWord(plain, words))?.[0] ?? null, urgent };
 }

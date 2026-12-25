@@ -41,7 +41,9 @@ const isHeavy = (profile: Profile): boolean =>
 
 /** Why this person does not get this move, in words for them, or undefined if they may have it. */
 function blockedBy(move: Exercise, profile: Profile): string | undefined {
-  const injury = profile.injuries.find((item) => !item.cleared && move.loads.includes(item.area));
+  const open = profile.injuries.filter((item) => !item.cleared);
+  if (open.some((item) => item.area === 'other' && item.exerciseId === move.id)) return 'You told us this one hurts';
+  const injury = open.find((item) => move.loads.includes(item.area));
   if (injury) return `You told us your ${injury.area} hurts`;
   if (move.level > (profile.experience === 'new' ? 1 : 2)) return 'For later: a harder move';
   if (move.id === 'reverse_lunge' && isHeavy(profile)) return 'For later: a harder move';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EXERCISES } from '@/domain/library/exercises';
-import { fillPlan } from '@/domain/plan';
+import { fillPlan, leftOut, rebuildPlan } from '@/domain/plan';
 import { painWords, reportPain, type PainReport } from '@/domain/safety';
 import type { UserDoc } from '@/domain/types';
 import { normalise } from '@/domain/upkeep';
@@ -42,6 +42,27 @@ describe('reportPain', () => {
     expect(result.text).not.toContain('taken out');
     expect(idsIn(report(plan, { area: 'other' }).doc)).toEqual(idsIn(plan));
   });
+  it('keeps one open "other" injury for each move, and the move stays away until it is cleared', () => {
+    let doc = report(plan, { area: 'other', exerciseId: 'squat' }).doc;
+    doc = report(report(doc, { area: 'other', exerciseId: 'squat' }).doc, { area: 'other', exerciseId: 'plank' }).doc;
+    expect(doc.profile?.injuries.map((item) => item.exerciseId)).toEqual(['squat', 'plank']);
+
+    const has = (state: UserDoc, id: string) => idsIn(state).flat().includes(id);
+    const later = normalise(report(doc, {}).doc, ctxAt('2026-12-30T02:35:00.000Z'), { retry: false });   // rebuilt, and new days added
+    expect(later.workouts.length).toBeGreaterThan(plan.workouts.length);
+    expect([has(later, 'squat'), has(later, 'plank')]).toEqual([false, false]);
+    expect(leftOut(doc.profile!)).toContainEqual({ name: 'Squat', why: 'You told us this one hurts' });
+
+    const profile = { ...doc.profile!, injuries: doc.profile!.injuries.map((item) => ({ ...item, cleared: true })) };
+    const better = rebuildPlan({ ...doc, profile }, ctxAt(), doc.profile);
+    expect(idsIn(better)).toEqual(idsIn(plan));
+    expect(leftOut(profile).some((item) => item.name === 'Squat')).toBe(false);
+  });
+  it('keeps the move of a named area, which still blocks by area only', () => {
+    const { doc } = report(plan, { area: 'knee', exerciseId: 'plank' });
+    expect(doc.profile?.injuries[0].exerciseId).toBe('plank');
+    expect(idsIn(doc)[0]).toContain('plank');
+  });
   it('stops today when it is urgent, and today stays free', () => {
     const { doc, result } = report(plan, { area: 'other', urgent: true });
     expect(result).toEqual({ urgent: true,
@@ -61,6 +82,12 @@ describe('painWords', () => {
     ['came back home, my knee hurts', { area: 'knee', urgent: false }],
     ['lower back pain', { area: 'back', urgent: false }],
     ['I had chest pain', { area: null, urgent: true }],
+    ['my chest hurts', { area: null, urgent: true }],
+    ['pain near my heart', { area: null, urgent: true }],
+    ['nenju konjam valikkudhu', { area: null, urgent: true }],
+    ['நெஞ்சில் வலிக்குது', { area: null, urgent: true }],
+    ['सीने में बहुत दर्द', { area: null, urgent: true }],
+    ['chest press 10 reps', null],
     ['I can\u2019t breathe', { area: null, urgent: true }],
     ['felt like fainting', { area: null, urgent: true }],
     ['முழங்கால் வலிக்குது', { area: null, urgent: false }],
