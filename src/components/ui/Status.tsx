@@ -6,7 +6,7 @@ import styles from "./ui.module.css";
 const EVENT = "maaya:status";
 const SHOWN_MS = 5_000;
 
-/** Shows a short message at the bottom of any product page and reads it out, such as "Saved". */
+/** Shows a short message at the top of any product page and reads it out, such as "Saved". */
 export function announce(message: string): void {
   window.dispatchEvent(new CustomEvent(EVENT, { detail: message }));
 }
@@ -41,7 +41,7 @@ export function Status() {
 
   const text = online ? message : "You are offline. We will try again when you are back.";
   return (
-    <div role="status" aria-live="polite" className={styles.status}>
+    <div role="status" aria-live="polite" className={online ? styles.status : `${styles.status} ${styles.lasting}`}>
       {text && <p>{text}</p>}
     </div>
   );

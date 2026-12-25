@@ -61,9 +61,12 @@
 @keyframes appear { from { opacity: 0; } }
 @keyframes pulse { 50% { opacity: 0.5; } }
 
-.status { position: fixed; z-index: 10; inset: auto 0 max(1rem, env(safe-area-inset-bottom)); display: grid; justify-items: center; padding-inline: 1.25rem; pointer-events: none; }
+/* At the top, because the main buttons are in the lower half. A short message lies over the page for a moment. One
+   that stays, such as "You are offline", takes its own space. */
+.status { position: sticky; z-index: 10; top: max(0.75rem, env(safe-area-inset-top)); order: -1; display: grid; justify-items: center; align-items: start; width: 100%; height: 0; pointer-events: none; }
+.lasting { height: auto; margin-bottom: 1.75rem; }
 .status p { max-width: 27.5rem; padding: 0.875rem 1.25rem; border-radius: 1.25rem; background: var(--ink); color: #ffe3d6; font-weight: 600; line-height: 1.4; animation: lift 0.25s cubic-bezier(0.2, 0.9, 0.3, 1); }
-@keyframes lift { from { opacity: 0; transform: translateY(0.75rem); } }
+@keyframes lift { from { opacity: 0; transform: translateY(-0.75rem); } }
 
 .mark { display: block; overflow: visible; }
 .echo { transform-box: fill-box; transform-origin: center; animation: echo 4.5s ease-in-out infinite; }

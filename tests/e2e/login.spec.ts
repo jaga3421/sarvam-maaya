@@ -75,10 +75,18 @@ test("too many tries and a lost connection are explained", async ({ page, contex
     await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
   }
   await code.press("Enter");
-  await expect(page.getByText("Too many tries. Wait a minute.")).toBeVisible();
+  await expect(page.getByText("Too many tries. Try again in a few minutes.")).toBeVisible();
 
   await context.setOffline(true);
-  await expect(page.getByRole("status")).toHaveText("You are offline. We will try again when you are back.");
+  const offline = page.getByRole("status").getByText("You are offline. We will try again when you are back.");
+  await expect(offline).toBeInViewport({ ratio: 1 });
+  const go = page.getByRole("button", { name: "Continue" });
+  for (const top of [0, 10_000]) {
+    await page.evaluate((y) => window.scrollTo(0, y), top);
+    const [message, button] = [await offline.boundingBox(), await go.boundingBox()];
+    expect(message!.y + message!.height).toBeLessThanOrEqual(button!.y);
+  }
+  await expect(go).toBeInViewport({ ratio: 1 });
   await code.press("Enter");
   await expect(page.getByText("We could not connect. Check your internet and try again.")).toBeVisible();
   await expect(code).toHaveValue("nope");

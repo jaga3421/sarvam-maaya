@@ -8,7 +8,7 @@ export class ApiError extends Error {
   constructor(
     /** 0 when no answer came back. */
     readonly status: number,
-    readonly code: ErrorCode | "NETWORK",
+    readonly code: ErrorCode | "NETWORK" | "TIMEOUT",
     message: string,
     readonly retryable: boolean,
     readonly details?: Record<string, unknown>,
@@ -18,29 +18,51 @@ export class ApiError extends Error {
 }
 
 const GET_TRIES = 3;
+const TIME_LIMIT_MS = 15_000;
 
-async function send(method: string, path: string, body?: unknown): Promise<Response> {
+interface Reply { ok: boolean; status: number; text: string }
+
+/** The time limit covers the whole answer, so a body that stops halfway ends too. */
+async function send(method: string, path: string, body: unknown, limitMs: number): Promise<Reply> {
   const tries = method === "GET" ? GET_TRIES : 1;
   for (let attempt = 1; ; attempt++) {
     try {
-      return await fetch(`/api/v1${path}`, {
+      const response = await fetch(`/api/v1${path}`, {
         method,
         headers: body === undefined ? undefined : { "Content-Type": "application/json" },
         body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(limitMs),
       });
-    } catch {
+      return { ok: response.ok, status: response.status, text: await response.text() };
+    } catch (reason) {
+      // Not tried again by itself: the person has waited long enough to be told.
+      if (reason instanceof DOMException && reason.name === "TimeoutError") {
+        throw new ApiError(0, "TIMEOUT", "This is taking too long. Check your internet and try again.", true);
+      }
       if (attempt === tries) throw new ApiError(0, "NETWORK", "We could not connect. Check your internet and try again.", true);
       await new Promise((resolve) => setTimeout(resolve, 300 * attempt));
     }
   }
 }
 
-export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const response = await send(method, path, body);
-  if (response.ok) return (response.status === 204 ? undefined : await response.json()) as T;
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
 
-  const reply = (await response.json().catch(() => null)) as Partial<ErrorBody> | null;
-  if (reply?.error?.code === "NOT_SIGNED_IN") window.location.assign("/login");
-  const { code = "INTERNAL", message = "Something went wrong on our side.", retryable = true, details } = reply?.error ?? {};
-  throw new ApiError(response.status, code, message, retryable, details);
+/** `limitMs` is how long to wait for the answer. An audio upload needs longer than the usual 15 seconds. */
+export async function request<T>(
+  method: string, path: string, body?: unknown, { limitMs = TIME_LIMIT_MS }: { limitMs?: number } = {},
+): Promise<T> {
+  const { ok, status, text } = await send(method, path, body, limitMs);
+  const reply = parse(text);
+  if (ok && (reply !== null || status === 204)) return (status === 204 ? undefined : reply) as T;
+
+  const error = (reply as Partial<ErrorBody> | null)?.error;
+  if (error?.code === "NOT_SIGNED_IN") window.location.assign("/login");
+  const { code = "INTERNAL", message = "Something went wrong on our side.", retryable = true, details } = error ?? {};
+  throw new ApiError(status, code, message, retryable, details);
 }
