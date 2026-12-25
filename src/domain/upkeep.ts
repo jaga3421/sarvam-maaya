@@ -1,3 +1,4 @@
+import { isResting } from './calls';
 import type { Ctx } from './ctx';
 import { LIMITS } from './limits';
 import { fillPlan } from './plan';
@@ -62,7 +63,7 @@ function tidyCalls(doc: UserDoc, ctx: Ctx, retry: boolean): UserDoc {
     const unwanted = !!workout && !mayStillRing(call, workout);
 
     if (call.state === 'ringing' && addSeconds(call.ringingAt ?? call.dueAt, LIMITS.ringSeconds) < ctx.now) {
-      if (retry && call.attempt === 1 && call.kind !== 'reminder' && !unwanted) {
+      if (retry && !isResting(doc, ctx.now) && call.attempt === 1 && call.kind !== 'reminder' && !unwanted) {
         added.push({
           id: ctx.newId(), workoutId: call.workoutId, kind: call.kind, state: 'scheduled', attempt: 2, origin: 'retry',
           dueAt: addMinutes(ctx.now, LIMITS.retryAfterMinutes), events: [],

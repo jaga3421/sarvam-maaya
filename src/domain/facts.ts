@@ -44,8 +44,8 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call): FirstCallFacts |
     return tidy<SecondCallFact>({
       ...shared,
       workout_status: workout.state === 'done' || workout.state === 'skipped' ? workout.state : 'not_logged',
-      workout_summary: workout.log ? capitalise(sayLog(workout)) : NONE,
-      next_plan: next ? capitalise(sayPlan(next.items)) : NONE,
+      workout_summary: workout.log ? capitalise(sayLog(workout)) : '',
+      next_plan: next ? capitalise(sayPlan(next.items)) : '',
       next_start: next ? sayWhen(next.startAt, ctx.now, tz) : NONE,
       meal_tip: pickTip(MEAL_AFTER, profile, today).text,
       recovery_tip: pickTip(RECOVERY, profile, today).text,
@@ -69,7 +69,7 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call): FirstCallFacts |
 const isActive = (workout: Workout): boolean =>
   workout.state === 'planned' || workout.state === 'confirmed' || workout.state === 'in_progress';
 
-/** One line of plain text each, never empty and never too long. */
+/** One line of plain text each, never too long. Nothing to say becomes "none". */
 function tidy<Name extends string>(facts: Record<Name, string>): Record<Name, string> {
   const entries = Object.entries<string>(facts).map(([name, value]) =>
     [name, value.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, MAX_LENGTH).trim() || NONE]);
@@ -103,12 +103,13 @@ function formFacts(doc: UserDoc, workout: Workout): Record<'form_point' | 'form_
 
 function sayLast(workout: Workout, today: string): string {
   const day = sayPastDay(workout.date, today);
-  return workout.state === 'done' && workout.log
-    ? `${day}: ${sayLog(workout, MAX_LENGTH - day.length - 2)}`
+  const logged = sayLog(workout, MAX_LENGTH - day.length - 2);
+  return workout.state === 'done' && logged
+    ? `${day}: ${logged}`
     : `${day}: the ${workout.type} workout ${workout.state === 'done' ? 'was done' : 'did not happen'}`;
 }
 
-/** Joins whole moves only, so a long workout is never cut in the middle of a number. */
+/** Empty when there is nothing to say. Joins whole moves only, so a long workout is never cut in the middle of a number. */
 function joinMoves(moves: string[], limit: number): string {
   let text = '';
   for (const move of moves) {
@@ -116,7 +117,7 @@ function joinMoves(moves: string[], limit: number): string {
     if (longer.length > limit) break;
     text = longer;
   }
-  return text || NONE;
+  return text;
 }
 
 function sayPlan(items: readonly PlannedMove[]): string {

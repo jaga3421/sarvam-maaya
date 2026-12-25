@@ -20,10 +20,17 @@ function dueTimes(workout: Workout, profile: Profile): Record<CallKind, Instant>
   };
 }
 
-/** The planned calls of one workout, without any whose time has passed. The caller checks the calls consent. */
-export function callsFor(workout: Workout, profile: Profile, ctx: Ctx): Call[] {
+/** Whether someone rests after an urgent pain report. Until it ends, only calls they ask for may ring. */
+export const isResting = (doc: UserDoc, now: Instant): boolean => doc.restUntil !== undefined && now < doc.restUntil;
+
+/**
+ * The planned calls of one workout, without any whose time has passed or falls before `restUntil`. The caller
+ * checks the calls consent.
+ */
+export function callsFor(workout: Workout, profile: Profile, ctx: Ctx, restUntil: UserDoc['restUntil']): Call[] {
   const due = dueTimes(workout, profile);
-  return KINDS.filter((kind) => due[kind] >= ctx.now).map((kind) => ({
+  const mayRing = (at: Instant) => at >= ctx.now && (!restUntil || at >= restUntil);
+  return KINDS.filter((kind) => mayRing(due[kind])).map((kind) => ({
     id: ctx.newId(), workoutId: workout.id, kind, dueAt: due[kind],
     state: 'scheduled', attempt: 1, origin: 'plan', events: [],
   }));
@@ -35,7 +42,8 @@ export function callsFor(workout: Workout, profile: Profile, ctx: Ctx): Call[] {
  * reminder is, when the workout now needs one at another time.
  */
 export function retimeCalls(
-  calls: Call[], workout: Workout, profile: Profile, ctx: Ctx, kinds: readonly CallKind[] = KINDS,
+  calls: Call[], workout: Workout, profile: Profile, ctx: Ctx, restUntil: UserDoc['restUntil'],
+  kinds: readonly CallKind[] = KINDS,
 ): Call[] {
   const due = dueTimes(workout, profile);
   const mine = (call: Call) => call.workoutId === workout.id && kinds.includes(call.kind);
@@ -45,7 +53,8 @@ export function retimeCalls(
     ? call.kind === 'pre_workout' || call.dueAt === due[call.kind]
     : isOpen(call) && !stale(call);
   const covered = calls.filter((call) => mine(call) && covers(call)).map((call) => call.kind);
-  const fresh = callsFor(workout, profile, ctx).filter((call) => kinds.includes(call.kind) && !covered.includes(call.kind));
+  const fresh = callsFor(workout, profile, ctx, restUntil)
+    .filter((call) => kinds.includes(call.kind) && !covered.includes(call.kind));
   return [...replaceCalls(calls, stale, fresh), ...fresh];
 }
 
@@ -66,13 +75,16 @@ export function cancelCalls(calls: Call[], workoutId: Id): Call[] {
 
 /**
  * Turns a scheduled call into a ringing one. Throws CALL_CLOSED if it cannot ring or is not due yet, and
- * CALL_BUSY while another call rings or runs. A call the user asked for need not be due.
+ * CALL_BUSY while another call rings or runs. A call the user asked for need not be due, and may ring during rest.
  */
 export function claimCall(doc: UserDoc, ctx: Ctx, callId: Id): { doc: UserDoc; result: Call } {
   const call = doc.calls.find((item) => item.id === callId);
   if (!call) throw new DomainError('NOT_FOUND');
   assertCallTransition(call, 'ringing');
-  if (call.dueAt > ctx.now && call.origin !== 'manual') throw new DomainError('CALL_CLOSED', { reason: 'not_due' });
+  if (call.origin !== 'manual') {
+    if (call.dueAt > ctx.now) throw new DomainError('CALL_CLOSED', { reason: 'not_due' });
+    if (isResting(doc, ctx.now)) throw new DomainError('CALL_CLOSED', { reason: 'resting' });
+  }
   if (doc.calls.some((other) => other.state === 'ringing' || other.state === 'in_call')) throw new DomainError('CALL_BUSY');
   const result: Call = { ...call, state: 'ringing', ringingAt: ctx.now };
   return { doc: { ...doc, calls: doc.calls.map((item) => item.id === callId ? result : item) }, result };

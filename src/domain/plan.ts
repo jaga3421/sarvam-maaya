@@ -42,7 +42,7 @@ const isHeavy = (profile: Profile): boolean =>
 /** Why this person does not get this move, in words for them, or undefined if they may have it. */
 function blockedBy(move: Exercise, profile: Profile): string | undefined {
   const open = profile.injuries.filter((item) => !item.cleared);
-  if (open.some((item) => item.area === 'other' && item.exerciseId === move.id)) return 'You told us this one hurts';
+  if (open.some((item) => item.exerciseId === move.id)) return 'You told us this one hurts';
   const injury = open.find((item) => move.loads.includes(item.area));
   if (injury) return `You told us your ${injury.area} hurts`;
   if (move.level > (profile.experience === 'new' ? 1 : 2)) return 'For later: a harder move';
@@ -119,8 +119,7 @@ const startsWithPt = (profile: Profile, items: PlannedMove[]): boolean =>
 
 /**
  * Whether a workout takes its day. One closed for a rest day or an injury does not, so the day fills again
- * once that is gone. The exception is `pain` today: someone who just reported chest pain must not get
- * a new workout for the same day.
+ * once that is gone. The exception is `pain` today, so that a report never leads to a new workout the same day.
  */
 function takesDay(workout: Workout, today: LocalDate): boolean {
   if (workout.state !== 'skipped') return true;
@@ -141,7 +140,7 @@ export function fillPlan(doc: UserDoc, ctx: Ctx): UserDoc {
     if (profile.restDays.includes(weekday(date))) continue;
     if (doc.workouts.some((workout) => workout.date === date && takesDay(workout, today))) continue;
     const startAt = toInstant(date, profile.workoutTime, profile.timeZone);
-    if (startAt <= ctx.now) continue;
+    if (startAt <= ctx.now || (doc.restUntil && startAt < doc.restUntil)) continue;
     const type = typeFor(profile, date);
     const items = pickMoves(profile, type, doc.workouts);
     if (items.length === 0) continue;
@@ -150,7 +149,7 @@ export function fillPlan(doc: UserDoc, ctx: Ctx): UserDoc {
       virtualPt: startsWithPt(profile, items), createdAt: ctx.now,
     };
     workouts.push(workout);
-    if (doc.consents.calls?.granted) calls.push(...callsFor(workout, profile, ctx));
+    if (doc.consents.calls?.granted) calls.push(...callsFor(workout, profile, ctx, doc.restUntil));
   }
   if (workouts.length === 0) return doc;
   return { ...doc, workouts: [...doc.workouts, ...workouts], calls: [...doc.calls, ...calls] };
@@ -186,10 +185,11 @@ export function rebuildPlan(doc: UserDoc, ctx: Ctx, before?: Profile | null): Us
     let { startAt } = workout;
     if (newStart && workout.state === 'planned') {
       const wanted = toInstant(workout.date, profile.workoutTime, profile.timeZone);
-      if (wanted > ctx.now) startAt = wanted;                // a time already gone today keeps the old one
+      const isPossible = wanted > ctx.now && (!doc.restUntil || wanted >= doc.restUntil);
+      if (isPossible) startAt = wanted;                      // otherwise it keeps the old time
     }
     const next: Workout = { ...workout, startAt, type, items, virtualPt: startsWithPt(profile, items) };
-    if (newCallTimes && doc.consents.calls?.granted) calls = retimeCalls(calls, next, profile, ctx);
+    if (newCallTimes && doc.consents.calls?.granted) calls = retimeCalls(calls, next, profile, ctx, doc.restUntil);
     return next;
   });
   return fillPlan({ ...doc, workouts, calls }, ctx);
