@@ -1,0 +1,148 @@
+import { z } from "zod";
+
+// The only server file that reads process.env. Each reader runs on first use, never at import,
+// because the intro page must build and load with no product variables set.
+// Errors name the variable and the rule. They never contain a value.
+
+type Env = Record<string, string | undefined>;
+
+export class ConfigError extends Error {
+  override name = "ConfigError";
+  constructor(readonly problems: readonly string[]) {
+    super(`Configuration problem: ${problems.join("; ")}`);
+  }
+}
+
+const flag = z.enum(["0", "1"], "must be 0 or 1").transform((value) => value === "1");
+const text = z.string();
+const count = z.string().regex(/^\d{1,6}$/, "must be a whole number").transform(Number);
+const engine = z.enum(["voice_agent", "press_to_talk", "scripted"], "must be voice_agent, press_to_talk or scripted");
+const origin = z
+  .string()
+  .regex(/^https?:\/\/[^/?#@\s]+\/?$/, "must be an http or https origin with no path")
+  .refine((value) => URL.canParse(value), "must be an http or https origin with no path")
+  .transform((value) => new URL(value).origin);
+const httpsUrl = z
+  .string()
+  .refine((value) => URL.canParse(value) && new URL(value).protocol === "https:", "must be an https address");
+const secret = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]+={0,2}$/, "must be base64url")
+  .refine((value) => Buffer.from(value, "base64url").length >= 32, "must be at least 32 random bytes");
+
+/** Reads names one by one and collects every problem, so one error lists them all. */
+class Reader {
+  private readonly problems: string[] = [];
+  constructor(private readonly env: Env) {}
+
+  /** An empty value counts as not set. */
+  raw(name: string): string | undefined {
+    return this.env[name]?.trim() || undefined;
+  }
+
+  read<T>(name: string, schema: z.ZodType<T, string>, fallback?: string): T {
+    const value = this.raw(name) ?? fallback;
+    if (value !== undefined) {
+      const result = schema.safeParse(value);
+      if (result.success) return result.data;
+      this.problem(`${name} ${result.error.issues[0]?.message ?? "is not valid"}`);
+    } else {
+      this.problem(`${name} is missing`);
+    }
+    // This placeholder never gets out: done() throws when there is any problem.
+    return undefined as T;
+  }
+
+  problem(text: string): void {
+    this.problems.push(text);
+  }
+
+  done<T>(config: T): T {
+    if (this.problems.length > 0) throw new ConfigError(this.problems);
+    return config;
+  }
+}
+
+/** What every product request needs. */
+export function readConfig(env: Env) {
+  const r = new Reader(env);
+
+  const store = r.read("STORE", z.enum(["memory", "kv", "supabase"], "must be memory, kv or supabase"), "memory");
+  if (store === "memory" && r.raw("VERCEL")) r.problem("STORE must not be memory on Vercel");
+  const ring = r.read("RING", z.enum(["after", "cron"], "must be after or cron"), "after");
+  const inviteRequired = r.read("INVITE_REQUIRED", flag);
+  const sarvamFake = r.read("SARVAM_FAKE", flag, "0");
+
+  return r.done({
+    store,
+    ring,
+    appOrigin: r.read("APP_ORIGIN", origin),
+    sessionSecret: r.read("SESSION_SECRET", secret),
+    /** null when no invite code is needed. */
+    inviteCode: inviteRequired ? r.read("INVITE_CODE", text) : null,
+    kv: store === "kv" ? { url: r.read("KV_REST_API_URL", httpsUrl), token: r.read("KV_REST_API_TOKEN", text) } : null,
+    /** null when the fakes are in use, so a real call cannot be made by mistake. */
+    sarvamApiKey: sarvamFake ? null : r.read("SARVAM_API_KEY", text, r.raw("sarvam_key")),
+    enginePre: r.read("ENGINE_PRE", engine, "scripted"),
+    enginePost: r.read("ENGINE_POST", engine, "scripted"),
+    voiceEnabled: r.read("VOICE_ENABLED", flag, "0"),
+    voiceBuildLimitMinutes: r.read("VOICE_BUILD_LIMIT_MINUTES", count, "190"),
+    labEnabled: r.read("LAB_ENABLED", flag, "0"),
+    supabase:
+      store === "supabase"
+        ? {
+            url: r.read("NEXT_PUBLIC_SUPABASE_URL", httpsUrl),
+            publishableKey: r.read("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", text),
+            secretKey: r.read("SUPABASE_SECRET_KEY", text),
+          }
+        : null,
+    cronSecret: ring === "cron" ? r.read("CRON_SECRET", text) : null,
+  });
+}
+
+/** Needed only to send a push. */
+export function readPushConfig(env: Env) {
+  const r = new Reader(env);
+  return r.done({
+    publicKey: r.read("NEXT_PUBLIC_VAPID_PUBLIC_KEY", text),
+    privateKey: r.read("VAPID_PRIVATE_KEY", text),
+  });
+}
+
+/** Needed only for a live voice call in that slot. */
+export function readVoiceConfig(env: Env, slot: "pre" | "post") {
+  const r = new Reader(env);
+  const prefix = slot === "pre" ? "SARVAM_PRE_AGENT" : "SARVAM_POST_AGENT";
+  return r.done({
+    orgId: r.read("SARVAM_ORG_ID", text),
+    workspaceId: r.read("SARVAM_WORKSPACE_ID", text),
+    agentId: r.read(`${prefix}_ID`, text),
+    agentVersion: r.read(`${prefix}_VERSION`, count),
+  });
+}
+
+/** Needed only by the routes that the voice agent calls. */
+export function readVoiceHookSecret(env: Env): string {
+  const r = new Reader(env);
+  return r.done(r.read("VOICE_HOOK_SECRET", secret));
+}
+
+export type Config = ReturnType<typeof readConfig>;
+export type PushConfig = ReturnType<typeof readPushConfig>;
+export type VoiceConfig = ReturnType<typeof readVoiceConfig>;
+
+/** Reads once, on first use. A failed read is not kept. */
+function once<T>(read: () => T): () => T {
+  let saved: { value: T } | undefined;
+  return () => (saved ??= { value: read() }).value;
+}
+
+const voice = {
+  pre: once(() => readVoiceConfig(process.env, "pre")),
+  post: once(() => readVoiceConfig(process.env, "post")),
+};
+
+export const getConfig = once(() => readConfig(process.env));
+export const getPushConfig = once(() => readPushConfig(process.env));
+export const getVoiceConfig = (slot: "pre" | "post"): VoiceConfig => voice[slot]();
+export const getVoiceHookSecret = once(() => readVoiceHookSecret(process.env));
