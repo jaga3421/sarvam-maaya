@@ -211,6 +211,38 @@ export function storeContract(name: string, makeStores: () => Promise<{ store: U
       expect(await usage.totalMinutes()).toBe(10);
     });
 
+    it("C15 a call settled at 0 can reserve again, and every cap is checked", async () => {
+      const { usage } = await makeStores();
+      const call = request({ caps: { daily: 4, build: 4, live: 1 } });
+      expect(await usage.reserve(call)).toBe("ok");
+      await usage.settle(call.callId, 0);
+      await usage.settle(call.callId, 0);
+      expect(await usage.totalMinutes()).toBe(0);
+
+      expect(await usage.reserve(call)).toBe("ok");
+      expect(await usage.totalMinutes()).toBe(3);
+      const other = (change: Partial<Reservation>) => usage.reserve({ ...call, callId: randomUUID(), ...change });
+      expect(await other({})).toBe("live");
+      expect(await other({ caps: { ...call.caps, live: 2 } })).toBe("daily");
+      expect(await other({ caps: { ...call.caps, live: 2 }, userId: randomUUID() })).toBe("build");
+
+      // The caps can also refuse the second try of the same call.
+      await usage.settle(call.callId, 0);
+      expect(await other({ minutes: 2 })).toBe("ok");
+      expect(await usage.reserve(call)).toBe("live");
+      expect(await usage.reserve({ ...call, caps: { ...call.caps, live: 2 } })).toBe("daily");
+    });
+
+    it("C15 a call settled with minutes used still counts once", async () => {
+      const { usage } = await makeStores();
+      const call = request();
+      await usage.reserve(call);
+      await usage.settle(call.callId, 2);
+      expect(await usage.reserve(call)).toBe("ok");
+      await usage.settle(call.callId, 0);
+      expect(await usage.totalMinutes()).toBe(2);
+    });
+
     it("C16 parallel reservations never pass the live cap", async () => {
       const { usage } = await makeStores();
       const results = await Promise.all(Array.from({ length: 8 }, () => usage.reserve(request())));

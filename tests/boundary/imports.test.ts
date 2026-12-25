@@ -51,12 +51,24 @@ describe("the check itself", () => {
     ["components/a.tsx", `const { STORE } = process.env;`],
     ["components/a.tsx", `process.env[name]`],
     ["adapters/sarvam/a.ts", `process.env.SARVAM_API_KEY`],
+    ["features/a.ts", `import { env } from "node:process";`],
+    ["features/a.ts", `import runtime from "process";`],
+    ["features/a.ts", `globalThis.process.env.SESSION_SECRET`],
+    ["features/a.ts", `globalThis["process"]?.env!.SESSION_SECRET`],
+    ["features/a.ts", `(window as any).process.env.SESSION_SECRET`],
+    ["features/a.ts", `const { env } = process;`],
+    ["features/a.ts", `const { process: runtime } = globalThis;`],
+    ["features/a.ts", `const { env } = globalThis.process;`],
+    ["features/a.ts", `const runtime = process;`],
+    ["features/a.ts", `process[name].SESSION_SECRET`],
   ])("refuses in %s: %s", (path, source) => {
     expect(checkFile(path, source)).toHaveLength(1);
   });
 
   it.each([
     ["features/a.ts", `process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY`],
+    ["features/a.ts", `globalThis.process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY`],
+    ["features/a.ts", `typeof process === "undefined"; queue.process(job); const a = { process: 1 };`],
     ["server/config.ts", `readConfig(process.env)`],
   ])("allows in %s: %s", (path, source) => {
     expect(checkFile(path, source)).toEqual([]);

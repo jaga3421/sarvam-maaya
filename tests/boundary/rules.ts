@@ -50,15 +50,27 @@ function memberName(node: Node): string | null {
   return node.computed ? plainText(node.property) : ((node.property as { name?: string }).name ?? null);
 }
 
-function isProcessEnv(node: unknown): boolean {
-  return (
-    isNode(node) &&
-    node.type === "MemberExpression" &&
-    isNode(node.object) &&
-    node.object.type === "Identifier" &&
-    node.object.name === "process" &&
-    memberName(node) === "env"
-  );
+const GLOBALS = ["globalThis", "global", "window", "self"];
+
+const isName = (node: unknown, names: string[]): boolean =>
+  isNode(node) && node.type === "Identifier" && names.includes(node.name as string);
+
+/** The thing inside (a), a!, a as T and a?.b, which TypeScript and optional chaining wrap around it. */
+function unwrap(node: unknown): unknown {
+  const wrappers = ["ParenthesizedExpression", "TSNonNullExpression", "TSAsExpression", "TSSatisfiesExpression", "ChainExpression"];
+  return isNode(node) && wrappers.includes(node.type) ? unwrap(node.expression) : node;
+}
+
+/** `process`, or the same thing as globalThis.process. */
+function isProcess(value: unknown): boolean {
+  const node = unwrap(value);
+  if (isName(node, ["process"])) return true;
+  return isNode(node) && node.type === "MemberExpression" && memberName(node) === "process" && isName(unwrap(node.object), GLOBALS);
+}
+
+function isProcessEnv(value: unknown): boolean {
+  const node = unwrap(value);
+  return isNode(node) && node.type === "MemberExpression" && isProcess(node.object) && memberName(node) === "env";
 }
 
 export function inspect(path: string, source: string): Found {
@@ -74,6 +86,11 @@ export function inspect(path: string, source: string): Found {
     if (!isNode(value)) return;
     const node = value;
 
+    // Any use of process as a whole, such as const { env } = process, could read any name.
+    if (isProcess(node)) {
+      found.env.push(null);
+      return;
+    }
     switch (node.type) {
       case "ImportDeclaration":
       case "ExportAllDeclaration":
@@ -97,12 +114,41 @@ export function inspect(path: string, source: string): Found {
           found.env.push(memberName(node));
           return;
         }
-        if (isProcessEnv(node)) found.env.push(null);
+        if (isProcessEnv(node)) {
+          found.env.push(null);
+          return;
+        }
+        if (isProcess(node.object)) {
+          // process.pid and the like are fine. A name worked out at run time could be env.
+          if (memberName(node) === null) found.env.push(null);
+          return;
+        }
+        // The name after the dot is not a variable.
+        visit(node.object);
+        if (node.computed) visit(node.property);
+        return;
+      case "ObjectPattern": {
+        // const { process: other } = globalThis
+        const taken = (node.properties as Node[]).some((one) => one.type === "Property" && isName(one.key, ["process"]));
+        if (taken) {
+          found.env.push(null);
+          return;
+        }
+        break;
+      }
+      case "Property":
+        if (node.computed) visit(node.key);
+        visit(node.value);
+        return;
+      case "UnaryExpression":
+        // typeof process reads nothing.
+        if (node.operator === "typeof" && isProcess(node.argument)) return;
         break;
     }
     Object.values(node).forEach(visit);
   };
   visit(program.body);
+  if (found.imports.some((specifier) => specifier === "process" || specifier === "node:process")) found.env.push(null);
   return found;
 }
 
