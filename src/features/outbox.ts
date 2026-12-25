@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { isPerson } from "./person";
+import { mayBePerson } from "./person";
 import { ApiError } from "./request";
 
 // What the server must still hear, such as the end of a call: sent one after the other and again until it confirms.
@@ -40,7 +40,7 @@ function setTrouble(next: Trouble): void {
 }
 
 async function attempt({ owner, send }: Item): Promise<"done" | "lost" | "later"> {
-  if (!isPerson(owner)) return "lost";
+  if (!mayBePerson(owner)) return "lost";
   try {
     await send();
     return "done";

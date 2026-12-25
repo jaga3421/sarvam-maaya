@@ -607,9 +607,61 @@ test("a double tap on End call does not leave the page, and a closed sheet gives
     await expect(button(page, name)).toBeFocused();
   }
   await button(page, "End call").click();
-  await page.getByRole("link", { name: "Home" }).click({ noWaitAfter: true });
+  // By place, because a click by name would wait until the link takes taps.
+  const box = (await page.getByRole("link", { name: "Home" }).boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.waitForTimeout(700);
   await expect(heading(page, "Call ended")).toBeVisible();
   await page.getByRole("link", { name: "Home" }).click();
   await expect(page).toHaveURL(/\/app\/home$/);
+});
+
+test("a full storage does not keep an urgent report or the end of the call from being sent", async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+  });
+  await signIn(page);
+  await noSound(page);
+  const id = await ring(page);
+  await page.goto(`/app/live?call=${id}`);
+  await button(page, "Answer").click();
+  await button(page, "Something hurts").click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("radio", { name: "Yes" }).check();
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await button(page, "Close").click();
+  await expect(page.getByText("Workout skipped.")).toBeVisible();
+  await expect.poll(() => stateOf(page, id)).toBe("completed");
+});
+
+test("a new person in another tab stops what this tab still wants to send", async ({ page, context }) => {
+  await sayHard(page);
+  await page.route("**/finish", (route) => route.abort());
+  await expect(page.getByText(NOT_SAVED)).toBeVisible({ timeout: 30_000 });
+  const other = await context.newPage();
+  await send(other, "/session", { persona: "sample_beginner" });
+  // The new session is there, but this tab does not know it yet. The server refuses what is meant for the other person.
+  await page.evaluate(() => localStorage.removeItem("maaya.person"));
+  await page.unroute("**/finish");
+  const refused = await page.waitForResponse((response) => response.url().endsWith("/finish"), { timeout: 20_000 });
+  expect(refused.status()).toBe(403);
+  await expect(page.getByText("This call and your answers could not be saved.")).toBeVisible();
+});
+
+test("a tab knows the new person as soon as the other tab shows home", async ({ page, context }) => {
+  await sayHard(page);
+  await page.route("**/finish", (route) => route.abort());
+  await expect(page.getByText(NOT_SAVED)).toBeVisible({ timeout: 30_000 });
+  const other = await context.newPage();
+  await send(other, "/session", { persona: "sample_beginner" });
+  await other.goto("/app/home");
+  await expect(other.getByText("Hi Asha")).toBeVisible();
+  const sent: string[] = [];
+  page.on("request", (request) => void (request.url().endsWith("/finish") && sent.push(request.url())));
+  await page.unroute("**/finish");
+  await expect(page.getByText("This call and your answers could not be saved.")).toBeVisible({ timeout: 20_000 });
+  expect(sent).toEqual([]);
+  expect(await kept(page)).toBeNull();
 });

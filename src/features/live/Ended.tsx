@@ -5,6 +5,7 @@ import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { FocusHeading } from "@/components/ui/FocusHeading";
+import { useSettled } from "@/components/ui/useSettled";
 import type { CallCard, HomeView, WorkoutCard, WorkoutView } from "@/contracts/calls";
 import { api } from "../api";
 import { CallCoach, GoHome } from "./actions";
@@ -26,8 +27,6 @@ interface Props {
   state: LiveState & { view: "ended" };
   /** An urgent report was made in this call. Nothing here may invite the person to train, also before the server knows. */
   isStopped: boolean;
-  /** Whether a tap now is the second half of a double tap on "End call". */
-  isDoubleTap: () => boolean;
   reload: () => void;
   onStart: (workout: WorkoutView) => void;
 }
@@ -37,9 +36,10 @@ const TROUBLE: Record<Exclude<Trouble, "none">, string> = {
   lost: "This call and your answers could not be saved.",
 };
 
-export function Ended({ state: { how, call, home, note }, isStopped, isDoubleTap, reload, onStart }: Props) {
+export function Ended({ state: { how, call, home, note }, isStopped, reload, onStart }: Props) {
   // A second call can be asked for only once its workout is closed, which it is after a log or a skip.
   const kind = call.kind === "post_workout" ? "post_workout" : "pre_workout";
+  const isSettled = useSettled("ended");
   const trouble = useTrouble();
   const isHere = how === "finished" || how === "lost";
   const isReady = !isStopped && (how === "finished" || how === "lost") && call.kind !== "post_workout" && canTrain(call.workout);
@@ -54,8 +54,12 @@ export function Ended({ state: { how, call, home, note }, isStopped, isDoubleTap
         : <Outcome call={call} home={home} note={note} />)}
       <div
         className={styles.afterActions}
+        role="group"
+        aria-label="What next"
+        // These take the place of "End call", so the second half of a double tap lands here.
+        aria-disabled={!isSettled || undefined}
         onClickCapture={(event) => {
-          if (!isDoubleTap()) return;
+          if (isSettled) return;
           event.preventDefault();
           event.stopPropagation();
         }}

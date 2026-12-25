@@ -28,8 +28,6 @@ import { PickTime } from "./PickTime";
 import { decisionWord, useCall } from "./useCall";
 import { useLive } from "./useLive";
 
-const DOUBLE_TAP_MS = 600;
-
 /**
  * One page for the ring, the call and what comes after it. Its address never changes, because an installed iPhone
  * app may then ask for the microphone again. So nothing in here may use the router, a Link or the history.
@@ -43,11 +41,6 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
   const { talk, answer, choose, hangUp, answerQuestion } = useCall({ owner, call, dispatch, reload, meter });
   const [pain, setPain] = useState<Pain | null>(null);
   const [stoppedCall, setStoppedCall] = useState<Id | null>(null);
-  const endTappedAt = useRef(0);
-  const end = () => {
-    endTappedAt.current = Date.now();
-    hangUp();
-  };
 
   const refresh = async (id: Id) => {
     const now = await api.getCall(id);
@@ -134,7 +127,7 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
             </div>
             <Coach isRinging />
             <div className={styles.answers}>
-              <button type="button" className={styles.end} onClick={end}>
+              <button type="button" className={styles.end} onClick={hangUp}>
                 End call
               </button>
             </div>
@@ -143,7 +136,7 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
       case "call":
         return (
           <>
-            <CallView call={state.call} news={state.news} talk={talk} meter={meter} onChoose={choose} onHangUp={end} />
+            <CallView call={state.call} news={state.news} talk={talk} meter={meter} onChoose={choose} onHangUp={hangUp} />
             <Sheet keepHistory open={talk.asking === "time"} title="Later today" onClose={() => answerQuestion(null)}>
               {talk.asking === "time" && (
                 <PickTime workoutId={state.call.workout.id} onSaved={(decision) => answerQuestion({ decision: decisionWord(decision) })} />
@@ -152,7 +145,7 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
           </>
         );
       case "ended":
-        return <Ended key={`${state.call.id}${state.how}`} state={state} isStopped={stoppedCall === state.call.id} isDoubleTap={() => Date.now() - endTappedAt.current < DOUBLE_TAP_MS} reload={reload} onStart={train} />;
+        return <Ended key={`${state.call.id}${state.how}`} state={state} isStopped={stoppedCall === state.call.id} reload={reload} onStart={train} />;
     }
   }
 }

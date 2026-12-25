@@ -19,9 +19,14 @@ export function forgetPerson(): void {
   } catch { /* then nothing was kept either */ }
 }
 
-export function isPerson(owner: string): boolean {
+/**
+ * False only when somebody else is known to be signed in. Without a mark, for example because the storage is full, the
+ * answer is yes: the request then names its person, and the server refuses it for anybody else.
+ */
+export function mayBePerson(owner: string): boolean {
   try {
-    return localStorage.getItem(PERSON) === owner;
+    const stored = localStorage.getItem(PERSON);
+    return stored === null || stored === owner;
   } catch {
     return true;
   }

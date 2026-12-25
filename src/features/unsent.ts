@@ -2,7 +2,7 @@ import type { FinishRequest, FinishSaved } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
 import { api } from "./api";
 import { post } from "./outbox";
-import { isPerson, rememberPerson, UNSENT } from "./person";
+import { mayBePerson, rememberPerson, UNSENT } from "./person";
 
 // The end of a call holds the only copy of "How did it feel?". It is sent until the server confirms it, also by the
 // next page when this one was closed too early.
@@ -37,7 +37,7 @@ function bare({ by, seconds, outcome }: FinishRequest): FinishRequest {
 
 export function sendFinish(owner: string, callId: Id, body: FinishRequest, onSaved?: (saved: FinishSaved) => void): void {
   // A person who has left must not leave this behind for the next one.
-  if (isPerson(owner)) keep((kept) => [...kept.filter((item) => item.callId !== callId), { owner, callId, body: bare(body) }]);
+  if (mayBePerson(owner)) keep((kept) => [...kept.filter((item) => item.callId !== callId), { owner, callId, body: bare(body) }]);
   sending.set(callId, body);
   let saved: FinishSaved | undefined;
   const settle = () => {
