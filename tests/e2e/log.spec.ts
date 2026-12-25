@@ -224,7 +224,9 @@ test("\"I did train\" in a call ends it and opens the log", async ({ page }) => 
     await route.fulfill({ response, json: { ...((await response.json()) as CallTicket), script } });
   });
   await page.route("**/speech", (route) => route.fulfill({ status: 502, body: "" }));
-  const finished = page.waitForRequest((request) => request.url().endsWith("/finish"));
+  // The first try to end the call is lost. The log that opens now must not lose the end.
+  await page.route("**/finish", (route) => route.abort(), { times: 1 });
+  const finished = page.waitForResponse((response) => response.url().endsWith("/finish") && response.ok());
   await page.goto("/app/live");
   const address = page.url();
   await button(page, "Answer").click();

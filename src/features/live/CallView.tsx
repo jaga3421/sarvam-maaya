@@ -24,6 +24,8 @@ const isShown = ({ effect }: Choice): boolean => effect?.kind !== "pain";
 
 export function CallView({ call, news, talk, meter, onChoose, onHangUp }: Props) {
   const { step, coach, you, isActing, isWrappingUp, startedAt, problem } = talk;
+  // The buttons are not `disabled` while one of them works, so that the focus finds its way back to it. The engine
+  // ignores a second tap.
   const said = useRef<HTMLParagraphElement>(null);
 
   // The tapped button is gone with its step. Without this, a keyboard would start again at the top of the page.
@@ -53,7 +55,7 @@ export function CallView({ call, news, talk, meter, onChoose, onHangUp }: Props)
         {step && step.choices.length > 0 && (
           <div className={styles.choices} role="group" aria-label="Your answer">
             {step.choices.filter(isShown).map((choice) => (
-              <button key={choice.label} type="button" className={styles.option} disabled={isActing} onClick={() => onChoose(choice)}>
+              <button key={choice.label} type="button" className={styles.option} aria-disabled={isActing} onClick={() => onChoose(choice)}>
                 {choice.label}
               </button>
             ))}
@@ -66,7 +68,7 @@ export function CallView({ call, news, talk, meter, onChoose, onHangUp }: Props)
           </p>
         </section>
         <div className={styles.pair}>
-          <button type="button" className={styles.option} disabled={isActing} onClick={() => onChoose(HURTS)}>
+          <button type="button" className={styles.option} aria-disabled={isActing} onClick={() => onChoose(HURTS)}>
             Something hurts
           </button>
           <button type="button" className={styles.end} onClick={onHangUp}>

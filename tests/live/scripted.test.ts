@@ -213,20 +213,14 @@ it("hanging up before the answer arrives still finishes the call on the server",
   expect(on.live).not.toHaveBeenCalled();
 });
 
-it("sends the finish again until it arrives, and once more when the page goes away", async () => {
+it("hands the finish over once, also when the page goes away right after it", async () => {
   const { host, start } = setUpSession();
-  host.finish.mockRejectedValue(new Error("offline"));
   const session = start();
   await pass(0);
   session.leave();
-  expect(host.finish).toHaveBeenCalledTimes(1);
+  session.leave();
   await pass(10_000);
-  expect(host.finish).toHaveBeenCalledTimes(3);
-  host.finish.mockResolvedValue(saved);
-  session.leave();
-  await pass(0);
-  session.leave();
-  expect(host.finish).toHaveBeenCalledTimes(4);
+  expect(host.finish.mock.calls).toEqual([[{ by: "user", seconds: 0, outcome: { source: "taps" } }]]);
 });
 
 it("leaving while the answer is on its way tells the server at once, and again when the answer arrives", async () => {

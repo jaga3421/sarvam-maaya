@@ -337,6 +337,14 @@ test("missed, ended, taken elsewhere, and nothing at all", async ({ page, contex
   await expect(other.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible();
   await page.bringToFront();
   await expect(heading(page, "A call is already on.")).toBeVisible({ timeout: 10_000 });
+  // It ends over there, and this window notices by itself.
+  await button(other, "End call").click();
+  await expect(heading(page, "This call has ended.")).toBeVisible({ timeout: 10_000 });
+
+  const again = await ring(page);
+  await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 10_000 });
+  await send(page, `/calls/${again}/answer`, { mic: "denied" });
+  await expect(heading(page, "A call is already on.")).toBeVisible({ timeout: 10_000 });
   await button(page, "End that call").click();
   await expect(heading(page, "This call has ended.")).toBeVisible();
   await page.goto(`/app/live?call=${randomUUID()}`);
@@ -415,4 +423,193 @@ test("a long name stays on the call screen", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(await page.locator("main").evaluate((main) => main.scrollWidth <= main.clientWidth)).toBe(true);
   await shot(page, "name");
+});
+
+const NOT_SAVED = "This call and your answers are not saved yet.";
+const stateOf = async (page: Page, id: string) => (await read<{ call: CallCard }>(page, `/calls/${id}`)).call.state;
+const kept = (page: Page) => page.evaluate(() => localStorage.getItem("maaya.unsent"));
+
+/** The second call, up to the tap on "Hard". Gives its ID. */
+async function sayHard(page: Page): Promise<string> {
+  await signIn(page);
+  await logToday(page);
+  await noSound(page);
+  await page.goto("/app/live");
+  await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 30_000 });
+  const { activeCall } = await read<HomeView>(page, "/home");
+  await button(page, "Answer").click();
+  await button(page, "Hard").click({ timeout: 30_000 });
+  return activeCall!.id;
+}
+
+test("the end of a call that failed at first is sent again when the person taps Home", async ({ page }) => {
+  const id = await sayHard(page);
+  await page.route("**/finish", (route) => route.abort(), { times: 1 });
+  await expect(heading(page, "Call ended")).toBeVisible({ timeout: 25_000 });
+  await page.getByRole("link", { name: "Home" }).click();
+  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect.poll(() => stateOf(page, id)).toBe("completed");
+  await expect.poll(() => kept(page)).toBeNull();
+});
+
+test("the end of a call without a connection says so and is saved when it is back", async ({ page, context }) => {
+  const id = await sayHard(page);
+  await context.setOffline(true);
+  await expect(heading(page, "Call ended")).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText(NOT_SAVED)).toBeVisible();
+  await shot(page, "not-saved");
+  // Only the chosen answer may stay in the browser.
+  expect(JSON.parse((await kept(page))!)).toEqual([
+    { owner: expect.any(String), callId: id, body: { by: "coach", seconds: expect.any(Number), outcome: { felt: "hard", source: "taps" } } },
+  ]);
+  await page.waitForTimeout(15_000);
+  const saved = page.waitForResponse((response) => response.url().endsWith("/finish") && response.ok());
+  await context.setOffline(false);
+  expect((await saved).request().postDataJSON()).toMatchObject({ outcome: { felt: "hard" } });
+  await expect(page.getByText(NOT_SAVED)).toBeHidden();
+  await expect(page.getByText(/^Next workout: /)).toBeVisible();
+  await expect(page.getByText(/^Next time: Knee push-up, 2 × \d+$/)).toBeVisible();
+  await shot(page, "after-second");
+  expect(await stateOf(page, id)).toBe("completed");
+  expect(await kept(page)).toBeNull();
+});
+
+test("an unsent end waits for the next page, but never for the next person", async ({ page }) => {
+  const id = await sayHard(page);
+  const tried: string[] = [];
+  await page.route("**/finish", (route) => {
+    tried.push(route.request().url());
+    return route.abort();
+  });
+  await expect(page.getByText(NOT_SAVED)).toBeVisible({ timeout: 30_000 });
+  await page.goto("/app/home");
+  await expect(page.getByText("Hi Asha")).toBeVisible();
+  expect(await kept(page)).not.toBeNull();
+  await page.unroute("**/finish");
+  await page.reload();
+  await expect.poll(() => stateOf(page, id)).toBe("completed");
+
+  await page.evaluate((callId) => localStorage.setItem("maaya.unsent", JSON.stringify([
+    { owner: "somebody-else", callId, body: { by: "coach", seconds: 9, outcome: { felt: "easy", source: "taps" } } },
+  ])), id);
+  const sent: string[] = [];
+  page.on("request", (request) => void (request.url().endsWith("/finish") && sent.push(request.url())));
+  await page.reload();
+  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect.poll(() => kept(page)).toBeNull();
+  await page.waitForTimeout(1_000);
+  expect(sent).toEqual([]);
+});
+
+test("an urgent report made offline is sent before the end of the call, and nobody is invited to train", async ({ page, context }) => {
+  await signIn(page);
+  await noSound(page);
+  await page.goto(`/app/live?call=${await ring(page)}`);
+  await button(page, "Answer").click();
+  const sent: string[] = [];
+  page.on("requestfinished", (request) => void (/\/(pain|finish)$/.test(request.url()) && sent.push(request.url().split("/").pop()!)));
+  await expect(page.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible();
+  await context.setOffline(true);
+  await button(page, "Something hurts").click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("radio", { name: "Yes" }).check();
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("In India, dial 112.")).toBeVisible();
+  await button(page, "Close").click();
+  await expect(heading(page, "Call ended")).toBeVisible();
+  await expect(page.getByText("Your workout is stopped. Rest now, and do not train today.")).toBeVisible();
+  await expect(page.getByText(NOT_SAVED)).toBeVisible();
+  await expect(page.getByText(/^Workout: /)).toBeHidden();
+  await expect(button(page, "Start workout")).toBeHidden();
+  await shot(page, "stopped");
+  expect(await kept(page)).not.toContain("pain");
+  await context.setOffline(false);
+  await expect(page.getByText("Workout skipped.")).toBeVisible({ timeout: 15_000 });
+  expect(sent).toEqual(["pain", "finish"]);
+});
+
+test("the questions about pain stay when the time of the call is up", async ({ page }) => {
+  await page.clock.install();
+  await signIn(page);
+  await noSound(page);
+  const id = await ring(page);
+  await page.goto(`/app/live?call=${id}`);
+  await button(page, "Answer").click();
+  await expect(button(page, "Yes, that works")).toBeVisible({ timeout: 30_000 });
+  await button(page, "Something hurts").click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("radio", { name: "Knee" }).check();
+  await page.clock.fastForward(180_000);
+  await expect.poll(() => stateOf(page, id)).toBe("completed");
+  await expect(page.locator("h1")).toHaveText("Call ended");
+  await expect(sheet.getByRole("radio", { name: "Knee" })).toBeChecked();
+  await shot(page, "pain-after");
+  await sheet.getByRole("radio", { name: "No", exact: true }).check();
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("I have taken out the moves that load your knee.")).toBeVisible();
+  await button(page, "Stop for today").click();
+  await expect(page.getByText("Workout skipped.")).toBeVisible();
+});
+
+test("tomorrow in the call says what happened to another workout", async ({ page }) => {
+  await signIn(page);
+  await noSound(page);
+  await page.goto(`/app/live?call=${await ring(page)}`);
+  await button(page, "Answer").click();
+  await page.route("**/decision", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), shifted: undefined, dropped: true } });
+  });
+  await button(page, "Tomorrow").click({ timeout: 30_000 });
+  const words = page.getByText(/^Your workout is now tomorrow at 7:00 PM\. No other day was free for .*’s workout, so that one is skipped\.$/);
+  await expect(words).toBeVisible();
+  await shot(page, "made-room");
+  await expect(heading(page, "Call ended")).toBeVisible({ timeout: 25_000 });
+  await expect(words).toBeVisible();
+});
+
+test("a late look for a ring does not bring it back after Later", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/app/live?call=${await ring(page)}`);
+  await expect(heading(page, "Coach is calling")).toBeVisible();
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  let asked = () => {};
+  const wasAsked = new Promise<void>((resolve) => (asked = resolve));
+  await page.route("**/calls/active", async (route) => {
+    const response = await route.fetch();
+    asked();
+    await held;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  await wasAsked;
+  await button(page, "Later").click();
+  await expect(page.getByText("Okay. Tap Call coach now when you are ready.")).toBeVisible();
+  const late = page.waitForResponse("**/calls/active");
+  answer();
+  await late;
+  await page.waitForTimeout(500);
+  // Asked once, because the next look a few seconds later would take a wrong ring away again.
+  expect(await heading(page, "Coach is calling").count()).toBe(0);
+  expect(await page.getByText("Okay. Tap Call coach now when you are ready.").count()).toBe(1);
+});
+
+test("a double tap on End call does not leave the page, and a closed sheet gives the focus back", async ({ page }) => {
+  await signIn(page);
+  await noSound(page);
+  await page.goto(`/app/live?call=${await ring(page)}`);
+  await button(page, "Answer").click();
+  await expect(button(page, "Later today")).toBeVisible({ timeout: 30_000 });
+  for (const name of ["Later today", "Something hurts"]) {
+    await button(page, name).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(button(page, name)).toBeFocused();
+  }
+  await button(page, "End call").click();
+  await page.getByRole("link", { name: "Home" }).click({ noWaitAfter: true });
+  await page.waitForTimeout(700);
+  await expect(heading(page, "Call ended")).toBeVisible();
+  await page.getByRole("link", { name: "Home" }).click();
+  await expect(page).toHaveURL(/\/app\/home$/);
 });

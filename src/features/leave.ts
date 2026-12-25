@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { forgetPerson } from "./person";
 import { forget } from "./push/subscription";
 import { clearProgress } from "./workout/storage";
 
@@ -13,5 +14,6 @@ export async function leave(): Promise<void> {
   await Promise.race([forget().catch(() => {}), new Promise((resolve) => setTimeout(resolve, FORGET_MS))]);
   await api.endSession();
   clearProgress();
+  forgetPerson();
   window.location.assign("/login");   // a full load, so nothing of this session stays in memory
 }

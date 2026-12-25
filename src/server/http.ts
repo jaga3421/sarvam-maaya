@@ -3,7 +3,7 @@ import type { ErrorBody } from "@/contracts/errors";
 import { DomainError, type ErrorCode } from "@/domain/errors";
 import type { Actor } from "@/ports/store";
 import { ConfigError, getConfig } from "./config";
-import { getActor } from "./session";
+import { getActor, ownerOf } from "./session";
 
 const ERRORS: Record<ErrorCode, [status: number, message: string, retryable?: true]> = {
   INVALID_INPUT: [400, "Something in the form is not right."],
@@ -64,7 +64,13 @@ export function route<Body = undefined, Signed extends boolean = boolean>(
     let response: Response;
     try {
       checkOrigin(request);
-      if (options.signedIn) actor = await getActor(request);
+      if (options.signedIn) {
+        const signedIn = await getActor(request);
+        actor = signedIn;
+        // A page can send something late, after somebody else has signed in on the same browser.
+        const owner = request.headers.get("x-maaya-owner");
+        if (owner !== null && owner !== ownerOf(signedIn)) throw new DomainError("FORBIDDEN");
+      }
       const body = options.body ? parseBody(await readBody(request, JSON_BYTES), options.body) : undefined;
       response = await handler({
         request,

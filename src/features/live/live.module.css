@@ -24,10 +24,10 @@ main.dark[class] { max-width: none; }
 .answer, .option, .end { min-height: 3.25rem; padding: 0.7rem 1rem; border: 2px solid transparent; border-radius: 1.625rem; font: 700 1.0625rem/1.25 var(--font-body), system-ui, sans-serif; cursor: pointer; transition: transform 0.15s; }
 .answer { min-height: 5rem; border-radius: 2.5rem; background: var(--action); color: #fff; font-size: 1.5rem; }
 .option { border-color: rgb(255 227 214 / 0.55); background: transparent; color: var(--call-ink); }
-.option:hover:not(:disabled) { border-color: var(--call-ink); }
+.option:hover:not(:disabled, [aria-disabled="true"]) { border-color: var(--call-ink); }
 .end { background: var(--call-ink); color: var(--bad); }
-.answer:active:not(:disabled), .option:active:not(:disabled), .end:active { transform: scale(0.97); }
-.answer:disabled, .option:disabled { opacity: 0.5; cursor: default; }
+.answer:active:not(:disabled), .option:active:not(:disabled, [aria-disabled="true"]), .end:active { transform: scale(0.97); }
+.answer:disabled, .option:disabled, .option[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .option[aria-busy] { opacity: 1; background: rgb(255 227 214 / 0.18); }
 .pair, .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: 0.75rem; }
 /* Never three beside one alone. */

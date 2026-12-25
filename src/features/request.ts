@@ -23,13 +23,13 @@ const TIME_LIMIT_MS = 15_000;
 interface Reply { ok: boolean; status: number; text: string }
 
 /** The time limit covers the whole answer, so a body that stops halfway ends too. */
-async function send(method: string, path: string, body: unknown, limitMs: number, keepalive: boolean): Promise<Reply> {
+async function send(method: string, path: string, body: unknown, { limitMs = TIME_LIMIT_MS, keepalive = false, owner }: Options): Promise<Reply> {
   const tries = method === "GET" ? GET_TRIES : 1;
   for (let attempt = 1; ; attempt++) {
     try {
       const response = await fetch(`/api/v1${path}`, {
         method,
-        headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+        headers: { ...(body !== undefined && { "Content-Type": "application/json" }), ...(owner && { "X-Maaya-Owner": owner }) },
         body: body === undefined ? undefined : JSON.stringify(body),
         keepalive,
         signal: AbortSignal.timeout(limitMs),
@@ -61,17 +61,19 @@ interface Options {
   staysHere?: boolean;
   /** The browser still sends it when the page closes. */
   keepalive?: boolean;
+  /** Whom it is about, as the server's mark. The server refuses it when somebody else is signed in. */
+  owner?: string;
 }
 
 export async function request<T>(
-  method: string, path: string, body?: unknown, { limitMs = TIME_LIMIT_MS, staysHere = false, keepalive = false }: Options = {},
+  method: string, path: string, body?: unknown, options: Options = {},
 ): Promise<T> {
-  const { ok, status, text } = await send(method, path, body, limitMs, keepalive);
+  const { ok, status, text } = await send(method, path, body, options);
   const reply = parse(text);
   if (ok && (reply !== null || status === 204)) return (status === 204 ? undefined : reply) as T;
 
   const error = (reply as Partial<ErrorBody> | null)?.error;
-  if (error?.code === "NOT_SIGNED_IN" && !staysHere) window.location.assign("/login");
+  if (error?.code === "NOT_SIGNED_IN" && !options.staysHere) window.location.assign("/login");
   const { code = "INTERNAL", message = "Something went wrong on our side.", retryable = true, details } = error ?? {};
   throw new ApiError(status, code, message, retryable, details);
 }

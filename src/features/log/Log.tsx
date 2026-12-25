@@ -33,6 +33,8 @@ const MOST_NOTE = 500;
 export interface Logged { entries: LogRequest["entries"]; rows: MoveRow[]; saved: LogSaved }
 
 interface Props {
+  /** The mark of the signed-in person, for what must still reach the server later. */
+  owner: string;
   workout: WorkoutView;
   /** The sets of the workout that has just ended here. Null when the log was opened by itself. */
   done: DoneSets | null;
@@ -42,7 +44,7 @@ interface Props {
 }
 
 /** Everything that was done, to check and complete. Nothing is saved before "Confirm and save". */
-export function Log({ workout, done, onBack, onSaved }: Props) {
+export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   // Also what a camera or the test page has saved meanwhile.
   const [progress] = useState(() => {
     const kept = readProgress(workout.id);
@@ -135,13 +137,13 @@ export function Log({ workout, done, onBack, onSaved }: Props) {
     setReporting(true);
     if (told.urgent) {
       // Nothing waits for this, and nothing else is saved.
-      void sendPain({ ...told, source: "log" });
+      void sendPain(owner, { ...told, source: "log" });
       clearProgress(workout.id);
     } else {
       const read = readRows(rows);
       // The log goes first, because the report can take the moves out of a workout that was only planned, or close it.
       if (asking?.saves && read.wrong.length === 0 && read.entries.length > 0) await save();
-      await sendPain({ ...told, source: "log" });
+      await sendPain(owner, { ...told, source: "log" });
     }
     setReporting(false);
     setAsking(null);

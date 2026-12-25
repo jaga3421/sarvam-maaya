@@ -56,7 +56,7 @@ it("\"I did train\" in a call opens the log when the call is over", () => {
   const view: WorkoutView = { ...workout, items: [], sets: [], leftOut: [], virtualPt: false, restSeconds: 60 };
   const during = run(...talking, { type: "log", workout: view, done: null });
   expect(during.view).toBe("call");
-  expect(reduce(during, { type: "over", how: "finished" })).toEqual({ view: "log", workout: view, done: null });
+  expect(reduce(during, { type: "over", how: "finished" })).toMatchObject({ view: "log", workout: view, done: null });
 });
 
 it("the second call rings over what was saved", () => {
@@ -106,4 +106,28 @@ it("a load asked for before the tap on Answer never hides the call", () => {
     expect(run(...talking, late).view).toBe("call");
   }
   expect(run(ringing, { type: "answered" }, { type: "dropped" }, ringing).view).toBe("incoming");
+});
+
+it("says when a call in another window is over", () => {
+  const elsewhere = run(loaded(call("in_call")));
+  expect(reduce(elsewhere, { type: "gone", call: call("completed") })).toMatchObject({ view: "ended", how: "closed" });
+  expect(reduce(elsewhere, { type: "gone", call: call("completed", { id: "other" }) })).toBe(elsewhere);
+});
+
+it("keeps what happened to another workout until the end of the call, or the next change", () => {
+  const moved = call("in_call", { workout: { ...workout, startAt: "2026-12-27T13:30:00.000Z", when: "tomorrow at 7:00 PM" } });
+  const told = run(...talking, { type: "refreshed", call: moved, home: null, note: "Sunday moved." }, { type: "refreshed", call: moved, home: null });
+  expect(told).toMatchObject({ view: "call", news: "Sunday moved." });
+  expect(reduce(told, { type: "over", how: "finished" })).toMatchObject({ view: "ended", note: "Sunday moved." });
+  const back = reduce(told, { type: "refreshed", call: call("in_call"), home: null });
+  expect(reduce(back, { type: "over", how: "finished" })).not.toHaveProperty("note", "Sunday moved.");
+});
+
+it("pain wins over the log that would follow the call", () => {
+  const view: WorkoutView = { ...workout, items: [], sets: [], leftOut: [], virtualPt: false, restSeconds: 60 };
+  const log: LiveEvent = { type: "log", workout: view, done: null };
+  const over: LiveEvent = { type: "over", how: "finished" };
+  expect(run(...talking, log, over).view).toBe("log");
+  expect(run(...talking, log, { type: "stopped" }, over).view).toBe("ended");
+  expect(run(...talking, log, over, { type: "stopped" })).toMatchObject({ view: "ended", call: { id: "c" } });
 });

@@ -9,6 +9,9 @@ describe('urgent', () => {
     'seene mein dard', 'सीने में दर्द', 'सीने में बहुत दर्द', 'छाती में दर्द', 'chhati me dard',
     'felt faint', 'I fainted', 'felt like fainting', 'dizzy', 'some dizziness', 'breathless',
     'can\u2019t breathe', 'cant breathe', 'cannot breathe', 'can not breathe', 'can\'t catch my breath', 'could not catch my breath',
+    'lightheaded', 'felt light headed', 'light-headed after squats', 'lightheadedness', 'hard time breathing', 'had a hard time breathing', 'hard to breathe',
+    'squeezing in my chest', 'burning in my chest', 'a burning feeling in the middle of my chest', 'squeezing sensation across my chest',
+    'saans phul raha', 'saans phul raha tha', 'saans phol rahi hai',
     'trouble breathing', 'difficulty in breathing', 'short of breath',
     'chestpain', 'ChestPain', 'chestpains', 'heartpain',
     'chest tightness', 'my chest feels tight', 'my chest is a bit tight', 'tightness in my chest', 'tight chest',
@@ -41,6 +44,7 @@ describe('no pain', () => {
     'I passed on squats', 'passed on the plank', 'passed outside the park', 'black outfit', 'chest up, core tight', 'keep chest up and core tight',
     'core tight chest press', 'chest press 10 reps, core tight', 'pressed 10 kg, chest and back', 'chest presses', 'low pressure day',
     'keep your chest tight', 'press with chest tight', 'Keep the chest tight and press', 'went heavy on chest', 'heavy chest press', 'chest day, heavy sets',
+    'hard to do, breathed well', 'squeeze your chest at the top', 'squeezing the chest', 'light weights, head up',
     'breathing hard after squats', 'push-ups with a tight core, upper chest press', 'cat-cow', 'trip to Spain', 'new campaign', 'yoghurt after', 'साँस अंदर लो', 'सास', 'breathing exercise, no issues later',
     'back straight, 12 reps', 'Push-ups 10, 8, 6 pannen, konjam hard-a irundhuchu',
   ])('%s', (text) => expect(painWords(text)).toBeNull());

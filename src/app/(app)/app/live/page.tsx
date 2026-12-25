@@ -1,10 +1,12 @@
 import { redirect } from "next/navigation";
 import { Live } from "@/features/live/Live";
-import { placeOfVisitor } from "@/server/session";
+import { ownerOfVisitor, placeOfVisitor } from "@/server/session";
 
 export default async function LivePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const place = await placeOfVisitor();
-  if (place !== "/app/home") redirect(place ?? "/login");
+  const owner = await ownerOfVisitor();
+  if (place !== "/app/home" || !owner) redirect(place ?? "/login");
   const { call, start, log } = await searchParams;
-  return <Live callId={typeof call === "string" ? call : null} wants={log === "1" ? "log" : start === "1" ? "workout" : null} />;
+  const wants = log === "1" ? "log" : start === "1" ? "workout" : null;
+  return <Live owner={owner} callId={typeof call === "string" ? call : null} wants={wants} />;
 }

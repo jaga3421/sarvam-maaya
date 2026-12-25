@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { HomeView } from "@/contracts/calls";
+import { resumeUnsent } from "../unsent";
 import { CallCoach } from "./CallCoach";
 import styles from "./home.module.css";
 import { NextWorkout } from "./NextWorkout";
@@ -16,9 +17,11 @@ import { dayOf, shortDay, splitWhen } from "./words";
 
 const momentOf = ({ next, serverNow, timeZone }: HomeView): string => `${dayOf(serverNow, timeZone)} ${next?.id} ${next?.startAt}`;
 
-export function Home() {
+export function Home({ owner }: { owner: string }) {
   const { home, problem, isRetrying, retry, refresh, accept } = useHome();
   const [news, setNews] = useState({ text: "", about: "" });
+  // A call that ended just before may still have its answers to save.
+  useEffect(() => resumeUnsent(owner, ({ home: saved }) => accept(saved)), [owner, accept]);
   const main = useRef<HTMLElement>(null);
   const wasUsed = useRef(false);
   // A tapped button can be gone with what it did. Then a keyboard goes on here, and not at the top of the browser.

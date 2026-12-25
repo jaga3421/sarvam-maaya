@@ -12,21 +12,26 @@ export type LiveState =
   | { view: "failed"; problem: Problem }
   | { view: "idle"; workout: WorkoutCard | null; note: string }
   | { view: "workout"; workout: WorkoutView }
-  /** `done` comes from the workout that has just ended here. Null when the log was opened by itself. */
-  | { view: "log"; workout: WorkoutView; done: DoneSets | null }
+  /**
+   * `done` comes from the workout that has just ended here. Null when the log was opened by itself. `after` is the call
+   * that ended with "I did train", because its questions about pain can still be open.
+   */
+  | { view: "log"; workout: WorkoutView; done: DoneSets | null; after?: CallCard }
   | { view: "saved"; logged: Logged }
   | { view: "incoming"; call: CallCard }
   | { view: "connecting"; call: CallCard }
-  /** `toLog`: the person said that they did train, so the log follows the call. */
-  | { view: "call"; call: CallCard; news: string; toLog?: WorkoutView }
+  /** `toLog`: the person said that they did train, so the log follows the call. `note`: another workout had to make room. */
+  | { view: "call"; call: CallCard; news: string; toLog?: WorkoutView; note?: string }
   /** `closed`: it had ended before this page got to it. `elsewhere`: another window has it. */
-  | { view: "ended"; how: "finished" | "lost" | "missed" | "closed" | "elsewhere"; call: CallCard; home: HomeView | null };
+  | { view: "ended"; how: "finished" | "lost" | "missed" | "closed" | "elsewhere"; call: CallCard; home: HomeView | null; note?: string };
 
 export type LiveEvent =
   | { type: "loaded"; live: LiveView; named: CallCard | null; wants?: Wants }
   | { type: "train"; workout: WorkoutView }
   | { type: "log"; workout: WorkoutView; done: DoneSets | null }
   | { type: "logged"; logged: Logged }
+  /** Pain stopped the workout, so there is nothing to log and nothing to start. */
+  | { type: "stopped" }
   | { type: "failed"; problem: Problem }
   /** The call that rings now, or null, as the server says between calls. */
   | { type: "active"; call: CallCard | null }
@@ -37,7 +42,7 @@ export type LiveEvent =
   /** The answer came to nothing. The page loads again to see what is true. */
   | { type: "dropped" }
   | { type: "live" }
-  | { type: "refreshed"; call: CallCard; home: HomeView | null }
+  | { type: "refreshed"; call: CallCard; home: HomeView | null; note?: string }
   | { type: "over"; how: "finished" | "lost" };
 
 export const INITIAL: LiveState = { view: "loading" };
@@ -77,13 +82,17 @@ export function reduce(state: LiveState, event: LiveEvent): LiveState {
       return state.view === "workout" ? { view: "log", workout: event.workout, done: event.done } : state;
     case "logged":
       return state.view === "log" ? { view: "saved", logged: event.logged } : state;
+    case "stopped":
+      if (state.view === "call") return { ...state, toLog: undefined };
+      return state.view === "log" && state.after ? { view: "ended", how: "finished", call: state.after, home: null } : state;
     case "failed":
       return state.view === "loading" || state.view === "failed" ? { view: "failed", problem: event.problem } : state;
     case "active":
       if (!isBetweenCalls(state) || event.call?.state !== "ringing") return state;
       return state.view === "incoming" && state.call.id === event.call.id ? state : { view: "incoming", call: event.call };
     case "gone":
-      return state.view === "incoming" && state.call.id === event.call.id ? closed(event.call) : state;
+      return (state.view === "incoming" || (state.view === "ended" && state.how === "elsewhere")) && state.call.id === event.call.id
+        ? closed(event.call) : state;
     case "putOff":
       return state.view === "incoming" ? { view: "idle", note: event.note, workout: event.workout } : state;
     case "answered":
@@ -97,11 +106,13 @@ export function reduce(state: LiveState, event: LiveEvent): LiveState {
       if (!("call" in state) || state.call.id !== call.id) return state;
       if (state.view === "ended") return { ...state, call, home: home ?? state.home };
       if (state.view !== "call") return { ...state, call };
-      return { ...state, call, news: whatChanged(state.call.workout, call.workout) ?? state.news };
+      const changed = whatChanged(state.call.workout, call.workout);
+      return { ...state, call, news: event.note ?? changed ?? state.news, note: event.note ?? (changed ? undefined : state.note) };
     }
     case "over":
-      if (state.view === "call" && state.toLog) return { view: "log", workout: state.toLog, done: null };
-      return state.view === "connecting" || state.view === "call" ? { view: "ended", how: event.how, call: state.call, home: null } : state;
+      if (state.view !== "connecting" && state.view !== "call") return state;
+      if (state.view === "call" && state.toLog) return { view: "log", workout: state.toLog, done: null, after: state.call };
+      return { view: "ended", how: event.how, call: state.call, home: null, ...(state.view === "call" && state.note && { note: state.note }) };
   }
 }
 

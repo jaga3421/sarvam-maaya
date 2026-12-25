@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { announce } from "@/components/ui/Status";
 import type { PersonaId } from "@/domain/types";
+import { forgetPerson } from "../person";
 import { ApiError } from "../request";
 import { signIn } from "./api";
 import styles from "./login.module.css";
@@ -34,6 +35,8 @@ export function PersonCards({ cards, busyText }: Props) {
     announce(busyText);
     try {
       const { next } = await signIn.start({ persona });
+      // Other tabs may still be sending something for the person before.
+      forgetPerson();
       startOpening(() => router.replace(next));
       setSending(false);
     } catch (reason) {

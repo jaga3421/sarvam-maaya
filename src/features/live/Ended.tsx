@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { FocusHeading } from "@/components/ui/FocusHeading";
-import type { CallCard, HomeView, WorkoutView } from "@/contracts/calls";
+import type { CallCard, HomeView, WorkoutCard, WorkoutView } from "@/contracts/calls";
 import { api } from "../api";
 import { CallCoach, GoHome } from "./actions";
 import { problemOf, type Problem } from "../home/useHome";
+import { type Trouble, useTrouble } from "../outbox";
 import styles from "./live.module.css";
 import { StartWorkout } from "../workout/StartWorkout";
 import { canTrain, type LiveState } from "./state";
@@ -20,21 +22,46 @@ const TITLES: Record<(LiveState & { view: "ended" })["how"], string> = {
   elsewhere: "A call is already on.",
 };
 
-interface Props { state: LiveState & { view: "ended" }; reload: () => void; onStart: (workout: WorkoutView) => void }
+interface Props {
+  state: LiveState & { view: "ended" };
+  /** An urgent report was made in this call. Nothing here may invite the person to train, also before the server knows. */
+  isStopped: boolean;
+  /** Whether a tap now is the second half of a double tap on "End call". */
+  isDoubleTap: () => boolean;
+  reload: () => void;
+  onStart: (workout: WorkoutView) => void;
+}
 
-export function Ended({ state: { how, call, home }, reload, onStart }: Props) {
+const TROUBLE: Record<Exclude<Trouble, "none">, string> = {
+  trying: "This call and your answers are not saved yet. Keep this page open. We will keep trying.",
+  lost: "This call and your answers could not be saved.",
+};
+
+export function Ended({ state: { how, call, home, note }, isStopped, isDoubleTap, reload, onStart }: Props) {
   // A second call can be asked for only once its workout is closed, which it is after a log or a skip.
   const kind = call.kind === "post_workout" ? "post_workout" : "pre_workout";
-  const isReady = (how === "finished" || how === "lost") && call.kind !== "post_workout" && canTrain(call.workout);
+  const trouble = useTrouble();
+  const isHere = how === "finished" || how === "lost";
+  const isReady = !isStopped && (how === "finished" || how === "lost") && call.kind !== "post_workout" && canTrain(call.workout);
   return (
     <main className={styles.after}>
       <FocusHeading>{TITLES[how]}</FocusHeading>
-      {how === "lost" && <p>Anything you agreed is saved.</p>}
+      <div role="status">{isHere && trouble !== "none" && <Banner tone="warn"><p>{TROUBLE[trouble]}</p></Banner>}</div>
+      {how === "lost" && trouble === "none" && <p>Anything you agreed is saved.</p>}
       {how === "elsewhere" && <p>It may be open in another window or on another device.</p>}
-      {(how === "finished" || how === "lost") && <Outcome call={call} home={home} />}
-      <div className={styles.afterActions}>
+      {isHere && (isStopped && call.workout.state !== "skipped"
+        ? <div className={styles.outcome}><p>Your workout is stopped. Rest now, and do not train today.</p></div>
+        : <Outcome call={call} home={home} note={note} />)}
+      <div
+        className={styles.afterActions}
+        onClickCapture={(event) => {
+          if (!isDoubleTap()) return;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+      >
         {isReady && <StartWorkout workout={call.workout} onStart={onStart} tone={how === "lost" ? "plain" : "main"} />}
-        {how === "lost" && <CallCoach kind={kind}>Call again</CallCoach>}
+        {how === "lost" && !isStopped && <CallCoach kind={kind}>Call again</CallCoach>}
         {how === "missed" && <CallCoach kind={kind}>Call coach now</CallCoach>}
         {how === "elsewhere" && <EndIt callId={call.id} onEnded={reload} />}
         <GoHome isMain={(how === "finished" && !isReady) || how === "closed"} />
@@ -43,14 +70,26 @@ export function Ended({ state: { how, call, home }, reload, onStart }: Props) {
   );
 }
 
-function Outcome({ call: { kind, workout }, home }: { call: CallCard; home: HomeView | null }) {
+/** The first move that comes again with another target than in the workout this call was about. */
+function whatIsNew({ moves }: WorkoutCard, { next, upcoming }: HomeView) {
+  const later = [...(next ? [next] : []), ...upcoming];
+  for (const { name, target } of moves) {
+    const again = later.flatMap((workout) => workout.moves).find((move) => move.name === name);
+    if (again && again.target !== target) return again;
+  }
+  return null;
+}
+
+function Outcome({ call: { kind, workout }, home, note }: { call: CallCard; home: HomeView | null; note?: string }) {
   const isOver = kind === "post_workout" || workout.state === "skipped";
   const next = home?.next;
+  const changed = kind === "post_workout" && home ? whatIsNew(workout, home) : null;
   return (
     <div className={styles.outcome}>
       {workout.state === "skipped" && <p>Workout skipped.</p>}
-      {!isOver && <p>Workout: <strong>{workout.when}</strong></p>}
+      {!isOver && (note ? <p>{note}</p> : <p>Workout: <strong>{workout.when}</strong></p>)}
       {isOver && next && <p>Next workout: <strong>{next.when}</strong></p>}
+      {changed && <p>Next time: <strong>{changed.name}, {changed.target}</strong></p>}
     </div>
   );
 }
