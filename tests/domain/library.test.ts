@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EXERCISES } from '@/domain/library/exercises';
 import { MEAL_AFTER, MEAL_BEFORE, pickTip, RECOVERY, STRETCH } from '@/domain/library/tips';
+import { FILL, SLOTS } from '@/domain/plan';
 import type { BodyArea, FoodPreference, Injury } from '@/domain/types';
 
 const ids = EXERCISES.map((move) => move.id);
@@ -19,10 +20,7 @@ describe('exercises', () => {
     expect(move.cue.length).toBeLessThanOrEqual(40);
   });
   it('has every move that the plan slots and the fill list use', () => {
-    const used = [
-      'push_up', 'plank', 'squat', 'glute_bridge', 'cat_cow', 'downward_dog', 'reverse_lunge', 'tree_pose',
-      'childs_pose', 'warrior_2', 'goblet_squat', 'bent_over_row', 'curl', 'floor_press', 'shoulder_press',
-    ];
+    const used = [...Object.values(SLOTS).flat(2), ...FILL];
     expect(ids).toEqual(expect.arrayContaining(used));
   });
 });
