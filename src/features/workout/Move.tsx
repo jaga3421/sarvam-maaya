@@ -14,6 +14,8 @@ interface Props {
   focus: WorkoutView["focus"];
   /** From 1. */
   set: number;
+  /** False for a moment after the view changed, when a second tap must do nothing. */
+  isSettled: boolean;
   /** The first side is done, and the other one is next. */
   isOtherSide: boolean;
   /** "Form check is off" is said once for each workout. */
@@ -25,7 +27,7 @@ interface Props {
 }
 
 /** One move: what to do, how, and the button for the set that is on. */
-export function Move({ move, focus, set, isOtherSide, tellsOff, header, footer, onReps, onHold }: Props) {
+export function Move({ move, focus, set, isSettled, isOtherSide, tellsOff, header, footer, onReps, onHold }: Props) {
   const { name, sets, reps, holdSeconds, eachSide, weightKg, steps, cue, formCheck } = move;
   const isHold = holdSeconds !== undefined;
   return (
@@ -54,9 +56,9 @@ export function Move({ move, focus, set, isOtherSide, tellsOff, header, footer, 
       </div>
       <div className={styles.bottom}>
         {isHold ? (
-          <Button className={styles.go} onClick={onHold}>{isOtherSide ? "Other side" : "Start hold"}</Button>
+          <Button className={styles.go} busy={!isSettled} onClick={onHold}>{isOtherSide ? "Other side" : "Start hold"}</Button>
         ) : (
-          <Reps key={`${move.exerciseId}${set}`} set={set} target={reps ?? 0} eachSide={eachSide} onDone={onReps} />
+          <Reps key={`${move.exerciseId}${set}`} set={set} target={reps ?? 0} eachSide={eachSide} isSettled={isSettled} onDone={onReps} />
         )}
         {footer}
       </div>
@@ -64,7 +66,7 @@ export function Move({ move, focus, set, isOtherSide, tellsOff, header, footer, 
   );
 }
 
-function Reps({ set, target, eachSide, onDone }: { set: number; target: number; eachSide: boolean; onDone: (reps: number) => void }) {
+function Reps({ set, target, eachSide, isSettled, onDone }: { set: number; target: number; eachSide: boolean; isSettled: boolean; onDone: (reps: number) => void }) {
   const [reps, setReps] = useState<StepperValue>(target);
   const [isWrong, setWrong] = useState(false);
   const done = () => {
@@ -78,7 +80,7 @@ function Reps({ set, target, eachSide, onDone }: { set: number; target: number; 
         <Stepper label={eachSide ? "Reps done on each side" : "Reps done"} value={reps} min={0} max={MOST_REPS} onChange={setReps}
           error={isWrong ? `Enter a whole number from 0 to ${MOST_REPS}.` : null} />
       </div>
-      <Button className={styles.go} onClick={done}>Set {set} done</Button>
+      <Button className={styles.go} busy={!isSettled} onClick={done}>Set {set} done</Button>
     </>
   );
 }

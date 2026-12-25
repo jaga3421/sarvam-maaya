@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { FocusHeading } from "@/components/ui/FocusHeading";
+import { useSettled } from "@/components/ui/useSettled";
 import { CallCoach, GoHome } from "../live/actions";
 import type { Logged } from "./Log";
 import styles from "./log.module.css";
@@ -18,9 +19,10 @@ export function Saved({ logged: { entries, rows, saved: { home, postCallId } } }
     const timer = setTimeout(() => setLate(true), RING_BY_MS);
     return () => clearTimeout(timer);
   }, [postCallId]);
+  const isSettled = useSettled("saved");
   const { streak, week, next } = home;
   return (
-    <main className={styles.log}>
+    <main className={`${styles.log} ${isSettled ? "" : styles.settling}`}>
       <FocusHeading>Saved.</FocusHeading>
       <ul className={styles.sets}>
         {entries.map(({ exerciseId, sets }) => (

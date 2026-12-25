@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import { Sheet } from "@/components/ui/Sheet";
+import { useSettled } from "@/components/ui/useSettled";
 import type { MoveView, WorkoutView } from "@/contracts/calls";
 import { unlockSound } from "@/live/sound";
 import { useWakeLock } from "@/live/useWakeLock";
@@ -14,7 +15,7 @@ import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { sendPain } from "../pain/send";
 import { ChangeType } from "./ChangeType";
 import { Move } from "./Move";
-import { currentMove, type DoneSet, type DoneSets, hasBegun, setsOf } from "./progress";
+import { canUndo, currentMove, type DoneSet, type DoneSets, hasBegun, setsOf } from "./progress";
 import { Hold, Rest } from "./Timers";
 import { useWorkout } from "./useWorkout";
 import styles from "./workout.module.css";
@@ -38,13 +39,20 @@ export function Workout({ workout: first, onFinish }: Props) {
   const [asking, setAsking] = useState<"pain" | "type" | null>(null);
   /** What was reported, and the move that was on then. The server may have taken it out of the list since. */
   const [pain, setPain] = useState<(Pain & { exerciseId: string }) | null>(null);
+  /** The moves that hurt. They leave at once, also before the server has answered. */
+  const [hurting, setHurting] = useState<string[]>([]);
   const [isStopped, setStopped] = useState(false);
   useWakeLock(isOpen && !isStopped);
 
-  const { items, sets: savedSets } = workout;
+  const { sets: savedSets } = workout;
+  const items = workout.items.filter(({ exerciseId }) => !hurting.includes(exerciseId));
   const index = currentMove(items, progress);
   const move = items[index];
-  const finish = () => onFinish(workout, progress.done);
+  const count = move ? setsOf(progress, move.exerciseId).length : 0;
+  // A rest belongs to the sets of one move, and goes with it when the move is taken out.
+  const restUntil = count > 0 ? progress.restUntil : null;
+  const isSettled = useSettled([pain && "pain", move?.exerciseId, count, progress.firstSide, restUntil, holdStart].join());
+  const finish = () => onFinish({ ...workout, items }, progress.done);
 
   const isOver = isOpen && !move && !pain && !isStopped;
   const endOnce = useEffectEvent(finish);
@@ -56,11 +64,7 @@ export function Workout({ workout: first, onFinish }: Props) {
     return (
       <PainAdvice
         pain={pain}
-        onClose={() => {
-          setPain(null);
-          // The server takes out every move that loads the place. This one goes now, also without a connection.
-          if (!pain.urgent) dispatch({ type: "skip", exerciseId: pain.exerciseId });
-        }}
+        onClose={() => setPain(null)}
         onStop={async () => {
           // What was done is worth a log. Without a set there is nothing to save, and the day closes the workout.
           if (Object.values(progress.done).some((sets) => sets.length > 0)) finish();
@@ -73,7 +77,6 @@ export function Workout({ workout: first, onFinish }: Props) {
   if (!move) return <main className={styles.view} aria-busy="true" />;
 
   const { exerciseId, holdSeconds, weightKg, eachSide } = move;
-  const count = setsOf(progress, exerciseId).length;
   const saveSet = (amount: DoneSet) => save(move, { ...amount, ...(weightKg !== undefined && { weightKg }) });
   const held = (seconds: number) => {
     setHoldStart(null);
@@ -88,7 +91,7 @@ export function Workout({ workout: first, onFinish }: Props) {
   };
   const always = (
     <div className={styles.always}>
-      <Button tone="quiet" onClick={skip}>Skip this move</Button>
+      <Button tone="quiet" busy={!isSettled} onClick={skip}>Skip this move</Button>
       <Button tone="quiet" onClick={() => {
         setHoldStart(null);
         setAsking("pain");
@@ -101,6 +104,9 @@ export function Workout({ workout: first, onFinish }: Props) {
     if (told.urgent) close();
     else {
       await saved;
+      // The server takes out every move that loads the place. This one goes now, also without a connection.
+      setHurting((all) => [...all, exerciseId]);
+      dispatch({ type: "skip", exerciseId });
       void refresh();
     }
     setAsking(null);
@@ -109,13 +115,20 @@ export function Workout({ workout: first, onFinish }: Props) {
 
   const before = items[index - 1];
   const wasSkipped = before && progress.skipped.includes(before.exerciseId);
+  const undo = (id: string, what: string) => (
+    <Button tone="quiet" className={styles.small} busy={!isSettled} onClick={() => dispatch({ type: "undo", exerciseId: id })}>Take back {what}</Button>
+  );
+  const takeBack = progress.firstSide !== null ? undo(exerciseId, "the first side")
+    : count > 0 ? canUndo(progress, exerciseId) && undo(exerciseId, `set ${count}`)
+      : before && !wasSkipped && canUndo(progress, before.exerciseId) && undo(before.exerciseId, `set ${setsOf(progress, before.exerciseId).length} of ${before.name}`);
 
   let view;
-  if (progress.restUntil !== null) {
+  if (restUntil !== null) {
     view = (
-      <Rest key={progress.restUntil} until={progress.restUntil} next={`set ${count + 1} of ${move.sets}, ${amountOf(move)}`} onOver={() => dispatch({ type: "rested" })}>
+      <Rest key={restUntil} until={restUntil} next={`set ${count + 1} of ${move.sets}, ${amountOf(move)}`} onOver={() => dispatch({ type: "rested" })}>
+        {takeBack}
         <div className={styles.bottom}>
-          <Button tone="plain" className={styles.go} onClick={() => dispatch({ type: "rested" })}>Skip rest</Button>
+          <Button tone="plain" className={styles.go} busy={!isSettled} onClick={() => dispatch({ type: "rested" })}>Skip rest</Button>
           {always}
         </div>
       </Rest>
@@ -124,7 +137,7 @@ export function Workout({ workout: first, onFinish }: Props) {
     view = (
       <Hold key={holdStart} name={move.name} seconds={holdSeconds} startedAt={holdStart} onOver={held} actions={(seconds) => (
         <div className={styles.bottom}>
-          <Button tone="plain" className={styles.go} onClick={() => held(seconds)}>Stop</Button>
+          <Button tone="plain" className={styles.go} busy={!isSettled} onClick={() => held(seconds)}>Stop</Button>
           {always}
         </div>
       )} />
@@ -136,6 +149,7 @@ export function Workout({ workout: first, onFinish }: Props) {
         move={move}
         focus={workout.focus}
         set={count + 1}
+        isSettled={isSettled}
         isOtherSide={progress.firstSide !== null}
         tellsOff={index === 0}
         onReps={(reps) => {
@@ -150,17 +164,18 @@ export function Workout({ workout: first, onFinish }: Props) {
           <>
             <header className={styles.header}>
               <p><b>{workout.type}</b><span>Move {index + 1} of {items.length}</span></p>
-              <Button tone="quiet" onClick={finish}>Finish</Button>
+              <Button tone="quiet" busy={!isSettled} onClick={finish}>Finish</Button>
             </header>
             {problem && <ErrorNote error={problem} onRetry={() => void refresh()} />}
             {!hasBegun(progress) && savedSets.length === 0 && (
-              <Button tone="quiet" className={styles.small} onClick={() => setAsking("type")}>Change type</Button>
+              <Button tone="quiet" className={styles.small} busy={!isSettled} onClick={() => setAsking("type")}>Change type</Button>
             )}
             {wasSkipped && (
-              <Button tone="quiet" className={styles.small} onClick={() => dispatch({ type: "unskip", exerciseId: before.exerciseId })}>
+              <Button tone="quiet" className={styles.small} busy={!isSettled} onClick={() => dispatch({ type: "unskip", exerciseId: before.exerciseId })}>
                 Back to {before.name}
               </Button>
             )}
+            {takeBack}
           </>
         }
         footer={always}
@@ -175,7 +190,7 @@ export function Workout({ workout: first, onFinish }: Props) {
         {asking === "type" && (
           <ChangeType
             workout={workout}
-            onStale={() => void refresh()}
+            onStale={refresh}
             onChanged={(changed, isAsAsked) => {
               dispatch({ type: "restart" });
               accept(changed);

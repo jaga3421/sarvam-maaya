@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import type { HomeView, WorkoutView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
+import { expectColumn, expectReachable, largeText, SMALL, WINDOWS } from "./layout";
 
 test.describe.configure({ timeout: 60_000 });
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
@@ -319,4 +320,234 @@ test("a hold on each side counts as one set, also after a reload between the sid
   await button(page, "Stop").click();
   // The shorter side counts.
   expect(await done()).toEqual([{ holdSeconds: 5 }]);
+});
+
+const progressOf = (page: Page, { id }: WorkoutView) =>
+  page.evaluate((key) => JSON.parse(localStorage.getItem(key)!) as { done: Record<string, unknown[]>; skipped: string[] }, `maaya.workout.${id}`);
+/** Two taps at one place, whatever is there by then. */
+async function tapTwice(page: Page, name: string, gap: number) {
+  await expect(button(page, name)).toBeEnabled();
+  const box = (await button(page, name).boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.click(x, y);
+  await page.waitForTimeout(gap);
+  await page.mouse.click(x, y);
+}
+
+for (const gap of [0, 80, 150, 300]) test(`the second of two taps ${gap} ms apart does nothing`, async ({ page }) => {
+  const workout = await today(page);
+  const [first, second] = workout.items;
+  await open(page, workout);
+  await tapTwice(page, "Set 1 done", gap);
+  await expect(button(page, "Skip rest")).toBeEnabled();
+  await expect(heading(page, "Rest")).toBeVisible();
+  await tapTwice(page, "Skip rest", gap);
+  await expect(button(page, "Set 2 done")).toBeEnabled();
+  expect((await progressOf(page, workout)).done[first.exerciseId]).toHaveLength(1);
+  await tapTwice(page, "Set 2 done", gap);
+  await expect(button(page, "Set 1 done")).toBeEnabled();
+  await expect(heading(page, second.name)).toBeVisible();
+  expect(Object.keys((await progressOf(page, workout)).done)).toEqual([first.exerciseId]);
+  await tapTwice(page, "Skip this move", gap);
+  await expect(button(page, "Skip this move")).toBeEnabled();
+  expect((await progressOf(page, workout)).skipped).toEqual([second.exerciseId]);
+});
+
+test("a double tap does not stop a hold or start the other side", async ({ page }) => {
+  const { id } = await today(page);
+  const workout = await send<WorkoutView>(page, `/workouts/${id}/type`, { type: "yoga" });
+  const index = workout.items.findIndex((item) => item.eachSide && item.holdSeconds !== undefined);
+  await open(page, workout);
+  for (const item of workout.items.slice(0, index)) {
+    await expect(heading(page, item.name)).toBeVisible();
+    await button(page, "Skip this move").click();
+  }
+  await tapTwice(page, "Start hold", 150);
+  await expect(button(page, "Stop")).toBeEnabled();
+  await page.waitForTimeout(4_500);
+  await tapTwice(page, "Stop", 150);
+  await expect(button(page, "Other side")).toBeEnabled();
+  await button(page, "Take back the first side").click();
+  await expect(button(page, "Start hold")).toBeVisible();
+});
+
+test("urgent advice is not closed by the second tap on Continue", async ({ page }) => {
+  await open(page, await today(page));
+  await button(page, "Something hurts").click();
+  await page.getByLabel("Yes", { exact: true }).click();
+  await button(page, "Continue").click();
+  await button(page, "Close").evaluate((close: HTMLElement) => close.click());
+  await expect(button(page, "Close")).toBeEnabled();
+  await expect(heading(page, "Get help now")).toBeVisible();
+  await button(page, "Close").click();
+  await expect(heading(page, "Workout stopped")).toBeVisible();
+});
+
+test("two quick presses of Enter count one set", async ({ page }) => {
+  const workout = await today(page);
+  await open(page, workout);
+  await expect(button(page, "Set 1 done")).toBeEnabled();
+  await button(page, "Set 1 done").focus();
+  await page.keyboard.press("Enter");
+  // As if the focus had stayed at the place.
+  await button(page, "Skip rest").focus();
+  await page.keyboard.press("Enter");
+  await expect(button(page, "Skip rest")).toBeEnabled();
+  await expect(heading(page, "Rest")).toBeVisible();
+});
+
+test("the last set can be taken back, in the rest, in the next move and at the end", async ({ page }) => {
+  const workout = await today(page);
+  const [first, second] = workout.items;
+  await open(page, workout);
+  await button(page, "Set 1 done").click();
+  await button(page, "Take back set 1").click();
+  await expect(button(page, "Set 1 done")).toBeVisible();
+  expect((await progressOf(page, workout)).done[first.exerciseId]).toEqual([]);
+  for (let set = 1; set <= first.sets; set++) {
+    if (set > 1) await button(page, "Skip rest").click();
+    await button(page, `Set ${set} done`).click();
+  }
+  await expect(heading(page, second.name)).toBeVisible();
+  await button(page, `Take back set ${first.sets} of ${first.name}`).click();
+  await expect(heading(page, first.name)).toBeVisible();
+  await expect(button(page, `Set ${first.sets} done`)).toBeVisible();
+  await button(page, `Set ${first.sets} done`).click();
+
+  // To the end, where the last move is skipped by mistake.
+  for (const item of workout.items.slice(1)) {
+    await expect(heading(page, item.name)).toBeVisible();
+    await button(page, "Skip this move").click();
+  }
+  await expect(heading(page, "How did it go?")).toBeVisible();
+  const last = workout.items.at(-1)!;
+  await button(page, `Back to ${last.name}`).click();
+  await expect(heading(page, last.name)).toBeVisible();
+  for (let set = 1; set <= last.sets; set++) {
+    if (last.holdSeconds === undefined) await button(page, `Set ${set} done`).click();
+    else for (const start of last.eachSide ? ["Start hold", "Other side"] : ["Start hold"]) {
+      await button(page, start).click();
+      await page.waitForTimeout(4_500);
+      await button(page, "Stop").click();
+    }
+    if (set < last.sets) await button(page, "Skip rest").click();
+  }
+  await expect(heading(page, "How did it go?")).toBeVisible();
+  await button(page, "Take back the last set").click();
+  await expect(heading(page, last.name)).toBeVisible();
+  expect((await progressOf(page, workout)).done[last.exerciseId]).toHaveLength(last.sets - 1);
+});
+
+test("pain in the next move keeps the sets that were done, also after \"Stop for today\"", async ({ page }) => {
+  const workout = await today(page);
+  await open(page, workout);
+  await button(page, "Set 1 done").click();
+  await button(page, "Skip rest").click();
+  await button(page, "Set 2 done").click();
+  await expect(heading(page, workout.items[1].name)).toBeVisible();
+  await button(page, "Something hurts").click();
+  await page.getByLabel("Wrist", { exact: true }).click();
+  await page.getByLabel("No", { exact: true }).click();
+  await button(page, "Continue").click();
+  await expect(heading(page, "Take care of it")).toBeVisible();
+  await expect.poll(async () => (await read<WorkoutView>(page, `/workouts/${workout.id}`)).items.some(({ exerciseId }) => exerciseId === "push_up")).toBe(false);
+  await button(page, "Stop for today").click();
+  await expect(heading(page, "How did it go?")).toBeVisible();
+  await expect(page.getByLabel("Knee push-ups, set 1, reps")).toHaveValue("10");
+  await expect(page.getByLabel("Knee push-ups, set 2, reps")).toHaveValue("10");
+  await button(page, "Confirm and save").click();
+  await expect(heading(page, "Saved.")).toBeVisible();
+  await expect(page.getByRole("listitem")).toHaveText(["Knee push-ups10, 10"]);
+});
+
+for (const isOffline of [false, true]) test(`a move that hurts takes its rest with it${isOffline ? ", without a connection" : ""}`, async ({ page, context }) => {
+  const workout = await today(page);
+  await open(page, workout);
+  await expect.poll(() => stateOf(page, workout)).toBe("in_progress");
+  await button(page, "Set 1 done").click();
+  await expect(heading(page, "Rest")).toBeVisible();
+  await context.setOffline(isOffline);
+  await button(page, "Something hurts").click();
+  await page.getByLabel("Wrist", { exact: true }).click();
+  await page.getByLabel("No", { exact: true }).click();
+  await button(page, "Continue").click();
+  await button(page, "Stop for today").click();
+  await expect(heading(page, "How did it go?")).toBeVisible();
+  await button(page, "Back to the workout").click();
+  await expect(button(page, "Skip this move")).toBeVisible();
+  await expect(heading(page, "Rest")).toHaveCount(0);
+  await expect(heading(page, workout.items[0].name)).toHaveCount(0);
+});
+
+test("\"Change type\" says why it cannot, for a saved set and for another tab", async ({ page, context }) => {
+  const workout = await today(page);
+  await open(page, workout);
+  await expect.poll(() => stateOf(page, workout)).toBe("in_progress");
+  const other = await context.newPage();
+  await other.goto("/app/live");
+  await expect(heading(other, workout.items[0].name)).toBeVisible();
+  await button(page, "Set 1 done").click();
+  await expect(heading(page, "Rest")).toBeVisible();
+  await button(other, "Change type").click();
+  await button(other, "Yoga").click();
+  await expect(other.getByText("You have begun this workout in another tab, so its type cannot change any more.")).toBeVisible();
+  expect((await read<WorkoutView>(page, `/workouts/${workout.id}`)).type).toBe(workout.type);
+  await other.close();
+
+  await button(page, "Take back set 1").click();
+  await button(page, "Change type").click();
+  const at = Date.now();
+  await send(page, `/workouts/${workout.id}/sets`, {
+    id: randomUUID(), workoutId: workout.id, exerciseId: "push_up", variant: "knee", source: "simulated", reps: 5, faultyReps: {},
+    startedAt: new Date(at - 60_000).toISOString(), endedAt: new Date(at).toISOString(),
+    perRep: Array.from({ length: 5 }, (_, index) => ({ index, angles: {}, faults: [] })),
+  });
+  await button(page, "Yoga").click();
+  await expect(page.getByText("A set is already saved, so the type cannot change any more.")).toBeVisible();
+  await expect(page.getByText("This workout is already closed.")).toHaveCount(0);
+});
+
+/** The move, a rest and a hold, each checked. */
+async function eachView(page: Page, name: string, check: (where: string) => Promise<void>) {
+  const { id } = await today(page);
+  const workout = await read<WorkoutView>(page, `/workouts/${id}`);
+  await open(page, workout);
+  await expect(button(page, "Set 1 done")).toBeEnabled();
+  await check(`${name}-move`);
+  await button(page, "Set 1 done").click();
+  await expect(button(page, "Skip rest")).toBeEnabled();
+  await check(`${name}-rest`);
+  await button(page, "Take back set 1").click();
+  const yoga = await send<WorkoutView>(page, `/workouts/${id}/type`, { type: "yoga" });
+  await page.reload();
+  for (const { name: before } of yoga.items.slice(0, yoga.items.findIndex(({ holdSeconds }) => holdSeconds !== undefined))) {
+    await expect(heading(page, before)).toBeVisible();
+    await button(page, "Skip this move").click();
+  }
+  await expect(button(page, "Start hold")).toBeEnabled();
+  await check(`${name}-hold-move`);
+  await button(page, "Start hold").click();
+  await expect(heading(page, /^Hold /)).toBeVisible();
+  await check(`${name}-hold`);
+}
+
+for (const size of WINDOWS) test(`one column in a window of ${size.width} x ${size.height}`, async ({ page }) => {
+  await page.setViewportSize(size);
+  await eachView(page, "wide", async (where) => {
+    await shot(page, where);
+    await expectColumn(page, where);
+    await expectReachable(page, where);
+  });
+});
+
+for (const size of SMALL) test(`large text can be read and reached at ${size.width} x ${size.height}`, async ({ page }) => {
+  await page.setViewportSize(size);
+  await eachView(page, "large", async (where) => {
+    await largeText(page);
+    await shot(page, where);
+    await expectReachable(page, where);
+    // The bar must not cover what has to be read.
+    const bar = await page.locator("main").evaluate((main) => getComputedStyle(main.lastElementChild!).position);
+    expect(bar, where).toBe("static");
+  });
 });

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import type { CallTicket, HomeView, WorkoutView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
+import { expectColumn, expectReachable, largeText, SMALL, WINDOWS } from "./layout";
 import { buildScript } from "@/domain/script/build";
 
 test.describe.configure({ timeout: 90_000 });
@@ -259,3 +260,24 @@ test("the log fits the phone, also with large text", async ({ page }) => {
   await shot(page, "large");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+for (const [name, sizes] of [["wide", WINDOWS], ["large", SMALL]] as const) for (const size of sizes) {
+  test(`the log and the saved page fit ${size.width} x ${size.height}${name === "large" ? " with large text" : ""}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await today(page);
+    await didTrain(page);
+    const check = async (where: string) => {
+      if (name === "large") await largeText(page);
+      await shot(page, `${name}-${where}`);
+      if (name === "wide") await expectColumn(page, where);
+      await expectReachable(page, where);
+    };
+    await expect(page.locator("main")).toHaveCSS("pointer-events", "auto");
+    await check("log");
+    await box(page, "Squat, set 1, reps").fill("8");
+    await button(page, "Confirm and save").click();
+    await expect(heading(page, "Saved.")).toBeVisible();
+    await expect(page.locator("main")).toHaveCSS("pointer-events", "auto");
+    await check("saved");
+  });
+}
