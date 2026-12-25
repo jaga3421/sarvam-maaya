@@ -1,0 +1,86 @@
+import { z } from "zod";
+import { FAULT_ORDER, FAULTS } from "@/domain/library/faults";
+import type { Decision, DecisionResult } from "@/domain/schedule";
+import type { Id as IdType, Mistake, SetResult as SetResultType, Workout as WorkoutType, WorkoutLog } from "@/domain/types";
+import { Area, ExerciseId, FeltAnswer, Id, Instant, LocalDate, LocalTime, Type, Variant } from "./basics";
+import type { HomeView, WorkoutView } from "./calls";
+
+// Whether a time is possible is for the rules to say, because they answer with a suggestion.
+export const DecisionRequest: z.ZodType<Decision> = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("confirm") }),
+  z.strictObject({ action: z.literal("skip") }),
+  z.strictObject({
+    action: z.literal("move"),
+    to: z.union([
+      z.strictObject({ inMinutes: z.int() }),
+      z.strictObject({ day: z.enum(["today", "tomorrow"]), time: LocalTime.optional() }),
+    ]),
+  }),
+]);
+export type DecisionSaved = DecisionResult & { home: HomeView };
+
+export const TypeRequest = z.strictObject({ type: Type });
+export type TypeRequest = z.infer<typeof TypeRequest>;
+export const StartRequest = z.strictObject({ virtualPt: z.boolean() });
+export type StartRequest = z.infer<typeof StartRequest>;
+
+const Fault = z.enum(FAULT_ORDER);
+const reps = z.int().min(0).max(200);
+const holdSeconds = z.number().min(0).max(1800);
+const weightKg = z.number().min(0).max(200);
+
+/** The service also checks that the set ended within 24 hours of now. */
+export const SetRequest: z.ZodType<SetResultType> = z.strictObject({
+  id: Id, workoutId: Id, exerciseId: ExerciseId, variant: Variant.optional(),
+  source: z.enum(["camera", "simulated", "voice", "typed"]),
+  startedAt: Instant, endedAt: Instant,
+  reps: reps.optional(), holdSeconds: holdSeconds.optional(), weightKg: weightKg.optional(),
+  perRep: z.array(z.strictObject({
+    index: z.int().min(0).max(200), angles: z.record(z.string().max(40), z.number()), faults: z.array(Fault).max(FAULT_ORDER.length),
+  })).max(200),
+  faultyReps: z.partialRecord(Fault, z.int().min(0)),        // counted again by recordSet
+  focusFault: Fault.optional(), rulesVersion: z.string().max(40).optional(),
+  quality: z.strictObject({ readingsPerSecond: z.number().min(0), pausedMs: z.number().min(0) }).optional(),
+})
+  .refine((set) => set.endedAt > set.startedAt, { path: ["endedAt"] })
+  .refine((set) => set.reps !== undefined || set.holdSeconds !== undefined, { path: ["reps"] })
+  .refine((set) => set.source !== "camera" || set.reps === undefined || set.perRep.length === set.reps, { path: ["perRep"] })
+  .refine((set) => set.perRep.every((rep) => rep.faults.every((fault) => FAULTS[fault].exerciseId === set.exerciseId)), { path: ["perRep"] })
+  .refine((set) => !set.focusFault || FAULTS[set.focusFault].exerciseId === set.exerciseId, { path: ["focusFault"] });
+export interface SetSaved { mistake: Mistake | null; workout: WorkoutView }
+
+const LoggedSet = z.strictObject({ reps: reps.optional(), holdSeconds: holdSeconds.optional(), weightKg: weightKg.optional() })
+  .refine((set) => set.reps !== undefined || set.holdSeconds !== undefined);   // a blank row saves nothing
+
+const logFields = {
+  entries: z.array(z.strictObject({
+    exerciseId: ExerciseId, variant: Variant.optional(), sets: z.array(LoggedSet).min(1).max(10),
+  })).min(1).max(12),
+  note: z.string().trim().max(500).optional(),
+  felt: FeltAnswer.optional(),
+  source: z.enum(["typed", "voice", "sets"]),
+};
+export const LogRequest = z.strictObject(logFields);
+export type LogRequest = z.infer<typeof LogRequest>;
+export interface LogSaved { home: HomeView; postCallId: IdType | null }
+
+export const PainRequest = z.strictObject({
+  area: Area, urgent: z.boolean(), exerciseId: ExerciseId.optional(), source: z.enum(["setup", "call", "log", "set"]),
+});
+export type PainRequest = z.infer<typeof PainRequest>;
+export interface PainSaved { text: string; urgent: boolean; home: HomeView }
+
+const Log: z.ZodType<WorkoutLog> = z.strictObject({ ...logFields, confirmedAt: Instant });
+const PlannedMove = z.strictObject({
+  exerciseId: ExerciseId, variant: Variant.optional(), sets: z.int().min(1).max(6),
+  reps: z.int().min(1).max(50).optional(), holdSeconds: z.int().min(5).max(300).optional(),
+  eachSide: z.boolean(), weightKg: weightKg.optional(),
+}).refine((move) => (move.reps === undefined) !== (move.holdSeconds === undefined));
+
+/** A stored workout. */
+export const Workout: z.ZodType<WorkoutType> = z.strictObject({
+  id: Id, date: LocalDate, startAt: Instant, type: Type, items: z.array(PlannedMove), virtualPt: z.boolean(),
+  state: z.enum(["planned", "confirmed", "in_progress", "done", "moved", "skipped"]), movedFrom: Id.optional(),
+  reason: z.enum(["user_moved", "shifted", "user_skipped", "day_passed", "no_slot", "pain"]).optional(),
+  log: Log.optional(), createdAt: Instant, doneAt: Instant.optional(),
+});

@@ -1,0 +1,114 @@
+import type { CallCard, HomeView, LiveView, MoveView, WorkoutCard, WorkoutView } from "@/contracts/calls";
+import type { ProfileView } from "@/contracts/profile";
+import { DomainError } from "@/domain/errors";
+import { EXERCISES } from "@/domain/library/exercises";
+import { FAULTS } from "@/domain/library/faults";
+import { LIMITS } from "@/domain/limits";
+import { currentMistake } from "@/domain/mistakes";
+import { leftOut } from "@/domain/plan";
+import { insight, streak, weekOf } from "@/domain/progress";
+import { capitalise } from "@/domain/text";
+import { addSeconds, localDate, sayWhen } from "@/domain/time";
+import type { Call, Id, Instant, PlannedMove, Profile, UserDoc, Workout } from "@/domain/types";
+
+const UPCOMING = 6;
+
+export function needProfile(doc: UserDoc): Profile {
+  if (!doc.profile) throw new DomainError("PROFILE_NEEDED");
+  return doc.profile;
+}
+
+const moveOf = (id: string) => EXERCISES.find((move) => move.id === id);
+
+function nameOf({ exerciseId, variant }: PlannedMove): string {
+  const name = moveOf(exerciseId)?.name ?? exerciseId;
+  return variant && variant !== "full" ? capitalise(`${variant} ${name.toLowerCase()}`) : name;
+}
+
+const targetOf = ({ sets, reps, holdSeconds, eachSide }: PlannedMove): string =>
+  `${sets} × ${reps ?? `${holdSeconds} s`}${eachSide ? " each side" : ""}`;
+
+function workoutCard(workout: Workout, profile: Profile, now: Instant): WorkoutCard {
+  const { id, date, startAt, state, type, items } = workout;
+  return {
+    id, date, startAt, when: sayWhen(startAt, now, profile.timeZone), state, type,
+    moves: items.map((item) => ({ name: nameOf(item), target: targetOf(item) })),
+  };
+}
+
+function moveView(item: PlannedMove, profile: Profile): MoveView {
+  const move = moveOf(item.exerciseId);
+  // The camera arrives in handoff 3. Until then nothing is "available".
+  return {
+    ...item, name: nameOf(item), steps: move?.steps ?? [], cue: move?.cue ?? "",
+    formCheck: profile.experience === "regular" ? "off" : "not_yet",
+  };
+}
+
+export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutView {
+  const profile = needProfile(doc);
+  const workout = doc.workouts.find((item) => item.id === workoutId);
+  if (!workout) throw new DomainError("NOT_FOUND");
+  const mistake = currentMistake(doc, workout.items.map((item) => item.exerciseId));
+  return {
+    ...workoutCard(workout, profile, now),
+    items: workout.items.map((item) => moveView(item, profile)),
+    virtualPt: workout.virtualPt,
+    ...(mistake && { focus: { exerciseId: mistake.exerciseId, fault: mistake.fault, cue: FAULTS[mistake.fault].cue } }),
+    sets: doc.sets.filter((set) => set.workoutId === workoutId)
+      .map(({ id, exerciseId, source, reps, holdSeconds, faultyReps }) => ({ id, exerciseId, source, reps, holdSeconds, faultyReps })),
+    leftOut: leftOut(profile, workout.type),
+  };
+}
+
+function callCard(doc: UserDoc, call: Call, now: Instant): CallCard | null {
+  const workout = doc.workouts.find((item) => item.id === call.workoutId);
+  if (!workout) return null;
+  const { id, kind, state, engine, ringingAt } = call;
+  return {
+    id, kind, state, ...(engine && { engine }), workout: workoutCard(workout, needProfile(doc), now),
+    ...(state === "ringing" && ringingAt && { ringEndsAt: addSeconds(ringingAt, LIMITS.ringSeconds) }),
+  };
+}
+
+/** The call that rings or runs. The rules allow one at a time. */
+const activeCall = (doc: UserDoc): Call | undefined =>
+  doc.calls.find((call) => call.state === "in_call") ?? doc.calls.find((call) => call.state === "ringing");
+
+/** Open workouts, soonest first. One left open from last night comes before today's. */
+const activeWorkouts = (doc: UserDoc): Workout[] =>
+  doc.workouts.filter((workout) => ["planned", "confirmed", "in_progress"].includes(workout.state))
+    .sort((a, b) => a.startAt.localeCompare(b.startAt));
+
+export function homeView(doc: UserDoc, now: Instant): HomeView {
+  const profile = needProfile(doc);
+  const [next, ...later] = activeWorkouts(doc).map((workout) => workoutCard(workout, profile, now));
+  const call = activeCall(doc);
+  return {
+    serverNow: now, timeZone: profile.timeZone, displayName: profile.displayName, demo: doc.kind !== "real",
+    next: next ?? null, upcoming: later.slice(0, UPCOMING),
+    streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now), insight: insight(doc),
+    activeCall: call ? callCard(doc, call, now) : null,
+    pushReady: doc.devices.length > 0, callsConsent: doc.consents.calls?.granted ?? false,
+  };
+}
+
+/**
+ * What /app/live shows. The address may name a call, but only one can ring or run, so a name that is closed or
+ * unknown changes nothing.
+ */
+export function liveView(doc: UserDoc, now: Instant): LiveView {
+  const profile = needProfile(doc);
+  const call = activeCall(doc);
+  const card = call ? callCard(doc, call, now) : null;
+  if (card) {
+    return { call: card, workout: workoutView(doc, card.workout.id, now), show: card.state === "ringing" ? "incoming" : "call" };
+  }
+  const today = localDate(now, profile.timeZone);
+  const workout = activeWorkouts(doc).find((item) => item.date <= today);
+  return { call: null, workout: workout ? workoutView(doc, workout.id, now) : null, show: workout ? "workout" : "idle" };
+}
+
+export const profileView = ({ profile, consents, kind, devices }: UserDoc): ProfileView => ({
+  profile, consents, kind, devices: devices.map(({ id, platform, createdAt }) => ({ id, platform, createdAt })),
+});

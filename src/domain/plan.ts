@@ -1,12 +1,14 @@
 import { callsFor, cancelCalls, retimeCalls } from './calls';
 import type { Ctx } from './ctx';
+import { DomainError } from './errors';
 import { EXERCISES } from './library/exercises';
 import type { Exercise } from './library/types';
 import { LIMITS } from './limits';
 import { targetFromLogs } from './targets';
 import { addDays, localDate, toInstant, weekday } from './time';
+import { assertWorkoutTransition } from './transitions';
 import type {
-  Call, Equipment, Goal, LocalDate, PlannedMove, Profile, PushUpVariant, UserDoc, Workout, WorkoutType,
+  Call, Equipment, Goal, Id, LocalDate, PlannedMove, Profile, PushUpVariant, UserDoc, Workout, WorkoutType,
 } from './types';
 
 export const SLOTS: Record<WorkoutType, string[][]> = {
@@ -127,6 +129,34 @@ function takesDay(workout: Workout, today: LocalDate): boolean {
   return workout.reason !== 'no_slot';
 }
 
+/**
+ * Gives one workout other moves of the chosen type. Possible until its first set. Without anything to lift,
+ * resistance becomes calisthenics.
+ */
+export function changeType(doc: UserDoc, { workoutId, type }: { workoutId: Id; type: WorkoutType }): UserDoc {
+  const { profile } = doc;
+  if (!profile) throw new DomainError('PROFILE_NEEDED');
+  const workout = doc.workouts.find((item) => item.id === workoutId);
+  if (!workout) throw new DomainError('NOT_FOUND');
+  const isOpen = ['planned', 'confirmed', 'in_progress'].includes(workout.state);
+  if (!isOpen || doc.sets.some((set) => set.workoutId === workoutId)) throw new DomainError('WORKOUT_CLOSED');
+  const usable = usableType(type, profile);
+  if (usable === workout.type) return doc;
+  const items = pickMoves(profile, usable, doc.workouts);
+  const changed: Workout = { ...workout, type: usable, items, virtualPt: startsWithPt(profile, items) };
+  return { ...doc, workouts: doc.workouts.map((item) => item === workout ? changed : item) };
+}
+
+/** Opens a workout for training. Opening it again changes nothing. */
+export function startWorkout(doc: UserDoc, { workoutId, virtualPt }: { workoutId: Id; virtualPt: boolean }): UserDoc {
+  const workout = doc.workouts.find((item) => item.id === workoutId);
+  if (!workout) throw new DomainError('NOT_FOUND');
+  if (workout.state === 'in_progress') return doc;
+  assertWorkoutTransition(workout.state, 'in_progress');
+  const started: Workout = { ...workout, state: 'in_progress', virtualPt };
+  return { ...doc, workouts: doc.workouts.map((item) => item === workout ? started : item) };
+}
+
 /** Adds the missing workouts, and their calls if the user agreed to calls, for the next seven days. */
 export function fillPlan(doc: UserDoc, ctx: Ctx): UserDoc {
   const { profile } = doc;
@@ -158,9 +188,9 @@ export function fillPlan(doc: UserDoc, ctx: Ctx): UserDoc {
 /**
  * Fits the workouts from today on to a changed profile, then fills the plan. `doc` holds the new profile and
  * `before` is the old one. Rest days and times are only applied where they differ from `before`, so a pain
- * report does not undo a day or time the user chose. Leave `before` out when none of those changed.
+ * report does not undo a day or time the user chose. It is null when there was no profile before.
  */
-export function rebuildPlan(doc: UserDoc, ctx: Ctx, before?: Profile | null): UserDoc {
+export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): UserDoc {
   const { profile } = doc;
   if (!profile) return doc;
   const today = localDate(ctx.now, profile.timeZone);
