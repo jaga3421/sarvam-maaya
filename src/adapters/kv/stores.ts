@@ -98,10 +98,17 @@ if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
 return count
 `;
 
+// A counter that has just ended must not come back without an end.
+const UNDO = `
+if redis.call('EXISTS', KEYS[1]) == 1 then redis.call('DECR', KEYS[1]) end
+return 1
+`;
+
 export function kvRateStore(kv: Kv, prefix = KEY_PREFIX): RateStore {
   const key = (name: string, who: string) => `${prefix}rate:${name}:${who}`;
   return {
     hit: async (name, who, windowSeconds) => Number(await kv.eval(HIT, [key(name, who)], [String(windowSeconds)])),
+    undo: async (name, who) => void (await kv.eval(UNDO, [key(name, who)], [])),
     count: async (name, who) => Number((await kv.get(key(name, who))) ?? 0),
   };
 }

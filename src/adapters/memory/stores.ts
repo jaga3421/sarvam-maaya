@@ -107,6 +107,10 @@ export function memoryRateStore(): RateStore {
       counters.set(key, counter);
       return counter.count;
     },
+    async undo(name, who) {
+      const counter = current(`${name}:${who}`);
+      if (counter) counter.count -= 1;
+    },
     async count(name, who) {
       return current(`${name}:${who}`)?.count ?? 0;
     },
