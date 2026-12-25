@@ -1,12 +1,14 @@
 import { EXERCISES } from './library/exercises';
 import { FAULTS } from './library/faults';
+import { byUrgency, sessionOf } from './mistakes';
+import { capitalise } from './text';
 import { addDays, localDate, weekday, weekStart } from './time';
 import type { Instant, LocalDate, Mistake, MistakeState, Profile, UserDoc, Workout } from './types';
 
 export type DayMark = 'done' | 'skipped' | 'planned' | 'rest' | 'none';
 
 /** Closed for a rest day or an injury: the person did not choose to skip. */
-const notTheirChoice = (workout: Workout): boolean => workout.reason === 'no_slot' || workout.reason === 'pain';
+export const notTheirChoice = (workout: Workout): boolean => workout.reason === 'no_slot' || workout.reason === 'pain';
 
 /** Workouts done in a row, up to now and at best. */
 export function streak(workouts: readonly Workout[]): { current: number; best: number } {
@@ -42,35 +44,28 @@ function markFor(onDay: Workout[], date: LocalDate, profile: Profile): DayMark {
   return profile.restDays.includes(weekday(date)) ? 'rest' : 'none';
 }
 
+/** What a mistake is about, such as "push-up depth". */
+export function mistakeTopic({ exerciseId, fault }: Mistake): string {
+  const name = EXERCISES.find((exercise) => exercise.id === exerciseId)?.name ?? exerciseId;
+  return `${name[0].toLowerCase()}${name.slice(1)} ${FAULTS[fault].label}`;
+}
+
 /** The one line about form on the home page. */
 export function insight(doc: UserDoc): { text: string; trend: MistakeState | 'none' } {
-  const order = Object.keys(FAULTS);
-  const [mistake] = [...doc.mistakes].sort((a, b) =>
-    b.lastSeenAt.localeCompare(a.lastSeenAt) || b.latestRate - a.latestRate || order.indexOf(a.fault) - order.indexOf(b.fault));
+  const [mistake] = [...doc.mistakes].sort(byUrgency);
   if (!mistake) {
     const text = doc.profile?.experience === 'regular'
       ? 'Log a workout and your progress shows up here.'
       : 'Do a set with form check and your first form note shows up here.';
     return { text, trend: 'none' };
   }
-  const name = EXERCISES.find((exercise) => exercise.id === mistake.exerciseId)?.name ?? mistake.exerciseId;
-  const about = `${name[0].toLowerCase()}${name.slice(1)} ${FAULTS[mistake.fault].label}`;
-  return { text: noteFor(mistake, about, doc), trend: mistake.state };
+  return { text: noteFor(mistake, doc), trend: mistake.state };
 }
 
-function noteFor(mistake: Mistake, about: string, doc: UserDoc): string {
-  if (mistake.state === 'improving') return `Your ${about} is improving.`;
-  if (mistake.state === 'fixed') return `${about[0].toUpperCase()}${about.slice(1)} looks good now.`;
-  const { faulty, total } = latestCount(mistake, doc);
-  return `Work on ${about}: ${faulty} of ${total} reps last time.`;
-}
-
-/** Faulty and counted reps over every checked set of that move in the mistake's latest workout. */
-function latestCount(mistake: Mistake, doc: UserDoc): { faulty: number; total: number } {
-  const sets = doc.sets.filter((set) => set.workoutId === mistake.latestWorkoutId && set.exerciseId === mistake.exerciseId
-    && (set.source === 'camera' || set.source === 'simulated'));
-  return {
-    faulty: sets.reduce((sum, set) => sum + (set.faultyReps[mistake.fault] ?? 0), 0),
-    total: sets.reduce((sum, set) => sum + (set.reps ?? set.holdSeconds ?? 0), 0),
-  };
+function noteFor(mistake: Mistake, doc: UserDoc): string {
+  const topic = mistakeTopic(mistake);
+  if (mistake.state === 'improving') return `Your ${topic} is improving.`;
+  if (mistake.state === 'fixed') return `${capitalise(topic)} looks good now.`;
+  const { reps, faulty } = sessionOf(doc.sets, mistake.latestWorkoutId, mistake.exerciseId);
+  return `Work on ${topic}: ${faulty(mistake.fault)} of ${reps} reps last time.`;
 }

@@ -1,0 +1,148 @@
+import type { Ctx } from './ctx';
+import { DomainError } from './errors';
+import { EXERCISES } from './library/exercises';
+import { FAULTS } from './library/faults';
+import { LANGUAGE_NAMES, spokenName } from './library/names';
+import { MEAL_AFTER, MEAL_BEFORE, pickTip, RECOVERY, STRETCH } from './library/tips';
+import { currentMistake, justFixed, sessionOf } from './mistakes';
+import { mistakeTopic, notTheirChoice } from './progress';
+import { capitalise } from './text';
+import { localDate, sayNow, sayPastDay, sayWhen } from './time';
+import type { Call, LanguageChoice, LogEntry, PlannedMove, UserDoc, Workout } from './types';
+
+type SharedFact = 'user_name' | 'local_now' | 'language_style' | 'form_point' | 'form_cue' | 'form_trend' | 'meal_tip';
+type FirstCallFact = SharedFact | 'last_status' | 'last_summary' | 'today_plan' | 'today_start' | 'stretch_tip';
+type SecondCallFact = SharedFact | 'workout_status' | 'workout_summary' | 'next_plan' | 'next_start' | 'recovery_tip';
+export type FirstCallFacts = Record<FirstCallFact, string>;
+export type SecondCallFacts = Record<SecondCallFact, string>;
+
+const NONE = 'none';
+const MAX_LENGTH = 240;
+
+/**
+ * Everything the coach may know in one call. Never add weight, height, waist, injuries, notes or the user's ID.
+ * `call_token` is not here: only its hash is stored, so the service adds it.
+ */
+export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call): FirstCallFacts | SecondCallFacts {
+  const { profile } = doc;
+  if (!profile) throw new DomainError('PROFILE_NEEDED');
+  const workout = doc.workouts.find((item) => item.id === call.workoutId);
+  if (!workout) throw new DomainError('NOT_FOUND');
+  const tz = profile.timeZone;
+  const today = localDate(ctx.now, tz);
+
+  const shared: Record<Exclude<SharedFact, 'meal_tip'>, string> = {
+    user_name: profile.displayName,
+    local_now: sayNow(ctx.now, tz),
+    language_style: languageStyle(profile.language),
+    ...formFacts(doc, workout),
+  };
+  if (call.kind === 'post_workout') {
+    const [next] = doc.workouts
+      .filter((item) => item.id !== workout.id && isActive(item) && item.startAt > ctx.now)
+      .sort((a, b) => a.startAt.localeCompare(b.startAt));
+    return tidy<SecondCallFact>({
+      ...shared,
+      workout_status: workout.state === 'done' || workout.state === 'skipped' ? workout.state : 'not_logged',
+      workout_summary: workout.log ? capitalise(sayLog(workout)) : NONE,
+      next_plan: next ? capitalise(sayPlan(next.items)) : NONE,
+      next_start: next ? sayWhen(next.startAt, ctx.now, tz) : NONE,
+      meal_tip: pickTip(MEAL_AFTER, profile, today).text,
+      recovery_tip: pickTip(RECOVERY, profile, today).text,
+    });
+  }
+  const [last] = doc.workouts
+    .filter((item) => item.startAt < workout.startAt && item.id !== workout.id
+      && (item.state === 'done' || (item.state === 'skipped' && !notTheirChoice(item))))
+    .sort((a, b) => b.startAt.localeCompare(a.startAt));
+  return tidy<FirstCallFact>({
+    ...shared,
+    last_status: last?.state ?? NONE,
+    last_summary: last ? sayLast(last, today) : NONE,
+    today_plan: capitalise(sayPlan(workout.items)),
+    today_start: sayWhen(workout.startAt, ctx.now, tz),
+    meal_tip: pickTip(MEAL_BEFORE, profile, today).text,
+    stretch_tip: pickTip(STRETCH, profile, today).text,
+  });
+}
+
+const isActive = (workout: Workout): boolean =>
+  workout.state === 'planned' || workout.state === 'confirmed' || workout.state === 'in_progress';
+
+/** One line of plain text each, never empty and never too long. */
+function tidy<Name extends string>(facts: Record<Name, string>): Record<Name, string> {
+  const entries = Object.entries<string>(facts).map(([name, value]) =>
+    [name, value.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, MAX_LENGTH).trim() || NONE]);
+  return Object.fromEntries(entries) as Record<Name, string>;
+}
+
+function languageStyle({ code, mix }: LanguageChoice): string {
+  const words = 'mixed with common English words such as workout, set, time and push-up.';
+  if (code === 'en') return 'Simple Indian English.';
+  if (!mix) return `Everyday spoken ${LANGUAGE_NAMES[code]}. Keep exercise names in English.`;
+  if (code === 'ta') return `Tanglish: everyday spoken Tamil ${words} Never formal or literary Tamil.`;
+  if (code === 'hi') return `Hinglish: everyday spoken Hindi ${words}`;
+  return `Everyday spoken ${LANGUAGE_NAMES[code]} mixed with common English words such as workout, set and time.`;
+}
+
+function formFacts(doc: UserDoc, workout: Workout): Record<'form_point' | 'form_cue' | 'form_trend', string> {
+  const exerciseIds = [...workout.items, ...(workout.log?.entries ?? [])].map((item) => item.exerciseId);
+  const mistake = currentMistake(doc, exerciseIds) ?? justFixed(doc, exerciseIds);
+  if (!mistake) return { form_point: NONE, form_cue: NONE, form_trend: NONE };
+  if (mistake.state === 'fixed') {
+    return { form_point: `${capitalise(mistakeTopic(mistake))} looks good now`, form_cue: NONE, form_trend: 'fixed' };
+  }
+  const { reps, faulty } = sessionOf(doc.sets, mistake.latestWorkoutId, mistake.exerciseId);
+  const isNew = mistake.openedInWorkoutId === mistake.latestWorkoutId;
+  return {
+    form_point: FAULTS[mistake.fault].point(faulty(mistake.fault), reps),
+    form_cue: FAULTS[mistake.fault].cue,
+    form_trend: mistake.state === 'improving' ? 'improving' : isNew ? 'new' : 'same',
+  };
+}
+
+function sayLast(workout: Workout, today: string): string {
+  const day = sayPastDay(workout.date, today);
+  return workout.state === 'done' && workout.log
+    ? `${day}: ${sayLog(workout, MAX_LENGTH - day.length - 2)}`
+    : `${day}: the ${workout.type} workout ${workout.state === 'done' ? 'was done' : 'did not happen'}`;
+}
+
+/** Joins whole moves only, so a long workout is never cut in the middle of a number. */
+function joinMoves(moves: string[], limit: number): string {
+  let text = '';
+  for (const move of moves) {
+    const longer = text ? `${text}, ${move}` : move;
+    if (longer.length > limit) break;
+    text = longer;
+  }
+  return text || NONE;
+}
+
+function sayPlan(items: readonly PlannedMove[]): string {
+  return joinMoves(items.map((item) => {
+    const amounts = Array.from({ length: item.sets }, () => item.reps ?? item.holdSeconds ?? 0);
+    return `${spokenName(item.exerciseId, item.variant)} ${sayAmounts(amounts, item.holdSeconds !== undefined, item.eachSide)}`;
+  }), MAX_LENGTH);
+}
+
+function sayLog(workout: Workout, limit = MAX_LENGTH): string {
+  const said = (workout.log?.entries ?? []).flatMap((entry: LogEntry) => {
+    const isHold = entry.sets.some((set) => set.holdSeconds !== undefined);
+    const amounts = entry.sets.flatMap((set) => (isHold ? set.holdSeconds : set.reps) ?? []);
+    if (amounts.length === 0) return [];
+    const eachSide = EXERCISES.some((move) => move.id === entry.exerciseId && move.eachSide);
+    return [`${spokenName(entry.exerciseId, entry.variant)} ${sayAmounts(amounts, isHold, eachSide)}`];
+  });
+  return joinMoves(said, limit);
+}
+
+/** "2 sets of 10", "sets of 10, 8 and 6", "2 holds of 15 seconds each side". */
+function sayAmounts(amounts: number[], isHold: boolean, eachSide: boolean): string {
+  const one = isHold ? 'hold' : 'set';
+  const same = amounts.every((amount) => amount === amounts[0]);
+  const text = same
+    ? `${amounts.length} ${one}${amounts.length === 1 ? '' : 's'} of ${amounts[0]}`
+    : `${one}s of ${amounts.slice(0, -1).join(', ')} and ${amounts.at(-1)}`;
+  return `${text}${isHold ? ' seconds' : ''}${eachSide ? ' each side' : ''}`;
+}

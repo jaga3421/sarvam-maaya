@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import { buildFacts } from '@/domain/facts';
+import { EXERCISES } from '@/domain/library/exercises';
+import { spokenName } from '@/domain/library/names';
+import { recordSet } from '@/domain/mistakes';
+import type { Call, CallKind, LanguageChoice, PlannedMove, UserDoc, Workout } from '@/domain/types';
+import { ctxAt, docOf, injury, NOW, profileOf, pushUps, weighing, workoutOn } from './build';
+
+const item = (exerciseId: string, sets: number, amount: Partial<PlannedMove>): PlannedMove => ({ exerciseId, sets, eachSide: false, ...amount });
+const today = workoutOn('today', '2026-12-26', { items: [
+  item('push_up', 2, { reps: 10, variant: 'knee' }), item('squat', 2, { reps: 8 }),
+  item('glute_bridge', 2, { reps: 10 }), item('plank', 2, { holdSeconds: 15 })] });
+const doneLog = (entries: NonNullable<Workout['log']>['entries']): Partial<Workout> =>
+  ({ state: 'done', log: { entries, source: 'typed', confirmedAt: NOW, note: 'secret note' } });
+const yesterday = workoutOn('yesterday', '2026-12-25', doneLog([
+  { exerciseId: 'push_up', variant: 'knee', sets: [{ reps: 10 }, { reps: 10 }] }, { exerciseId: 'squat', sets: [{ reps: 8 }, { reps: 8 }] }]));
+const next = workoutOn('next', '2026-12-28', { items: [item('warrior_2', 1, { holdSeconds: 20, eachSide: true })] });
+
+const docWith = (workouts: Workout[], changes: Partial<UserDoc> = {}) => docOf(profileOf(), { workouts, ...changes });
+const facts = (doc: UserDoc, kind: CallKind, now = NOW, workoutId = 'today'): Record<string, string> => {
+  const call: Call = { id: 'call', workoutId, kind, dueAt: now, state: 'ringing', attempt: 1, origin: 'plan', events: [] };
+  return buildFacts(doc, ctxAt(now), call);
+};
+
+describe('the first call', () => {
+  it('gives the example facts', () => {
+    expect(facts(docWith([yesterday, today, next]), 'pre_workout')).toEqual({
+      user_name: 'Asha', local_now: 'Saturday 26 December, 8:05 AM', language_style: 'Simple Indian English.',
+      last_status: 'done', last_summary: 'Yesterday: knee push-ups 2 sets of 10, squats 2 sets of 8',
+      today_plan: 'Knee push-ups 2 sets of 10, squats 2 sets of 8, glute bridges 2 sets of 10, plank 2 holds of 15 seconds',
+      today_start: 'today at 7:00 PM', form_point: 'none', form_cue: 'none', form_trend: 'none',
+      meal_tip: 'Poha or idli a couple of hours before works well.', stretch_tip: 'Roll your shoulders slowly before you start.',
+    });
+  });
+  it('speaks about the workout of the call, also when it is tomorrow\u2019s', () => {
+    const tomorrow = workoutOn('tomorrow', '2026-12-27');
+    expect(facts(docWith([tomorrow]), 'pre_workout', NOW, 'tomorrow')).toMatchObject({
+      today_start: 'tomorrow at 7:00 PM', last_status: 'none', last_summary: 'none' });
+  });
+  it('says kindly that the last one did not happen, and never that pain stopped one', () => {
+    const skipped = { ...yesterday, state: 'skipped' as const, reason: 'day_passed' as const, log: undefined };
+    expect(facts(docWith([skipped, today]), 'pre_workout')).toMatchObject({
+      last_status: 'skipped', last_summary: 'Yesterday: the calisthenics workout did not happen' });
+    const hurt = { ...skipped, reason: 'pain' as const };
+    expect(facts(docWith([hurt, today]), 'pre_workout').last_status).toBe('none');
+  });
+});
+
+describe('the second call', () => {
+  const evening = '2026-12-26T14:30:00.000Z';
+  it('tells what was logged and what is next', () => {
+    const done = { ...today, ...doneLog([
+      { exerciseId: 'push_up', variant: 'full', sets: [{ reps: 10 }, { reps: 8 }, { reps: 6 }] },
+      { exerciseId: 'warrior_2', sets: [{ holdSeconds: 20 }] }, { exerciseId: 'curl', sets: [{}] }]) };
+    expect(facts(docWith([done, next]), 'post_workout', evening)).toMatchObject({
+      workout_status: 'done', workout_summary: 'Push-ups sets of 10, 8 and 6, Warrior II 1 hold of 20 seconds each side',
+      next_plan: 'Warrior II 1 hold of 20 seconds each side', next_start: 'Monday 28 December at 7:00 PM',
+      meal_tip: 'Curd with fruit is an easy snack after training.', recovery_tip: 'Stretch your chest in a doorway for a few slow breaths.' });
+  });
+  it('knows when nothing was logged and nothing is next', () => {
+    expect(facts(docWith([today]), 'post_workout', evening)).toMatchObject({
+      workout_status: 'not_logged', workout_summary: 'none', next_plan: 'none', next_start: 'none' });
+  });
+});
+
+describe('the form point', () => {
+  const add = (doc: UserDoc, workoutId: string, shallow: number) =>
+    recordSet(doc, ctxAt(), pushUps(workoutId, 10, { 'pushup.shallow': shallow }));
+  const start = docWith(['2026-12-21', '2026-12-22', '2026-12-23'].map((date) => workoutOn(date, date)).concat(today));
+  const form = (doc: UserDoc) => {
+    const { form_point, form_cue, form_trend } = facts(doc, 'pre_workout');
+    return [form_trend, form_point, form_cue];
+  };
+  const cue = 'Lower your chest until your elbows are well bent';
+  it('goes from new to improving to fixed, or stays the same', () => {
+    const first = add(start, '2026-12-21', 3);
+    expect(form(first)).toEqual(['new', '3 of 10 push-ups were not deep enough', cue]);
+    const second = add(first, '2026-12-22', 1);
+    expect(form(second)).toEqual(['improving', '1 of 10 push-ups was not deep enough', cue]);
+    expect(form(add(second, '2026-12-23', 0))).toEqual(['fixed', 'Push-up depth looks good now', 'none']);
+    expect(form(add(first, '2026-12-22', 4))).toEqual(['same', '4 of 10 push-ups were not deep enough', cue]);
+  });
+  it('is left out when the workout has no such move', () => {
+    const doc = add(start, '2026-12-21', 3);
+    const plankOnly = { ...doc, workouts: doc.workouts.map((workout) => workout.id === 'today' ? { ...workout, items: [item('plank', 2, { holdSeconds: 15 })] } : workout) };
+    expect(form(plankOnly)).toEqual(['none', 'none', 'none']);
+  });
+});
+
+it.each<[LanguageChoice, string]>([
+  [{ code: 'ta', mix: true }, 'Tanglish: everyday spoken Tamil mixed with common English words such as workout, set, time and push-up. Never formal or literary Tamil.'],
+  [{ code: 'hi', mix: true }, 'Hinglish: everyday spoken Hindi mixed with common English words such as workout, set, time and push-up.'],
+  [{ code: 'te', mix: true }, 'Everyday spoken Telugu mixed with common English words such as workout, set and time.'],
+  [{ code: 'ta', mix: false }, 'Everyday spoken Tamil. Keep exercise names in English.'],
+])('language style for %j', (language, expected) => {
+  expect(facts({ ...docWith([today]), profile: profileOf({ language }) }, 'pre_workout').language_style).toBe(expected);
+});
+
+describe('limits', () => {
+  const long = { ...today, ...doneLog(EXERCISES.slice(0, 12).map((move) => ({
+    exerciseId: move.id, sets: Array.from({ length: 10 }, (_, i) => ({ reps: 100 + i, weightKg: 77 })) }))) };
+  const profile = profileOf({
+    displayName: 'Asha\n\u2028\tK', language: { code: 'ta', mix: true }, injuries: [injury('elbow')], loadKg: 13,
+    measurements: [{ ...weighing(83.7).measurements[0], heightCm: 191, waistCm: 97 }] });
+  const doc: UserDoc = { ...docWith([{ ...long, id: 'before', startAt: '2026-12-25T13:30:00.000Z', date: '2026-12-25' }, long, next]), userId: 'user-secret-id', profile };
+  const all = (['pre_workout', 'post_workout'] as const).flatMap((kind) => Object.entries(facts(doc, kind)));
+
+  it('keeps every fact to one line of at most 240 characters', () => {
+    for (const [name, value] of all) {
+      expect(value.length, name).toBeGreaterThan(0);
+      expect(value.length, name).toBeLessThanOrEqual(240);
+      expect(value, name).not.toMatch(/[\n\r\t\u2028]/);
+    }
+    expect(all[0]).toEqual(['user_name', 'Asha K']);
+  });
+  it('never holds body data, injuries, notes or the user ID', () => {
+    const text = all.map(([, value]) => value).join(' | ');
+    expect(text).not.toMatch(/83\.7|191|97|77|\bkg\b|elbow|secret|injur/i);
+  });
+  it('can say every move', () => {
+    for (const { id } of EXERCISES) expect(spokenName(id)).not.toContain('_');
+    expect(spokenName('push_up', 'wall')).toBe('wall push-ups');
+  });
+});

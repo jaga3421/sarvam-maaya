@@ -71,14 +71,30 @@ export function roundUp(at: Instant, everyMinutes: number): Instant {
     .toString({ fractionalSecondDigits: 3 });
 }
 
+const dayAndMonth = (day: Temporal.PlainDate | Temporal.ZonedDateTime): string =>
+  `${DAYS[day.dayOfWeek - 1]} ${day.day} ${MONTHS[day.month - 1]}`;
+
+const clock = ({ hour, minute }: Temporal.ZonedDateTime): string =>
+  `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
+
 /** "today at 4:00 PM", "tomorrow at 7:00 AM", else "Tuesday 29 December at 7:00 PM". */
 export function sayWhen(startAt: Instant, now: Instant, tz: string): string {
   const start = zoned(startAt, tz);
   const daysAhead = epochDay(localDate(startAt, tz)) - epochDay(localDate(now, tz));
-  const day =
-    daysAhead === 0 ? 'today'
-    : daysAhead === 1 ? 'tomorrow'
-    : `${DAYS[start.dayOfWeek - 1]} ${start.day} ${MONTHS[start.month - 1]}`;
-  const minute = String(start.minute).padStart(2, '0');
-  return `${day} at ${start.hour % 12 || 12}:${minute} ${start.hour < 12 ? 'AM' : 'PM'}`;
+  const day = daysAhead === 0 ? 'today' : daysAhead === 1 ? 'tomorrow' : dayAndMonth(start);
+  return `${day} at ${clock(start)}`;
+}
+
+/** "Saturday 26 December, 8:05 AM". */
+export function sayNow(now: Instant, tz: string): string {
+  const here = zoned(now, tz);
+  return `${dayAndMonth(here)}, ${clock(here)}`;
+}
+
+/** A day up to today: "Today", "Yesterday", "Thursday" within the last week, else "Saturday 12 December". */
+export function sayPastDay(date: LocalDate, today: LocalDate): string {
+  const daysAgo = epochDay(today) - epochDay(date);
+  if (daysAgo === 0) return 'Today';
+  if (daysAgo === 1) return 'Yesterday';
+  return daysAgo > 1 && daysAgo < 7 ? DAYS[weekday(date) - 1] : dayAndMonth(Temporal.PlainDate.from(date));
 }
