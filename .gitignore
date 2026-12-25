@@ -1,0 +1,30 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# dependencies and builds
+node_modules/
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# tooling
+.vercel/
+supabase/.branches/
+supabase/.temp/
+coverage/
+playwright-report/
+test-results/
+
+# personal media and health data never go in this public repo
+/private/
+*.wav
+*.webm
+*.m4a
+
+# system
+.DS_Store
+*.log
