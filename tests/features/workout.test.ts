@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SetRequest } from "@/contracts/workouts";
 import type { MoveView } from "@/contracts/calls";
 import { simulatedSet } from "@/features/lab/simulated-set";
-import { advance, currentMove, hasBegun, holdAt, type Progress, setsOf, START } from "@/features/workout/progress";
+import { advance, currentMove, hasBegun, holdAt, lastSkipped, type Progress, setsOf, START } from "@/features/workout/progress";
 import { clearProgress, readProgress, writeProgress } from "@/features/workout/storage";
 
 const move = (exerciseId: string, more: Partial<MoveView> = {}): MoveView =>
@@ -119,4 +119,27 @@ it.each([[10, 3, 0], [10, 1, 2], [200, 200, 0], [1, 0, 1], [7, 5, 7]])("a simula
   expect([count("pushup.shallow"), count("pushup.hips_sag")]).toEqual([shallow, sagging]);
   expect(set.source).toBe("simulated");
   expect(SetRequest.safeParse(set).error).toBeUndefined();
+});
+
+it("takes back the last set or the first side, and never a counted set", () => {
+  const two = done(advance(done(START, PUSH), { type: "rested" }), PUSH, 8);
+  const undo = (from: Progress, exerciseId = "push_up") => advance(from, { type: "undo", exerciseId });
+  expect(currentMove(ITEMS, two)).toBe(1);
+  expect(setsOf(undo(two), "push_up")).toEqual([{ reps: 10 }]);
+  expect(currentMove(ITEMS, undo(two))).toBe(0);
+  expect(undo(done(START, PUSH)).restUntil).toBeNull();
+  const side = advance(two, { type: "side", seconds: 5 });
+  expect(undo(side, "plank")).toEqual(two);
+  const counted: Progress = { ...START, done: { push_up: [{ id: "a", reps: 5 }] } };
+  expect(undo(counted)).toBe(counted);
+  expect(undo(START)).toBe(START);
+});
+
+it("finds the move that was skipped last and can still be done", () => {
+  const skip = (from: Progress, exerciseId: string) => advance(from, { type: "skip", exerciseId });
+  const both = skip(skip(START, "plank"), "push_up");
+  expect(lastSkipped(ITEMS, both)).toBe(PUSH);
+  // Taken out of the workout since, for pain.
+  expect(lastSkipped([PLANK], both)).toBe(PLANK);
+  expect(lastSkipped(ITEMS, START)).toBeUndefined();
 });

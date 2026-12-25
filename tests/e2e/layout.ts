@@ -1,0 +1,45 @@
+import { expect, type Page } from "@playwright/test";
+
+/** Everything in `main` can be read and hit after scrolling to it: inside the window, and with nothing on top. */
+export async function expectReachable(page: Page, where: string) {
+  const problems = await page.locator("main").evaluate(async (main) => {
+    const found: string[] = [];
+    const name = (element: Element) => `${element.tagName} "${(element.getAttribute("aria-label") ?? element.textContent ?? "").slice(0, 40)}"`;
+    if (main.scrollWidth > main.clientWidth || document.documentElement.scrollWidth > window.innerWidth) found.push("scrolls sideways");
+    for (const element of main.querySelectorAll("h1, p, li, legend, button, input, textarea, a")) {
+      if (!element.checkVisibility({ visibilityProperty: true }) || element.getClientRects().length === 0 || element.closest("dialog")) continue;
+      if (element.matches("input[type=radio], input[type=checkbox]")) continue;
+      element.scrollIntoView({ block: "center", behavior: "instant" });
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      if (left < -0.5 || right > window.innerWidth + 0.5) found.push(`${name(element)} is over the edge: ${Math.round(left)} to ${Math.round(right)}`);
+      // The first and the last line too, because a bar can lie on a part of it.
+      for (const y of [top + 4, (top + bottom) / 2, bottom - 4]) {
+        if (y < 0 || y > window.innerHeight) continue;
+        const hit = document.elementFromPoint((left + right) / 2, y);
+        // The line of the big number is taller than its digits, and what is over them is empty.
+        if (hit?.matches("[role=timer]")) continue;
+        if (hit && !element.contains(hit) && !hit.contains(element)) found.push(`${name(hit)} lies on ${name(element)}`);
+      }
+    }
+    main.scrollTo(0, 0);
+    window.scrollTo(0, 0);
+    return found;
+  });
+  expect(problems, where).toEqual([]);
+}
+
+/** The column of every product page: at most 30rem, in the middle. */
+export async function expectColumn(page: Page, where: string) {
+  const { left, width } = await page.getByRole("heading", { level: 1 }).evaluate((heading) => {
+    const { left, right } = heading.parentElement!.getBoundingClientRect();
+    return { left, width: right - left };
+  });
+  const window = page.viewportSize()!.width;
+  expect(width, where).toBeGreaterThan(Math.min(480, window - 40) - 20);
+  expect(width, where).toBeLessThanOrEqual(480);
+  expect(Math.abs(left * 2 + width - window), `${where}: in the middle`).toBeLessThan(20);
+}
+
+export const WINDOWS = [{ width: 740, height: 360 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }];
+export const SMALL = [{ width: 360, height: 740 }, { width: 320, height: 568 }];
+export const largeText = (page: Page) => page.addStyleTag({ content: "html { font-size: 200% !important }" });

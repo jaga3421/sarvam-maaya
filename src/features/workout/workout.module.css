@@ -1,15 +1,19 @@
 /* Made for a phone on the floor: the name, the number and the main button can be read and hit while standing. */
-.view { position: fixed; inset: 0; display: flex; flex-direction: column; max-width: none; padding: max(0.75rem, env(safe-area-inset-top)) max(20px, calc(50vw - 15rem)) 0; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; }
+main.view[class] { max-width: none; }
+.view { container-type: size; position: fixed; inset: 0; display: flex; flex-direction: column; padding: max(0.75rem, env(safe-area-inset-top)) max(20px, calc(50vw - 15rem)) 0; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; }
 
-.header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+/* One column that may get narrower than its longest word. */
+.view > * { min-width: 0; }
+.header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
 .header p { display: grid; line-height: 1.3; }
 .header b { text-transform: capitalize; }
 .header span { font-weight: 600; }
-.header button { margin-right: -0.75rem; }
-.small { align-self: start; margin-left: -0.75rem; }
+.header button { margin-right: max(-0.75rem, -20px); }
+.small { align-self: start; margin-left: max(-0.75rem, -20px); }
+.next + .small { align-self: center; margin: 0 0 0.5rem; }
 
-.body { display: grid; align-content: start; gap: 1rem; flex: 1; padding-block: 0.75rem 1.25rem; }
-.body h1 { font-size: clamp(2.25rem, 12vw, 3.25rem); font-stretch: 84%; overflow-wrap: anywhere; }
+.body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1rem; flex: 1; padding-block: 0.75rem 1.25rem; }
+.body h1 { font-size: clamp(min(2.25rem, 16vw), 12vw, 3.25rem); font-stretch: 84%; overflow-wrap: anywhere; }
 .target { display: flex; flex-wrap: wrap; align-items: end; gap: 0.25rem 0.875rem; }
 .target b { font: 850 clamp(5.5rem, 34vw, 9rem)/0.8 var(--font-display), system-ui, sans-serif; font-stretch: 80%; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .target span { display: grid; font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
@@ -25,22 +29,30 @@
 .check input { flex: none; width: 1.75rem; height: 1.75rem; accent-color: var(--ink); }
 
 /* Stays in reach while the steps scroll behind it. */
-.bottom { position: sticky; bottom: 0; display: grid; gap: 0.625rem; margin-inline: -20px; padding: 0.75rem 20px max(0.5rem, env(safe-area-inset-bottom)); background: inherit; }
+.bottom { position: sticky; bottom: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; margin-inline: -20px; padding: 0.75rem 20px max(0.5rem, env(safe-area-inset-bottom)); background: inherit; }
 .go { min-height: 5.25rem; border-radius: 2.625rem; font: 800 clamp(1.625rem, 8vw, 2.125rem)/1.1 var(--font-display), system-ui, sans-serif; font-stretch: 88%; }
 .reps > div { grid-template-columns: 1fr auto; align-items: center; }
 .reps > div > div:last-child { grid-column: 1 / -1; }
 .always { display: flex; flex-wrap: wrap; justify-content: space-between; }
 .always button { padding-inline: 0.25rem; }
 
-.time { display: grid; flex: 1; align-content: center; justify-items: center; gap: 1.5rem; text-align: center; }
-.time h1 { font-size: clamp(2.25rem, 12vw, 3.25rem); }
+.time { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; align-content: center; justify-items: center; gap: 1.5rem; text-align: center; }
+.time h1 { max-width: 100%; font-size: clamp(min(2.25rem, 16vw), 12vw, 3.25rem); overflow-wrap: anywhere; }
 .number { font: 850 min(66vw, 38dvh, 22rem)/0.8 var(--font-display), system-ui, sans-serif; font-stretch: 78%; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
 .number[data-long] { font-size: min(46vw, 38dvh, 18rem); }
 .next { padding-bottom: 1rem; font-size: 1.5rem; font-weight: 700; line-height: 1.25; text-align: center; }
+.next:has(+ .small) { padding-bottom: 0; }
 .ready { background: var(--action); color: #fff; --focus: #fff; }
 .hold { background: var(--call-bg); color: #ffe3d6; --focus: #ffe3d6; }
 .rest { background: var(--sun); }
 .ready .always button, .hold .always button { color: inherit; }
 
-/* On its side the phone has little height, so the bar with the button gives some back. */
-@media (max-height: 30rem) { .bottom { position: static; } }
+/* Measured in rem, so that large text counts like a small screen. On its side the phone has little height, so the bar
+   with the button scrolls with the rest, and everything is a little closer. */
+@container (max-height: 30rem) {
+  .bottom { position: static; }
+  .go { min-height: 4rem; }
+  .time { gap: 0.75rem; }
+  .next { padding-bottom: 0.5rem; }
+}
+@container (max-width: 15rem) { .reps > div { grid-template-columns: minmax(0, 1fr); } }

@@ -7,6 +7,7 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import { FieldFrame } from "@/components/ui/Field";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import { Sheet } from "@/components/ui/Sheet";
+import { useSettled } from "@/components/ui/useSettled";
 import type { WorkoutView } from "@/contracts/calls";
 import type { LogRequest, LogSaved } from "@/contracts/workouts";
 import { painWords } from "@/domain/pain-words";
@@ -18,8 +19,8 @@ import { GoHome } from "../live/actions";
 import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { sendPain } from "../pain/send";
-import { advance, currentMove, type DoneSets } from "../workout/progress";
-import { clearProgress, readProgress } from "../workout/storage";
+import { advance, canUndo, currentMove, type DoneSets, lastSkipped, type ProgressEvent } from "../workout/progress";
+import { clearProgress, readProgress, writeProgress } from "../workout/storage";
 import styles from "./log.module.css";
 import { MoveFields } from "./MoveFields";
 import { type MoveRow, readRows, rowsOf, type Wrong } from "./rows";
@@ -71,6 +72,26 @@ export function Log({ workout, done, onBack, onSaved }: Props) {
 
   const canSkip = workout.state === "planned" || workout.state === "confirmed";
   const canGoOn = done !== null && currentMove(workout.items, progress) !== -1;
+  // The last tap in the workout can have been a wrong one, and it led here.
+  const skipped = done !== null && !canGoOn ? lastSkipped(workout.items, progress) : undefined;
+  const last = done !== null && !canGoOn ? workout.items.at(-1) : undefined;
+  const goBack = (event: ProgressEvent) => {
+    writeProgress(workout.id, advance(progress, event));
+    onBack();
+  };
+  const waysBack = (tone: "main" | "quiet") => (
+    <>
+      {canGoOn && <Button tone={tone} disabled={isBusy} onClick={onBack}>Back to the workout</Button>}
+      {skipped && (
+        <Button tone={tone} disabled={isBusy} onClick={() => goBack({ type: "unskip", exerciseId: skipped.exerciseId })}>Back to {skipped.name}</Button>
+      )}
+      {last && last !== skipped && canUndo(progress, last.exerciseId) && (
+        <Button tone={tone} disabled={isBusy} onClick={() => goBack({ type: "undo", exerciseId: last.exerciseId })}>Take back the last set</Button>
+      )}
+    </>
+  );
+  // What takes the place of "Set 2 done" here must not get its second tap.
+  const page = `${styles.log} ${useSettled("log") ? "" : styles.settling}`;
 
   /** Saves the log, once. After a failure everything stays as it is, and a second try cannot log twice. */
   const save = async (): Promise<boolean> => {
@@ -173,11 +194,11 @@ export function Log({ workout, done, onBack, onSaved }: Props) {
   );
   if (!wantsForm) {
     return (
-      <main className={styles.log}>
+      <main className={page}>
         <FocusHeading>No sets yet</FocusHeading>
         <p>There is nothing to log so far.</p>
         {problem && <ErrorNote error={problem} />}
-        {canGoOn && <Button onClick={onBack}>Back to the workout</Button>}
+        {waysBack("main")}
         <Button tone="plain" onClick={() => setWantsForm(true)}>I did train</Button>
         {skipButton}
         <GoHome />
@@ -191,7 +212,7 @@ export function Log({ workout, done, onBack, onSaved }: Props) {
     setEmpty(false);
   };
   return (
-    <main className={styles.log}>
+    <main className={page}>
       <form ref={form} onSubmit={confirm} noValidate>
         <FocusHeading>How did it go?</FocusHeading>
         <p>Check your numbers. Leave a set empty if you did not do it.</p>
@@ -206,7 +227,7 @@ export function Log({ workout, done, onBack, onSaved }: Props) {
         {problem && <ErrorNote error={problem} />}
         <Button type="submit" busy={isBusy} busyText="Saving…">Confirm and save</Button>
         <div className={styles.more}>
-          {canGoOn && <Button tone="quiet" disabled={isBusy} onClick={onBack}>Back to the workout</Button>}
+          {waysBack("quiet")}
           <Button tone="quiet" disabled={isBusy} onClick={() => setAsking({ guess: null, saves: false })}>Something hurts</Button>
           {isEmpty && skipButton}
         </div>

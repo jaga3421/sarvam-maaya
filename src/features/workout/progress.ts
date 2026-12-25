@@ -21,6 +21,8 @@ export type ProgressEvent =
   | { type: "side"; seconds: number }
   | { type: "rested" }
   | { type: "skip" | "unskip"; exerciseId: string }
+  /** Takes back the last set of this move, or the first side that was held after it. */
+  | { type: "undo"; exerciseId: string }
   /** The server's view of the workout, which can hold sets this page does not know. */
   | { type: "synced"; workout: Pick<WorkoutView, "sets"> }
   | { type: "restart" };
@@ -34,6 +36,16 @@ const isOpen = (progress: Progress, { exerciseId, sets }: MoveView): boolean =>
 
 /** The place of the move that is on now, or -1 when all are done or skipped. Moves can leave the list at any time. */
 export const currentMove = (items: readonly MoveView[], progress: Progress): number => items.findIndex((item) => isOpen(progress, item));
+
+/** The set that a wrong tap can have added last. One that a camera or the test page has saved stays. */
+export const canUndo = (progress: Progress, exerciseId: string): boolean => {
+  const last = setsOf(progress, exerciseId).at(-1);
+  return last !== undefined && last.id === undefined;
+};
+
+/** The move that was skipped last and can still be done. */
+export const lastSkipped = (items: readonly MoveView[], progress: Progress): MoveView | undefined =>
+  progress.skipped.flatMap((id) => items.filter((item) => item.exerciseId === id && setsOf(progress, id).length < item.sets)).at(-1);
 
 export const hasBegun = (progress: Progress): boolean =>
   progress.skipped.length > 0 || progress.firstSide !== null || Object.values(progress.done).some((sets) => sets.length > 0);
@@ -59,6 +71,12 @@ export function advance(progress: Progress, event: ProgressEvent): Progress {
       return { ...progress, skipped: [...new Set([...progress.skipped, event.exerciseId])], restUntil: null, firstSide: null };
     case "unskip":
       return { ...progress, skipped: progress.skipped.filter((id) => id !== event.exerciseId) };
+    case "undo": {
+      const { exerciseId } = event;
+      if (progress.firstSide !== null) return { ...progress, firstSide: null };
+      if (!canUndo(progress, exerciseId)) return progress;
+      return { ...progress, done: { ...progress.done, [exerciseId]: setsOf(progress, exerciseId).slice(0, -1) }, restUntil: null };
+    }
     case "synced": {
       const checked = event.workout.sets.filter((set) => (set.source === "camera" || set.source === "simulated")
         && !setsOf(progress, set.exerciseId).some(({ id }) => id === set.id));

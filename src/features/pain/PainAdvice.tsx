@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { FocusHeading } from "@/components/ui/FocusHeading";
+import { useSettled } from "@/components/ui/useSettled";
 import { painText } from "@/domain/safety";
 import { type Problem, problemOf } from "../home/useHome";
 import type { Pain } from "./PainQuestions";
@@ -18,6 +19,8 @@ interface Props {
 
 /** What to do now, over the whole screen. The words are fixed and need no connection. */
 export function PainAdvice({ pain: { area, urgent }, onClose, onStop }: Props) {
+  // The advice takes the place of "Continue", and a second tap there must not close it unread.
+  const isSettled = useSettled("advice");
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
 
@@ -44,21 +47,21 @@ export function PainAdvice({ pain: { area, urgent }, onClose, onStop }: Props) {
             <a href="tel:112" className={styles.dial}>
               Call 112
             </a>
-            <Button tone="plain" onClick={onClose}>
+            <Button tone="plain" busy={!isSettled} onClick={onClose}>
               Close
             </Button>
           </>
         ) : onStop ? (
           <>
-            <Button onClick={onClose} disabled={isBusy}>
+            <Button onClick={onClose} busy={!isSettled} disabled={isBusy}>
               Continue without that move
             </Button>
-            <Button tone="plain" busy={isBusy} busyText="Saving…" onClick={() => void stop()}>
+            <Button tone="plain" busy={isBusy || !isSettled} busyText={isBusy ? "Saving…" : undefined} onClick={() => void stop()}>
               Stop for today
             </Button>
           </>
         ) : (
-          <Button onClick={onClose}>Okay</Button>
+          <Button busy={!isSettled} onClick={onClose}>Okay</Button>
         )}
       </div>
     </main>
