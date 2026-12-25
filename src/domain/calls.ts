@@ -1,9 +1,14 @@
 import type { Ctx } from './ctx';
+import { DomainError } from './errors';
 import { LIMITS } from './limits';
 import { addMinutes, toInstant } from './time';
-import type { Call, CallKind, Instant, Profile, Workout } from './types';
+import { assertCallTransition } from './transitions';
+import type { Call, CallKind, Id, Instant, Profile, UserDoc, Workout } from './types';
 
 const KINDS: CallKind[] = ['pre_workout', 'reminder', 'post_workout'];
+
+export const isOpen = (call: Call): boolean =>
+  call.state === 'scheduled' || call.state === 'ringing' || call.state === 'in_call';
 
 function dueTimes(workout: Workout, profile: Profile): Record<CallKind, Instant> {
   const callTime = toInstant(workout.date, profile.callTime, profile.timeZone);
@@ -26,21 +31,49 @@ export function callsFor(workout: Workout, profile: Profile, ctx: Ctx): Call[] {
 
 /**
  * Brings one workout's planned calls in line with its start and the profile's times. A call whose time
- * changed becomes `moved`. Calls the user asked for stay, and a call that already happened is not repeated.
+ * changed becomes `moved`. Calls the user asked for stay. A first call that happened is not repeated; a
+ * reminder is, when the workout now needs one at another time.
  */
-export function retimeCalls(calls: Call[], workout: Workout, profile: Profile, ctx: Ctx): Call[] {
+export function retimeCalls(
+  calls: Call[], workout: Workout, profile: Profile, ctx: Ctx, kinds: readonly CallKind[] = KINDS,
+): Call[] {
   const due = dueTimes(workout, profile);
-  const stale = (call: Call) => call.workoutId === workout.id && call.state === 'scheduled'
-    && call.origin === 'plan' && call.dueAt !== due[call.kind];
-  const covered = new Set(calls
-    .filter((call) => call.workoutId === workout.id && !stale(call)
-      && ['scheduled', 'ringing', 'in_call', 'completed'].includes(call.state))
-    .map((call) => call.kind));
-  const fresh = callsFor(workout, profile, ctx).filter((call) => !covered.has(call.kind));
-  const updated = calls.map((call): Call => {
-    if (!stale(call)) return call;
+  const mine = (call: Call) => call.workoutId === workout.id && kinds.includes(call.kind);
+  const stale = (call: Call) =>
+    mine(call) && call.state === 'scheduled' && call.origin === 'plan' && call.dueAt !== due[call.kind];
+  const covers = (call: Call) => call.state === 'completed'
+    ? call.kind === 'pre_workout' || call.dueAt === due[call.kind]
+    : isOpen(call) && !stale(call);
+  const covered = calls.filter((call) => mine(call) && covers(call)).map((call) => call.kind);
+  const fresh = callsFor(workout, profile, ctx).filter((call) => kinds.includes(call.kind) && !covered.includes(call.kind));
+  return [...replaceCalls(calls, stale, fresh), ...fresh];
+}
+
+/** Marks the matching calls `moved`, each pointing at the new call of its kind. */
+export function replaceCalls(calls: Call[], matches: (call: Call) => boolean, fresh: readonly Call[]): Call[] {
+  return calls.map((call): Call => {
+    if (!matches(call)) return call;
     const next = fresh.find((other) => other.kind === call.kind);
     return { ...call, state: 'moved', ...(next && { replacedBy: next.id }) };
   });
-  return [...updated, ...fresh];
+}
+
+/** Cancels the calls of a closed workout that nobody has answered. A call in progress runs to its end. */
+export function cancelCalls(calls: Call[], workoutId: Id): Call[] {
+  return calls.map((call) => call.workoutId === workoutId && (call.state === 'scheduled' || call.state === 'ringing')
+    ? { ...call, state: 'cancelled' } : call);
+}
+
+/**
+ * Turns a scheduled call into a ringing one. Throws CALL_CLOSED if it cannot ring or is not due yet, and
+ * CALL_BUSY while another call rings or runs. A call the user asked for need not be due.
+ */
+export function claimCall(doc: UserDoc, ctx: Ctx, callId: Id): { doc: UserDoc; result: Call } {
+  const call = doc.calls.find((item) => item.id === callId);
+  if (!call) throw new DomainError('NOT_FOUND');
+  assertCallTransition(call, 'ringing');
+  if (call.dueAt > ctx.now && call.origin !== 'manual') throw new DomainError('CALL_CLOSED', { reason: 'not_due' });
+  if (doc.calls.some((other) => other.state === 'ringing' || other.state === 'in_call')) throw new DomainError('CALL_BUSY');
+  const result: Call = { ...call, state: 'ringing', ringingAt: ctx.now };
+  return { doc: { ...doc, calls: doc.calls.map((item) => item.id === callId ? result : item) }, result };
 }

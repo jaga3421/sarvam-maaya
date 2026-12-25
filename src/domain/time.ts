@@ -50,6 +50,27 @@ export function addMinutes(at: Instant, minutes: number): Instant {
   return Temporal.Instant.from(at).add({ minutes }).toString({ fractionalSecondDigits: 3 });
 }
 
+export function addSeconds(at: Instant, seconds: number): Instant {
+  return Temporal.Instant.from(at).add({ seconds }).toString({ fractionalSecondDigits: 3 });
+}
+
+/** The clock time in that zone. */
+export function localTime(at: Instant, tz: string): LocalTime {
+  return zoned(at, tz).toPlainTime().toString({ smallestUnit: 'minute' });
+}
+
+/** Moves a clock time, going round at midnight. */
+export function addHours(time: LocalTime, hours: number): LocalTime {
+  return Temporal.PlainTime.from(time).add({ hours }).toString({ smallestUnit: 'minute' });
+}
+
+/** Up to the next mark, such as every 5 minutes. A moment on a mark stays. */
+export function roundUp(at: Instant, everyMinutes: number): Instant {
+  return Temporal.Instant.from(at)
+    .round({ smallestUnit: 'minute', roundingIncrement: everyMinutes, roundingMode: 'ceil' })
+    .toString({ fractionalSecondDigits: 3 });
+}
+
 /** "today at 4:00 PM", "tomorrow at 7:00 AM", else "Tuesday 29 December at 7:00 PM". */
 export function sayWhen(startAt: Instant, now: Instant, tz: string): string {
   const start = zoned(startAt, tz);

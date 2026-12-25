@@ -3,10 +3,8 @@ import type { BodyArea, Injury, Profile, UserDoc } from '@/domain/types';
 
 export const NOW = '2026-12-26T02:35:00.000Z';   // Saturday, 8:05 AM in India
 
-export function ctxAt(now = NOW): Ctx {
-  let count = 0;
-  return { now, newId: () => `${now}-${++count}` };
-}
+let count = 0;
+export const ctxAt = (now = NOW): Ctx => ({ now, newId: () => `id-${++count}` });
 
 export const injury = (area: BodyArea, cleared = false): Injury =>
   ({ id: `injury-${area}`, area, since: '2026-12-20', cleared, source: 'setup' });

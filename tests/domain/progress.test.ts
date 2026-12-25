@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { insight, streak, weekOf } from '@/domain/progress';
+import { addDays } from '@/domain/time';
+import type { FaultCode, Mistake, MistakeState, SetResult, Workout } from '@/domain/types';
+import { docOf, NOW, profileOf } from './build';
+
+const workout = (date: string, state: Workout['state'], reason?: Workout['reason']): Workout => ({
+  id: `${date}-${state}`, date, startAt: `${date}T13:30:00.000Z`, state, reason, type: 'yoga', items: [], virtualPt: false, createdAt: NOW });
+const row = (...states: (Workout['state'] | [Workout['state'], Workout['reason']])[]) => states.map((item, index) =>
+  Array.isArray(item) ? workout(addDays('2026-12-10', index), ...item) : workout(addDays('2026-12-10', index), item));
+
+describe('streak', () => {
+  it('counts back to the last skipped one', () => {
+    expect(streak(row('done', 'done', 'skipped', 'done', 'done', 'planned'))).toEqual({ current: 2, best: 2 });
+    expect(streak(row('done', 'done', 'done', 'skipped'))).toEqual({ current: 0, best: 3 });
+    expect(streak([])).toEqual({ current: 0, best: 0 });
+  });
+  it('ignores moved workouts, and those closed for a rest day or pain', () => {
+    expect(streak(row('done', 'done', 'done', 'moved', 'done'))).toEqual({ current: 4, best: 4 });
+    expect(streak(row('done', ['skipped', 'no_slot'], 'done', ['skipped', 'pain'], 'done'))).toEqual({ current: 3, best: 3 });
+    expect(streak(row('done', ['skipped', 'day_passed'], 'done', ['skipped', 'user_skipped']))).toEqual({ current: 0, best: 1 });
+  });
+  it('goes by start time, not by position', () => {
+    expect(streak(row('skipped', 'done', 'done').reverse())).toEqual({ current: 2, best: 2 });
+  });
+});
+
+it('weekOf marks Monday to Sunday', () => {
+  const week = weekOf([
+    workout('2026-12-20', 'done'), workout('2026-12-21', 'done'), workout('2026-12-22', 'skipped', 'day_passed'),
+    workout('2026-12-23', 'skipped', 'pain'), workout('2026-12-24', 'moved'), workout('2026-12-25', 'skipped', 'user_skipped'),
+    workout('2026-12-25', 'done'), workout('2026-12-26', 'confirmed'),
+  ], profileOf(), NOW);
+  expect(week.days.map((day) => day.mark)).toEqual(['done', 'skipped', 'none', 'none', 'done', 'planned', 'rest']);
+  expect(week.days[0].date).toBe('2026-12-21');
+  expect(week).toMatchObject({ done: 2, goal: 4 });
+});
+
+describe('insight', () => {
+  const mistake = (state: MistakeState, changes: Partial<Mistake> = {}): Mistake => ({
+    id: state, exerciseId: 'push_up', fault: 'pushup.shallow', state, firstSeenAt: NOW, lastSeenAt: NOW, timesRaised: 0,
+    baselineRate: 0.3, latestRate: 0.3, openedInWorkoutId: 'w', latestWorkoutId: 'w', ...changes });
+  const set = (changes: Partial<SetResult>): SetResult => ({
+    id: 'set', workoutId: 'w', exerciseId: 'push_up', source: 'simulated', startedAt: NOW, endedAt: NOW, reps: 10,
+    perRep: [], faultyReps: { 'pushup.shallow': 3 }, ...changes });
+  const sets = [set({}), set({ workoutId: 'older' }), set({ source: 'typed', reps: 8 }), set({ exerciseId: 'curl' })];
+  const say = (...mistakes: Mistake[]) => insight(docOf(profileOf(), { mistakes, sets })).text;
+
+  it('says what the state calls for', () => {
+    expect(say(mistake('open'))).toBe('Work on push-up depth: 3 of 10 reps last time.');
+    expect(say(mistake('improving'))).toBe('Your push-up depth is improving.');
+    expect(say(mistake('fixed'))).toBe('Push-up depth looks good now.');
+    expect(say(mistake('improving', { exerciseId: 'warrior_2', fault: 'warrior2.arms_low' }))).toBe('Your warrior II arm height is improving.');
+  });
+  it('takes the newest, then the more frequent mistake', () => {
+    const hips: FaultCode = 'pushup.hips_sag';
+    expect(say(mistake('fixed', { lastSeenAt: '2026-12-20T00:00:00.000Z' }), mistake('improving', { fault: hips }))).toBe('Your push-up hip position is improving.');
+    expect(say(mistake('fixed', { latestRate: 0 }), mistake('improving', { fault: hips, latestRate: 0.1 }))).toBe('Your push-up hip position is improving.');
+  });
+  it('has a first text for each level', () => {
+    expect(insight(docOf())).toEqual({ text: 'Do a set with form check and your first form note shows up here.', trend: 'none' });
+    expect(insight(docOf(profileOf({ experience: 'regular' }))).text).toBe('Log a workout and your progress shows up here.');
+  });
+});
