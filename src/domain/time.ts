@@ -41,6 +41,15 @@ export function epochDay(date: LocalDate): number {
   return Temporal.PlainDate.from('1970-01-01').until(date, { largestUnit: 'day' }).days;
 }
 
+export function addDays(date: LocalDate, days: number): LocalDate {
+  return Temporal.PlainDate.from(date).add({ days }).toString();
+}
+
+/** Real elapsed minutes, so summer time does not matter. May be negative. */
+export function addMinutes(at: Instant, minutes: number): Instant {
+  return Temporal.Instant.from(at).add({ minutes }).toString({ fractionalSecondDigits: 3 });
+}
+
 /** "today at 4:00 PM", "tomorrow at 7:00 AM", else "Tuesday 29 December at 7:00 PM". */
 export function sayWhen(startAt: Instant, now: Instant, tz: string): string {
   const start = zoned(startAt, tz);

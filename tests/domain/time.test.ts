@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { epochDay, localDate, sayWhen, toInstant, weekday, weekStart } from '@/domain/time';
+import { addDays, addMinutes, epochDay, localDate, sayWhen, toInstant, weekday, weekStart } from '@/domain/time';
 
 const NOW = '2026-12-26T02:35:00.000Z';   // Saturday, 8:05 AM in India
 const IST = 'Asia/Kolkata';
@@ -45,6 +45,18 @@ describe('calendar', () => {
   it('epochDay', () => {
     expect(epochDay('1970-01-01')).toBe(0);
     expect(epochDay('2026-12-26')).toBe(20813);
+  });
+});
+
+describe('adding', () => {
+  it('addDays crosses months, years and leap days', () => {
+    expect(addDays('2026-12-26', 6)).toBe('2027-01-01');
+    expect(addDays('2028-02-28', 1)).toBe('2028-02-29');
+    expect(addDays('2027-01-01', -1)).toBe('2026-12-31');
+  });
+  it('addMinutes goes both ways and keeps the written form', () => {
+    expect(addMinutes(NOW, 60)).toBe('2026-12-26T03:35:00.000Z');
+    expect(addMinutes(NOW, -180)).toBe('2026-12-25T23:35:00.000Z');
   });
 });
 
