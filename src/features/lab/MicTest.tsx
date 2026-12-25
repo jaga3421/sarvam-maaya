@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { ErrorNote } from "@/components/ui/ErrorNote";
-import { Stepper } from "@/components/ui/Stepper";
+import { Stepper, type StepperValue } from "@/components/ui/Stepper";
 import { openMicrophone } from "@/live/microphone";
 import { deviceKind, isInstalled } from "../push/browser";
 import styles from "./lab.module.css";
@@ -47,7 +47,7 @@ export function MicTest({ words }: { words: MicWords }) {
   const [rounds, setRounds] = useState<Round[]>([]);
   const [sound, setSound] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [prompts, setPrompts] = useState<number | null>(null);
+  const [prompts, setPrompts] = useState<StepperValue>(null);
   const [heard, setHeard] = useState<"yes" | "no" | null>(null);
   const player = useRef<HTMLAudioElement>(null);
   /** The recording under way, one at a time. Aborting it turns its microphone off. */

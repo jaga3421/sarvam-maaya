@@ -53,6 +53,7 @@ function AboutYou({ draft, problems, change }: Props) {
       {changesZone || problems.timeZone ? (
         <SelectField
           label="Time zone"
+          autoFocus={changesZone}   // the "Change" button that had the focus is gone
           value={draft.timeZone}
           error={problems.timeZone}
           onChange={(event) => change({ timeZone: event.target.value })}
@@ -74,9 +75,9 @@ function YourBody({ draft, problems, change }: Props) {
   return (
     <>
       <Banner>This is a demo. Please use made-up numbers, not your real health details.</Banner>
-      <Stepper label="Height, in cm" value={draft.heightCm} min={120} max={230} error={problems.heightCm} onChange={(heightCm) => change({ heightCm })} />
-      <Stepper label="Weight, in kg" value={draft.weightKg} min={30} max={250} error={problems.weightKg} onChange={(weightKg) => change({ weightKg })} />
-      <Stepper label="Waist, in cm (optional)" value={draft.waistCm} min={40} max={200} error={problems.waistCm} onChange={(waistCm) => change({ waistCm })} />
+      <Stepper label="Height, in cm" value={draft.heightCm} min={120} max={230} decimals error={problems.heightCm} onChange={(heightCm) => change({ heightCm })} />
+      <Stepper label="Weight, in kg" value={draft.weightKg} min={30} max={250} decimals error={problems.weightKg} onChange={(weightKg) => change({ weightKg })} />
+      <Stepper label="Waist, in cm (optional)" value={draft.waistCm} min={40} max={200} decimals error={problems.waistCm} onChange={(waistCm) => change({ waistCm })} />
       <p className={styles.soft}>We use this only to choose safer moves.</p>
     </>
   );
@@ -119,7 +120,7 @@ const When = ({ draft, problems, change }: Props) => (
       error={problems.callTime} onChange={(callTime) => change({ callTime })} />
     <ChipGroup multiple label="Rest days" options={DAYS} value={draft.restDays} error={problems.restDays}
       onChange={(restDays) => change(withRestDays(draft, restDays))} />
-    <Stepper label="Workouts each week" hint={`Your goal, from 1 to ${mostDays(draft)}.`} value={draft.weeklyGoal} min={1} max={mostDays(draft)}
+    <Stepper label="Workouts each week" hint={mostDays(draft) === 1 ? "You train on one day, so this is 1." : `Your goal, from 1 to ${mostDays(draft)}.`} value={draft.weeklyGoal} min={1} max={mostDays(draft)}
       error={problems.weeklyGoal} onChange={(weeklyGoal) => change({ weeklyGoal, goalChosen: true })} />
     <ChipGroup label="Reminder before a workout" options={[{ value: 15, label: "15 minutes" }, { value: 30, label: "30 minutes" }]}
       value={draft.reminderMinutes} onChange={(reminderMinutes) => change({ reminderMinutes: reminderMinutes === 15 ? 15 : 30 })} />

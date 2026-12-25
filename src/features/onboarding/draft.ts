@@ -1,3 +1,4 @@
+import type { StepperValue } from "@/components/ui/Stepper";
 import { ProfileInput } from "@/contracts/profile";
 import { localDate } from "@/domain/time";
 import type {
@@ -7,13 +8,13 @@ import type {
 /** What is on the screen, also while it is not complete or not right yet. */
 export interface Draft {
   displayName: string; code: LanguageCode; mix: boolean; timeZone: string; adult: boolean;
-  heightCm: number | null; weightKg: number | null; waistCm: number | null;
+  heightCm: StepperValue; weightKg: StepperValue; waistCm: StepperValue;
   experience: Experience | null;
   /** Empty means not answered. "nothing" is an answer. */
   kit: (Equipment | "nothing")[];
-  loadKg: number | null;
+  loadKg: StepperValue;
   workoutTime: LocalTime; callTime: LocalTime; restDays: Weekday[];
-  weeklyGoal: number | null;
+  weeklyGoal: StepperValue;
   /** Whether the person set the goal. If not, it follows the rest days. */
   goalChosen: boolean;
   reminderMinutes: 15 | 30;
@@ -51,7 +52,7 @@ export const mostDays = ({ restDays }: Pick<Draft, "restDays">): number => Math.
 /** New rest days, and a weekly goal that still fits in the days left. */
 export function withRestDays(draft: Draft, restDays: Weekday[]): Partial<Draft> {
   const wanted = draft.goalChosen ? draft.weeklyGoal : FIRST_GOAL;
-  return { restDays, weeklyGoal: wanted && Math.min(wanted, mostDays({ restDays })) };
+  return { restDays, weeklyGoal: typeof wanted === "number" ? Math.min(wanted, mostDays({ restDays })) : wanted };
 }
 
 /** "nothing" and the other answers exclude each other. */
@@ -101,7 +102,8 @@ function messageFor(field: keyof Draft, draft: Draft): string {
     case "loadKg": return "Enter 0.5 to 30 kg, or leave it empty.";
     case "workoutTime": case "callTime": return "Choose a time.";
     case "restDays": return "Keep at least one day for training.";
-    case "weeklyGoal": return `Enter a whole number from 1 to ${mostDays(draft)}.`;
+    case "weeklyGoal":
+      return mostDays(draft) === 1 ? "You train on one day, so enter 1." : `Enter a whole number from 1 to ${mostDays(draft)}.`;
     case "goals": return "Choose at least one.";
     case "hurts": return "Choose an area, or “No, all good”.";
     default: return "Check this answer.";

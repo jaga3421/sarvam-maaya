@@ -228,3 +228,45 @@ test("someone who chose the wrong card can go back to the cards", async ({ page,
   await expect(heading(page)).toHaveText("Your body");
   await expect(page.getByRole("button", { name: "Choose another person" })).toHaveCount(0);
 });
+
+test("a number that cannot be read stops the step and stays in the box", async ({ page }) => {
+  await page.getByLabel("Your name").fill("Meena");
+  await page.getByRole("button", { name: "Change" }).click();
+  await expect(page.getByLabel("Time zone")).toBeFocused();
+  await tap(page, "I am 18 or older");
+  await next(page);
+
+  const waist = page.getByLabel("Waist, in cm (optional)", { exact: true });
+  await expect(waist).toHaveAttribute("inputmode", "decimal");
+  for (const typed of ["80 cm", "8o"]) {
+    await waist.fill(typed);
+    await next(page);
+    await expect(page.getByText("Enter 40 to 200 cm, or leave it empty.")).toBeVisible();
+    await expect(waist).toBeFocused();
+    await expect(waist).toHaveValue(typed);
+  }
+  await page.reload();
+  await expect(waist).toHaveValue("8o");
+  await next(page);
+  await expect(page.getByText("Enter 40 to 200 cm, or leave it empty.")).toBeVisible();
+  await waist.fill("80,5");
+  await next(page);
+  await tap(page, "I am new to this");
+  await next(page);
+
+  await tap(page, "Dumbbells");
+  const load = page.getByLabel("Weight in each hand, in kg", { exact: true });
+  await load.fill("5 kg");
+  await load.press("Enter");
+  await expect(page.getByText("Enter 0.5 to 30 kg, or leave it empty.")).toBeVisible();
+  await expect(load).toHaveValue("5 kg");
+  await load.fill("");
+  await next(page);
+
+  for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri"]) await tap(page, day);
+  const goal = page.getByLabel("Workouts each week", { exact: true });
+  await expect(page.getByText("You train on one day, so this is 1.")).toBeVisible();
+  await goal.fill("2");
+  await next(page);
+  await expect(page.getByText("You train on one day, so enter 1.")).toBeVisible();
+});

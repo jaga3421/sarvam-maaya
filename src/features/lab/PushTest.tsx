@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { ErrorNote } from "@/components/ui/ErrorNote";
-import { Stepper } from "@/components/ui/Stepper";
+import { Stepper, type StepperValue } from "@/components/ui/Stepper";
 import type { DeviceStates } from "@/contracts/devices";
 import { api } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
@@ -50,7 +50,7 @@ export function PushTest({ words }: { words: PushWords }) {
   const [isOn, setIsOn] = useState(false);
   const [busy, setBusy] = useState<"subscribe" | "ring" | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [arrived, setArrived] = useState<number | null>(null);
+  const [arrived, setArrived] = useState<StepperValue>(null);
   const [opened, setOpened] = useState<"yes" | "no" | null>(null);
 
   const keep = (next: Round[]) => {
