@@ -7,6 +7,8 @@ type Props<T extends string | number> = {
   label: string;
   hint?: ReactNode;
   error?: string | null;
+  /** One wide option on each line, for a few important choices. */
+  stacked?: boolean;
   options: readonly { value: T; label: ReactNode }[];
 } & (
   | { multiple?: false; value: T | null; onChange: (value: T) => void }
@@ -15,7 +17,7 @@ type Props<T extends string | number> = {
 
 /** Real radio buttons or checkboxes that look like chips. */
 export function ChipGroup<T extends string | number>(props: Props<T>) {
-  const { label, hint, error, options } = props;
+  const { label, hint, error, stacked, options } = props;
   const id = useId();
   const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ");
 
@@ -25,14 +27,14 @@ export function ChipGroup<T extends string | number>(props: Props<T>) {
   };
 
   return (
-    <fieldset className={styles.field} aria-describedby={describedBy || undefined}>
+    <fieldset className={styles.field} data-invalid={error ? "" : undefined} aria-describedby={describedBy || undefined}>
       <legend>{label}</legend>
       {hint && (
         <p id={`${id}-hint`} className={styles.hint}>
           {hint}
         </p>
       )}
-      <div className={styles.chips}>
+      <div className={stacked ? `${styles.chips} ${styles.stacked}` : styles.chips}>
         {options.map((option) => (
           <label key={option.value} className={styles.chip}>
             <input

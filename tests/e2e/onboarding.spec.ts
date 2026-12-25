@@ -1,0 +1,210 @@
+import { randomUUID } from "node:crypto";
+import { expect, type Page, test } from "@playwright/test";
+
+test.beforeEach(async ({ context, page, baseURL }) => {
+  await context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() });
+  const headers = { origin: baseURL! };
+  await context.request.post("/api/v1/invite", { data: { code: "test-invite" }, headers });
+  await context.request.post("/api/v1/session", { data: { persona: "fresh_start" }, headers });
+  await page.goto("/app/onboarding");
+});
+
+const heading = (page: Page) => page.getByRole("heading", { level: 1 });
+const next = (page: Page) => page.getByRole("button", { name: "Next" }).click();
+const tap = (page: Page, text: string) => page.getByLabel(text, { exact: true }).click();
+
+async function answer(page: Page, kit = "Dumbbells", hurts = "No, all good") {
+  await page.getByLabel("Your name").fill("Meena");
+  await tap(page, "I am 18 or older");
+  await next(page);
+  await expect(heading(page)).toHaveText("Your body");
+  await next(page);
+  await tap(page, "I am new to this");
+  await next(page);
+  await tap(page, kit);
+  await next(page);
+  await expect(heading(page)).toHaveText("When?");
+  await next(page);
+  await tap(page, "Get stronger");
+  await next(page);
+  await tap(page, hurts);
+  await page.getByRole("button", { name: "See my plan" }).click();
+  await expect(heading(page)).toHaveText("Your plan");
+}
+
+test("with dumbbells there is a resistance day, and saying yes saves the consent", async ({ page, context }) => {
+  await answer(page);
+  await expect(page.getByText("Resistance").first()).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ has: page.getByRole("heading") })).toHaveCount(7);
+  await expect(page.getByText("Rest", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Looks good" }).click();
+  const sheet = page.getByRole("dialog", { name: "Let the coach call you?" });
+  await expect(sheet).toContainText("Maaya is an AI coach, not a person. It rings you before and after a workout.");
+  await expect(sheet).toContainText("Sarvam AI runs the voice service. It records and transcribes each call. Recordings are kept until we delete them.");
+  await expect(sheet).toContainText("You can turn calls off in Settings at any time.");
+
+  // Closing it is no answer, and a failed save can be tried again.
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(heading(page)).toHaveText("Your plan");
+  await page.getByRole("button", { name: "Looks good" }).click();
+  await page.route("**/api/v1/consents", (route) => route.abort(), { times: 1 });
+  await page.getByRole("button", { name: "Yes, call me" }).click();
+  await expect(sheet.getByText("We could not connect.")).toBeVisible();
+  expect((await (await context.request.get("/api/v1/home")).json()).callsConsent).toBe(false);
+  await page.getByRole("button", { name: "Yes, call me" }).click();
+  await page.waitForURL("**/app/home");
+  expect((await (await context.request.get("/api/v1/home")).json()).callsConsent).toBe(true);
+
+  // The questions do not come back empty.
+  await page.goBack();
+  await page.waitForURL("**/app/home");
+});
+
+test("without weights there is no resistance day, and refusing calls leads home", async ({ page, context }) => {
+  await answer(page, "Nothing", "Knee");
+  await expect(page.getByText("Calisthenics").first()).toBeVisible();
+  await expect(page.getByText("Resistance")).toHaveCount(0);
+  const left = page.getByRole("region", { name: "Left out for you" });
+  await expect(left).toContainText("Needs dumbbells");
+  await expect(left).toContainText("You told us your knee hurts");
+  await page.getByRole("button", { name: "Looks good" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
+  await page.waitForURL("**/app/home");
+  expect((await (await context.request.get("/api/v1/home")).json())).toMatchObject({ callsConsent: false, displayName: "Meena" });
+});
+
+test("Back, reload and a failed save lose nothing", async ({ page }) => {
+  let saves = 0;
+  await page.route("**/api/v1/profile", async (route) => (++saves === 1 ? route.abort() : route.continue()));
+  await answer(page);
+  await expect(page.getByText("We could not connect.")).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("button", { name: "Looks good" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Looks good" })).toBeVisible();
+
+  await page.goBack();
+  await expect(heading(page)).toHaveText("Does anything hurt?");
+  await expect(page.getByLabel("No, all good")).toBeChecked();
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(heading(page)).toHaveText("What do you want?");
+  await expect(page.getByLabel("Get stronger Main goal")).toBeChecked();
+  await page.reload();
+  await expect(heading(page)).toHaveText("What do you want?");
+  await expect(page.getByLabel("Get stronger Main goal")).toBeChecked();
+
+  await page.goForward();
+  await page.goForward();
+  await page.getByRole("button", { name: "Change something" }).click();
+  await expect(heading(page)).toHaveText("What do you have?");
+  await expect(page.getByLabel("Dumbbells")).toBeChecked();
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(heading(page)).toHaveText("How much do you train?");
+});
+
+test("Next explains what is wrong and goes to the first field", async ({ page }) => {
+  await next(page);
+  await expect(page.getByLabel("Your name")).toBeFocused();
+  await expect(page.getByLabel("Your name")).toHaveAccessibleDescription("Enter your name, up to 40 characters.");
+  await expect(page.getByLabel("I am 18 or older")).toHaveAccessibleDescription("Maaya is only for people who are 18 or older.");
+  await page.getByLabel("Your name").fill("Meena");
+  await expect(page.getByText("Enter your name")).toBeHidden();
+  await next(page);
+  await expect(page.getByLabel("I am 18 or older")).toBeFocused();
+  await expect(page.getByLabel("I am 18 or older")).not.toBeChecked();
+  await tap(page, "I am 18 or older");
+  await page.getByLabel("Language").selectOption("ta");
+  await tap(page, "Mix with English");
+  await next(page);
+
+  const height = page.getByRole("textbox", { name: "Height, in cm" });
+  await height.fill("300");
+  await next(page);
+  await expect(height).toBeFocused();
+  await expect(height).toHaveValue("300");
+  await height.fill("170");
+  await next(page);
+  await next(page);
+  await expect(page.getByLabel("I am new to this")).toBeFocused();
+});
+
+test("works with the keyboard alone", async ({ page }) => {
+  const press = async (...keys: string[]) => { for (const key of keys) await page.keyboard.press(key); };
+  /** Tabs to a control, as a person would. */
+  const reach = async (name: string) => {
+    for (let i = 0; i < 40; i++) {
+      await press("Tab");
+      const found = await page.evaluate(() => {
+        const at = document.activeElement as HTMLInputElement | null;
+        return at?.labels?.[0]?.textContent || at?.getAttribute("aria-label") || at?.textContent || "";
+      });
+      if (found.startsWith(name)) return;
+    }
+    throw new Error(`Tab never reaches ${name}`);
+  };
+  await expect(heading(page)).toBeFocused();
+  await reach("Your name");
+  await page.keyboard.type("Meena");
+  await reach("I am 18 or older");
+  await press("Space", "Enter");
+  await expect(heading(page)).toHaveText("Your body");
+  await expect(heading(page)).toBeFocused();
+  await reach("Next");
+  await press("Enter");
+  await reach("I am new to this");
+  await press("Space", "ArrowDown");
+  await expect(page.getByLabel("I used to train")).toBeChecked();
+  await press("Enter");
+  await reach("Mat");
+  await press("Space", "Enter");
+  await expect(heading(page)).toHaveText("When?");
+  await reach("Next");
+  await press("Enter");
+  await reach("Move more freely");
+  await press("Space", "Enter");
+  await reach("No, all good");
+  await press("Space", "Enter");
+  await expect(heading(page)).toHaveText("Your plan");
+  await expect(page.getByRole("button", { name: "Looks good" })).toBeVisible();
+  await reach("Looks good");
+  await press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await reach("Not now");
+  await press("Enter");
+  await page.waitForURL("**/app/home");
+});
+
+test("every step fits, also at twice the text size, and targets are large", async ({ page }) => {
+  const check = async () => {
+    for (const size of ["100%", "200%"]) {
+      await page.evaluate((value) => document.documentElement.style.setProperty("font-size", value, "important"), size);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), size).toBe(true);
+    }
+    await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+    const small = await page.evaluate(() => [...document.querySelectorAll("main button, main select, main label:has(input), main input:not([type=checkbox], [type=radio])")]
+      .map((element) => ({ text: element.textContent, box: element.getBoundingClientRect() }))
+      .filter(({ box }) => box.width > 0 && (box.width < 48 || box.height < 48)).map(({ text }) => text));
+    expect(small).toEqual([]);
+  };
+  await page.getByLabel("Your name").fill("Meena");
+  await tap(page, "I am 18 or older");
+  for (const choice of ["", "", "I am new to this", "Dumbbells", "", "Get stronger", "Knee"]) {
+    if (choice) await tap(page, choice);
+    await check();
+    await page.locator("button[type=submit]").click();
+  }
+  await expect(page.getByRole("button", { name: "Looks good" })).toBeVisible();
+  await check();
+});
+
+test("needs a session, and keeps a finished person out", async ({ page, context, baseURL }) => {
+  const headers = { origin: baseURL! };
+  await context.request.post("/api/v1/session", { data: { persona: "sample_beginner" }, headers });
+  await page.goto("/app/onboarding");
+  await page.waitForURL("**/app/home");
+  await context.request.delete("/api/v1/session", { headers });
+  await page.goto("/app/onboarding");
+  await page.waitForURL("**/login");
+});
