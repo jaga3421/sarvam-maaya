@@ -51,6 +51,17 @@ describe("SetRequest", () => {
     expect(accepts(SetRequest, set)).toBe(true);
     expect(accepts(SetRequest, { ...set, source: "typed", reps: 12, perRep: [], faultyReps: {} })).toBe(true);
   });
+  it("wants one item for each rep of a checked set, or for each second of a hold", () => {
+    const items = (count: number) => Array.from({ length: count }, (_, index) => ({ index, angles: {}, faults: [] }));
+    for (const source of ["camera", "simulated"]) {
+      expect(accepts(SetRequest, { ...set, source, reps: 5, perRep: items(5) })).toBe(true);
+      for (const count of [0, 4, 6, 200]) expect(accepts(SetRequest, { ...set, source, reps: 5, perRep: items(count) })).toBe(false);
+      const hold = { ...set, source, exerciseId: "plank", variant: undefined, reps: undefined, holdSeconds: 15.4, faultyReps: {} };
+      expect(accepts(SetRequest, { ...hold, perRep: items(15) })).toBe(true);
+      expect(accepts(SetRequest, { ...hold, perRep: items(16) })).toBe(false);
+      expect(accepts(SetRequest, { ...hold, holdSeconds: 240, perRep: items(200) })).toBe(true);
+    }
+  });
   it.each<[string, object]>([
     ["an end before the start", { endedAt: set.startedAt }], ["fewer details than reps", { reps: 2 }],
     ["a fault of another move", { exerciseId: "curl", variant: undefined }], ["an unknown move", { exerciseId: "burpee" }],

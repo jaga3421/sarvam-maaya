@@ -21,7 +21,7 @@ const ERRORS: Record<ErrorCode, [status: number, message: string, retryable?: tr
   UNSUPPORTED_MEDIA: [415, "We cannot read that kind of audio."],
   TIME_PAST: [422, "That time has already passed."],
   TIME_RANGE: [422, "Choose a time between 5 minutes and 18 hours from now."],
-  RATE_LIMITED: [429, "Too many tries. Wait a minute.", true],
+  RATE_LIMITED: [429, "Too many tries. Try again in a few minutes.", true],
   UPSTREAM: [502, "The coach's voice service did not answer.", true],
   INTERNAL: [500, "Something went wrong on our side.", true],
 };

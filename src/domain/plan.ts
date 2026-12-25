@@ -6,7 +6,7 @@ import type { Exercise } from './library/types';
 import { LIMITS } from './limits';
 import { targetFromLogs } from './targets';
 import { addDays, localDate, toInstant, weekday } from './time';
-import { assertWorkoutTransition } from './transitions';
+import { assertDayHasCome, assertWorkoutTransition } from './transitions';
 import type {
   Call, Equipment, Goal, Id, LocalDate, PlannedMove, Profile, PushUpVariant, UserDoc, Workout, WorkoutType,
 } from './types';
@@ -148,11 +148,12 @@ export function changeType(doc: UserDoc, { workoutId, type }: { workoutId: Id; t
 }
 
 /** Opens a workout for training. Opening it again changes nothing. */
-export function startWorkout(doc: UserDoc, { workoutId, virtualPt }: { workoutId: Id; virtualPt: boolean }): UserDoc {
+export function startWorkout(doc: UserDoc, ctx: Ctx, { workoutId, virtualPt }: { workoutId: Id; virtualPt: boolean }): UserDoc {
   const workout = doc.workouts.find((item) => item.id === workoutId);
   if (!workout) throw new DomainError('NOT_FOUND');
   if (workout.state === 'in_progress') return doc;
   assertWorkoutTransition(workout.state, 'in_progress');
+  assertDayHasCome(doc, workout, ctx.now);
   const started: Workout = { ...workout, state: 'in_progress', virtualPt };
   return { ...doc, workouts: doc.workouts.map((item) => item === workout ? started : item) };
 }

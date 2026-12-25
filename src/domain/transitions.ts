@@ -1,5 +1,6 @@
 import { DomainError } from './errors';
-import type { Call, CallState, MistakeState, WorkoutState } from './types';
+import { localDate } from './time';
+import type { Call, CallState, Instant, MistakeState, UserDoc, Workout, WorkoutState } from './types';
 
 export const CALL_TRANSITIONS: Record<CallState, readonly CallState[]> = {
   scheduled: ['ringing', 'moved', 'cancelled', 'missed'],
@@ -38,6 +39,11 @@ export function assertCallTransition(call: Pick<Call, 'state' | 'kind'>, to: Cal
 /** Throws WORKOUT_CLOSED unless a workout may go from one state to the other. */
 export function assertWorkoutTransition(from: WorkoutState, to: WorkoutState): void {
   if (!WORKOUT_TRANSITIONS[from].includes(to)) throw new DomainError('WORKOUT_CLOSED', { from, to });
+}
+
+/** Throws INVALID_INPUT for a workout of a later day. It cannot be started, given a set or logged yet. */
+export function assertDayHasCome({ profile }: UserDoc, workout: Workout, now: Instant): void {
+  if (profile && workout.date > localDate(now, profile.timeZone)) throw new DomainError('INVALID_INPUT', { fields: ['date'] });
 }
 
 /** No user action can cause a wrong mistake transition, so it is a fault in our code: INTERNAL. */

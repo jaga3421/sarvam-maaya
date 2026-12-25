@@ -3,10 +3,10 @@ import type { BodyArea } from './types';
 // When unsure, ask: a needless question is better than a missed report. So words match with any ending and in
 // joined spellings, and unrelated words are left out by name. A speaker must check the Tamil and Hindi parts.
 
-/** Latin letters: `(?<![a-z])` is the start of a word and `[a-z]*` any ending. */
+/** Latin letters: `(?<![a-z])` is the start of a word. Without it the word may be joined to one before it. */
 const PAIN = [
-  /(?<![a-z])pain(?!t)[a-z]*/,                     // not paint, painting
-  /(?<![a-z])(?:hurt|injur)[a-z]*/,
+  /(?<!(?<![a-z])s|cam)pain(?!t)/,                 // kneepain; not paint, painting, Spain or campaign
+  /(?<!yog)hurt|injur/,                            // not yoghurt
   /vali(?:k|ch)[a-z]*/,                            // valikkudhu, valichudhu
   /(?<!deepa|dipa)vali(?:ya+)?(?![a-z])/,          // nenjuvali, not the festival Deepavali
   /(?<!stan)dard(?![a-z])/,                        // kamardard, not standard
@@ -25,13 +25,19 @@ const URGENT = [
   /(?<![a-z])(?:faint|dizz|breathless|mayakk?am|chakk?ar)[a-z]*/,
   /(?<![a-z])(?:can ?not|can'?t|could ?not|couldn'?t|unable to|not able to|trouble|difficulty|hard to|struggl[a-z]*)(?![a-z]).{0,25}breath/,
   /(?<![a-z])(?:short|shortness|out) of breath/,
+  // Chest tightness or pressure. Only small words may stand between, so "chest up, core tight" stays quiet.
+  /(?<![a-z])chest ?(?:(?:is|was|feels?|felt|feeling|gets?|got|getting|has|had|a|bit|little|some|very|so|really|too) ){0,4}(?:tight|pressure)/,
+  /(?<![a-z])(?:tight(?:ness|ening)?|pressure) (?:(?:in|on|across|around|over|of|my|the) ){0,3}chest(?! ?press(?!ure))/,
+  /(?<![a-z])breath(?:ing|e)? ?(?:(?:is|was|feels?|felt|gets?|got|became|very|so|really|a|bit) ){0,3}(?:trouble|difficult|problem|issue)/,
+  /(?<![a-z])(?:pass|black)(?:ed|es|ing)?[ -]?out(?![a-z])/,
+  /स(?:ाँ|ां)स.{0,25}(?:नही|तकलीफ|दिक्कत|परेशानी|मुश्किल|फूल)/, /(?<![a-z])saa?ns.{0,25}(?:nahi|takleef|dikkat)/,
   /மயக்க/, /மூச்ச/, /चक्कर/,
 ];
 
 const AREAS: [BodyArea, RegExp][] = [
   ['neck', /(?<![a-z])neck/], ['shoulder', /(?<![a-z])shoulder/], ['elbow', /(?<![a-z])elbow/], ['wrist', /(?<![a-z])wrist/],
-  ['hip', /(?<![a-z])hips?(?![a-z])/], ['knee', /(?<![a-z])knee/], ['ankle', /(?<![a-z])ankle/],
-  ['back', /(?<![a-z])back(?![a-z])/],             // last, because "back" is also an ordinary word
+  ['hip', /(?<![a-z])hips?(?=pain|hurt|(?![a-z]))/], ['knee', /(?<![a-z])knee/], ['ankle', /(?<![a-z])ankle/],
+  ['back', /(?<![a-z])(?:lower|upper)?back(?=pain|hurt|(?![a-z]))/],   // last, because "back" is also an ordinary word
 ];
 
 /** A guess to fill in the pain question, or null. A hit never acts by itself. */
