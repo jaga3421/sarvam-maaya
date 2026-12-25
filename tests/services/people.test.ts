@@ -21,7 +21,7 @@ let deps: Deps;
 beforeEach(() => {
   now = MORNING;
   store = memoryUserStore();
-  deps = { store, clock: () => now, ids: () => randomUUID(), people: buildPersona };
+  deps = { store, clock: () => now, ids: () => randomUUID(), people: buildPersona, push: { send: async () => 201 }, appOrigin: "https://maaya.test" };
 });
 
 async function enter(persona: PersonaId = "sample_beginner"): Promise<Actor> {
