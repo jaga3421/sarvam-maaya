@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Sheet } from "@/components/ui/Sheet";
 import type { CreateCall, HomeView } from "@/contracts/calls";
+import type { Id } from "@/domain/types";
 import { api, ApiError } from "../api";
 import { CallsConsent } from "../consent/CallsConsent";
 import { Notifications } from "../push/Notifications";
@@ -16,23 +17,37 @@ const LATER: { delay: Delay; text: string }[] = [
   { delay: 20, text: "Ring me in 20 seconds" }, { delay: 60, text: "In 1 minute" }, { delay: 120, text: "In 2 minutes" },
 ];
 const LOOK_EVERY_MS = 1_000;
+/** Before its time, how often the countdown asks whether the call still stands. */
+const CHECK_EVERY_SECONDS = 3;
 /** A ring that got lost starts 15 seconds late, when a page asks for it. */
 const GIVE_UP_AFTER_SECONDS = 25;
+const NOT_RINGING = "The coach is not ringing now. You can call again.";
+const CALLED_OFF = "Your plan changed, so the coach will not ring now.";
 
 export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => void }) {
   const [asking, setAsking] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [ringsAt, setRingsAt] = useState<number | null>(null);
+  const [coming, setComing] = useState<{ callId: Id; ringsAt: number } | null>(null);
+  // Once it rings, the countdown has done its work, also when the page saw the ring first.
+  if (coming && home.activeCall) setComing(null);
+
+  // The tapped button is often gone afterwards. Then the keyboard goes on in this section.
+  const section = useRef<HTMLElement>(null);
+  const wasUsed = useRef(false);
+  useEffect(() => {
+    if (wasUsed.current && document.activeElement === document.body) section.current?.focus({ preventScroll: true });
+  }, [home.callsConsent, home.activeCall, coming, busy]);
 
   const call = async (delaySeconds: Delay) => {
+    wasUsed.current = true;
     setChoosing(false);
     setBusy(true);
     setProblem(null);
     try {
-      await api.createCall({ kind: "pre_workout", delaySeconds });
-      setRingsAt(Date.now() + delaySeconds * 1000);
+      const { call: made } = await api.createCall({ kind: "pre_workout", delaySeconds });
+      setComing({ callId: made.id, ringsAt: Date.now() + delaySeconds * 1000 });
     } catch (error) {
       setProblem(problemOf(error));
       // Another page may have changed something, such as the consent.
@@ -44,12 +59,13 @@ export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => 
   if (!home.next) return null;
   if (!home.callsConsent) {
     return (
-      <section className={styles.coach}>
+      <section ref={section} tabIndex={-1} className={styles.coach}>
         <Button onClick={() => setAsking(true)}>Let the coach call you</Button>
         <CallsConsent
           open={asking}
           onClose={() => setAsking(false)}
           onAnswer={(granted) => {
+            wasUsed.current = true;
             setAsking(false);
             if (granted) onChange();
           }}
@@ -59,18 +75,20 @@ export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => 
   }
 
   return (
-    <section className={styles.coach}>
-      {ringsAt !== null && !home.activeCall ? (
+    <section ref={section} tabIndex={-1} className={styles.coach}>
+      {coming ? (
         <Countdown
-          ringsAt={ringsAt}
+          key={coming.callId}
+          {...coming}
           canLock={home.pushReady}
           onRing={() => {
-            setRingsAt(null);
+            setComing(null);
             onChange();
           }}
-          onLost={() => {
-            setRingsAt(null);
-            setProblem({ message: "The coach is not ringing now. You can call again.", retryable: false });
+          onLost={(message) => {
+            setComing(null);
+            setProblem({ message, retryable: false });
+            onChange();
           }}
         />
       ) : (
@@ -89,20 +107,32 @@ export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => 
   );
 }
 
-interface CountdownProps { ringsAt: number; canLock: boolean; onRing: () => void; onLost: () => void }
+interface CountdownProps { callId: Id; ringsAt: number; canLock: boolean; onRing: () => void; onLost: (message: string) => void }
 
-function Countdown({ ringsAt, canLock, onRing, onLost }: CountdownProps) {
+/** Whether the call will not ring any more. Without an answer from the server it may still do so. */
+async function isCalledOff(callId: Id): Promise<boolean> {
+  try {
+    return !["scheduled", "ringing", "in_call"].includes((await api.getCall(callId)).call.state);
+  } catch (error) {
+    return error instanceof ApiError && error.code === "NOT_FOUND";
+  }
+}
+
+function Countdown({ callId, ringsAt, canLock, onRing, onLost }: CountdownProps) {
   const [left, setLeft] = useState(() => Math.ceil((ringsAt - Date.now()) / 1000));
   const [total] = useState(left);
 
   const look = useEffectEvent(async (isShown: () => boolean) => {
     const seconds = Math.ceil((ringsAt - Date.now()) / 1000);
     setLeft(seconds);
-    if (seconds > 0) return;
+    if (seconds > 0 && seconds % CHECK_EVERY_SECONDS !== 0) return;
     const reply = await api.getActiveCall().catch(() => null);
     if (!isShown()) return;
-    if (reply?.call) onRing();
-    else if (seconds < -GIVE_UP_AFTER_SECONDS) onLost();
+    if (reply?.call) return onRing();
+    const isOff = await isCalledOff(callId);
+    if (!isShown()) return;
+    if (isOff) onLost(CALLED_OFF);
+    else if (seconds < -GIVE_UP_AFTER_SECONDS) onLost(NOT_RINGING);
   });
   useEffect(() => {
     let isShown = true;

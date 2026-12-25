@@ -1,9 +1,11 @@
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { HomeView } from "@/contracts/calls";
 import { api, ApiError } from "../api";
 
 const REFRESH_MS = 60_000;
+/** A ring lasts 60 seconds, and without notifications this page is the only one to show it. */
+const RING_LOOK_MS = 4_000;
 
 export interface Problem { message: string; retryable: boolean }
 
@@ -67,6 +69,25 @@ export function useHome() {
       window.removeEventListener("online", again);
     };
   }, [refresh]);
+
+  const isLooking = useRef(false);
+  const lookForRing = useEffectEvent(async () => {
+    if (isLooking.current || document.visibilityState !== "visible" || !navigator.onLine) return;
+    isLooking.current = true;
+    try {
+      const { call } = await api.getActiveCall();
+      if (call?.id !== home?.activeCall?.id || call?.state !== home?.activeCall?.state) await refresh();
+    } catch {
+      // The next look is a few seconds away.
+    }
+    isLooking.current = false;
+  });
+  const mayRing = home?.callsConsent === true;
+  useEffect(() => {
+    if (!mayRing) return;
+    const timer = setInterval(() => void lookForRing(), RING_LOOK_MS);
+    return () => clearInterval(timer);
+  }, [mayRing]);
 
   // A ring ends between two refreshes.
   const { activeCall, serverNow } = home ?? {};

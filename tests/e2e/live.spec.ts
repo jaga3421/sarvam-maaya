@@ -366,3 +366,53 @@ test("fits the screen at twice the text size", async ({ page }) => {
   expect(await fits()).toBe(true);
   await shot(page, "200-call");
 });
+
+test("the sheets of a call stay while they save", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/app/live?call=${await ring(page)}`);
+  await button(page, "Answer").click();
+  let fail = () => {};
+  const hold = async (path: string) => {
+    const held = new Promise<void>((resolve) => (fail = resolve));
+    await page.route(path, async (route) => {
+      await held;
+      await route.abort();
+    }, { times: 1 });
+  };
+  const dialog = page.getByRole("dialog");
+  await button(page, "Later today").click({ timeout: 30_000 });
+  await hold("**/decision");
+  await dialog.getByLabel("New time today").fill("23:55");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeDisabled();
+  fail();
+  await expect(dialog.getByText("We could not connect.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await button(page, "Something hurts").click();
+  await hold("**/api/v1/pain");
+  await dialog.getByRole("radio", { name: "Knee" }).check();
+  await dialog.getByRole("radio", { name: "No", exact: true }).check();
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeDisabled();
+  fail();
+  await expect(heading(page, "Take care of it")).toBeVisible();
+});
+
+test("a long name stays on the call screen", async ({ page }) => {
+  await signIn(page);
+  await noSound(page);
+  await page.route("**/answer", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replaceAll("Hi Asha", `Hi ${"m".repeat(40)}`) });
+  });
+  await page.goto(`/app/live?call=${await ring(page)}`);
+  await button(page, "Answer").click();
+  await expect(page.getByText("m".repeat(40))).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await page.locator("main").evaluate((main) => main.scrollWidth <= main.clientWidth)).toBe(true);
+  await shot(page, "name");
+});

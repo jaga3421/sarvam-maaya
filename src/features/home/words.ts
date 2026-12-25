@@ -40,8 +40,9 @@ export function untilStart({ next, serverNow, timeZone }: HomeView): string | nu
 }
 
 /** What to say about today when the next workout is on another day. */
-export function aboutToday({ next, week, serverNow, timeZone }: HomeView): string | null {
+export function aboutToday({ next, week, serverNow, timeZone, restUntil }: HomeView): string | null {
   const today = dayOf(serverNow, timeZone);
+  if (next && restUntil) return `You are resting until ${restUntil}.`;
   if (!next || next.date === today) return null;
   const mark = week.days.find((day) => day.date === today)?.mark;
   if (mark === "done") return "Today’s workout is done. Nice work.";
@@ -49,13 +50,18 @@ export function aboutToday({ next, week, serverNow, timeZone }: HomeView): strin
   return mark === "rest" ? "Today is a rest day." : null;
 }
 
+/** Why there is no workout at all. */
+export const aboutNothing = ({ restUntil, hasInjury }: HomeView): string =>
+  restUntil ? `You are resting until ${restUntil}.` : hasInjury ? "Rest until your injury is cleared." : "Nothing planned for the next days.";
+
 export const MARK_NAMES: Record<DayMark, string> = {
   done: "done", skipped: "skipped", planned: "planned", rest: "rest day", none: "nothing planned",
 };
 
 /** The answer to a changed time, with the workout that had to make room. */
-export function sayMoved({ startAt, when, shifted }: DecisionResult, timeZone: string): string {
+export function sayMoved({ startAt, when, shifted, dropped }: DecisionResult, timeZone: string): string {
   const moved = `Your workout is now ${when}.`;
+  if (dropped) return `${moved} No other day was free for ${weekdayOf(dayOf(startAt, timeZone))}’s workout, so that one is skipped.`;
   if (!shifted) return moved;
   const [day] = shifted.when.split(" at ");
   return `${moved} ${weekdayOf(dayOf(startAt, timeZone))}’s workout moved to ${day}.`;

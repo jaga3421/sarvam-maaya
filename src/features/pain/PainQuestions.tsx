@@ -3,6 +3,7 @@
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ChipGroup } from "@/components/ui/ChipGroup";
+import { useKeepSheetOpen } from "@/components/ui/Sheet";
 import type { BodyArea } from "@/domain/types";
 import styles from "./pain.module.css";
 
@@ -21,6 +22,7 @@ export function PainQuestions({ onReport }: { onReport: (pain: Pain) => Promise<
   const [urgent, setUrgent] = useState<"yes" | "no" | null>(null);
   const [isAsked, setAsked] = useState(false);
   const [isBusy, setBusy] = useState(false);
+  useKeepSheetOpen(isBusy);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();

@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { TimeField } from "@/components/ui/Field";
+import { useKeepSheetOpen } from "@/components/ui/Sheet";
 import type { Decision } from "@/domain/schedule";
 import type { Id } from "@/domain/types";
 import { api, ApiError } from "../api";
@@ -16,6 +17,7 @@ export function PickTime({ workoutId, onSaved }: { workoutId: Id; onSaved: (deci
   const [isMissing, setMissing] = useState(false);
   const [saving, setSaving] = useState<"time" | "offer" | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
+  useKeepSheetOpen(saving !== null);
   const [offer, setOffer] = useState<{ label: string; decision: Decision } | null>(null);
 
   const save = async (decision: Decision, from: "time" | "offer") => {
@@ -53,7 +55,7 @@ export function PickTime({ workoutId, onSaved }: { workoutId: Id; onSaved: (deci
       />
       {problem && <ErrorNote error={problem} />}
       {offer && (
-        <Button busy={saving === "offer"} busyText="Saving…" disabled={saving !== null} onClick={() => void save(offer.decision, "offer")}>
+        <Button autoFocus busy={saving === "offer"} busyText="Saving…" disabled={saving !== null} onClick={() => void save(offer.decision, "offer")}>
           {offer.label}
         </Button>
       )}

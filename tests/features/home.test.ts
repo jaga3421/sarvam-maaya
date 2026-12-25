@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { HomeView, WorkoutCard } from "@/contracts/calls";
 import type { DayMark } from "@/domain/progress";
-import { aboutToday, dayOf, readSuggestion, sayMoved, shortDay, splitWhen, timeOf, untilStart } from "@/features/home/words";
+import { aboutNothing, aboutToday, dayOf, readSuggestion, sayMoved, shortDay, splitWhen, timeOf, untilStart } from "@/features/home/words";
 
 const TZ = "Asia/Kolkata";
 const workout: WorkoutCard = {
@@ -11,7 +11,7 @@ function home(serverNow: string, next: Partial<WorkoutCard> | null = {}, mark: D
   return {
     serverNow, timeZone: TZ, displayName: "Asha", demo: true, next: next && { ...workout, ...next }, upcoming: [],
     streak: { current: 0, best: 0 }, week: { done: 0, goal: 4, days: [{ date: "2026-12-26", mark }] },
-    insight: { text: "", trend: "none" }, activeCall: null, pushReady: false, callsConsent: false,
+    insight: { text: "", trend: "none" }, restUntil: null, hasInjury: false, missedCall: null, activeCall: null, pushReady: false, callsConsent: false,
   };
 }
 
@@ -43,11 +43,23 @@ it("explains today when the next workout is on another day", () => {
   expect(aboutToday(home(now, null, "done"))).toBeNull();
 });
 
+it("says why nothing is planned, and rest after an urgent report before all else", () => {
+  const empty = home("2026-12-26T10:10:00.000Z", null);
+  const restUntil = "tomorrow at 3:00 PM";
+  expect(aboutNothing(empty)).toBe("Nothing planned for the next days.");
+  expect(aboutNothing({ ...empty, hasInjury: true })).toBe("Rest until your injury is cleared.");
+  expect(aboutNothing({ ...empty, hasInjury: true, restUntil })).toBe("You are resting until tomorrow at 3:00 PM.");
+  expect(aboutToday({ ...home(empty.serverNow, { date: "2026-12-28" }, "skipped"), restUntil })).toBe("You are resting until tomorrow at 3:00 PM.");
+});
+
 it("says which workout made room, by the day it was on", () => {
   const result = { workoutId: "w", state: "planned" as const, startAt: "2026-12-29T13:30:00.000Z", when: "tomorrow at 7:00 PM" };
   expect(sayMoved(result, TZ)).toBe("Your workout is now tomorrow at 7:00 PM.");
   expect(sayMoved({ ...result, shifted: { workoutId: "x", when: "Monday 4 January at 7:00 PM" } }, TZ)).toBe(
     "Your workout is now tomorrow at 7:00 PM. Tuesday’s workout moved to Monday 4 January.",
+  );
+  expect(sayMoved({ ...result, dropped: { workoutId: "x", when: "tomorrow at 6:00 PM" } }, TZ)).toBe(
+    "Your workout is now tomorrow at 7:00 PM. No other day was free for Tuesday’s workout, so that one is skipped.",
   );
 });
 

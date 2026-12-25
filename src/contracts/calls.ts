@@ -32,6 +32,10 @@ export interface HomeView {
   streak: { current: number; best: number };
   week: { done: number; goal: number; days: { date: LocalDate; mark: DayMark }[] };
   insight: { text: string; trend: MistakeState | "none" };
+  /** The end of the 24 hours of rest after an urgent report, such as "tomorrow at 3:00 PM". */
+  restUntil: string | null; hasInjury: boolean;
+  /** When the last ring went unanswered, such as "today at 7:05 PM". Only today, and only while it still matters. */
+  missedCall: string | null;
   activeCall: CallCard | null; pushReady: boolean; callsConsent: boolean;
 }
 export interface LiveView { call: CallCard | null; workout: WorkoutView | null; show: "incoming" | "call" | "workout" | "idle" }
