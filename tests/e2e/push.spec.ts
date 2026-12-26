@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type BrowserContext, expect, type Page, test } from "./test";
+import { type BrowserContext, expect, type Page, SESSION, SUPABASE, test } from "./test";
 
 // No push service takes part: the browser's own subscription is replaced by a made-up one, and a test that saves it
 // on the server never lets the server ring. So nothing leaves this machine.
@@ -174,7 +174,10 @@ for (const [name, isLost] of [["", false], [", also when the server cannot be to
     }
     await page.getByRole("button", { name: /Start fresh/ }).click();
     await expect(page).toHaveURL(/\/app\/onboarding$/);
-    await expect.poll(() => seen.slice(3)).toEqual(["POST /session", "POST /devices"]);
+    await expect.poll(() => seen.slice(3)).toEqual([
+      // With Supabase the first one is refused, and the browser signs in there.
+      ...(SUPABASE ? ["POST /session"] : []), "POST /session", "POST /devices",
+    ]);
   });
 }
 
@@ -267,6 +270,8 @@ test("choosing another person in a second tab gives up the address of the first"
   await second.goto("/login");
   const ashas = await ashaRegisters(page);
   const ravis = addresses(second);
+  // With Supabase a session stays with its first person, so that one leaves first, as "Switch person" does it.
+  if (SUPABASE) await context.clearCookies({ name: SESSION });
   await choose(second, /Ravi/);
   await expect(second.getByText("Hi Ravi")).toBeVisible();
   await expect.poll(() => ravis.length).toBeGreaterThan(0);
@@ -278,7 +283,7 @@ test("so does choosing another person after the session ended, also when the ser
   await invite(context);
   await fakePush(context, "granted", "granted");
   const ashas = await ashaRegisters(page);
-  await context.clearCookies({ name: "maaya_session" });
+  await context.clearCookies({ name: SESSION });
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page).toHaveURL(/\/login$/);
   const ravis = addresses(page);

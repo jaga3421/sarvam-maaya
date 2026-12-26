@@ -20,7 +20,7 @@ export function SignedIn({ owner, children }: { owner: string | null; children: 
       {isOther && (
         <div role="alert" className={styles.notice}>
           <Banner tone="warn">
-            <p>Somebody else is signed in on this device now. This page is still about the person before, and it saves nothing more. What you typed stays here until you load again.</p>
+            <p>Somebody else is signed in on this device now. This page saves nothing more. What you typed stays until you load again.</p>
             <LoadAgain />
           </Banner>
         </div>

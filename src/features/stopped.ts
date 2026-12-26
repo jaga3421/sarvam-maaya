@@ -3,7 +3,7 @@ import type { HomeView } from "@/contracts/calls";
 import type { Id, Instant } from "@/domain/types";
 import { api } from "./api";
 import { post } from "./outbox";
-import { mayBePerson, reopenUnsaved, STOPPED } from "./person";
+import { markDropped, mayBePerson, reopenUnsaved, STOPPED } from "./person";
 
 // Workouts that were stopped here and that the server may not know about yet. The browser keeps only which ones, and
 // since when the person must rest, and never why. Until the server has closed such a workout, no page may offer it or ring for it.
@@ -66,8 +66,9 @@ export function sendStop(owner: string, workoutId: Id, restFrom?: Instant, onSav
     },
     onLost(error) {
       // The same person may sign in again, and then the next page sends it.
-      if (error?.code === "NOT_SIGNED_IN") sending.delete(workoutId);
-      else settle();
+      if (error?.code === "NOT_SIGNED_IN") return void sending.delete(workoutId);
+      if (error?.code === "OTHER_PERSON" && readKept().some((item) => item.workoutId === workoutId)) markDropped();
+      settle();
     },
   }, { isAlone: true });
 }

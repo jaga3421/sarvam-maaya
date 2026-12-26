@@ -272,6 +272,8 @@ test.describe("delete my data", () => {
     await word(page).fill("DELETE");
     const post = (path: string, data: unknown) => page.context().request.post(`/api/v1${path}`, { data, headers: origin() });
     const { call } = await (await post("/calls", { kind: "pre_workout", delaySeconds: 0 })).json();
+    // It rings only after that answer, and nobody can take a call before.
+    await expect.poll(async () => (await homeOf(page)).activeCall?.state).toBe("ringing");
     expect((await post(`/calls/${call.id}/answer`, { mic: "denied" })).ok()).toBe(true);
     await erase(page);
     await expect(question(page).getByText("You are in a call. End it first.")).toBeVisible();

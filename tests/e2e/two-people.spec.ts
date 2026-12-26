@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type BrowserContext, expect, type Page, test } from "./test";
+import { type BrowserContext, expect, type Page, SESSION, test } from "./test";
 import type { HomeView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
 
@@ -16,7 +16,7 @@ async function send(page: Page, path: string, data: unknown): Promise<void> {
 const read = async <T>(page: Page, path: string): Promise<T> => (await page.context().request.get(`/api/v1${path}`)).json() as Promise<T>;
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const sheet = (page: Page) => page.getByRole("dialog");
-const notice = (page: Page) => page.getByText("Somebody else is signed in on this device now. This page is still about the person before");
+const notice = (page: Page) => page.getByText("Somebody else is signed in on this device now. This page saves nothing more.");
 const calls = (page: Page) => page.getByRole("switch", { name: "The coach may call me" });
 async function shot(page: Page, name: string) {
   if (!process.env.SHOTS) return;
@@ -100,6 +100,39 @@ test("home of the person before says it by itself, and never shows the plan of t
   await button(page, "Load again").click();
   await expect(page.getByText("Hi Ravi")).toBeVisible();
   await expect(notice(page)).toBeHidden();
+});
+
+test("a report that comes late is dropped unread, and the next person learns only that something was not saved", async ({ page, context }) => {
+  await openAsAsha(page, "/app/settings");
+  // The report waits until the person has changed. The mark that other tabs read is still the one of Asha.
+  let letGo = () => {};
+  const isChanged = new Promise<void>((resolve) => { letGo = resolve; });
+  const answers: number[] = [];
+  page.on("response", (response) => void (/\/(pain|decision)$/.test(response.url()) && answers.push(response.status())));
+  await page.route("**/api/v1/pain", async (route) => {
+    await isChanged;
+    // Chrome has added the cookies of Asha already, and the browser has the ones of Ravi by now.
+    const cookie = (await context.cookies()).map(({ name, value }) => `${name}=${value}`).join("; ");
+    await route.continue({ headers: { ...route.request().headers(), cookie } });
+  });
+  await button(page, "Add").click();
+  await sheet(page).getByRole("radio", { name: "Knee" }).check();
+  await sheet(page).getByRole("radio", { name: "No", exact: true }).check();
+  await sheet(page).getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Take care of it" })).toBeVisible({ timeout: 15_000 });
+  await context.clearCookies({ name: SESSION });
+  await send(page, "/session", { persona: "not_a_beginner" });
+  letGo();
+  await expect.poll(() => answers).toEqual([403]);
+  await expect(page.getByText("Get help")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/knee/);
+
+  await page.goto("/app/home");
+  await expect(page.getByText("Hi Ravi")).toBeVisible();
+  await expect(page.getByText(/^A report made on this phone before was not saved/)).toBeVisible();
+  await page.waitForTimeout(4_000);
+  expect(answers).toEqual([403]);
+  expect((await read<ProfileView>(page, "/profile")).profile!.injuries.filter(({ area }) => area === "knee")).toEqual([]);
 });
 
 test("a change of the person in one tab saves for the new one at once", async ({ page }) => {
