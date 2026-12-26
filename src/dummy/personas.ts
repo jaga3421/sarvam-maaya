@@ -48,20 +48,18 @@ export function buildPersona(id: PersonaId, ctx: Ctx): UserDoc {
 
   const { person, heightCm, weightKg, days, hasShallowPushUps } = SAMPLES[id];
   const today = localDate(ctx.now, TIME_ZONE);
-  const clock = localTime(ctx.now, TIME_ZONE);
-  const base = clock >= '22:00' ? addDays(today, 1) : today;
   const profile: Profile = {
     displayName: '', timeZone: TIME_ZONE, language: { code: 'en', mix: false }, experience: 'new',
-    equipment: ['mat', 'dumbbells'], workoutTime: WORKOUT_TIME, callTime: '08:00', restDays: [weekday(addDays(base, 3))],
+    equipment: ['mat', 'dumbbells'], workoutTime: WORKOUT_TIME, callTime: '08:00', restDays: [weekday(addDays(today, 3))],
     weeklyGoal: 4, goals: ['strength'], injuries: [], food: 'none', reminderMinutes: 30,
-    measurements: [{ date: addDays(base, -7), heightCm, weightKg }], adultConfirmed: true, ...person,
+    measurements: [{ date: addDays(today, -7), heightCm, weightKg }], adultConfirmed: true, ...person,
   };
 
   let doc: UserDoc = { ...empty, kind: 'sample', profile };
   const newestPushUps = days.filter(([, type, end]) => type === 'calisthenics' && end === 'done').at(-1);
   for (const day of days) {
     const [daysBefore, type, end] = day;
-    const workout = newWorkout(ctx, doc, profile, addDays(base, -daysBefore), type);
+    const workout = newWorkout(ctx, doc, profile, addDays(today, -daysBefore), type);
     if (hasShallowPushUps && day === newestPushUps) {
       workout.items = workout.items.map((item) => item.exerciseId === 'push_up' ? { ...item, sets: 2, reps: 10 } : item);
       doc = finish(recordSet(add(doc, workout), ctx, shallowPushUps(ctx, workout)), ctx, workout);
@@ -72,12 +70,15 @@ export function buildPersona(id: PersonaId, ctx: Ctx): UserDoc {
     }
   }
 
-  // In the evening it starts an hour from now, so that "today at …" can still be tried.
-  const isEvening = base === today && clock >= '18:00';
-  const startAt = isEvening ? roundUp(addMinutes(ctx.now, 60), 5) : undefined;
-  const planned = fillPlan(add(doc, newWorkout(ctx, doc, profile, base, 'calisthenics', startAt)), ctx);
+  // In the evening it starts an hour from now, so that "today at …" can still be tried. It stays today until midnight,
+  // because only a workout of today can be done now, and the call after a workout belongs to one of today.
+  const inAnHour = roundUp(addMinutes(ctx.now, 60), 5);
+  const lastMinute = toInstant(today, '23:59', TIME_ZONE);
+  const isEvening = localTime(ctx.now, TIME_ZONE) >= '18:00';
+  const startAt = isEvening ? (inAnHour < lastMinute ? inAnHour : lastMinute) : undefined;
+  const planned = fillPlan(add(doc, newWorkout(ctx, doc, profile, today, 'calisthenics', startAt)), ctx);
   // Today always has push-ups, whatever the week says, so tomorrow must not be a second strength day beside it.
-  const tomorrow = planned.workouts.find(({ date }) => date === addDays(base, 1));
+  const tomorrow = planned.workouts.find(({ date }) => date === addDays(today, 1));
   return tomorrow ? changeType(planned, { workoutId: tomorrow.id, type: 'yoga' }) : planned;
 }
 
