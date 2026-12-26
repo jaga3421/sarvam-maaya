@@ -112,7 +112,7 @@ test("goes through sets with a few words, and takes a done back", async ({ page 
   await expect(button(page, "Set 2 done")).toBeVisible();
   // Buttons work as before.
   await button(page, "Set 2 done").click();
-  await expect(button(page, "Take back set 2")).toBeVisible();
+  await expect(button(page, `Take back set 2 of ${first.name}`)).toBeVisible();
 });
 
 test("a hold starts with next, and stop ends it at once and not the workout", async ({ page }) => {
@@ -212,7 +212,8 @@ test("a third piece waits for its turn, and stop in it still acts", async ({ pag
   await page.waitForTimeout(1_300);
   expect(asked).toBe(2);
   answer();
-  await expect(heading(page, "How did it go?")).toBeVisible();
+  // No set was counted, so the log begins with that.
+  await expect(heading(page, "No sets yet")).toBeVisible();
   expect(asked).toBe(3);
 });
 
