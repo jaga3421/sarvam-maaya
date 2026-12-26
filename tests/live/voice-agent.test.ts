@@ -52,8 +52,10 @@ class FakeAgent {
     // Not awaited, like the SDK, so a refusal is told to nobody.
     void this.options.audioInterface.start(null);
   }
-  connect() {
+  connect({ isSilent = false } = {}) {
     this.options.stateCallback("connected");
+    // The greeting begins at once.
+    if (!isSilent) void this.options.audioInterface.output(new Uint8Array(2), 16000);
     this.options.stateCallback("listening");
   }
   close(initiatedBy: string, reason = "connection_lost") {
@@ -270,6 +272,39 @@ it.each([[429, "limit"], [401, "auth"], [403, "auth"], [404, "network"], [502, "
 it("a line that closes before the call is connected is a failed start", async () => {
   const { on, outcome, agent } = await begin();
   agent.close("network");
+  await settle();
+  expect(outcome).toHaveBeenCalledExactlyOnceWith("network");
+  expect(on.ended).not.toHaveBeenCalled();
+});
+
+it("counts only once the coach speaks, and gives up on one who stays silent for 8 seconds", async () => {
+  const { on, outcome, agent } = await begin();
+  await vi.advanceTimersByTimeAsync(9_000);
+  agent.connect({ isSilent: true });
+  await agent.options.transcriptCallback({ role: "user", content: "Hello?" });
+  await vi.advanceTimersByTimeAsync(7_999);
+  expect(on.connected).not.toHaveBeenCalled();
+  expect(outcome).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(outcome).toHaveBeenCalledExactlyOnceWith("timeout");
+  expect(agent.isLineOpen).toBe(false);
+  expect(agent.options.audioInterface.isOpen).toBe(false);
+  expect(on.ended).not.toHaveBeenCalled();
+
+  const late = await begin();
+  late.agent.connect({ isSilent: true });
+  await vi.advanceTimersByTimeAsync(7_999);
+  await late.agent.options.transcriptCallback({ role: "bot", content: "Hi Asha" });
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(late.outcome).toHaveBeenCalledExactlyOnceWith("started");
+  expect(late.on.connected).toHaveBeenCalledExactlyOnceWith("interaction-1");
+  expect(late.on.ended).not.toHaveBeenCalled();
+});
+
+it("a coach who hangs up before the first word is a failed start", async () => {
+  const { on, outcome, agent } = await begin();
+  agent.connect({ isSilent: true });
+  agent.close("agent");
   await settle();
   expect(outcome).toHaveBeenCalledExactlyOnceWith("network");
   expect(on.ended).not.toHaveBeenCalled();
