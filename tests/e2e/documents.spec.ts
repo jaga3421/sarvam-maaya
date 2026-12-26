@@ -118,9 +118,73 @@ test("the consent is asked once, and the switch takes it back", async ({ page })
 
   await toggle.click();
   await expect.poll(async () => ((await (await page.request.get("/api/v1/profile")).json()) as ProfileView).consents.documents?.granted).toBe(false);
+  await button(page, "Fill in from a photo").click();
+  await expect(page.getByRole("dialog", { name: "Read it from a photo?" })).toBeVisible();
+});
+
+/** How many pages have left the phone. */
+const sentCount = (page: Page) => page.evaluate(() => (window as unknown as { sent: Blob[] }).sent.length);
+const PDF = { name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") };
+
+test("with the switch turned off beside it, a chosen photo stays on the phone until the answer", async ({ page }) => {
+  await allow(page);
+  await open(page);
+  await choose(page, { name: "a.jpg", mimeType: "image/jpeg", buffer: await phonePhoto(page) });
+  await expect(button(page, "Use this photo")).toBeEnabled();
+  // The change is still on its way when the photo is tapped.
+  await page.route("**/api/v1/consents", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await route.continue();
+  }, { times: 1 });
+  await page.getByLabel(/Read numbers and plans from my photos/).click();
+  await button(page, "Use this photo").click();
+  const sheet = page.getByRole("dialog", { name: "Read it from a photo?" });
+  await expect(sheet).toBeVisible();
+  expect(await sentCount(page)).toBe(0);
+  await sheet.getByRole("button", { name: "I will type it" }).click();
+  await expect(page.getByAltText("The photo you chose")).toBeVisible();
+  expect(await sentCount(page)).toBe(0);
+
+  await button(page, "Use this photo").click();
+  await sheet.getByRole("button", { name: "Use this photo" }).click();
+  await expect(said(page)).toHaveText("Done. Please check what we filled in.");
+  expect(await sentCount(page)).toBe(1);
+});
+
+test("taken back in another tab, or without an answer from the server, nothing is sent", async ({ page, context }) => {
+  await allow(page);
+  await open(page);
+  await choose(page, PDF);
+  const other = await context.newPage();
+  await open(other);
+  const toggle = other.getByLabel(/Read numbers and plans from my photos/);
+  await expect(toggle).toBeChecked();
+  const saved = other.waitForResponse("**/api/v1/consents");
+  await toggle.click();
+  await saved;
+  await button(page, "Use this PDF").click();
+  await expect(page.getByRole("dialog", { name: "Read it from a photo?" })).toBeVisible();
+  expect(await sentCount(page)).toBe(0);
+  await page.keyboard.press("Escape");
+
+  await allow(page);
+  await page.route("**/api/v1/profile", (route) => route.abort());
+  await button(page, "Use this PDF").click();
+  await expect(said(page)).toContainText("We could not connect.");
+  expect(await sentCount(page)).toBe(0);
+});
+
+test("a consent taken back while a page is being read ends the reading, and the next tap asks again", async ({ page }) => {
+  await allow(page);
+  await open(page);
+  let asked = 0;
+  await page.route("**/documents/result", (route) => (++asked === 1 ? route.fulfill({ json: { state: "reading", waitMs: 1_000 } }) : route.continue()));
   await choose(page, { name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") });
   await button(page, "Use this PDF").click();
+  await expect.poll(() => asked).toBe(1);
+  await page.request.post("/api/v1/consents", { data: { kind: "documents", granted: false }, headers: { origin: test.info().project.use.baseURL! } });
   await expect(said(page)).toHaveText("Allow reading from photos first.");
+  expect(asked).toBe(2);
   await button(page, "Fill in from a photo").click();
   await expect(page.getByRole("dialog", { name: "Read it from a photo?" })).toBeVisible();
 });
@@ -183,6 +247,16 @@ test("a photo that this browser cannot open, a page with nothing on it, Stop, an
   before = asked;
   await page.waitForTimeout(1_500);
   expect(asked).toBeLessThanOrEqual(before + 1);
+});
+
+test("a plan has its own button, and nothing there offers to type it", async ({ page }) => {
+  await open(page);
+  await page.getByLabel("My plan", { exact: true }).check();
+  const plan = page.getByRole("region", { name: "Read my plan from a photo" });
+  await plan.getByRole("button", { name: "Read my plan from a photo" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Not now" }).click();
+  await choose(page, { name: "IMG_2.HEIC", mimeType: "image/heic", buffer: Buffer.from("no picture") });
+  await expect(plan.getByRole("status")).toHaveText("We cannot open this photo. Take a new one.");
 });
 
 test("works with the keyboard alone, and fits small screens and large text", async ({ page }) => {

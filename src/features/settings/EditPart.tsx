@@ -6,12 +6,15 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { useKeepSheetOpen } from "@/components/ui/Sheet";
 import type { ProfileSaved } from "@/contracts/profile";
-import type { Profile } from "@/domain/types";
+import type { Measurement, Profile } from "@/domain/types";
 import { api } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { checkStep, type Draft, type Problems } from "../onboarding/draft";
-import { Food, Goals, HowMuch, NameAndLanguage, WhatYouHave, When, YourBody } from "../onboarding/steps";
-import { draftOf, type Part, STEP_OF, withPart } from "./edit";
+import { Food, Goals, HowMuch, NameAndLanguage, WhatYouHave, When } from "../onboarding/steps";
+import { YourBody } from "../onboarding/YourBody";
+import { sayDate } from "../home/words";
+import { draftOf, type Part, replacedBy, STEP_OF, withPart } from "./edit";
+import { sayNumbers } from "./words";
 import styles from "./settings.module.css";
 
 const VIEWS = { name: NameAndLanguage, body: YourBody, food: Food, experience: HowMuch, equipment: WhatYouHave, times: When, goals: Goals };
@@ -24,13 +27,16 @@ export function EditPart({ part, profile, onSaved }: Props) {
   const [problems, setProblems] = useState<Problems>({});
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  /** The numbers that the date from a page already has. */
+  const [old, setOld] = useState<Measurement | null>(null);
   const form = useRef<HTMLFormElement>(null);
   useKeepSheetOpen(isBusy);
   const View = VIEWS[part];
 
   const change = (changes: Partial<Draft>) => {
-    setDraft((old) => ({ ...old, ...changes }));
-    setProblems((old) => Object.fromEntries(Object.entries(old).filter(([field]) => !(field in changes))));
+    setDraft((last) => ({ ...last, ...changes }));
+    setOld(null);
+    setProblems((last) => Object.fromEntries(Object.entries(last).filter(([field]) => !(field in changes))));
   };
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -47,6 +53,12 @@ export function EditPart({ part, profile, onSaved }: Props) {
     try {
       // A pain report can have changed the profile since this page read it.
       const before = (await api.getProfile()).profile ?? profile;
+      const replaced = part === "body" ? replacedBy(before, draft) : null;
+      if (replaced && replaced.date !== old?.date) {
+        setOld(replaced);
+        setBusy(false);
+        return;
+      }
       onSaved(await api.saveProfile(withPart(before, part, draft, now)), before);
     } catch (error) {
       setProblem(problemOf(error));
@@ -58,7 +70,9 @@ export function EditPart({ part, profile, onSaved }: Props) {
     <form ref={form} className={styles.form} method="post" onSubmit={(event) => void save(event)} noValidate>
       <View draft={draft} problems={problems} change={change} />
       {problem && <ErrorNote error={problem} />}
-      <Button type="submit" busy={isBusy} busyText="Saving…">Save</Button>
+      <div role="status">{old && <p>You already have numbers for {sayDate(old.date)}: {sayNumbers(old)}. Replace them?</p>}</div>
+      <Button type="submit" busy={isBusy} busyText="Saving…">{old ? "Replace them" : "Save"}</Button>
+      {old && !isBusy && <Button tone="plain" onClick={() => setOld(null)}>Keep the old ones</Button>}
     </form>
   );
 }

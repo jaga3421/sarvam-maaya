@@ -18,8 +18,8 @@ type User = Actor & { kind: "user" };
 export const DOCUMENT_MESSAGES: Partial<Record<ErrorCode, string>> = {
   CONSENT_NEEDED: "Allow reading from photos first.",
   UNSUPPORTED_MEDIA: "We cannot open this file.",
-  RATE_LIMITED: "You can read more pages tomorrow. You can type it now.",
-  UPSTREAM: "We could not read the page. Try again, or type it.",
+  RATE_LIMITED: "You can read more pages tomorrow.",
+  UPSTREAM: "We could not read the page. Try again.",
 };
 
 function getDocumentDeps(request: Request): DocumentDeps {
@@ -51,6 +51,8 @@ export async function sendDocument(request: Request, actor: User): Promise<Docum
 export async function documentResult(request: Request, actor: User, ticket: string): Promise<DocumentReply> {
   const job = openTicket(ticket, actor.userId);
   if (!job) throw new DomainError("NOT_FOUND");
+  // It can have been taken back while the page was being read.
+  await needConsent(getDocumentDeps(request), actor);
   return (await finishReading(getDocumentDeps(request), actor, job)).reply;
 }
 

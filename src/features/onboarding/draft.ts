@@ -4,11 +4,11 @@ import { localDate } from "@/domain/time";
 import type {
   BodyArea, Equipment, Experience, FoodPreference, Goal, Instant, LanguageCode, LocalDate, LocalTime, Weekday,
 } from "@/domain/types";
+import { type Body, NOT_READ } from "./body";
 
 /** What is on the screen, also while it is not complete or not right yet. */
-export interface Draft {
+export interface Draft extends Body {
   displayName: string; code: LanguageCode; mix: boolean; timeZone: string; adult: boolean;
-  heightCm: StepperValue; weightKg: StepperValue; waistCm: StepperValue;
   experience: Experience | null;
   /** Empty means not answered. "nothing" is an answer. */
   kit: (Equipment | "nothing")[];
@@ -31,7 +31,7 @@ const FIRST_GOAL = 4;
 /** The fields of steps 1 to 7. */
 const STEPS: (keyof Draft)[][] = [
   ["displayName", "code", "mix", "timeZone", "adult"],
-  ["heightCm", "weightKg", "waistCm"],
+  ["heightCm", "weightKg", "waistCm", "measuredOn"],
   ["experience"],
   ["kit", "loadKg"],
   ["workoutTime", "callTime", "restDays", "weeklyGoal", "reminderMinutes"],
@@ -42,7 +42,7 @@ const STEPS: (keyof Draft)[][] = [
 /** The body numbers are invented samples, because this is a demo. */
 export const emptyDraft = (timeZone: string): Draft => ({
   displayName: "", code: "en", mix: false, timeZone, adult: false,
-  heightCm: 165, weightKg: 65, waistCm: null,
+  heightCm: 165, weightKg: 65, waistCm: null, ...NOT_READ,
   experience: null, kit: [], loadKg: null,
   workoutTime: "19:00", callTime: "08:00", restDays: [7], weeklyGoal: FIRST_GOAL, goalChosen: false, reminderMinutes: 30,
   goals: [], food: "none", hurts: [], sent: [],
@@ -75,7 +75,7 @@ export function withSent(draft: Draft, now: Instant): Draft["sent"] {
 
 /** The request. Unanswered questions are left out, so the check below reports them. */
 export function requestOf(draft: Draft, now: Instant): Record<string, unknown> {
-  const { code, mix, heightCm, weightKg, waistCm, loadKg, kit, hurts, sent } = draft;
+  const { code, mix, heightCm, weightKg, waistCm, measuredOn, loadKg, kit, hurts, sent } = draft;
   let today = "";
   try {
     today = localDate(now, draft.timeZone);
@@ -95,14 +95,15 @@ export function requestOf(draft: Draft, now: Instant): Record<string, unknown> {
         ...sent.filter(({ area }) => !hurts.includes(area)).map((injury) => ({ ...injury, cleared: true, source: "setup" })),
       ]
       : undefined,
-    measurements: [{ date: today, heightCm, weightKg, ...(waistCm !== null && { waistCm }) }],
+    // A day that is still to come is left out, so that the check reports it.
+    measurements: [{ date: measuredOn === null ? today : measuredOn > today ? "" : measuredOn, heightCm, weightKg, ...(waistCm !== null && { waistCm }) }],
     adultConfirmed: draft.adult,
   };
 }
 
 export const toProfile = (draft: Draft, now: Instant): ProfileInput => ProfileInput.parse(requestOf(draft, now));
 
-const FIELD_OF: Record<string, keyof Draft> = { language: "code", adultConfirmed: "adult", equipment: "kit", injuries: "hurts" };
+const FIELD_OF: Record<string, keyof Draft> = { language: "code", adultConfirmed: "adult", equipment: "kit", injuries: "hurts", date: "measuredOn" };
 
 function messageFor(field: keyof Draft, draft: Draft): string {
   switch (field) {
@@ -112,6 +113,7 @@ function messageFor(field: keyof Draft, draft: Draft): string {
     case "heightCm": return "Enter 120 to 230 cm, with one decimal at most.";
     case "weightKg": return "Enter 30 to 250 kg, with one decimal at most.";
     case "waistCm": return "Enter 40 to 200 cm, or leave it empty.";
+    case "measuredOn": return "Choose the day, up to today.";
     case "experience": return "Choose the closest one.";
     case "kit": return "Choose what you have, or “Nothing”.";
     case "loadKg": return "Enter 0.5 to 30 kg, or leave it empty.";
@@ -132,6 +134,7 @@ export function problemsOf(paths: string[], draft: Draft): Problems {
     const parts = path.split(".");
     const name = parts[0] === "measurements" ? parts.at(-1)! : parts[0]!;
     const field = FIELD_OF[name] ?? (name as keyof Draft);
+    if (field === "measuredOn" && draft.measuredOn === null) continue;   // it is today, and only the time zone is wrong
     if (field in draft) problems[field] = messageFor(field, draft);
   }
   return problems;

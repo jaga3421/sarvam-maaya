@@ -25,6 +25,8 @@ const say = (date: LocalDate, options: Intl.DateTimeFormatOptions): string =>
   new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 
 export const weekdayOf = (date: LocalDate): string => say(date, { weekday: "long" });
+/** "12 December 2026". */
+export const sayDate = (date: LocalDate): string => say(date, { day: "numeric", month: "long", year: "numeric" });
 /** "Mon 28 Dec". */
 export const shortDay = (date: LocalDate): string => say(date, { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
 
