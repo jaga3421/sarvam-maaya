@@ -51,6 +51,8 @@ const button = (page: Page, name: string | RegExp) => page.getByRole("button", {
 const heading = (page: Page, name: string | RegExp) => page.getByRole("heading", { level: 1, name });
 const toggle = (page: Page) => page.getByRole("switch", { name: "Hands-free" });
 const status = (page: Page) => page.getByRole("region", { name: "Hands-free" }).getByRole("status");
+/** The short sign in the top line, for a phone on its side. */
+const sign = (page: Page) => page.getByText("Listening", { exact: true });
 const shot = async (page: Page, name: string) => {
   if (!process.env.SHOTS) return;
   await page.waitForTimeout(400);
@@ -258,8 +260,56 @@ test("fits small phones and large text, with the main button in view on its side
     await page.setViewportSize({ width: 740, height: 360 });
     await expect(button(page, main)).toBeInViewport({ ratio: 1 });
     await expect(button(page, "Something hurts")).toBeInViewport({ ratio: 1 });
+    await expect(sign(page)).toBeInViewport({ ratio: 1 });
+    await expectReachable(page, `${where} 740 x 360`);
     await shot(page, `${where}-wide`);
+    const largeWide = await largeText(page);
+    await expect(sign(page)).toBeInViewport({ ratio: 1 });
+    await expectReachable(page, `${where} 740 x 360, 200% text`);
+    await shot(page, `${where}-wide-large`);
+    await largeWide.evaluate((style) => (style as unknown as { remove(): void }).remove());
     await page.setViewportSize(SMALL[0]!);
+    await expect(sign(page)).toBeHidden();
     await shot(page, `${where}-small`);
   }
+  await page.setViewportSize({ width: 740, height: 360 });
+  await expect(sign(page)).toBeInViewport({ ratio: 1 });
+  await toggle(page).click();
+  await expect(sign(page)).toHaveCount(0);
+  expect(await isOn(page)).toBe(0);
+});
+
+test("on its side, the top line says Listening only while the microphone is on", async ({ page }) => {
+  await open(page);
+  await page.setViewportSize({ width: 740, height: 360 });
+  await page.evaluate(() => {
+    const real = navigator.mediaDevices.getUserMedia;
+    navigator.mediaDevices.getUserMedia = async (wish) => {
+      await new Promise<void>((resolve) => Object.assign(window, { allow: resolve }));
+      navigator.mediaDevices.getUserMedia = real;
+      return real(wish);
+    };
+  });
+  await toggle(page).click();
+  await expect(status(page)).toHaveText("Starting the microphone…");
+  await page.waitForFunction("window.allow");
+  await expect(sign(page)).toHaveCount(0);
+  await page.evaluate("window.allow()");
+  await expect(status(page)).toHaveText("Listening.");
+  await page.locator("main").evaluate((main) => main.scrollTo(0, 0));
+  await expect(sign(page)).toBeInViewport({ ratio: 1 });
+  // Paused, because the phone speaks.
+  await say(page, "left");
+  await expect.poll(() => isOn(page)).toBe(0);
+  await expect(sign(page)).toHaveCount(0);
+  await hands(page, (it) => it.endSpeech());
+  await expect(sign(page)).toBeInViewport({ ratio: 1 });
+  await toggle(page).click();
+  await expect(sign(page)).toHaveCount(0);
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError"));
+  });
+  await toggle(page).click();
+  await expect(status(page)).toHaveText("Microphone is off, so hands-free is too. Use the buttons.");
+  await expect(sign(page)).toHaveCount(0);
 });

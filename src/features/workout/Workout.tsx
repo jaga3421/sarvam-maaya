@@ -165,7 +165,13 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
     </div>
   );
   // Where the bar at the bottom holds only the main button, the way to safety stays at the top. The styles show one of the two.
-  const safety = <div className={styles.safety}>{hurts}</div>;
+  // The switch is out of view there, so this tells that the microphone is on. For screen readers its status does.
+  const safety = (
+    <div className={styles.safety}>
+      {handsFree.isListening && <span className={styles.listening} aria-hidden="true">Listening</span>}
+      {hurts}
+    </div>
+  );
   const report = async (told: Pain) => {
     const saved = sendPain(owner, { ...told, exerciseId, source: "set" }, workout.id, () => void refresh());
     // Urgent advice does not wait for the connection.
