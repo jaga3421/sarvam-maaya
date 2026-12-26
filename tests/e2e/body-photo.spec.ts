@@ -16,10 +16,13 @@ async function start(context: BrowserContext, persona: string): Promise<void> {
 const profileOf = async (page: Page) => ((await (await page.request.get("/api/v1/profile")).json()) as ProfileView).profile;
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-const said = (page: Page) => page.getByRole("region", { name: "Fill in from a photo" }).getByRole("status");
+/** Settings can also read a plan from a photo, in a part with another name. */
+const part = (page: Page) => page.getByRole("region", { name: "Fill in from a photo" });
+const picker = (page: Page) => part(page).getByLabel("Photo or PDF");
+const said = (page: Page) => part(page).getByRole("status");
 async function send(page: Page) {
-  await page.getByLabel("Photo or PDF").setInputFiles({ name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") });
-  await button(page, "Use this PDF").click();
+  await picker(page).setInputFiles({ name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") });
+  await part(page).getByRole("button", { name: "Use this PDF" }).click();
 }
 const DONE = "Done. Please check what we filled in.";
 /** The page as our server would have read it. */
@@ -133,7 +136,7 @@ test("settings: closing the file chooser keeps the sheet, the first photo asks t
   await chooser;
   await expect(question).toBeHidden();
   // What a browser does when the chooser is closed without a file.
-  await page.getByLabel("Photo or PDF").dispatchEvent("cancel", { bubbles: true });
+  await picker(page).dispatchEvent("cancel", { bubbles: true });
   await expect(form).toBeVisible();
   await form.getByRole("button", { name: "Close" }).click();
   await expect(form).toBeHidden();

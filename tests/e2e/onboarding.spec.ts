@@ -241,6 +241,13 @@ test("every step fits, also at twice the text size, and targets are large", asyn
         .map((element) => `${element.tagName} "${(element.textContent ?? "").slice(0, 30)}"`));
       expect(wide, `over the edge, ${size} at ${width}`).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${size} at ${width}`).toBe(true);
+      const tight = await page.evaluate(() => [...document.querySelectorAll("main form > :last-child > button")].filter((button) => {
+        const words = document.createRange();
+        words.selectNodeContents(button);
+        const [text, box] = [words.getBoundingClientRect(), button.getBoundingClientRect()];
+        return text.left < box.left + 8 || text.right > box.right - 8;
+      }).map((button) => button.textContent));
+      expect(tight, `words at the edge of their button, ${size} at ${width}`).toEqual([]);
     }
     await page.setViewportSize(window);
     await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
