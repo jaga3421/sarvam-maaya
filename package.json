@@ -39,6 +39,9 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/cli": "7.6.11",
+    "@capacitor/core": "7.6.11",
     "@playwright/test": "1.66.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

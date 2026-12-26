@@ -1,0 +1,15 @@
+{
+  "appId": "com.maaya.coach",
+  "appName": "Maaya",
+  "webDir": "mobile/www",
+  "backgroundColor": "#fff8f3",
+  "loggingBehavior": "debug",
+  "server": {
+    "url": "https://sarvam-maaya.vercel.app",
+    "appStartPath": "/app/home",
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "adjustMarginsForEdgeToEdge": "force"
+  }
+}

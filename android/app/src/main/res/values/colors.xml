@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="page">#FFF8F3</color>
+    <color name="call">#2B0830</color>
+    <color name="call_ink">#FFE3D6</color>
+    <color name="marigold">#FFB300</color>
+    <color name="answer">#1E7B4B</color>
+    <color name="decline">#C0261C</color>
+</resources>

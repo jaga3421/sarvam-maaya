@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Maaya</string>
+    <string name="caller">Maaya, your coach</string>
+    <string name="calling">Coach is calling</string>
+    <string name="answer">Answer</string>
+    <string name="decline">Decline</string>
+    <string name="in_call">You are talking to your coach</string>
+    <string name="channel_calls">Calls from the coach</string>
+    <string name="channel_in_call">While you are in a call</string>
+    <string name="channel_notes">Reminders</string>
+</resources>
