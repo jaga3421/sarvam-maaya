@@ -1,4 +1,4 @@
-// Runs `main` of a TypeScript file in this folder, for `pnpm sarvam:check`, `pnpm sarvam:notes` and `pnpm voice:calls`.
+// Runs `main` of a TypeScript file in this folder, for `pnpm sarvam:check`, `sarvam:notes`, `sarvam:llm` and `voice:calls`.
 // They make real requests that cost something, so nothing else runs them. Vite reads the TypeScript, as in the tests.
 import { createViteServer } from "vitest/node";
 
