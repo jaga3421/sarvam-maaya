@@ -1,7 +1,9 @@
-import type { Id, UserDoc } from "@/domain/types";
+import { addDays } from "@/domain/time";
+import type { Id, Instant, LocalDate, UserDoc } from "@/domain/types";
 
 /** What `commit_user_doc` takes. A part that is absent stays as it is. */
-export type Changes = Partial<Omit<UserDoc, "restUntil">> & { restUntil?: string | null; removedDevices?: Id[] };
+export type Changes = Partial<Omit<UserDoc, "restUntil">> & { restUntil?: string | null;
+  removedWorkouts?: Id[]; removedSets?: Id[]; removedCalls?: Id[]; removedDevices?: Id[] };
 
 /** PostgreSQL refuses the NUL character and half an emoji. */
 const cleanText = (text: string): string => text.replaceAll("\0", "").toWellFormed();
@@ -36,22 +38,45 @@ function changed<T extends { id: Id }>(before: T[], after: T[]): T[] {
   return after.filter((item) => !isSame(known.get(item.id), item));
 }
 
-function goneFrom(before: { id: Id }[], after: { id: Id }[]): Id[] {
+function goneFrom<T extends { id: Id }>(before: T[], after: T[]): T[] {
   const left = new Set(after.map(({ id }) => id));
-  return before.map(({ id }) => id).filter((id) => !left.has(id));
+  return before.filter(({ id }) => !left.has(id));
 }
+const idsOf = (items: { id: Id }[]): Id[] => items.map(({ id }) => id);
 
-/** Only what differs. Our rules never remove history or change a saved set, so either one is a bug and stops the save. */
-export function diff(before: UserDoc, after: UserDoc): Changes {
+/** The app removes nothing younger than a week. A day less here, because it goes by the date where the person lives. */
+const KEPT_DAYS = 6;
+
+/**
+ * Only what differs. Our rules remove only what is old, or a typed set of an open workout, and of a saved set they change
+ * nothing but take away its reps. Anything else is a bug and stops the save.
+ */
+export function diff(before: UserDoc, after: UserDoc, now: Instant): Changes {
   for (const part of ["schema", "kind", "persona", "createdAt"] as const) if (before[part] !== after[part]) throw wrong(part);
-  for (const part of ["workouts", "sets", "mistakes", "calls"] as const) if (goneFrom(before[part], after[part]).length > 0) throw wrong(part);
+  const oldest = addDays(now.slice(0, 10), -KEPT_DAYS);
+  const isOld = (day: LocalDate) => day < oldest;
+  const gone = {
+    workouts: goneFrom(before.workouts, after.workouts), sets: goneFrom(before.sets, after.sets), calls: goneFrom(before.calls, after.calls),
+  };
+  if (goneFrom(before.mistakes, after.mistakes).length > 0) throw wrong("mistakes");
+  // One that was still open can go too: the same save has closed it.
+  if (gone.workouts.some(({ date }) => !isOld(date))) throw wrong("workouts");
+  if (gone.calls.some(({ endedAt, dueAt }) => !isOld((endedAt ?? dueAt).slice(0, 10)))) throw wrong("calls");
+  const workoutOf = new Map(before.workouts.map((workout) => [workout.id, workout]));
+  const mayGo = (set: UserDoc["sets"][number]) => {
+    const workout = workoutOf.get(set.workoutId);
+    return !workout || isOld(workout.date) || (set.source === "typed" && workout.state === "in_progress");
+  };
+  if (!gone.sets.every(mayGo)) throw wrong("sets");
   const sets = changed(before.sets, after.sets);
-  if (sets.some(({ id }) => before.sets.some((set) => set.id === id))) throw wrong("sets");
+  const known = new Map(before.sets.map((set) => [set.id, set]));
+  if (sets.some((set) => known.has(set.id) && !isSame({ ...known.get(set.id), perRep: [] }, set))) throw wrong("sets");
 
   const lists = {
     workouts: changed(before.workouts, after.workouts), sets, mistakes: changed(before.mistakes, after.mistakes),
     calls: changed(before.calls, after.calls), devices: changed(before.devices, after.devices),
-    removedDevices: goneFrom(before.devices, after.devices),
+    removedWorkouts: idsOf(gone.workouts), removedSets: idsOf(gone.sets), removedCalls: idsOf(gone.calls),
+    removedDevices: idsOf(goneFrom(before.devices, after.devices)),
   };
   return {
     ...(!isSame(before.profile, after.profile) && { profile: after.profile }),

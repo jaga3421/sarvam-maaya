@@ -1,6 +1,6 @@
 import { DomainError } from "@/domain/errors";
 import { LIMITS } from "@/domain/limits";
-import type { Id, UserDoc } from "@/domain/types";
+import type { Id, Instant, UserDoc } from "@/domain/types";
 import type { Actor, DueStore, ReserveResult, UsageStore, UserStore } from "@/ports/store";
 import { encodeDoc, wholeMinutes } from "../document";
 import { type Db, type ServerDb, SupabaseError } from "./client";
@@ -15,14 +15,14 @@ export interface Connections {
   server: ServerDb;
   /** The connection of the person who made the current request. The database then shows only what is theirs. */
   session: (userId: Id) => Promise<Db>;
-  /** Only for tests with a fixed date. */
-  now?: () => string;
+  /** Only for tests with another date. */
+  now?: () => Instant;
 }
 
-export function supabaseUserStore({ server, session, now }: Connections): UserStore {
+export function supabaseUserStore({ server, session, now = () => new Date().toISOString() }: Connections): UserStore {
   const load = async ({ kind, userId }: Actor): Promise<UserDoc | null> => {
     const db = kind === "user" ? await session(userId) : server;
-    const doc = (await db.call("load_user_doc", { p_user_id: userId, ...(now && { p_now: now() }) })) as UserDoc | null;
+    const doc = (await db.call("load_user_doc", { p_user_id: userId })) as UserDoc | null;
     if (doc && (doc.schema !== 1 || doc.userId !== userId)) throw new Error("Supabase gave another document than the one asked for");
     return doc;
   };
@@ -45,7 +45,7 @@ export function supabaseUserStore({ server, session, now }: Connections): UserSt
         const saved = structuredClone(before);
         const { doc, result } = change(before);
         if (doc === before) return result;
-        const changes = diff(saved, ready(doc, actor.userId, saved.version + 1));
+        const changes = diff(saved, ready(doc, actor.userId, saved.version + 1), now());
         const version = await commit(actor.userId, saved.version, changes).catch((error: unknown) => {
           if (error instanceof SupabaseError && STOPPED.includes(error.code)) return 0;
           throw error;

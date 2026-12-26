@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { memoryRateStore } from "@/adapters/memory/stores";
+import { memoryRateStore, memoryUserStore } from "@/adapters/memory/stores";
 import { connectServer, connectSession, sessionDb } from "@/adapters/supabase/client";
 import { supabaseDueStore, supabaseUsageStore, supabaseUserStore } from "@/adapters/supabase/stores";
-import type { Id } from "@/domain/types";
+import { makeRoom } from "@/domain/shorten";
+import { addDays } from "@/domain/time";
+import type { Id, UserDoc } from "@/domain/types";
+import { normalise } from "@/domain/upkeep";
 import type { UsageStore, UserStore } from "@/ports/store";
 import { allowNetworkTo } from "../setup/no-network";
+import { FIRST_DAY, idsOf, live, start } from "../domain/life";
 import { extraContract } from "./extra.contract";
 import { AT, actorOf, fullDoc } from "./sample";
 import { storeContract } from "./store.contract";
@@ -20,6 +24,8 @@ const config = {
   secretKey: process.env.SUPABASE_TEST_SECRET_KEY!,
 };
 
+/** Long enough for streaks, targets and mistakes to come and go. */
+const DAYS = 200;
 const TABLES = ["profiles", "workouts", "set_results", "mistakes", "calls", "push_devices", "call_tokens", "voice_usage"];
 const FUNCTIONS: [name: string, args: Record<string, unknown>][] = [
   ["commit_user_doc", { p_user_id: randomUUID(), p_expected: 0, p_changes: {} }],
@@ -60,11 +66,10 @@ describe.skipIf(!config.url || !config.publishableKey || !config.secretKey)("sup
   };
 
   const server = () => connectServer(config);
-  /** The dates of the contract are fixed, so the database is told that it is the same day. */
-  const userStore = (): UserStore => {
+  const userStore = (now: () => string = () => AT): UserStore => {
     const db = server();
     const store = supabaseUserStore({
-      server: db, now: () => AT,
+      server: db, now,
       // Somebody who never signed up has no session. The server asks for them.
       session: async (id) => (people.has(id) ? sessionDb(await signIn(id)) : db),
     });
@@ -147,6 +152,43 @@ describe.skipIf(!config.url || !config.publishableKey || !config.secretKey)("sup
     const due = supabaseDueStore(server());
     expect(await due.dueUsers(AT, 500)).toContain(doc.userId);
     expect(await due.dueUsers("2026-12-26T01:29:59.999Z", 500)).toEqual([]);
+  });
+
+  it("closes a call that has waited for 20 days, so that it does not block the timer", async () => {
+    const store = userStore();
+    const [doc, due] = [fullDoc(), supabaseDueStore(server())];
+    const old = { ...doc.calls[1]!, dueAt: addDays(AT.slice(0, 10), -20) + AT.slice(10) };
+    await store.create({ ...doc, calls: [old] });
+    const actor = actorOf(doc.userId);
+    expect(await due.dueUsers(AT, 1)).toEqual([doc.userId]);
+    await store.update(actor, (now) => ({ doc: normalise(now, { now: AT, newId: randomUUID }, { retry: true }), result: null }));
+    expect((await store.read(actor))?.calls.map(({ id }) => id)).not.toContain(old.id);
+    expect(await due.dueUsers(old.dueAt, 500)).toEqual([]);
+  });
+
+  it("lives through many months like the memory store", { timeout: 180_000 }, async () => {
+    let now = AT;
+    const [database, memory] = [userStore(() => now), memoryUserStore()];
+    const [ids, others] = [idsOf(), idsOf()];
+    const doc = { ...start(), userId: randomUUID() };
+    const actor = actorOf(doc.userId);
+    await Promise.all([database.create(doc), memory.create(doc)]);
+    let removed = 0;
+    for (let day = 0; day < DAYS; day++) {
+      const date = addDays(FIRST_DAY, day);
+      now = `${date}T17:00:00.000Z`;
+      const before = await memory.read(actor);
+      await database.update(actor, (saved) => ({ doc: live(saved, date, day, ids), result: null }));
+      await memory.update(actor, (saved) => ({ doc: live(saved, date, day, others), result: null }));
+      const after = await memory.read(actor);
+      removed += before!.workouts.length + before!.calls.length + before!.sets.length > after!.workouts.length + after!.calls.length + after!.sets.length ? 1 : 0;
+      expect(await database.read(actor), date).toStrictEqual(after);
+    }
+    expect(removed).toBeGreaterThan(5);
+    // And on a day when it is too big.
+    const squeeze = (saved: UserDoc) => ({ doc: makeRoom({ ...saved }, saved, now, true, 1), result: null });
+    await Promise.all([database.update(actor, squeeze), memory.update(actor, squeeze)]);
+    expect(await database.read(actor)).toStrictEqual(await memory.read(actor));
   });
 
   it("never puts a person's data in an error", async () => {
