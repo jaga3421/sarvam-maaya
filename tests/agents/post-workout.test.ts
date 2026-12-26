@@ -64,3 +64,6 @@ it("the bodies hold just the fields that the app reads", () => {
   expect(told).toEqual({ felt: "{{felt}}", pain_area: "{{pain_area}}", question: "{{question}}" });
   expect(Object.keys(told).sort()).toEqual(listed("### Output variables", "## 4."));
 });
+
+// The dashboard takes a full stop or a colon after the name as a part of it. Then it finds no such tool, and saves nothing.
+it("a space follows the name of every tool", () => expect(instructions).not.toMatch(/tool:\w+(?![\w ])/));

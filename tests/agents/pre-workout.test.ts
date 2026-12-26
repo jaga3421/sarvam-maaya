@@ -68,3 +68,6 @@ it("every tool has its route, and the bodies hold just the fields that the app r
   expect(readUpdate(bodies[0]!)).toEqual({ decision: { action: "confirm" } });
   expect(readPain(bodies[1]!)).toEqual({ area: "other", urgent: false });
 });
+
+// The dashboard takes a full stop or a colon after the name as a part of it. Then it finds no such tool, and saves nothing.
+it("a space follows the name of every tool", () => expect(instructions).not.toMatch(/tool:\w+(?![\w ])/));
