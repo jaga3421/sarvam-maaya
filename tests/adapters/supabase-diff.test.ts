@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
-import { clean, diff, isSame } from "@/adapters/supabase/diff";
+import { checkFields, clean, diff, isSame } from "@/adapters/supabase/diff";
+import { supabaseUserStore } from "@/adapters/supabase/stores";
 import type { UserDoc } from "@/domain/types";
 import { AT, fullDoc } from "../contract/sample";
 
@@ -22,11 +23,11 @@ it("sends whole items that are new or differ, and no others", () => {
 });
 
 it("sends what was taken away", () => {
-  const { restUntil: _, ...rested } = doc;
+  const { restUntil: _, ownPlan: ___, ...rested } = doc;
   expect(diffAt({ ...rested, profile: null, consents: {}, devices: [] })).toEqual({
-    restUntil: null, profile: null, consents: {}, removedDevices: [device.id],
+    restUntil: null, ownPlan: null, profile: null, consents: {}, removedDevices: [device.id],
   });
-  const { log: __, ...open } = workout;
+  const { log: __, ownDay: ____, ...open } = workout;
   expect(diffAt({ ...doc, workouts: [open] })).toEqual({ workouts: [open] });
 });
 
@@ -55,6 +56,27 @@ it("lets a typed set of an open workout go, and no other", () => {
   expect(diffAt({ ...open, sets: [] }, open)).toEqual({ removedSets: [set.id] });
   const checked = { ...open, sets: [set] };
   expect(() => diffAt({ ...checked, sets: [] }, checked)).toThrow("sets");
+});
+
+it("refuses a part that has no place in the database", () => {
+  expect(() => checkFields(doc)).not.toThrow();
+  const more = { added: "private words" };
+  for (const name of ["workouts", "sets", "mistakes", "calls", "devices"] as const) {
+    expect(() => checkFields({ ...doc, [name]: [{ ...doc[name][0], ...more }] })).toThrow(new Error(`A change that the database cannot save: ${name}.added`));
+  }
+  expect(() => checkFields({ ...doc, ...more } as UserDoc)).toThrow(new Error("A change that the database cannot save: doc.added"));
+});
+
+it("a reply to a save that is no number is an error, and the change is not made again", async () => {
+  for (const reply of [null, "2", 1.5, -1, {}, undefined]) {
+    let [saves, changes] = [0, 0];
+    const call = async (name: string) => (name === "load_user_doc" ? structuredClone(doc) : (saves++, reply));
+    const store = supabaseUserStore({ server: { call, removeUser: async () => {} }, session: async () => ({ call }), now: () => AT });
+    const change = store.update({ kind: "user", userId: doc.userId }, (now) => (changes++, { doc: { ...now, consents: {} }, result: null }));
+    await expect(change, String(reply)).rejects.toThrow("commit_user_doc failed (unreadable reply)");
+    await expect(store.create(doc), String(reply)).rejects.toThrow("unreadable reply");
+    expect([saves, changes]).toEqual([2, 1]);
+  }
 });
 
 it("compares JSON", () => {

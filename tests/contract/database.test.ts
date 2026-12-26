@@ -127,7 +127,7 @@ describe.skipIf(!socket)("database", () => {
     const changed = {
       workouts: {
         id: workout.id, date: "2026-12-27", startAt: later, state: "skipped", type: "yoga", items: [], virtualPt: false, movedFrom: id,
-        reason: "pain", log: { ...workout.log!, felt: "hard" }, createdAt: later, doneAt: later,
+        reason: "pain", log: { ...workout.log!, felt: "hard" }, createdAt: later, doneAt: later, ownDay: 0,
       } satisfies Required<Workout>,
       mistakes: {
         id: mistake.id, exerciseId: "curl", fault: "curl.half_rep", state: "fixed", firstSeenAt: later, lastSeenAt: later, timesRaised: 4,
@@ -260,7 +260,8 @@ describe.skipIf(!socket)("database", () => {
       where table_schema = 'public' and grantee in ('PUBLIC', 'anon', 'authenticated')`)).toBe("authenticated SELECT");
   });
 
-  it("lets nobody write, or see minutes, with the public key", async () => {
+  // It starts psql some 80 times, which takes a while on a busy machine.
+  it("lets nobody write, or see minutes, with the public key", { timeout: 60_000 }, async () => {
     const { userId } = await saved();
     const id = text(userId);
     for (const role of ["anon", "authenticated"] as const) {

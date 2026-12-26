@@ -4,12 +4,18 @@ import type { Id, Instant, UserDoc } from "@/domain/types";
 import type { Actor, DueStore, ReserveResult, UsageStore, UserStore } from "@/ports/store";
 import { encodeDoc, wholeMinutes } from "../document";
 import { type Db, type ServerDb, SupabaseError } from "./client";
-import { type Changes, clean, diff } from "./diff";
+import { type Changes, checkFields, clean, diff } from "./diff";
 
 const TRIES = 5;
 /** Two saves stood in each other's way, and the database stopped this one before it changed anything. */
 const STOPPED = ["40001", "40P01"];
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Anything else is no answer to rely on. It must not count as 0: the change may be saved, and would be made again. */
+function wholeNumber(name: string, reply: unknown): number {
+  if (typeof reply === "number" && Number.isSafeInteger(reply) && reply >= 0) return reply;
+  throw new SupabaseError(name, "unreadable reply");
+}
 
 export interface Connections {
   server: ServerDb;
@@ -28,9 +34,13 @@ export function supabaseUserStore({ server, session, now = () => new Date().toIS
   };
   /** The new version, or 0 when somebody else saved first. */
   const commit = async (userId: Id, from: number, changes: Changes): Promise<number> =>
-    Number(await server.call("commit_user_doc", { p_user_id: userId, p_expected: from, p_changes: changes }));
-  /** The document as it will be saved. Throws when it is too large. */
-  const ready = (doc: UserDoc, userId: Id, version: number): UserDoc => clean(JSON.parse(encodeDoc(doc, userId, version)) as UserDoc);
+    wholeNumber("commit_user_doc", await server.call("commit_user_doc", { p_user_id: userId, p_expected: from, p_changes: changes }));
+  /** The document as it will be saved. Throws when it is too large, or has something that would be lost. */
+  const ready = (doc: UserDoc, userId: Id, version: number): UserDoc => {
+    const saved = clean(JSON.parse(encodeDoc(doc, userId, version)) as UserDoc);
+    checkFields(saved);
+    return saved;
+  };
 
   return {
     async create(doc) {
@@ -74,7 +84,7 @@ export function supabaseUsageStore(server: Db): UsageStore {
     reserve: async (r) => (await server.call("reserve_minutes", { ...asked(r), p_call_id: r.callId })) as ReserveResult,
     settle: async (callId, minutes) => void (await server.call("settle_minutes", { p_call_id: callId, p_minutes: wholeMinutes(minutes) })),
     release: async (callId) => void (await server.call("release_minutes", { p_call_id: callId })),
-    totalMinutes: async () => Number(await server.call("total_minutes", {})),
+    totalMinutes: async () => wholeNumber("total_minutes", await server.call("total_minutes", {})),
   };
 }
 

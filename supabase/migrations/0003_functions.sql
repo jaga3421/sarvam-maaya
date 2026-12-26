@@ -16,14 +16,14 @@ language sql stable security invoker set search_path = ''
 as $$
   select private.compact(jsonb_build_object(
     'schema', 1, 'version', p.version, 'userId', p.user_id, 'kind', p.kind, 'persona', p.persona,
-    'createdAt', private.iso(p.created_at), 'restUntil', private.iso(p.rest_until)))
+    'createdAt', private.iso(p.created_at), 'restUntil', private.iso(p.rest_until), 'ownPlan', p.own_plan))
     || jsonb_build_object(
     'profile', p.profile, 'consents', p.consents,
     'workouts', coalesce((select jsonb_agg(private.compact(jsonb_build_object(
         'id', w.id, 'date', w.local_date, 'startAt', private.iso(w.start_at), 'state', w.state, 'type', w.type,
         'virtualPt', w.virtual_pt, 'movedFrom', w.moved_from, 'reason', w.reason,
         'createdAt', private.iso(w.created_at), 'doneAt', private.iso(w.done_at),
-        'items', w.items, 'log', w.log))
+        'items', w.items, 'log', w.log, 'ownDay', w.own_day))
         order by w.seq)
       from public.workouts w where w.user_id = p_user_id), '[]'::jsonb),
     'sets', coalesce((select jsonb_agg(private.compact(jsonb_build_object(
@@ -89,10 +89,10 @@ begin
   order by p.user_id for update;
 
   if p_expected = 0 then
-    insert into public.profiles (user_id, kind, persona, version, profile, consents, rest_until, created_at)
+    insert into public.profiles (user_id, kind, persona, version, profile, consents, rest_until, own_plan, created_at)
     values (p_user_id, p_changes ->> 'kind', p_changes ->> 'persona', 1,
             nullif(p_changes -> 'profile', 'null'::jsonb), coalesce(p_changes -> 'consents', '{}'::jsonb),
-            (p_changes ->> 'restUntil')::timestamptz,
+            (p_changes ->> 'restUntil')::timestamptz, nullif(p_changes -> 'ownPlan', 'null'::jsonb),
             coalesce((p_changes ->> 'createdAt')::timestamptz, now()))
     on conflict (user_id) do nothing;
     get diagnostics n = row_count;
@@ -103,24 +103,26 @@ begin
       version = version + 1, updated_at = now(),
       profile  = case when p_changes ? 'profile'  then nullif(p_changes -> 'profile', 'null'::jsonb) else profile end,
       consents = case when p_changes ? 'consents' then p_changes -> 'consents' else consents end,
-      rest_until = case when p_changes ? 'restUntil' then (p_changes ->> 'restUntil')::timestamptz else rest_until end
+      rest_until = case when p_changes ? 'restUntil' then (p_changes ->> 'restUntil')::timestamptz else rest_until end,
+      own_plan = case when p_changes ? 'ownPlan'  then nullif(p_changes -> 'ownPlan', 'null'::jsonb) else own_plan end
     where user_id = p_user_id and version = p_expected
     returning version into v;
     if v is null then return 0; end if;
   end if;
 
   insert into public.workouts as t (id, user_id, local_date, start_at, state, type, items, virtual_pt, moved_from, reason,
-                                    log, created_at, done_at)
+                                    log, created_at, done_at, own_day)
   select x.id, p_user_id, x.date, x."startAt", x.state, x.type, x.items, coalesce(x."virtualPt", false), x."movedFrom",
-         x.reason, x.log, x."createdAt", x."doneAt"
+         x.reason, x.log, x."createdAt", x."doneAt", x."ownDay"
   from rows from (jsonb_to_recordset(coalesce(p_changes -> 'workouts', '[]'::jsonb)) as (
     id uuid, date date, "startAt" timestamptz, state text, type text, items jsonb, "virtualPt" boolean, "movedFrom" uuid,
-    reason text, log jsonb, "createdAt" timestamptz, "doneAt" timestamptz)) with ordinality as x
+    reason text, log jsonb, "createdAt" timestamptz, "doneAt" timestamptz, "ownDay" smallint)) with ordinality as x
   order by x.ordinality
   on conflict (id) do update set
     local_date = excluded.local_date, start_at = excluded.start_at, state = excluded.state, type = excluded.type,
     items = excluded.items, virtual_pt = excluded.virtual_pt, moved_from = excluded.moved_from, reason = excluded.reason,
-    log = excluded.log, created_at = excluded.created_at, done_at = excluded.done_at
+    log = excluded.log, created_at = excluded.created_at, done_at = excluded.done_at,
+    own_day = excluded.own_day
   where t.user_id = p_user_id;
   get diagnostics n = row_count;
   touched := touched + n;

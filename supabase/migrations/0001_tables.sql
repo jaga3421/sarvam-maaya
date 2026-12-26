@@ -9,6 +9,7 @@ create table public.profiles (
   profile     jsonb,
   consents    jsonb not null default '{}'::jsonb,
   rest_until  timestamptz,                          -- after an urgent pain report
+  own_plan    jsonb,                                -- a plan of their own, from paper
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
@@ -29,6 +30,7 @@ create table public.workouts (
   log         jsonb,
   created_at  timestamptz not null,
   done_at     timestamptz,
+  own_day     smallint check (own_day between 0 and 6),   -- which day of their own plan it is
   unique (user_id, id)                              -- so that a set can only belong to the same person's workout
 );
 create index workouts_user_date on public.workouts (user_id, local_date);
