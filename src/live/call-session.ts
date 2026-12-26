@@ -2,6 +2,7 @@ import type { AnswerRequest, CallTicket, FinishRequest } from "@/contracts/calls
 import { LIMITS } from "@/domain/limits";
 import type { CallOutcome } from "@/domain/types";
 import { unlessAborted } from "./abort";
+import { callWords } from "./call-words";
 import type { CallEngine, EngineEvents } from "./engines/types";
 
 export interface Ending { by: FinishRequest["by"]; outcome?: CallOutcome; /** Why the call never started. */ problem?: unknown }
@@ -44,13 +45,16 @@ export function startSession(host: SessionHost, mic: AnswerRequest["mic"], on: S
   let isSent = false;
   let cause: "timeout" | null = null;
   let toldHere: CallOutcome | undefined;
+  /** Only of a live call. The answers to the script are taps. */
+  let words: ReturnType<typeof callWords> | null = null;
   const timers: ReturnType<typeof setTimeout>[] = [];
 
   const send = () => {
     if (!ending || isSent || !isAnswered) return;
     isSent = true;
     const { by, outcome } = ending;
-    host.finish({ by, seconds, ...(outcome && { outcome: outcome as FinishRequest["outcome"] }) });
+    const transcript = words?.get() ?? [];
+    host.finish({ by, seconds, ...(outcome && { outcome: outcome as FinishRequest["outcome"] }), ...(transcript.length > 0 && { transcript }) });
   };
   const close = (how: Ending) => {
     if (ending) return;
@@ -74,12 +78,18 @@ export function startSession(host: SessionHost, mic: AnswerRequest["mic"], on: S
       if (ending) return send();
       const current = ticket;
       const { maxSeconds } = current;
+      const said = current.engine === "voice_agent" ? callWords() : null;
+      words = said;
       try {
         // Without waiting for the file: a person who leaves or goes offline now must not get a call later.
         engine = await unlessAborted(stop.signal, Promise.resolve(host.engineFor(current)));
         if (!engine) throw new Error("No engine for this ticket");
         await engine.start(current, {
           ...on,
+          line(line) {
+            said?.add(line);
+            on.line(line);
+          },
           connected(interactionId) {
             connectedAt = Date.now();
             on.live(current);

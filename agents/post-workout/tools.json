@@ -1,0 +1,39 @@
+{
+  "about": "Pasted by hand into the Sarvam dashboard. Steps are in settings.md. Replace YOUR_DOMAIN with the production domain. Never put the real secret in this file.",
+  "tools": [
+    {
+      "name": "update_workout",
+      "when": "During conversation",
+      "description": "Moves today's workout to tomorrow or skips it. Only when the status is \"not_logged\" and the person did not train: call it after they say yes to tomorrow, or no to it. Never say it is saved before this replies.",
+      "curl": "curl -X POST 'https://YOUR_DOMAIN/api/hooks/voice/update-workout' -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_VOICE_HOOK_SECRET' -d '{\"call_token\":\"{{call_token}}\",\"action\":\"move\",\"day\":\"tomorrow\",\"time\":\"\",\"in_minutes\":\"\"}'",
+      "filled_by_the_agent": {
+        "action": "move or skip",
+        "day": "tomorrow for move, empty for skip",
+        "time": "24-hour HH:MM such as 07:00, only if they named a time for tomorrow, or empty"
+      },
+      "max_wait_seconds": 8,
+      "response_template": "Result ok={{ok}}. Tell the person: {{say}}",
+      "if_it_fails": "I could not save that. You can change it in the app."
+    },
+    {
+      "name": "report_pain",
+      "when": "During conversation",
+      "description": "Reports pain or an injury the person mentions. Call it as soon as you know where it hurts and whether it is urgent, before saying anything about it.",
+      "curl": "curl -X POST 'https://YOUR_DOMAIN/api/hooks/voice/report-pain' -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_VOICE_HOOK_SECRET' -d '{\"call_token\":\"{{call_token}}\",\"area\":\"other\",\"urgent\":\"no\"}'",
+      "filled_by_the_agent": {
+        "area": "neck, shoulder, elbow, wrist, back, hip, knee, ankle or other",
+        "urgent": "yes for chest pain, feeling faint or trouble breathing, otherwise no"
+      },
+      "max_wait_seconds": 8,
+      "response_template": "Result ok={{ok}}. Tell the person: {{say}}",
+      "if_it_fails": "Stop that exercise now. If it still hurts, see a doctor or a physiotherapist. If you have chest pain, feel faint or cannot catch your breath, get medical help now. In India, dial 112."
+    },
+    {
+      "name": "call_ended",
+      "when": "on_end",
+      "description": "Sends what was said about the workout when the call is over.",
+      "curl": "curl -X POST 'https://YOUR_DOMAIN/api/hooks/voice/call-ended' -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_VOICE_HOOK_SECRET' -d '{\"call_token\":\"{{call_token}}\",\"interaction_id\":\"PICK_INTERACTION_ID\",\"seconds\":\"PICK_CALL_LENGTH\",\"felt\":\"{{felt}}\",\"pain_area\":\"{{pain_area}}\",\"question\":\"{{question}}\"}'",
+      "filled_by_the_agent": {}
+    }
+  ]
+}

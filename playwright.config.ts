@@ -39,13 +39,14 @@ export const env = {
   VAPID_PRIVATE_KEY: pushKeys.getPrivateKey("base64url").padStart(43, "A"),
 };
 
-/** A second server from the same build, on the next port, whose first call can go live. The tests play the voice service. */
+/** A second server from the same build, on the next port, whose calls can go live. The tests play the voice service. */
 const voicePort = port + 1;
 export const VOICE = { origin: `http://localhost:${voicePort}`, hookSecret: "test-only-hook-secret-that-is-long-enough-00000" };
 const voiceEnv = {
   ...env, APP_ORIGIN: VOICE.origin, ENGINE_PRE: "voice_agent", VOICE_ENABLED: "1", VOICE_BUILD_LIMIT_MINUTES: "5000",
   VOICE_HOOK_SECRET: VOICE.hookSecret, SARVAM_ORG_ID: "test-org", SARVAM_WORKSPACE_ID: "test-workspace",
   SARVAM_PRE_AGENT_ID: "test-agent", SARVAM_PRE_AGENT_VERSION: "1",
+  ENGINE_POST: "voice_agent", SARVAM_POST_AGENT_ID: "test-second-agent", SARVAM_POST_AGENT_VERSION: "1",
 };
 
 export default defineConfig({

@@ -22,8 +22,16 @@ const GREETINGS: Partial<Record<LanguageCode, (name: string) => string>> = {
   hi: (name) => `Hi ${name}, मैं Maaya, आपकी AI workout coach. अभी बात कर सकते हैं?`,
 };
 
+/** After a workout that was done. Hindi keeps its other greeting until a speaker has written one. */
+const AFTER: typeof GREETINGS = {
+  en: (name) => `Hi ${name}, this is Maaya. How are you after the workout?`,
+  ta: (name) => `Hi ${name}, நான் Maaya. Workout முடிஞ்சு எப்படி இருக்கீங்க?`,
+};
+
 export function voiceWords(facts: FirstCallFacts | SecondCallFacts, code: LanguageCode) {
   const name = nameForVoice(facts.user_name);
   const language = GREETINGS[code] ? code : 'en';
-  return { languageName: LANGUAGE_NAMES[language], greeting: GREETINGS[language]!(name), variables: { ...facts, user_name: name } };
+  const isDone = 'workout_status' in facts && facts.workout_status === 'done';
+  const greet = (isDone && AFTER[language]) || GREETINGS[language]!;
+  return { languageName: LANGUAGE_NAMES[language], greeting: greet(name), variables: { ...facts, user_name: name } };
 }

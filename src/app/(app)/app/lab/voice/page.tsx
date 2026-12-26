@@ -84,7 +84,8 @@ const MOVE_WORDS: MoveWords = {
 export default async function VoiceLabPage() {
   if (!(await canOpenLab())) notFound();
   const missing = voiceProblems("pre");
-  const unset = liveCallProblems();
+  const unset = liveCallProblems("pre");
+  const unsetAfter = [...new Set([...voiceProblems("post"), ...liveCallProblems("post")])];
   const isSignedIn = (await placeOfVisitor()) === "/app/home";
   return (
     <main className={styles.page}>
@@ -139,6 +140,19 @@ export default async function VoiceLabPage() {
         <li>A call lasts three minutes at most. Use a second one if you need it, then copy the result.</li>
       </ol>
       <MoveTest words={MOVE_WORDS} isReady={isSignedIn && unset.length === 0} />
+
+      <h2>T3. The call after a workout</h2>
+      {unsetAfter.length > 0 && (
+        <Banner tone="warn">
+          <p>Until these are set, the second call is the short version:</p>
+          <ul className={styles.missing}>
+            {unsetAfter.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        </Banner>
+      )}
+      <p>This test has no button. The steps are in agents/post-workout/settings.md, section 7.</p>
     </main>
   );
 }

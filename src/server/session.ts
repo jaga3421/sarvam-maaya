@@ -35,11 +35,12 @@ export function voiceProblems(slot: "pre" | "post"): readonly string[] {
   return problems;
 }
 
-/** What else the first call needs to go live and to save what was agreed, beyond `voiceProblems`. */
-export function liveCallProblems(): readonly string[] {
-  const { enginePre, voiceEnabled } = getConfig();
+/** What else a call needs to go live and to save what was agreed, beyond `voiceProblems`. */
+export function liveCallProblems(slot: "pre" | "post"): readonly string[] {
+  const { enginePre, enginePost, voiceEnabled } = getConfig();
+  const [name, engine] = slot === "pre" ? ["ENGINE_PRE", enginePre] : ["ENGINE_POST", enginePost];
   const problems = [
-    ...(enginePre === "voice_agent" ? [] : ["ENGINE_PRE is not voice_agent"]), ...(voiceEnabled ? [] : ["VOICE_ENABLED is not 1"]),
+    ...(engine === "voice_agent" ? [] : [`${name} is not voice_agent`]), ...(voiceEnabled ? [] : ["VOICE_ENABLED is not 1"]),
   ];
   try {
     getVoiceHookSecret();

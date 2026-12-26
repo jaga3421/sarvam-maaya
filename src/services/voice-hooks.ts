@@ -47,8 +47,11 @@ export const reportPain = (deps: Deps & VoiceDeps, body: HookBody): Promise<{ ok
 
 /** Often arrives after the page has closed the call. It also says how long the call was, and only this may lower the count. */
 export async function callEnded(deps: Deps & VoiceDeps, body: HookBody): Promise<void> {
-  const callId = await onCall(deps, body, (doc, ctx, call) => ({ doc: endedByVoice(doc, ctx, call, body), result: call.id }), true);
-  const minutes = minutesOf(body.seconds);
+  // Named one by one: only the words of a call may say "urgent" here.
+  const { interaction_id, pain_area, decision, feeling, felt, question } = body;
+  const told = { interaction_id, pain_area, decision, feeling, felt, question };
+  const { id: callId, kind } = await onCall(deps, body, (doc, ctx, call) => ({ doc: endedByVoice(doc, ctx, call, told), result: call }), true);
+  const minutes = minutesOf(body.seconds, kind);
   // Only the first settling counts, so a repeat is harmless.
   if (minutes !== null) await deps.usage.settle(callId, minutes);
 }

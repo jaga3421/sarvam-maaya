@@ -1,4 +1,5 @@
 import type { AnswerRequest, CallCard, CallTicket } from "@/contracts/calls";
+import { mostMinutes } from "@/domain/answered";
 import { LIMIT_ZONE, LIMITS } from "@/domain/limits";
 import { localDate } from "@/domain/time";
 import type { CallKind, EngineKind, Id } from "@/domain/types";
@@ -18,10 +19,10 @@ export interface VoiceDeps {
 
 type Reason = NonNullable<CallTicket["fallbackReason"]>;
 
-const room = ({ voice, clock }: Deps & VoiceDeps, { userId }: Actor) => {
+const room = ({ voice, clock }: Deps & VoiceDeps, { userId }: Actor, kind: CallKind) => {
   const now = clock();
   return {
-    userId, now, date: localDate(now, LIMIT_ZONE), minutes: LIMITS.minutesPreCall,
+    userId, now, date: localDate(now, LIMIT_ZONE), minutes: mostMinutes(kind),
     caps: { daily: LIMITS.dailyVoiceMinutes, appDay: LIMITS.appDayVoiceMinutes, build: voice.buildMinutes, live: LIMITS.liveCalls },
   };
 };
@@ -43,7 +44,7 @@ export async function chooseEngine(
   if (agent === "off") return { reason: "off" };
   if (mic === "denied" || mic === "missing") return { reason: "mic" };
   try {
-    const asked = room(deps, actor);
+    const asked = room(deps, actor, kind);
     const result = mic === "granted" ? await deps.usage.reserve({ ...asked, callId }) : await deps.usage.check(asked);
     if (result !== "ok") return { reason: result };
     return mic === "granted" ? { version: agent.version } : {};
@@ -59,7 +60,7 @@ export async function withMic(deps: Deps & VoiceDeps, actor: Actor, call: CallCa
   const agent = deps.voice.agentFor(call.kind);
   if (agent === null || agent === "off") return call;
   try {
-    return (await deps.usage.check(room(deps, actor))) === "ok" ? { ...call, usesMic: true } : call;
+    return (await deps.usage.check(room(deps, actor, call.kind))) === "ok" ? { ...call, usesMic: true } : call;
   } catch {
     return call;
   }

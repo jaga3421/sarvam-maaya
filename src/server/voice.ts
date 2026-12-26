@@ -1,13 +1,17 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { fakeVoiceLinks } from "@/adapters/sarvam/fake";
 import { sarvamVoiceLinks } from "@/adapters/sarvam/voice-link";
+import { sarvamVoiceResults } from "@/adapters/sarvam/voice-results";
 import { DomainError } from "@/domain/errors";
+import type { CallKind } from "@/domain/types";
 import type { VoiceLink } from "@/ports/voice";
+import type { ResultDeps } from "@/services/call-results";
 import type { VoiceDeps } from "@/services/voice";
 import type { HookBody } from "@/services/voice-hooks";
 import { ConfigError, getConfig, getVoiceConfig, getVoiceHookSecret } from "./config";
 import { getDeps, getStores } from "./container";
 import { empty, json, readBody, route } from "./http";
+import { getLanguageModel } from "./language";
 
 /** A new link to the agent of this slot. From the fake when the fakes are in use. Throws ConfigError when a setting is missing. */
 export function openVoiceLink(slot: "pre" | "post"): Promise<VoiceLink> {
@@ -25,15 +29,18 @@ function setting<T>(read: () => T): T | null {
   }
 }
 
+/** A reminder is no call that somebody talks in. */
+const SLOT: Record<CallKind, "pre" | "post" | null> = { pre_workout: "pre", post_workout: "post", reminder: null };
+
 const hash = (value: string): string => createHash("sha256").update(value).digest("hex");
 
 const agentFor: VoiceDeps["voice"]["agentFor"] = (kind) => {
-  const { enginePre, voiceEnabled } = getConfig();
-  // The live second call comes with handoff 2.
-  if (kind !== "pre_workout" || enginePre !== "voice_agent") return null;
+  const { enginePre, enginePost, voiceEnabled } = getConfig();
+  const slot = SLOT[kind];
+  if (!slot || (slot === "pre" ? enginePre : enginePost) !== "voice_agent") return null;
   if (!voiceEnabled) return "off";
   // Without the secret the agent could save nothing that was agreed, so that is no call to offer.
-  const agent = setting(() => getVoiceConfig("pre"));
+  const agent = setting(() => getVoiceConfig(slot));
   return agent && setting(getVoiceHookSecret) ? { version: agent.agentVersion } : null;
 };
 
@@ -49,6 +56,18 @@ export function getVoiceDeps() {
       },
     },
     voice: { agentFor, buildMinutes: getConfig().voiceBuildLimitMinutes },
+  };
+}
+
+/** For what is still missing after a call. With the fakes there is no service to ask. */
+export function getResultDeps(): ResultDeps {
+  return {
+    ...getVoiceDeps(), rate: getStores().rate, model: getLanguageModel(),
+    results(kind) {
+      const slot = SLOT[kind];
+      const agent = slot && setting(() => getVoiceConfig(slot));
+      return agent?.apiKey ? (call) => sarvamVoiceResults(agent.apiKey!).find(agent, call) : null;
+    },
   };
 }
 

@@ -1,4 +1,4 @@
-import { mergeOutcome } from './answered';
+import { mergeOutcome, saveFelt } from './answered';
 import { currentWorkout } from './calls';
 import type { Ctx } from './ctx';
 import { DomainError } from './errors';
@@ -7,7 +7,7 @@ import { painWords } from './pain-words';
 import { AREAS, reportPain } from './safety';
 import { applyDecision, type Decision, type DecisionResult } from './schedule';
 import { addMinutes, sayWhen } from './time';
-import type { BodyArea, Call, CallEvent, CallOutcome, Id, UserDoc, Workout } from './types';
+import type { BodyArea, Call, CallEvent, CallOutcome, Felt, Id, UserDoc, Workout } from './types';
 
 // What the voice agent may do during a call. A language model fills these values in, so nothing in them is trusted.
 
@@ -152,29 +152,60 @@ export function painByVoice(
   });
 }
 
-export interface EndedInput { interaction_id?: unknown; decision?: unknown; feeling?: unknown; pain_area?: unknown }
+export interface EndedInput {
+  interaction_id?: unknown; pain_area?: unknown;
+  /** Only from the words of the call: the agent has a tool for it. */
+  urgent?: unknown;
+  /** From the first call. */
+  decision?: unknown; feeling?: unknown;
+  /** From the second call. */
+  felt?: unknown; question?: unknown;
+}
 
-/** What the agent noted after the call. It only fills gaps, and never moves a workout. */
-export function endedByVoice(doc: UserDoc, ctx: Ctx, call: Call, input: EndedInput): UserDoc {
+const oneLine = (value: unknown): string => clean(value).replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').slice(0, MAX_FEELING);
+const FELT: Record<string, Felt> = { easy: 'easy', right: 'right', 'just right': 'right', hard: 'hard' };
+
+/** Whether nothing is missing any more that a live call of this kind tells after its end. */
+export function hasTold(doc: UserDoc, call: Call): boolean {
+  if (call.kind === 'post_workout' && call.outcome?.felt) return true;
+  return hasEnded(call) && (call.kind !== 'post_workout' || !doc.workouts.find((item) => item.id === call.workoutId)?.log);
+}
+/** Whether the agent's own notes have come. */
+export const hasEnded = (call: Call): boolean => call.events.some(({ action }) => action === 'call_ended');
+
+/** What was noted after the call. It only fills gaps, and never moves a workout. */
+export function endedByVoice(
+  doc: UserDoc, ctx: Ctx, call: Call, input: EndedInput, source: 'hook' | 'pulled' | 'client_transcript' = 'hook',
+): UserDoc {
   const word = clean(input.decision);
   const decision = (['confirmed', 'later_today', 'tomorrow', 'skipped'] as const).find((item) => item === word);
-  const note = clean(input.feeling).replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').slice(0, MAX_FEELING);
+  const isSecond = call.kind === 'post_workout';
+  const note = oneLine(isSecond ? input.question : input.feeling);
+  const log = isSecond ? doc.workouts.find((item) => item.id === call.workoutId)?.log : undefined;
+  // How a workout felt that nobody did means nothing.
+  const felt = log ? FELT[clean(input.felt)] : undefined;
   const place = clean(input.pain_area);
   // "chest" is no place on the list, but it must not get lost. Other words that are not on it say too little.
-  const read = place ? readPain({ area: place }) : undefined;
-  const pain = read && (read.urgent || isArea(place)) ? read : undefined;
+  const read = readPain({ area: place, urgent: input.urgent });
+  const pain = read.urgent || isArea(place) ? read : undefined;
   const interactionId = typeof input.interaction_id === 'string' ? input.interaction_id.trim() : '';
 
-  return once(doc, ctx, call, 'call_ended', JSON.stringify([decision, note, pain]), () => {
+  return once(doc, ctx, call, 'call_ended', JSON.stringify([decision, note, pain, felt]), () => {
     const isNew = pain && (pain.urgent ? !call.outcome?.pain?.urgent
       : !call.outcome?.pain && !call.events.some((event) => event.action === 'report_pain'));
-    const next = isNew ? reportPain(doc, ctx, { ...pain, source: 'call' }).doc : doc;
-    const told = decision || note || pain;
+    // What the person chose in the log themselves counts more.
+    const withFelt = felt && !log?.felt ? saveFelt(doc, call.workoutId, felt) : doc;
+    const next = isNew ? reportPain(withFelt, ctx, { ...pain, source: 'call' }).doc : withFelt;
+    const told = decision || note || pain || felt;
     const withId = !call.interactionId && interactionId && interactionId.length <= MAX_VALUE
       ? { ...next, calls: next.calls.map((item) => (item.id === call.id ? { ...item, interactionId } : item)) } : next;
     return {
       doc: withId, response: {},
-      ...(told && { outcome: mergeOutcome(call.outcome, { ...(decision && { decision }), ...(note && { note }), ...(pain && { pain }), source: 'hook' }) }),
+      ...(told && { outcome: {
+        ...mergeOutcome(call.outcome, { ...(decision && { decision }), ...(felt && { felt }), ...(note && { note }), ...(pain && { pain }), source }),
+        // The page shows the advice for urgent pain that it has not heard of.
+        ...(isNew && pain?.urgent && { source }),
+      } }),
     };
   }).doc;
 }

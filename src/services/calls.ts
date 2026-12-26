@@ -3,7 +3,7 @@ import type {
   SpeechRequest,
 } from "@/contracts/calls";
 import type { Script } from "@/contracts/script";
-import { answerCall, connectCall, finishCall, hasLink, mayHaveTalked, putOff } from "@/domain/answered";
+import { answerCall, connectCall, finishCall, hasLink, mayHaveTalked, mostMinutes, putOff } from "@/domain/answered";
 import { readyLine } from "@/domain/coach-line";
 import { DomainError } from "@/domain/errors";
 import { buildFacts, raisedMistake } from "@/domain/facts";
@@ -11,7 +11,7 @@ import { LIMITS } from "@/domain/limits";
 import { mistakeTopic } from "@/domain/progress";
 import { buildScript } from "@/domain/script/build";
 import type { PlainLine } from "@/domain/script/types";
-import { sayWhen } from "@/domain/time";
+import { addMinutes, sayWhen } from "@/domain/time";
 import { voiceWords } from "@/domain/voice-ticket";
 import type { Call, Id, Instant, UserDoc } from "@/domain/types";
 import type { RateStore } from "@/ports/rate";
@@ -86,11 +86,10 @@ export async function answer(
       // Made while the phone rang. Not ready means the fixed words, so nobody waits for it here.
       const line = readyLine(doc, ctx, call);
       const facts = buildFacts(doc, ctx, call, line.own);
-      const minutes = call.kind === "post_workout" ? LIMITS.minutesPostCall : LIMITS.minutesPreCall;
-      const shared = { callId, kind: call.kind, maxSeconds: minutes * 60 };
+      const shared = { callId, kind: call.kind, maxSeconds: mostMinutes(call.kind) * 60 };
       if (token && version !== undefined && call.engine === "voice_agent") {
         const agent = {
-          slot: "pre" as const, version, userIdentifier: callId, callToken: token.value, ...voiceWords(facts, needProfile(doc).language.code),
+          slot: call.kind === "post_workout" ? "post" as const : "pre" as const, version, userIdentifier: callId, callToken: token.value, ...voiceWords(facts, needProfile(doc).language.code),
         };
         return { doc: next, result: { ...shared, engine: "voice_agent" as const, agent } };
       }
@@ -117,22 +116,27 @@ export async function answer(
 export const connected = (deps: Deps, actor: Actor, input: { callId: Id } & ConnectedRequest): Promise<void> =>
   change(deps, actor, (doc, ctx) => ({ doc: connectCall(doc, ctx, input), result: undefined }));
 
-/** The transcript is not read or kept yet. */
+/**
+ * Ends a call. `mayTellMore` says that somebody has talked in it, so the voice service may still know what was said. The
+ * words of the call are not read here, and never saved.
+ */
 export async function finish(
-  deps: Deps & VoiceDeps, actor: Actor, { callId, by, outcome }: { callId: Id } & FinishRequest,
-): Promise<FinishSaved> {
-  const { isLive, isUnused, ...saved } = await change(deps, actor, (doc, ctx) => {
+  deps: Deps & VoiceDeps, actor: Actor, { callId, by, outcome }: { callId: Id } & Omit<FinishRequest, "transcript">,
+): Promise<{ saved: FinishSaved; mayTellMore: boolean }> {
+  const { isLive, isUnused, isRecent, ...saved } = await change(deps, actor, (doc, ctx) => {
     needProfile(doc);
     const { doc: next, result: call } = finishCall(doc, ctx, { callId, by, outcome });
     return { doc: next, result: {
       call: cardOf(next, call, ctx.now), home: homeView(next, ctx.now),
       isLive: call.engine === "voice_agent" && call.state !== "in_call", isUnused: call.engine === "voice_agent" && !mayHaveTalked(call),
+      // The same end can be sent again days later, by the next page.
+      isRecent: !!call.endedAt && addMinutes(call.endedAt, LIMITS.callTokenMinutes) > ctx.now,
     } };
   });
   // The minutes stay counted until the voice service says how many they were.
   if (isUnused) await deps.usage.settle(callId, 0);
   else if (isLive) await deps.usage.release(callId);
-  return saved;
+  return { saved, mayTellMore: isLive && !isUnused && isRecent };
 }
 
 /** Speaks one line of a running call. Only lines that our server wrote, or this would be free speech for anyone. */
