@@ -74,6 +74,8 @@ it.each([
   ['hi', 'Look at one still point.', 'एक स्थिर बिंदु को देखो।', 'too close a "you"'],
   ['hi', 'Relax your shoulders.', 'अपने कंधों को आराम दो।', 'too close a "you"'],
   ['hi', 'Lift two weights.', 'दो वज़न उठाएं।', null],
+  // "Strain" in Malayalam has the letters of the knee in it.
+  ['ml', 'Do not put any strain on your neck.', 'കഴുത്തിന് യാതൊരു ബുദ്ധിമുട്ടും ഉണ്ടാകരുത്.', null],
   ['hi', 'Step one foot back and lower the back knee.', 'एक पैर पीछे रखें और पीछे के घुटने को नीचे करें।', null],
   ['hi', 'Bring the weights down slowly until your upper arms touch the floor.', 'वज़न को धीरे-धीरे तब तक नीचे लाएँ जब तक आपकी ऊपरी भुजाएँ फर्श को न छू लें।', null],
   ['hi', 'Lift both arms.', 'अपनी दोनों भुजाओं को ऊपर उठाएं।', null],
