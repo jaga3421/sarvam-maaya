@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 // Words that would tell a stranger what the product does.
 const PRODUCT = /\bcall(?:s|ing)?\b[^(]|\bvoice|\bcamera|sarvam|\bcoach|\bworkout|\bsample (?:data|person|people)/i;

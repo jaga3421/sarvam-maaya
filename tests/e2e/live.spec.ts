@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./test";
 import type { CallCard, HomeView } from "@/contracts/calls";
 
 test.describe.configure({ timeout: 90_000 });

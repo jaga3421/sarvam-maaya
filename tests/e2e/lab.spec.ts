@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./test";
 import { fakeSarvam, watchMicrophones } from "./sarvam";
 
 // The real voice SDK runs here against a made-up server. Chrome plays a beep as the microphone.

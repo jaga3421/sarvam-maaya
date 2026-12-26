@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./test";
 import type { CallCard, CallTicket, HomeView } from "@/contracts/calls";
 import { VOICE } from "../../playwright.config";
 import { fakeSarvam, watchMicrophones } from "./sarvam";
