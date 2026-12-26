@@ -67,7 +67,10 @@ const logFields = {
 };
 export const LogRequest = z.strictObject(logFields);
 export type LogRequest = z.infer<typeof LogRequest>;
-export interface LogSaved { home: HomeView; postCallId: IdType | null }
+/** What the person confirmed, as it is kept. */
+export type KeptLog = Pick<WorkoutLog, "entries" | "felt" | "note">;
+/** `log` is the first one that was confirmed. A later one changes nothing, so it can differ from what was just sent. */
+export interface LogSaved { home: HomeView; postCallId: IdType | null; log: KeptLog }
 
 export const PainRequest = z.strictObject({
   area: Area, urgent: z.boolean(), exerciseId: ExerciseId.optional(), source: z.enum(["setup", "call", "log", "set"]),

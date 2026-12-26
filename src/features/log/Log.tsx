@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { ErrorNote } from "@/components/ui/ErrorNote";
@@ -9,7 +9,7 @@ import { FocusHeading } from "@/components/ui/FocusHeading";
 import { Sheet } from "@/components/ui/Sheet";
 import { useSettled } from "@/components/ui/useSettled";
 import type { WorkoutView } from "@/contracts/calls";
-import type { LogRequest, LogSaved } from "@/contracts/workouts";
+import type { LogSaved } from "@/contracts/workouts";
 import { painWords } from "@/domain/pain-words";
 import type { BodyArea, Felt } from "@/domain/types";
 import { unlockSound } from "@/live/sound";
@@ -18,19 +18,17 @@ import { type Problem, problemOf } from "../home/useHome";
 import { GoHome } from "../live/actions";
 import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
-import { sendPain } from "../pain/send";
-import { advance, canUndo, currentMove, type DoneSets, lastSkipped, type ProgressEvent } from "../workout/progress";
+import { sendPain, soon } from "../pain/send";
+import { advance, currentMove, type DoneSets, lastSet, lastSkipped, type ProgressEvent } from "../workout/progress";
 import { clearProgress, readProgress, writeProgress } from "../workout/storage";
 import styles from "./log.module.css";
 import { MoveFields } from "./MoveFields";
-import { type MoveRow, readRows, rowsOf, type Wrong } from "./rows";
+import { FEELINGS, isSameLog, type MoveRow, readRows, rowsOf, type Wrong } from "./rows";
 
-const FEELINGS: { value: Felt; label: string }[] = [
-  { value: "easy", label: "Easy" }, { value: "right", label: "Just right" }, { value: "hard", label: "Hard" },
-];
 const MOST_NOTE = 500;
 
-export interface Logged { entries: LogRequest["entries"]; rows: MoveRow[]; saved: LogSaved }
+/** `isOther`: the server had a log already, and it is not the one on the screen. */
+export interface Logged { rows: MoveRow[]; saved: LogSaved; isOther: boolean }
 
 interface Props {
   /** The mark of the signed-in person, for what must still reach the server later. */
@@ -60,23 +58,42 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   /** `saves`: the answer goes on with Confirm. */
   const [asking, setAsking] = useState<{ guess: BodyArea | null; saves: boolean } | null>(null);
   const [isReporting, setReporting] = useState(false);
-  const [pain, setPain] = useState<Pain | null>(null);
+  /** `saves`: the question came with Confirm. */
+  const [pain, setPain] = useState<(Pain & { saves: boolean }) | null>(null);
   const [ending, setEnding] = useState<"urgent" | "skipped" | null>(null);
   const [wantsForm, setWantsForm] = useState(done === null || Object.values(progress.done).some((sets) => sets.length > 0));
   /** The words about pain that were answered already. Changing the note asks again. */
   const answered = useRef<string | null>(null);
-  const logged = useRef<Logged | null>(null);
+  const [saved, setSaved] = useState<LogSaved | null>(null);
+  /** Counts up when the person must be led to what stopped the log. */
+  const [stops, setStops] = useState(0);
   const form = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    if (wrong.length > 0) form.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
-  }, [wrong]);
+    if (stops === 0) return;
+    const box = form.current?.querySelector<HTMLElement>("[aria-invalid]");
+    const target = box ?? form.current?.querySelector<HTMLElement>("[type=submit]");
+    target?.focus({ preventScroll: true });
+    // The message of a box is below the sets of its move, and the other ones are above the button.
+    document.getElementById(box?.getAttribute("aria-describedby") ?? "")?.scrollIntoView({ block: "center" });
+    target?.scrollIntoView({ block: box ? "nearest" : "center" });
+  }, [stops]);
+
+  // The log can be saved behind the advice, and also after it was closed.
+  const goOn = useEffectEvent((kept: LogSaved) => {
+    const typed = { entries: readRows(rows).entries, note: note.trim(), ...(felt && { felt }) };
+    onSaved({ rows, saved: kept, isOther: !isSameLog(typed, kept.log) });
+  });
+  const isAway = asking !== null || pain !== null;
+  useEffect(() => {
+    if (saved && !isAway) goOn(saved);
+  }, [saved, isAway]);
 
   const canSkip = workout.state === "planned" || workout.state === "confirmed";
   const canGoOn = done !== null && currentMove(workout.items, progress) !== -1;
   // The last tap in the workout can have been a wrong one, and it led here.
   const skipped = done !== null && !canGoOn ? lastSkipped(workout.items, progress) : undefined;
-  const last = done !== null && !canGoOn ? workout.items.at(-1) : undefined;
+  const last = done !== null && !canGoOn ? lastSet(workout.items, progress) : null;
   const goBack = (event: ProgressEvent) => {
     writeProgress(workout.id, advance(progress, event));
     onBack();
@@ -87,8 +104,8 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
       {skipped && (
         <Button tone={tone} disabled={isBusy} onClick={() => goBack({ type: "unskip", exerciseId: skipped.exerciseId })}>Back to {skipped.name}</Button>
       )}
-      {last && last !== skipped && canUndo(progress, last.exerciseId) && (
-        <Button tone={tone} disabled={isBusy} onClick={() => goBack({ type: "undo", exerciseId: last.exerciseId })}>Take back the last set</Button>
+      {last && (
+        <Button tone={tone} disabled={isBusy} onClick={() => goBack({ type: "undo" })}>Take back set {last.number} of {last.move.name}</Button>
       )}
     </>
   );
@@ -96,27 +113,21 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   const page = `${styles.log} ${useSettled("log") ? "" : styles.settling}`;
 
   /** Saves the log, once. After a failure everything stays as it is, and a second try cannot log twice. */
-  const save = async (): Promise<boolean> => {
+  const save = async () => {
     const { entries } = readRows(rows);
     setBusy(true);
     setProblem(null);
     try {
-      const saved = await api.sendLog(workout.id, {
+      const kept = await api.sendLog(workout.id, {
         entries, ...(note.trim() && { note: note.trim() }), ...(felt && { felt }), source: "typed",
       });
       clearProgress(workout.id);
-      logged.current = { entries, rows, saved };
-      return true;
+      setSaved(kept);
     } catch (error) {
       setProblem(problemOf(error));
       if (error instanceof ApiError && error.code === "WORKOUT_CLOSED") clearProgress(workout.id);
-      return false;
-    } finally {
-      setBusy(false);
     }
-  };
-  const saveAndGo = async () => {
-    if (await save()) onSaved(logged.current!);
+    setBusy(false);
   };
 
   const confirm = (event: FormEvent) => {
@@ -129,12 +140,14 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     const hint = answered.current === note ? null : painWords(note);
     // Before anything else: whoever writes about their chest is asked even when a number is missing.
     if (hint) return setAsking({ guess: hint.area, saves: true });
-    if (read.wrong.length === 0 && read.entries.length > 0) void saveAndGo();
+    if (read.wrong.length > 0) setStops((count) => count + 1);
+    else if (read.entries.length > 0) void save();
   };
 
   const report = async (told: Pain) => {
     answered.current = note;
     setReporting(true);
+    const saves = asking?.saves ?? false;
     if (told.urgent) {
       // Nothing waits for this, and nothing else is saved.
       void sendPain(owner, { ...told, source: "log" });
@@ -142,18 +155,22 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     } else {
       const read = readRows(rows);
       // The log goes first, because the report can take the moves out of a workout that was only planned, or close it.
-      if (asking?.saves && read.wrong.length === 0 && read.entries.length > 0) await save();
-      await sendPain(owner, { ...told, source: "log" });
+      const both = async () => {
+        if (saves && read.wrong.length === 0 && read.entries.length > 0) await save();
+        await sendPain(owner, { ...told, source: "log" });
+      };
+      await soon(both());
     }
     setReporting(false);
     setAsking(null);
-    setPain(told);
+    setPain({ ...told, saves });
   };
   const nothingHurts = () => {
     answered.current = note;
     setAsking(null);
     const read = readRows(rows);
-    if (read.wrong.length === 0 && read.entries.length > 0) void saveAndGo();
+    if (read.wrong.length === 0 && read.entries.length > 0) void save();
+    else setStops((count) => count + 1);
   };
 
   const skip = async () => {
@@ -177,7 +194,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
         onClose={() => {
           setPain(null);
           if (pain.urgent) setEnding("urgent");
-          else if (logged.current) onSaved(logged.current);
+          else if (pain.saves) setStops((count) => count + 1);
         }}
       />
     );
@@ -230,7 +247,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
         <Button type="submit" busy={isBusy} busyText="Saving…">Confirm and save</Button>
         <div className={styles.more}>
           {waysBack("quiet")}
-          <Button tone="quiet" disabled={isBusy} onClick={() => setAsking({ guess: null, saves: false })}>Something hurts</Button>
+          <Button tone="quiet" data-always disabled={isBusy} onClick={() => setAsking({ guess: null, saves: false })}>Something hurts</Button>
           {isEmpty && skipButton}
         </div>
         <GoHome />

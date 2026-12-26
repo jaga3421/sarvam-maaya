@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { MoveView } from "@/contracts/calls";
 import { LogRequest } from "@/contracts/workouts";
-import { type MoveRow, readRows, rowsOf, saySets } from "@/features/log/rows";
+import { isSameLog, type MoveRow, readRows, rowsOf, saySets } from "@/features/log/rows";
 
 const move = (exerciseId: string, more: Partial<MoveView> = {}): MoveView =>
   ({ exerciseId, name: exerciseId, sets: 2, reps: 10, eachSide: false, steps: [], cue: "", formCheck: "not_yet", ...more }) as MoveView;
@@ -55,4 +55,13 @@ it("sends only what the route accepts", () => {
   const { entries } = readRows(rowsOf(plan(PUSH, CURL), { push_up: [{ reps: 9, id: "a", variant: "knee" }], curl: [{ reps: 8, weightKg: 5 }] }));
   expect(LogRequest.safeParse({ entries, source: "typed" }).error).toBeUndefined();
   expect(entries.map(({ sets }) => saySets(sets))).toEqual(["9", "8 × 5 kg"]);
+});
+
+it("compares two logs by what they say, not by the order of their fields", () => {
+  const log = { entries: [{ exerciseId: "curl", sets: [{ reps: 8, weightKg: 5 }] }], felt: "easy" as const };
+  expect(isSameLog(log, { felt: "easy", entries: [{ sets: [{ weightKg: 5, reps: 8 }], exerciseId: "curl" }] })).toBe(true);
+  expect(isSameLog(log, { ...log, note: "" })).toBe(true);
+  for (const other of [{ ...log, felt: "hard" as const }, { ...log, note: "Good" }, { ...log, entries: [{ exerciseId: "curl", sets: [{ reps: 8, weightKg: 6 }] }] }]) {
+    expect(isSameLog(log, other)).toBe(false);
+  }
 });

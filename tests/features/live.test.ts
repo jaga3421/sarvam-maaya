@@ -60,7 +60,7 @@ it("\"I did train\" in a call opens the log when the call is over", () => {
 });
 
 it("the second call rings over what was saved", () => {
-  const logged = { entries: [], rows: [], saved: { home: {}, postCallId: "second" } } as unknown as Logged;
+  const logged = { rows: [], isOther: false, saved: { home: {}, postCallId: "second", log: { entries: [] } } } as unknown as Logged;
   const saved = run(loaded(null), { type: "train", workout: { ...workout } as WorkoutView }, { type: "log", workout: {} as WorkoutView, done: {} }, { type: "logged", logged });
   expect(saved.view).toBe("saved");
   expect(isBetweenCalls(saved)).toBe(true);

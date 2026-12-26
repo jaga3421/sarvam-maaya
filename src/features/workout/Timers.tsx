@@ -24,9 +24,10 @@ function useNow(onTick: (now: number) => void): number {
 }
 
 /** One number over the whole screen. The colour tells the phase from far away. */
-function BigNumber({ phase, title, number, children }: { phase: "ready" | "hold" | "rest"; title: string; number: number; children: ReactNode }) {
+function BigNumber({ phase, title, number, top, children }: { phase: "ready" | "hold" | "rest"; title: string; top: ReactNode; number: number; children: ReactNode }) {
   return (
     <main className={`${styles.view} ${styles[phase]}`}>
+      {top}
       <div className={styles.time}>
         <FocusHeading key={phase}>{title}</FocusHeading>
         <p className={styles.number} role="timer" data-long={number > 99 || undefined}>{number}</p>
@@ -36,9 +37,9 @@ function BigNumber({ phase, title, number, children }: { phase: "ready" | "hold"
   );
 }
 
-interface HoldProps { name: string; seconds: number; startedAt: number; onOver: (held: number) => void; actions: (held: number) => ReactNode }
+interface HoldProps { top: ReactNode; name: string; seconds: number; startedAt: number; onOver: (held: number) => void; actions: (held: number) => ReactNode }
 
-export function Hold({ name, seconds, startedAt, onOver, actions }: HoldProps) {
+export function Hold({ top, name, seconds, startedAt, onOver, actions }: HoldProps) {
   // What was announced. On a slow phone the clock ticks again before this view is gone, and one hold must count once.
   const told = useRef<"go" | "over" | null>(null);
   const now = useNow((at) => {
@@ -54,7 +55,7 @@ export function Hold({ name, seconds, startedAt, onOver, actions }: HoldProps) {
   });
   const { phase, left, held } = holdAt(startedAt, now, seconds);
   return (
-    <BigNumber phase={phase === "ready" ? "ready" : "hold"} title={phase === "ready" ? "Get ready" : `Hold ${name}`} number={left}>
+    <BigNumber phase={phase === "ready" ? "ready" : "hold"} title={phase === "ready" ? "Get ready" : `Hold ${name}`} number={left} top={top}>
       {actions(held)}
     </BigNumber>
   );
@@ -63,14 +64,14 @@ export function Hold({ name, seconds, startedAt, onOver, actions }: HoldProps) {
 /** Longer ago than this, the page was asleep or away, and a tone would only surprise. */
 const LATE_MS = 2_000;
 
-export function Rest({ until, next, onOver, children }: { until: number; next: string; onOver: () => void; children: ReactNode }) {
+export function Rest({ top, until, next, onOver, children }: { top: ReactNode; until: number; next: string; onOver: () => void; children: ReactNode }) {
   const now = useNow((at) => {
     if (at < until) return;
     if (at < until + LATE_MS) playTone("over");
     onOver();
   });
   return (
-    <BigNumber phase="rest" title="Rest" number={Math.max(0, Math.ceil((until - now) / 1000))}>
+    <BigNumber top={top} phase="rest" title="Rest" number={Math.max(0, Math.ceil((until - now) / 1000))}>
       <p className={styles.next}>Next: {next}</p>
       {children}
     </BigNumber>

@@ -1,6 +1,7 @@
 .log { display: grid; align-content: start; gap: 1.25rem; padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); }
 /* For a moment after it appears, taps fall through. */
 .settling { pointer-events: none; }
+.settling [data-always] { pointer-events: auto; }
 .log form { display: grid; gap: 1.25rem; min-width: 0; }
 .log h1 { font-size: clamp(2.25rem, 11vw, 3rem); }
 .move { display: grid; gap: 0.5rem; min-width: 0; margin: 0; padding: 1rem 20px; border: 0; border-radius: 1.75rem; background: var(--card); box-shadow: 0 0 0 1px var(--line); }

@@ -37,8 +37,12 @@ export const readProgress = (workoutId: Id): Progress => attempt(() => {
   if (!isRecord(saved) || !isRecord(saved.done) || !Array.isArray(saved.skipped)) return START;
   const done = Object.entries(saved.done);
   if (!done.every((entry): entry is [string, Record<string, unknown>[]] => Array.isArray(entry[1]) && entry[1].every(isRecord))) return START;
+  const sets = Object.fromEntries(done.map(([exerciseId, all]) => [exerciseId, all.map(cleanSet)]));
+  // Without a full order, such as from an older version of this page, the moves count one after the other.
+  const plain = Object.entries(sets).flatMap(([exerciseId, all]) => all.filter(({ id }) => id === undefined).map(() => exerciseId));
+  const order = Array.isArray(saved.order) ? saved.order.filter((id) => typeof id === "string") : [];
   return {
-    done: Object.fromEntries(done.map(([exerciseId, sets]) => [exerciseId, sets.map(cleanSet)])),
+    done: sets, order: order.toSorted().join() === plain.toSorted().join() ? order : plain,
     skipped: saved.skipped.filter((id) => typeof id === "string"),
     restUntil: orNull(saved.restUntil), firstSide: orNull(saved.firstSide),
   };

@@ -15,7 +15,7 @@ import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { sendPain } from "../pain/send";
 import { ChangeType } from "./ChangeType";
 import { Move } from "./Move";
-import { canUndo, currentMove, type DoneSet, type DoneSets, hasBegun, setsOf } from "./progress";
+import { currentMove, type DoneSet, type DoneSets, hasBegun, lastSet, setsOf } from "./progress";
 import { Hold, Rest } from "./Timers";
 import { useWorkout } from "./useWorkout";
 import styles from "./workout.module.css";
@@ -91,17 +91,22 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
     setHoldStart(null);
     dispatch({ type: "skip", exerciseId });
   };
+  const hurts = (
+    <Button tone="quiet" onClick={() => {
+      setHoldStart(null);
+      setAsking("pain");
+    }}>Something hurts</Button>
+  );
   const always = (
     <div className={styles.always}>
       <Button tone="quiet" busy={!isSettled} onClick={skip}>Skip this move</Button>
-      <Button tone="quiet" onClick={() => {
-        setHoldStart(null);
-        setAsking("pain");
-      }}>Something hurts</Button>
+      <div className={styles.low}>{hurts}</div>
     </div>
   );
+  // Where the bar at the bottom scrolls away, the way to safety stays at the top. The styles show one of the two.
+  const safety = <div className={styles.safety}>{hurts}</div>;
   const report = async (told: Pain) => {
-    const saved = sendPain(owner, { ...told, exerciseId, source: "set" });
+    const saved = sendPain(owner, { ...told, exerciseId, source: "set" }, () => void refresh());
     // Urgent advice does not wait for the connection.
     if (told.urgent) close();
     else {
@@ -109,7 +114,6 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
       // The server takes out every move that loads the place. This one goes now, also without a connection.
       setHurting((all) => [...all, exerciseId]);
       dispatch({ type: "skip", exerciseId });
-      void refresh();
     }
     setAsking(null);
     setPain({ ...told, exerciseId });
@@ -117,17 +121,17 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
 
   const before = items[index - 1];
   const wasSkipped = before && progress.skipped.includes(before.exerciseId);
-  const undo = (id: string, what: string) => (
-    <Button tone="quiet" className={styles.small} busy={!isSettled} onClick={() => dispatch({ type: "undo", exerciseId: id })}>Take back {what}</Button>
+  const last = lastSet(items, progress);
+  const undone = progress.firstSide !== null ? "the first side"
+    : last && `set ${last.number}${last.move.exerciseId === exerciseId ? "" : ` of ${last.move.name}`}`;
+  const takeBack = undone && (
+    <Button tone="quiet" className={styles.small} busy={!isSettled} onClick={() => dispatch({ type: "undo" })}>Take back {undone}</Button>
   );
-  const takeBack = progress.firstSide !== null ? undo(exerciseId, "the first side")
-    : count > 0 ? canUndo(progress, exerciseId) && undo(exerciseId, `set ${count}`)
-      : before && !wasSkipped && canUndo(progress, before.exerciseId) && undo(before.exerciseId, `set ${setsOf(progress, before.exerciseId).length} of ${before.name}`);
 
   let view;
   if (restUntil !== null) {
     view = (
-      <Rest key={restUntil} until={restUntil} next={`set ${count + 1} of ${move.sets}, ${amountOf(move)}`} onOver={() => dispatch({ type: "rested" })}>
+      <Rest top={safety} key={restUntil} until={restUntil} next={`set ${count + 1} of ${move.sets}, ${amountOf(move)}`} onOver={() => dispatch({ type: "rested" })}>
         {takeBack}
         <div className={styles.bottom}>
           <Button tone="plain" className={styles.go} busy={!isSettled} onClick={() => dispatch({ type: "rested" })}>Skip rest</Button>
@@ -137,7 +141,7 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
     );
   } else if (holdStart !== null && holdSeconds !== undefined) {
     view = (
-      <Hold key={holdStart} name={move.name} seconds={holdSeconds} startedAt={holdStart} onOver={held} actions={(seconds) => (
+      <Hold top={safety} key={holdStart} name={move.name} seconds={holdSeconds} startedAt={holdStart} onOver={held} actions={(seconds) => (
         <div className={styles.bottom}>
           <Button tone="plain" className={styles.go} busy={!isSettled} onClick={() => held(seconds)}>Stop</Button>
           {always}
@@ -164,6 +168,7 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
         }}
         header={
           <>
+            {safety}
             <header className={styles.header}>
               <p><b>{workout.type}</b><span>Move {index + 1} of {items.length}</span></p>
               <Button tone="quiet" busy={!isSettled} onClick={finish}>Finish</Button>
