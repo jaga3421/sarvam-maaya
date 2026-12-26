@@ -39,10 +39,10 @@ const STEPS: (keyof Draft)[][] = [
   ["hurts"],
 ];
 
-/** The body numbers are invented samples, because this is a demo. */
+/** Height and weight start empty: the weight decides which moves are safe, so it is never a guess of ours. */
 export const emptyDraft = (timeZone: string): Draft => ({
   displayName: "", code: "en", mix: false, timeZone, adult: false,
-  heightCm: 165, weightKg: 65, waistCm: null, ...NOT_READ,
+  heightCm: null, weightKg: null, waistCm: null, ...NOT_READ,
   experience: null, kit: [], loadKg: null,
   workoutTime: "19:00", callTime: "08:00", restDays: [7], weeklyGoal: FIRST_GOAL, goalChosen: false, reminderMinutes: 30,
   goals: [], food: "none", hurts: [], sent: [],
@@ -141,7 +141,9 @@ export function problemsOf(paths: string[], draft: Draft): Problems {
 }
 
 /** Answers that pass, for the steps that are not being checked. */
-const COMPLETE: Draft = { ...emptyDraft("Asia/Kolkata"), displayName: "A", adult: true, experience: "new", kit: ["nothing"], goals: ["habit"], hurts: ["nothing"] };
+const COMPLETE: Draft = {
+  ...emptyDraft("Asia/Kolkata"), displayName: "A", adult: true, heightCm: 165, weightKg: 65, experience: "new", kit: ["nothing"], goals: ["habit"], hurts: ["nothing"],
+};
 
 /** What is wrong on one step. It uses the same schema as the server, so the two cannot differ. */
 export function checkStep(step: number, draft: Draft, now: Instant): Problems {

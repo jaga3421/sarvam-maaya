@@ -14,11 +14,17 @@ const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 const next = (page: Page) => page.getByRole("button", { name: "Next" }).click();
 const tap = (page: Page, text: string) => page.getByLabel(text, { exact: true }).click();
 
+async function fillBody(page: Page) {
+  await page.getByLabel("Height, in cm", { exact: true }).fill("162");
+  await page.getByLabel("Weight, in kg", { exact: true }).fill("64");
+}
+
 async function answer(page: Page, kit = "Dumbbells", hurts = "No, all good") {
   await page.getByLabel("Your name").fill("Meena");
   await tap(page, "I am 18 or older");
   await next(page);
   await expect(heading(page)).toHaveText("Your body");
+  await fillBody(page);
   await next(page);
   await tap(page, "I am new to this");
   await next(page);
@@ -173,7 +179,15 @@ test("Next explains what is wrong and goes to the first field", async ({ page })
   await tap(page, "Mix with English");
   await next(page);
 
+  // Nothing is filled in for the person, and the step waits for both numbers.
   const height = page.getByRole("textbox", { name: "Height, in cm" });
+  const weight = page.getByRole("textbox", { name: "Weight, in kg" });
+  await expect(height).toHaveValue("");
+  await expect(weight).toHaveValue("");
+  await next(page);
+  await expect(height).toBeFocused();
+  await expect(page.getByText("Enter 30 to 250 kg, with one decimal at most.")).toBeVisible();
+  await weight.fill("64");
   await height.fill("300");
   await next(page);
   await expect(height).toBeFocused();
@@ -205,6 +219,10 @@ test("works with the keyboard alone", async ({ page }) => {
   await press("Space", "Enter");
   await expect(heading(page)).toHaveText("Your body");
   await expect(heading(page)).toBeFocused();
+  await reach("Height, in cm");
+  await page.keyboard.type("162");
+  await reach("Weight, in kg");
+  await page.keyboard.type("64");
   await reach("Next");
   await press("Enter");
   await reach("I am new to this");
@@ -306,6 +324,7 @@ test("a number that cannot be read stops the step and stays in the box", async (
   await tap(page, "I am 18 or older");
   await next(page);
 
+  await fillBody(page);
   const waist = page.getByLabel("Waist, in cm (optional)", { exact: true });
   await expect(waist).toHaveAttribute("inputmode", "decimal");
   for (const typed of ["80 cm", "8o"]) {

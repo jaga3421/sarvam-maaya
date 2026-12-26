@@ -5,7 +5,7 @@ import { planDays, reasons } from "@/features/onboarding/week";
 import { injury, NOW, profileOf } from "../domain/build";
 
 const full: Draft = {
-  ...emptyDraft("Asia/Kolkata"), displayName: " Asha ", adult: true, experience: "new", kit: ["mat", "dumbbells"], loadKg: 3,
+  ...emptyDraft("Asia/Kolkata"), displayName: " Asha ", adult: true, heightCm: 162, weightKg: 64, experience: "new", kit: ["mat", "dumbbells"], loadKg: 3,
   goals: ["habit", "strength"], hurts: ["nothing"],
 };
 const wrongOn = (step: number, changes: Partial<Draft>) => Object.keys(checkStep(step, { ...full, ...changes }, NOW));
@@ -30,6 +30,11 @@ describe("each step", () => {
     [6, { goals: [] }, ["goals"]], [7, { hurts: [] }, ["hurts"]], [7, { hurts: ["knee", "other"] }, []],
   ])("step %i with %j", (step, changes, wrong) => expect(wrongOn(step, changes)).toEqual(wrong));
 
+  it("invents no body: height and weight are asked for", () => {
+    const body = checkStep(2, emptyDraft("Asia/Kolkata"), NOW);
+    expect(body).toEqual({ heightCm: expect.stringContaining("120 to 230 cm"), weightKg: expect.stringContaining("30 to 250 kg") });
+  });
+
   it("finds the first step to correct, also from the names the server sends", () => {
     expect(firstWrong(full, NOW)).toBeNull();
     expect(firstWrong({ ...full, goals: [], weightKg: 5 }, NOW)).toMatchObject({ step: 2, problems: { weightKg: expect.any(String) } });
@@ -43,7 +48,7 @@ it("makes the request, without what does not apply", () => {
   expect(toProfile({ ...full, mix: true, hurts: ["knee"] }, NOW)).toMatchObject({
     displayName: "Asha", language: { code: "en", mix: false }, equipment: ["mat", "dumbbells"], loadKg: 3, goals: ["habit", "strength"],
     injuries: [{ area: "knee", since: "2026-12-26", cleared: false, source: "setup" }],
-    measurements: [{ date: "2026-12-26", heightCm: 165, weightKg: 65 }],
+    measurements: [{ date: "2026-12-26", heightCm: 162, weightKg: 64 }],
   });
   const none = toProfile({ ...full, kit: ["nothing"] }, NOW);
   expect(none).toMatchObject({ equipment: [], injuries: [] });
