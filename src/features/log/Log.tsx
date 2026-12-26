@@ -251,6 +251,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
       </main>
     );
   }
+  const isSaving = isBusy || saved !== null;
   const skipButton = canSkip && (
     <Button tone="quiet" disabled={isBusy} onClick={() => void skip()}>Skip this workout</Button>
   );
@@ -318,7 +319,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
         <div role="alert">{isEmpty && <p className={styles.empty}>Enter at least one set to save your workout.</p>}</div>
         <div role="status">{isEarly && <p>{EARLY[listening ?? "over"]}</p>}</div>
         {problem && <ErrorNote error={problem} />}
-        <Button type="submit" busy={isBusy || saved !== null} busyText="Saving…">Confirm and save</Button>
+        <Button type="submit" busy={isSaving || (listening === null && !isHeardSettled)} busyText={isSaving ? "Saving…" : undefined}>Confirm and save</Button>
         <div className={styles.more}>
           {waysBack("quiet")}
           <Button tone="quiet" data-always disabled={isBusy} onClick={() => setAsking({ guess: null, saves: false, isGuess: false })}>Something hurts</Button>
