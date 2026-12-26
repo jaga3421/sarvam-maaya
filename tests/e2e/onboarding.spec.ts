@@ -78,7 +78,8 @@ test("without weights there is no resistance day, and refusing calls leads home"
 
 test("Back, reload and a failed save lose nothing", async ({ page }) => {
   let saves = 0;
-  await page.route("**/api/v1/profile", async (route) => (++saves === 1 ? route.abort() : route.continue()));
+  // The step about the body reads the same address.
+  await page.route("**/api/v1/profile", async (route) => (route.request().method() === "PUT" && ++saves === 1 ? route.abort() : route.continue()));
   await answer(page);
   await expect(page.getByText("We could not connect.")).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();

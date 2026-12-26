@@ -132,14 +132,27 @@ it("does not repeat a renewal itself, and stops both tries of a read when the ca
 });
 
 it("a read without any answer gets its second try after four seconds, and ends after eight", async () => {
-  // A hundred times faster.
-  const real = AbortSignal.timeout.bind(AbortSignal);
-  const limits = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => real(ms / 100));
+  const clocks: [number, AbortController][] = [];
+  const limits = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    const clock = new AbortController();
+    clocks.push([ms, clock]);
+    return clock.signal;
+  });
+  const runOut = (index: number) => clocks[index]![1].abort(new Error(`no answer in ${clocks[index]![0]} ms`));
   const read = () => timedFetch(`${auth.url}/rest/v1/rpc/load_user_doc`, { method: "POST" });
-  steps = ["silent", json(7), "silent", "silent"];
-  expect(await (await read()).json()).toBe(7);
-  await expect(read()).rejects.toThrow("timeout");
-  expect(asked).toHaveLength(4);
-  expect(limits.mock.calls).toEqual([[8_000], [4_000], [8_000], [4_000]]);
-  limits.mockRestore();
+  try {
+    steps = ["silent", json(7), "silent", "silent"];
+    const first = read();
+    runOut(1);
+    expect(await (await first).json()).toBe(7);
+
+    const second = read();
+    runOut(3);
+    await vi.waitFor(() => expect(asked).toHaveLength(4));
+    runOut(2);
+    await expect(second).rejects.toThrow("no answer in 8000 ms");
+    expect(clocks.map(([ms]) => ms)).toEqual([8_000, 4_000, 8_000, 4_000]);
+  } finally {
+    limits.mockRestore();
+  }
 });
