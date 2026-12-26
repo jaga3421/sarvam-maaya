@@ -96,12 +96,16 @@ export function readDays(days: readonly Day[], profile: Profile): { plan: PlanRe
       const limits = isHold ? PLAN.seconds : PLAN.reps;
       const [lightest, heaviest] = PLAN.weightKg;
       const hasWeight = move.type === "resistance" && row.weight.trim() !== "";
-      const say = (part: Part, message: string) => wrong.push({ day: d, row: r, part, message });
+      const found: Wrong[] = [];
+      const say = (part: Part, message: string) => found.push({ day: d, row: r, part, message });
       if (!isWhole(sets, PLAN.sets)) say("sets", `Enter ${PLAN.sets.join(" to ")} sets.`);
       if (!isWhole(amount, limits)) say("amount", `Enter ${limits.join(" to ")} ${isHold ? "seconds" : "reps"}.`);
       if (hasWeight && !(weight >= lightest && weight <= heaviest && Number(weight.toFixed(1)) === weight)) {
         say("weight", `Enter ${lightest} to ${heaviest} kg, such as 7.5, or leave it empty.`);
       }
+      // Without boxes on the screen nobody could correct it, so it must never stop the rest.
+      if (state === "blocked" && found.length > 0) return [];
+      wrong.push(...found);
       return [{ exerciseId: move.id, sets, ...(isHold ? { holdSeconds: amount } : { reps: amount }), ...(hasWeight && { weightKg: weight }) }];
     });
     return states.some(({ is }) => is === "in") ? [{ items }] : [];

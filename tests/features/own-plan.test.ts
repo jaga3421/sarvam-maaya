@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { PlanDraft, PlanMove } from "@/contracts/documents";
 import { PlanRequest } from "@/contracts/plan";
 import type { BodyArea, Profile } from "@/domain/types";
-import { choicesFor, daysOf, readDays, statesOf, withMove, withTyped } from "@/features/own-plan/rows";
+import { choicesFor, daysOf, readDays, type Row, statesOf, withMove, withTyped } from "@/features/own-plan/rows";
 import { injury, profileOf } from "../domain/build";
 
 const healthy = profileOf({ injuries: [], experience: "new", equipment: ["mat", "dumbbells"] });
@@ -58,6 +58,18 @@ it("crosses out what is not right now but keeps it for later, and leaves out a d
   expect(statesOf(days[0]!, who)).toEqual([{ is: "blocked", why: "You told us your wrist hurts" }, { is: "in" }]);
   expect(readDays(days, who).plan.days).toEqual([{ items: [{ exerciseId: "push_up", sets: 3, reps: 8 }, { exerciseId: "squat", sets: 3, reps: 12 }] }]);
   expect(readDays(days, healthy).plan.days).toHaveLength(2);
+});
+
+it("is never stopped by the numbers of a move that is crossed out, because it has no boxes to correct them", () => {
+  const [day] = open([{ ...PUSH, reps: 200 }, SQUAT, { ...SQUAT, reps: 5 }]);
+  const [push, squat, again] = day!.rows as [Row, Row, Row];
+  const saved = (rows: Row[]) => readDays([{ ...day!, rows }], hurt("wrist"));
+  const items = [{ exerciseId: "squat", sets: 3, reps: 12 }];
+  expect(saved([push, squat])).toEqual({ wrong: [], plan: { days: [{ items }] } });
+  // The second squat got a wrong number while the first one was left out. Then the first one is put back.
+  const typed = withTyped(again, "amount", "51");
+  expect(saved([{ ...squat, isOut: true }, typed]).wrong).toHaveLength(1);
+  expect(saved([squat, typed])).toEqual({ wrong: [], plan: { days: [{ items }] } });
 });
 
 it("has a move once a day, and the second one takes the place of a first that is left out", () => {
