@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Sheet } from "@/components/ui/Sheet";
 import { announce } from "@/components/ui/Status";
-import { RETENTION_TEXT } from "@/domain/notices";
+import { CALL_IDEAS_TEXT, RETENTION_TEXT } from "@/domain/notices";
 import type { Consents } from "@/domain/types";
 import { ApiError, api } from "../api";
 import { ONLY_WHILE_OPEN, turnOn } from "../push/Notifications";
@@ -59,6 +59,7 @@ export function CallsConsent({ open, onClose, onAnswer, onSaved }: Props) {
       <div className={styles.words}>
         <p>Maaya is an AI coach, not a person. It rings you before and after a workout.</p>
         <p>Sarvam AI runs the voice service. It records and transcribes each call. {RETENTION_TEXT}</p>
+        <p>{CALL_IDEAS_TEXT}</p>
         <p>You can turn calls off in Settings at any time.</p>
       </div>
       {error && <ErrorNote error={error} />}

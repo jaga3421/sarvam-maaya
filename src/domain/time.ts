@@ -50,6 +50,10 @@ export function addMinutes(at: Instant, minutes: number): Instant {
   return Temporal.Instant.from(at).add({ minutes }).toString({ fractionalSecondDigits: 3 });
 }
 
+/** From one moment to the other, in whole minutes. Negative when `to` is earlier. */
+export const minutesBetween = (from: Instant, to: Instant): number =>
+  Math.round(Temporal.Instant.from(from).until(Temporal.Instant.from(to)).total('minutes'));
+
 export function addSeconds(at: Instant, seconds: number): Instant {
   return Temporal.Instant.from(at).add({ seconds }).toString({ fractionalSecondDigits: 3 });
 }

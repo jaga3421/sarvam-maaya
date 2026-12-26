@@ -11,6 +11,7 @@ import { LIMITS } from "@/domain/limits";
 import { mistakeTopic } from "@/domain/progress";
 import { buildScript } from "@/domain/script/build";
 import type { PlainLine } from "@/domain/script/types";
+import { readyTips } from "@/domain/tips";
 import { addMinutes, sayClock, sayWhen } from "@/domain/time";
 import { voiceWords } from "@/domain/voice-ticket";
 import type { Call, Id, Instant, UserDoc } from "@/domain/types";
@@ -85,7 +86,8 @@ export async function answer(
       });
       // Made while the phone rang. Not ready means the fixed words, so nobody waits for it here.
       const line = readyLine(doc, ctx, call);
-      const facts = buildFacts(doc, ctx, call, line.own);
+      const tips = readyTips(doc, ctx, call);
+      const facts = buildFacts(doc, ctx, call, line.own, tips);
       const shared = { callId, kind: call.kind, maxSeconds: mostMinutes(call.kind) * 60 };
       const language = needProfile(doc).language.code;
       if (token && version !== undefined && call.engine === "voice_agent") {
@@ -96,7 +98,7 @@ export async function answer(
       }
       const workout = doc.workouts.find((item) => item.id === call.workoutId);
       const mistake = workout && raisedMistake(doc, workout);
-      const script = buildScript(call, facts, mistake ? mistakeTopic(mistake) : "", line.english);
+      const script = buildScript(call, facts, mistake ? mistakeTopic(mistake) : "", line.english, tips);
       const signed = ({ lang, display, speech }: PlainLine): Line => ({ lang, display, speech, sig: deps.lines.sign({ lang, speech }) });
       const ready: Script = { ...script, steps: script.steps.map((step) => ({ ...step, say: step.say.map(signed) })) };
       return { doc: next, result: { ...shared, ...(reason && { fallbackReason: reason }), engine: "scripted" as const, language, script: ready } };

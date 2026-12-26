@@ -7,7 +7,7 @@ import { buildPersona } from "@/dummy/personas";
 import type { LanguageModel, Question } from "@/ports/language-model";
 import type { Actor } from "@/ports/store";
 import { setConsent } from "@/services/profile";
-import { type LanguageDeps, prepareLine, rereadNote } from "@/services/language";
+import { type LanguageDeps, prepareLine, prepareTips, rereadNote } from "@/services/language";
 import { createCall } from "@/services/ring";
 import { startSession } from "@/services/session";
 import { decide } from "@/services/workouts";
@@ -103,6 +103,43 @@ describe("the line of the coach", () => {
     await prepareLine(deps, actor.userId, await newCall());
     expect(asked).toHaveLength(1);
     expect(JSON.stringify(asked)).not.toContain("Ignore");
+  });
+});
+
+describe("the ideas for a call", () => {
+  const TIPS = {
+    food: [{ name: "Guava", say: "Have a ripe guava with a little salt." }, { name: "Makhana", say: "Try some roasted makhana from the kitchen." }],
+    stretches: [{ name: "Wrist rolls", say: "Roll your wrists slowly in both directions.", loads: ["wrist"] }, { name: "Arm swings", say: "Swing your arms gently across your chest.", loads: ["shoulder"] }],
+  };
+  const [food_1, food_2] = TIPS.food;
+  const [stretch_1, stretch_2] = TIPS.stretches;
+  // The last ones are the same as others, and leave.
+  const REPLY = { food_1, food_2, food_3: food_1, stretch_1, stretch_2, stretch_3: stretch_1, stretch_4: { name: stretch_2!.name, say: stretch_2!.say } };
+  beforeEach(() => { answer = ({ job }) => (job === "tips" ? REPLY : { line: GOOD }); });
+  it("are kept beside the line, whichever comes first, and written once", async () => {
+    for (const work of [[prepareTips, prepareLine], [prepareLine, prepareTips]]) {
+      const id = await newCall();
+      for (const prepare of work) await prepare(deps, actor.userId, id);
+      expect(await lineOf(id)).toMatchObject({ own: GOOD, tips: TIPS });
+      asked = [];
+      expect(await prepareTips(deps, actor.userId, id)).toEqual({ food: 0, stretches: 0 });
+      expect(asked).toEqual([]);
+      await edit((doc) => ({ ...doc, calls: doc.calls.map((call) => ({ ...call, state: "cancelled" as const })) }));
+    }
+  });
+  it("are left out when the service fails, says what is not allowed, or a limit is reached", async () => {
+    const id = await newCall();
+    answer = () => { throw new DomainError("UPSTREAM"); };
+    expect(await prepareTips(deps, actor.userId, id)).toEqual({ food: 0, stretches: 0 });
+    expect(asked).toHaveLength(2);
+    const shake = { name: "Shake", say: "Drink a protein shake after that.", loads: [] };
+    answer = () => ({ ...REPLY, food_3: shake, stretch_4: shake });
+    expect(await prepareTips(deps, actor.userId, id)).toEqual({ food: 0, stretches: 0 });
+    asked = [];
+    deps.countForAddress = async () => { throw new DomainError("RATE_LIMITED", { window: "day" }); };
+    expect(await prepareTips(deps, actor.userId, id)).toEqual({ food: 0, stretches: 0 });
+    expect(asked).toEqual([]);
+    expect(await lineOf(id)).toBeUndefined();
   });
 });
 

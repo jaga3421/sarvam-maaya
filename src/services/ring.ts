@@ -79,14 +79,14 @@ const SIDE_BY_SIDE = 10;
 
 export interface RangDue { users: number; rang: number; reminded: number; missed: number; failed: number }
 
-/** Rings and reminds everybody whose time has come. The trouble of one person goes to `onError` and stops nobody else. */
-export async function ringDue(deps: Deps & { due: DueStore }, onError: (error: unknown) => void): Promise<RangDue> {
+/** Rings and reminds everybody whose time has come. The trouble of one person goes to `onError` and stops nobody else. `onRing` hears of each ring at once. */
+export async function ringDue(deps: Deps & { due: DueStore }, onError: (error: unknown) => void, onRing: (userId: Id, callId: Id) => void = () => {}): Promise<RangDue> {
   const waiting = await deps.due.dueUsers(deps.clock(), DUE_AT_ONCE);
   const sum: RangDue = { users: waiting.length, rang: 0, reminded: 0, missed: 0, failed: 0 };
   const next = async (): Promise<void> => {
     for (let userId = waiting.shift(); userId !== undefined; userId = waiting.shift()) {
       try {
-        const done = await ringOne(deps, userId);
+        const done = await ringOne(deps, userId, onRing);
         sum.rang += done.rang;
         sum.reminded += done.reminded;
         sum.missed += done.missed;
@@ -103,9 +103,9 @@ export async function ringDue(deps: Deps & { due: DueStore }, onError: (error: u
 }
 
 /** Saved before any push goes out, as in `ringNow`. Of two runs at once, the slower one finds nothing left to ring. */
-async function ringOne(deps: Deps, userId: Id): Promise<Pick<RangDue, "rang" | "reminded" | "missed">> {
+async function ringOne(deps: Deps, userId: Id, onRing: (userId: Id, callId: Id) => void): Promise<Pick<RangDue, "rang" | "reminded" | "missed">> {
   const actor: Actor = { kind: "system", userId, reason: "timer" };
-  const { messages, devices, ...done } = await change(deps, actor, (doc, ctx, before) => {
+  const { messages, devices, ringId, ...done } = await change(deps, actor, (doc, ctx, before) => {
     const { doc: next, result: { ring, reminders } } = claimDue(doc, ctx);
     const wasMissed = new Set(before.calls.filter(({ state }) => state === "missed").map(({ id }) => id));
     return { doc: next, result: {
@@ -118,10 +118,11 @@ async function ringOne(deps: Deps, userId: Id): Promise<Pick<RangDue, "rang" | "
           return [{ title: `Workout at ${time}`, body: "Tap to see your moves.", navigate: `${deps.appOrigin}/app/live`, tag: id }];
         }),
       ],
-      devices: doc.devices, rang: ring ? 1 : 0, reminded: reminders.length,
+      devices: doc.devices, ringId: ring?.id, rang: ring ? 1 : 0, reminded: reminders.length,
       missed: next.calls.filter(({ id, state }) => state === "missed" && !wasMissed.has(id)).length,
     } };
   });
+  if (ringId) onRing(userId, ringId);
   if (messages.length > 0) await pushAll(deps, actor, devices, messages);
   return done;
 }

@@ -3,11 +3,15 @@ import { DomainError } from "@/domain/errors";
 import type { LanguageModel, Question } from "@/ports/language-model";
 
 const ADDRESS = "https://api.sarvam.ai/v2/chat/completions";
-const MODEL = "sarvam-105b";
+/**
+ * `sarvam-105b-conversations` runs on the same weights by Sarvam's docs, never thinks, and answers in about a second. Without
+ * a shape `sarvam-105b` always thinks first, whatever is asked for, and with one it left most of several texts empty.
+ */
+const MODEL = { fast: "sarvam-105b", loose: "sarvam-105b-conversations", careful: "sarvam-105b" };
 const MOST_WAIT_SECONDS = 2;
 const MOST_REPLY = 200_000;
 /** With too few, a reply that is thought about is cut off in the middle. */
-const MOST_TOKENS = { fast: 1_500, careful: 8_000 };
+const MOST_TOKENS = { fast: 1_500, loose: 1_500, careful: 8_000 };
 
 const Reply = z.object({ choices: z.tuple([z.object({ finish_reason: z.string().nullish(), message: z.object({ content: z.string() }) })], z.unknown()) });
 
@@ -25,17 +29,32 @@ const parse = (text: string): unknown => {
   }
 };
 
+/** The JSON in a reply that nothing holds to its shape: also with words around it, other quote marks or a comma too many. */
+function parseLoose(text: string): unknown {
+  const inner = /[[{][\s\S]*[\]}]/.exec(text)?.[0] ?? "";
+  const tidy = inner.replace(/,(\s*[\]}])/g, "$1");
+  const whole = parse(inner) ?? parse(tidy) ?? parse(tidy.replace(/[\u201c\u201d\u201e]/g, '"'));
+  if (whole !== null) return whole;
+  // One broken part must not lose the others. Each is read alone.
+  const parts = [...tidy.replace(/[\u201c\u201d\u201e]/g, '"').matchAll(/"(\w+)"\s*:\s*(\{[^{}]*\})/g)]
+    .flatMap(([, name, part]) => { const value = parse(part!); return value === null ? [] : [[name!, value] as const]; });
+  return parts.length > 0 ? Object.fromEntries(parts) : null;
+}
+
 /** For replies without a transform, which has no shape that can be written down. */
 function shapeOf(reply: z.ZodType) {
   const { $schema: _, ...schema } = z.toJSONSchema(reply);
   return { response_format: { type: "json_schema", json_schema: { name: "reply", strict: true, schema } } };
 }
 
-/** With a shape in the request the model answers at once, so a careful answer gets its shape from the rules alone. */
-const bodyOf = <T>({ rules, input, reply, effort }: Question<T>) => ({
-  model: MODEL, temperature: 0, max_tokens: MOST_TOKENS[effort],
+/**
+ * With a shape in the request the model answers at once, so a careful answer gets its shape from the rules alone. A loose one
+ * does too.
+ */
+const bodyOf = <T>({ rules, input, reply, effort, freedom = 0 }: Question<T>) => ({
+  model: MODEL[effort], temperature: freedom, max_tokens: MOST_TOKENS[effort],
   messages: [{ role: "system", content: rules }, { role: "user", content: input }],
-  ...(effort === "fast" ? shapeOf(reply) : { reasoning_effort: "low" }),
+  ...(effort === "fast" && shapeOf(reply)), ...(effort === "careful" && { reasoning_effort: "low" }),
 });
 
 /** Asks sarvam-105b. Tried once more only when the service is busy, and never past the time limit. */
@@ -68,7 +87,8 @@ export const sarvamLanguageModel = (apiKey: string): LanguageModel => ({
     if (!outer.success) return refuse(job, "unreadable reply");
     const { finish_reason: reason, message } = outer.data.choices[0];
     if (reason === "length") return refuse(job, "cut off");
-    const inner = reply.safeParse(parse(message.content.replace(/^\s*```[a-z]*\s*/i, "").replace(/\s*```\s*$/, "")));
+    const plain = message.content.replace(/^\s*```[a-z]*\s*/i, "").replace(/\s*```\s*$/, "");
+    const inner = reply.safeParse(question.effort === "loose" ? parseLoose(plain) : parse(plain));
     return inner.success ? inner.data : refuse(job, "wrong shape");
   },
 });

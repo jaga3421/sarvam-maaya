@@ -4,12 +4,12 @@ import { DomainError } from './errors';
 import { EXERCISES } from './library/exercises';
 import { FAULTS } from './library/faults';
 import { LANGUAGE_NAMES, spokenName } from './library/names';
-import { MEAL_AFTER, MEAL_BEFORE, pickTip, RECOVERY, STRETCH } from './library/tips';
 import { currentMistake, justFixed, sessionOf } from './mistakes';
 import { mistakeTopic, notTheirChoice } from './progress';
 import { endedForPain } from './rest';
 import { capitalise } from './text';
 import { localDate, sayNow, sayPastDay, sayWhen } from './time';
+import type { ReadyTips } from './tips';
 import type { Call, LanguageChoice, LogEntry, Mistake, PlannedMove, UserDoc, Workout } from './types';
 
 type SharedFact = 'user_name' | 'local_now' | 'language_style' | 'form_point' | 'form_cue' | 'form_trend' | 'meal_tip';
@@ -23,13 +23,15 @@ const NONE = 'none';
 /** For a workout that pain ended. The coach hears no reason, and nothing to praise. */
 export const STOPPED = 'stopped early';
 const MAX_LENGTH = 240;
+/** Three ideas, and how the person eats. */
+const LONGER: Record<string, number> = { meal_tip: 400, stretch_tip: 400, recovery_tip: 400 };
 
 /**
  * Everything the coach may know in one call. Never add weight, height, waist, injuries, notes or the user's ID.
  * `call_token` is not here: only its hash is stored, so the service adds it. `readyLine` is a checked sentence about the
- * last workout for the coach to say.
+ * last workout for the coach to say, and `tips` are checked ideas.
  */
-export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = ''): FirstCallFacts | SecondCallFacts {
+export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', tips?: ReadyTips): FirstCallFacts | SecondCallFacts {
   const { profile } = doc;
   if (!profile) throw new DomainError('PROFILE_NEEDED');
   const workout = doc.workouts.find((item) => item.id === call.workoutId);
@@ -37,11 +39,12 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = ''): 
   const tz = profile.timeZone;
   const today = localDate(ctx.now, tz);
 
-  const shared: Record<Exclude<SharedFact, 'meal_tip'>, string> = {
+  const shared: Record<SharedFact, string> = {
     user_name: profile.displayName,
     local_now: sayNow(ctx.now, tz),
     language_style: languageStyle(profile.language),
     ...formFacts(doc, workout),
+    meal_tip: tips ? [tips.eats, ...tips.food].join(' ') : NONE,
   };
   if (call.kind === 'post_workout') {
     const next = nextAfter(doc, ctx, workout);
@@ -52,8 +55,7 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = ''): 
       workout_summary: workout.log && !endedForPain(doc, workout) ? capitalise(sayLog(workout)) : '',
       next_plan: next ? capitalise(sayPlan(next.items)) : '',
       next_start: next ? sayWhen(next.startAt, ctx.now, tz) : NONE,
-      meal_tip: pickTip(MEAL_AFTER, profile, today).text,
-      recovery_tip: pickTip(RECOVERY, profile, today).text,
+      recovery_tip: tips?.stretches.join(' ') ?? NONE,
       call_style: isShort ? 'short' : 'normal',
       day_name: dayName(doc, workout)?.toLowerCase() ?? '',
       short_answer: isShort ? shortAnswer(doc, next, ctx) : '',
@@ -69,8 +71,7 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = ''): 
       : last ? `${sayLast(last, today, MAX_LENGTH - (ready ? ready.length + 1 : 0))}${ready && `.${ready}`}` : NONE,
     today_plan: capitalise(sayPlan(workout.items)),
     today_start: sayWhen(workout.startAt, ctx.now, tz),
-    meal_tip: pickTip(MEAL_BEFORE, profile, today).text,
-    stretch_tip: pickTip(STRETCH, profile, today, workout.items).text,
+    stretch_tip: tips?.stretches.join(' ') ?? NONE,
   });
 }
 
@@ -93,7 +94,7 @@ const isActive = (workout: Workout): boolean =>
 /** One line of plain text each, never too long. Nothing to say becomes "none". */
 function tidy<Name extends string>(facts: Record<Name, string>): Record<Name, string> {
   const entries = Object.entries<string>(facts).map(([name, value]) =>
-    [name, value.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, MAX_LENGTH).trim() || NONE]);
+    [name, value.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, LONGER[name] ?? MAX_LENGTH).trim() || NONE]);
   return Object.fromEntries(entries) as Record<Name, string>;
 }
 
@@ -146,12 +147,14 @@ function joinMoves(moves: string[], limit: number): string {
   return text;
 }
 
-function sayPlan(items: readonly PlannedMove[]): string {
-  return joinMoves(items.map((item) => {
-    const amounts = Array.from({ length: item.sets }, () => item.reps ?? item.holdSeconds ?? 0);
-    return `${spokenName(item.exerciseId, item.variant)} ${sayAmounts(amounts, item.holdSeconds !== undefined, item.eachSide)}`;
-  }), MAX_LENGTH);
-}
+const sayPlan = (items: readonly PlannedMove[]): string => joinMoves(plannedMoves(items).map(({ name, amounts }) => `${name} ${amounts}`), MAX_LENGTH);
+
+/** What is planned for each move: its spoken name, and "2 sets of 10". */
+export const plannedMoves = (items: readonly PlannedMove[]): { exerciseId: string; name: string; amounts: string }[] => items.map((item) => ({
+  exerciseId: item.exerciseId,
+  name: spokenName(item.exerciseId, item.variant),
+  amounts: sayAmounts(Array.from({ length: item.sets }, () => item.reps ?? item.holdSeconds ?? 0), item.holdSeconds !== undefined, item.eachSide),
+}));
 
 /** What was logged for each move: its spoken name, and "3 sets: 10, 8 and 6 reps". */
 export function saidMoves(workout: Workout): { exerciseId: string; name: string; amounts: string }[] {

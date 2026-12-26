@@ -1,4 +1,5 @@
 import { type FirstCallFacts, type SecondCallFacts, STOPPED } from '../facts';
+import { NO_TIPS, type ReadyTips } from '../tips';
 import type { Call } from '../types';
 import { LINES } from './lines';
 import type { Choice, PlainLine, ScriptOf, StepOf } from './types';
@@ -15,11 +16,11 @@ const known = (fact: string): string => (fact === 'none' ? '' : fact);
 
 /**
  * A whole call that works by taps. `topic` names the form point, such as "push-up depth"; the facts only hold
- * the finished sentence. `lastLine` is a checked English sentence about the last workout, or empty.
+ * the finished sentence. `lastLine` is a checked English sentence about the last workout, or empty. Of the ideas in `tips`, the first one of each kind is said.
  */
-export function buildScript(call: Pick<Call, 'kind'>, facts: FirstCallFacts | SecondCallFacts, topic: string, lastLine = ''): Script {
-  if (call.kind === 'post_workout') return secondCall(facts as SecondCallFacts, topic);
-  return firstCall(facts as FirstCallFacts, topic, lastLine);
+export function buildScript(call: Pick<Call, 'kind'>, facts: FirstCallFacts | SecondCallFacts, topic: string, lastLine = '', tips = NO_TIPS): Script {
+  if (call.kind === 'post_workout') return secondCall(facts as SecondCallFacts, topic, tips);
+  return firstCall(facts as FirstCallFacts, topic, lastLine, tips);
 }
 
 /** Steps that follow each other without a question. */
@@ -28,7 +29,7 @@ function inOrder(steps: (Omit<Step, 'choices' | 'next'> | null)[], then: string)
   return real.map((step, index) => ({ ...step, choices: [], next: real[index + 1]?.id ?? then }));
 }
 
-function firstCall(facts: FirstCallFacts, topic: string, lastLine: string): Script {
+function firstCall(facts: FirstCallFacts, topic: string, lastLine: string, { food, stretches }: ReadyTips): Script {
   // A fixed mistake is good news and has no cue, so it is never something to work on.
   const form = facts.form_trend === 'fixed' ? LINES.fixed(topic) : known(facts.form_cue) && LINES.workOn(facts.form_cue);
   return {
@@ -43,19 +44,21 @@ function firstCall(facts: FirstCallFacts, topic: string, lastLine: string): Scri
         id: 'plan', say: say(LINES.plan(facts.today_start)),
         choices: [
           { label: 'Yes, that works', effect: { kind: 'decide', decision: { action: 'confirm' } }, next: 'ok' },
-          { label: 'Later today', effect: { kind: 'pick_time' }, next: 'ok' },
-          { label: 'Tomorrow', effect: { kind: 'decide', decision: { action: 'move', to: { day: 'tomorrow' } } }, next: 'ok' },
+          { label: 'Later today', effect: { kind: 'pick_time' }, next: 'moved' },
+          { label: 'Tomorrow', effect: { kind: 'decide', decision: { action: 'move', to: { day: 'tomorrow' } } }, next: 'moved' },
           { label: 'Not today', effect: { kind: 'decide', decision: { action: 'skip' } }, next: 'skip' },
           HURTS,
         ],
       },
-      { id: 'ok', say: say(LINES.ok(known(facts.meal_tip))), choices: [], next: null },
+      { id: 'ok', say: say(LINES.ok(food[0], stretches[0])), choices: [], next: null },
+      // The ideas were for the time before.
+      { id: 'moved', say: say(LINES.ok()), choices: [], next: null },
       { id: 'skip', say: say(LINES.skip), choices: [], next: null },
     ],
   };
 }
 
-function secondCall(facts: SecondCallFacts, topic: string): Script {
+function secondCall(facts: SecondCallFacts, topic: string, { food, stretches }: ReadyTips): Script {
   const bye: Step = { id: 'bye', say: say(LINES.bye), choices: [], next: null };
   if (facts.workout_status === STOPPED) {
     // It is not asked why. Whoever wants to say it can.
@@ -87,7 +90,7 @@ function secondCall(facts: SecondCallFacts, topic: string): Script {
           HURTS,
         ],
       },
-      { id: 'next', say: say(LINES.next(known(facts.next_start), known(facts.recovery_tip), known(facts.meal_tip))), choices: [], next: 'bye' },
+      { id: 'next', say: say(LINES.next(known(facts.next_start), stretches[0], food[0])), choices: [], next: 'bye' },
       bye,
     ],
   };

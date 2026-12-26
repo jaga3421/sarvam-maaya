@@ -1,6 +1,10 @@
 /** How long the voice service keeps a call. Change it only after the owner has changed the setting there. */
 export const RETENTION_TEXT = 'Recordings are kept until we delete them.';
 
+/** What the coach's ideas are made from. Shown where calls are agreed to, and in Settings. */
+export const CALL_IDEAS_TEXT =
+  'Before a call, your workout, how it felt, the time of day and how you eat go to Sarvam, so that the coach has ideas for food and stretching. Injuries and your name do not.';
+
 /** Beside the switch for the hands-free workout. */
 export const HANDS_FREE_TEXT =
   'While this is on, short sounds near your phone go to Sarvam to find these words. We do not keep them. We do not know how long Sarvam keeps them.';

@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import type { HomeView } from "@/contracts/calls";
 import type { PlanDraft } from "@/contracts/documents";
 import type { ProfileView } from "@/contracts/profile";
+import { CALL_IDEAS_TEXT } from "@/domain/notices";
 import type { Id, Profile } from "@/domain/types";
 import { api, ApiError } from "../api";
 import { CallsConsent } from "../consent/CallsConsent";
@@ -269,6 +270,7 @@ export function Settings({ owner }: { owner: string }) {
 
       <Section title="About">
         <p>Powered by Sarvam AI.</p>
+        <p>{CALL_IDEAS_TEXT}</p>
         <p>Exercise and food tips are general. They are not medical advice.</p>
       </Section>
 
