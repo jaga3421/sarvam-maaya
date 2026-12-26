@@ -29,6 +29,9 @@ main.view[class] { max-width: none; }
 .language button { margin-left: max(-0.75rem, -20px); }
 .soft { color: var(--ink-soft); }
 .check { display: flex; align-items: center; gap: 0.875rem; min-height: 3.5rem; font-weight: 600; }
+.handsFree { display: grid; gap: 0.25rem; }
+.handsFree .check { min-height: 3rem; }
+.time ~ .handsFree { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 1rem; font-weight: 600; }
 .check input { flex: none; width: 1.75rem; height: 1.75rem; accent-color: var(--ink); }
 
 /* Stays in reach while the steps scroll behind it. */

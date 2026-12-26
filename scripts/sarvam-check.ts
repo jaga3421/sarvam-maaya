@@ -1,10 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { sarvamDictate } from "@/adapters/sarvam/dictate";
 import { sarvamDocuments } from "@/adapters/sarvam/documents";
+import { sarvamHearing } from "@/adapters/sarvam/hearing";
 import { sarvamLanguageModel } from "@/adapters/sarvam/language-model";
 import { sarvamPainSense } from "@/adapters/sarvam/pain-sense";
 import { sarvamSpeech } from "@/adapters/sarvam/speech";
 import { sarvamVoiceLinks } from "@/adapters/sarvam/voice-link";
+import { KEYTERMS } from "@/domain/commands";
 import { OUTPUT_RULES } from "@/domain/voice-note";
 import { writeLine } from "@/services/language";
 import { ConfigError, readVoiceConfig } from "@/server/config";
@@ -96,6 +98,7 @@ export function casesFor(env: Env): Case[] {
   const speak = () => sarvamSpeech(key!).speak({ text: LINE, lang: "en-IN" });
   return [
     { product: "Text to Speech", run: key ? async () => (await speak()).length > 1_000 : null },
+    { product: "Speech to Text", ...(key ? { prepare: speak, run: async (sound: unknown) => /squat/i.test(await sarvamHearing(key).hear(new Uint8Array(sound as Uint8Array), KEYTERMS)) } : { run: null }) },
     { product: "Dictate", ...(key ? { prepare: speak, run: (sound: unknown) => hears(key, sound as Uint8Array) } : { run: null }) },
     { product: "Document AI", run: key ? () => reads(key) : null },
     { product: "105B (coach's line)", run: key ? async () => (await writeLine(sarvamLanguageModel(key), { status: "skipped", day: "Yesterday", moves: [] }, "en")) !== null : null },

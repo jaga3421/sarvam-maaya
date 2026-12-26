@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type Ref, useImperativeHandle, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import { Stepper, type StepperValue } from "@/components/ui/Stepper";
@@ -25,13 +25,16 @@ interface Props {
   /** "Form check is off" is said once for each workout. */
   tellsOff: boolean;
   header: ReactNode;
+  handsFree: ReactNode;
   footer: ReactNode;
+  /** Presses "Set done" for somebody who said it. False when the number of reps is wrong. */
+  doneRef: Ref<() => boolean>;
   onReps: (reps: number) => void;
   onHold: () => void;
 }
 
 /** One move: what to do, how, and the button for the set that is on. */
-export function Move({ move, focus, ownLanguage, isEnglish, onEnglish, set, isSettled, isOtherSide, tellsOff, header, footer, onReps, onHold }: Props) {
+export function Move({ move, focus, ownLanguage, isEnglish, onEnglish, set, isSettled, isOtherSide, tellsOff, header, handsFree, footer, doneRef, onReps, onHold }: Props) {
   const { name, sets, reps, holdSeconds, eachSide, weightKg, formCheck } = move;
   const own = ownLanguage && move.own;
   const { steps, cue } = own && !isEnglish ? own : move;
@@ -68,12 +71,13 @@ export function Move({ move, focus, ownLanguage, isEnglish, onEnglish, set, isSe
           </div>
         )}
         <FormCheck state={formCheck} tellsOff={tellsOff} />
+        {handsFree}
       </div>
       <div className={styles.bottom}>
         {isHold ? (
           <div className={styles.main}><Button className={styles.go} busy={!isSettled} onClick={onHold}>{isOtherSide ? "Other side" : "Start hold"}</Button></div>
         ) : (
-          <Reps key={`${move.exerciseId}${set}`} set={set} target={reps ?? 0} eachSide={eachSide} isSettled={isSettled} onDone={onReps} />
+          <Reps key={`${move.exerciseId}${set}`} set={set} target={reps ?? 0} eachSide={eachSide} isSettled={isSettled} doneRef={doneRef} onDone={onReps} />
         )}
         {footer}
       </div>
@@ -81,14 +85,18 @@ export function Move({ move, focus, ownLanguage, isEnglish, onEnglish, set, isSe
   );
 }
 
-function Reps({ set, target, eachSide, isSettled, onDone }: { set: number; target: number; eachSide: boolean; isSettled: boolean; onDone: (reps: number) => void }) {
+interface RepsProps { set: number; target: number; eachSide: boolean; isSettled: boolean; doneRef: Props["doneRef"]; onDone: (reps: number) => void }
+
+function Reps({ set, target, eachSide, isSettled, doneRef, onDone }: RepsProps) {
   const [reps, setReps] = useState<StepperValue>(target);
   const [isWrong, setWrong] = useState(false);
   const done = () => {
     const isFine = typeof reps === "number" && Number.isInteger(reps) && reps >= 0 && reps <= MOST_REPS;
     setWrong(!isFine);
     if (isFine) onDone(reps);
+    return isFine;
   };
+  useImperativeHandle(doneRef, () => done);
   return (
     <>
       <div className={styles.reps}>

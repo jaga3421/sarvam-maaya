@@ -1,6 +1,7 @@
 import { DomainError } from "@/domain/errors";
 import type { Dictate } from "@/ports/dictate";
 import type { DocumentReader } from "@/ports/documents";
+import type { Hearing } from "@/ports/hearing";
 import type { PainSense } from "@/ports/pain-sense";
 import type { LanguageModel } from "@/ports/language-model";
 import type { Speech } from "@/ports/speech";
@@ -27,6 +28,9 @@ export const fakeDictate: Dictate = {
     }) },
   }),
 };
+
+/** Hears no command. */
+export const fakeHearing: Hearing = { hear: async () => "" };
 
 /** Notices nothing, so the word list decides alone. */
 export const fakePainSense: PainSense = { signsIn: async () => ({ pain: 0, faint: 0 }) };
