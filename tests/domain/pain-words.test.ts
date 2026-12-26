@@ -24,6 +24,13 @@ describe('urgent', () => {
     'breathing trouble', 'breathing is difficult', 'had breathing problems', 'passed out', 'almost passed out after squats', 'blacked out', 'blackout',
     'साँस नहीं आ रही', 'सांस नहीं आ रही', 'सांस लेने में तकलीफ', 'saans nahi aa rahi',
     'மயக்கம்', 'மயக்கமா இருக்கு', 'mayakkam', 'மூச்சு விட முடியல', 'மூச்சுத்திணறல்', 'chakkar', 'चक्कर आ रहा है',
+    'felt giddy', 'giddiness after squats', 'a bit woozy', 'vertigo again', 'my head is spinning', 'the room started spinning', 'head spins',
+    'my vision went black', 'everything went dark', 'eyes got dark for a second',
+    'kanna kattudhu', 'Kanna kattuthu', 'kannai kattudhu', 'kanna konjam kattudhu', 'kanna kattuchu', 'kannu iruttudhu', 'kan irutitu varudhu',
+    'thala suthudhu', 'thalai suttrudhu', 'thalai sutral', 'thala lighta suthudhu', 'thala suthuchu', 'kiru kirunu varudhu', 'mayangi vizhundhen',
+    'கண்ணை கட்டுது', 'கண்ணைக் கட்டுது', 'கண்ண கட்டுது', 'கண் இருட்டுது', 'தலை சுத்துது', 'தலை சுற்றுகிறது', 'தலைச்சுற்றல்', 'தலைசுற்றல்', 'கிறுகிறுன்னு இருக்கு', 'மயங்கி விழுந்தேன்',
+    'sar ghoom raha hai', 'sir ghum raha tha', 'sar bahut ghoom raha hai', 'aankhon ke saamne andhera', 'ankhon ke aage andhera chha gaya', 'behosh ho gaya',
+    'सिर घूम रहा है', 'सर घूम रहा है', 'आँखों के सामने अंधेरा', 'आंखों के आगे अँधेरा छा गया', 'बेहोश हो गया',
   ])('%s', (text) => expect(painWords(text)?.urgent).toBe(true));
 });
 
@@ -46,6 +53,9 @@ describe('no pain', () => {
     'keep your chest tight', 'press with chest tight', 'Keep the chest tight and press', 'went heavy on chest', 'heavy chest press', 'chest day, heavy sets',
     'hard to do, breathed well', 'squeeze your chest at the top', 'squeezing the chest', 'light weights, head up',
     'breathing hard after squats', 'push-ups with a tight core, upper chest press', 'cat-cow', 'trip to Spain', 'new campaign', 'yoghurt after', 'साँस अंदर लो', 'सास', 'breathing exercise, no issues later',
+    'spinning class first', 'spin bike 10 minutes', 'head up, eyes forward', 'black shorts, dark room', 'trained in the dark',
+    'kanna, nalla irundhuchu', 'kannu nalla iruku', 'belt katti squats', 'thalai suthi neck rolls', 'thala nimirndhu', 'தலை நிமிர்ந்து', 'கண் மூடி நில்லு',
+    'sar ghumao', 'sir ghumana, 10 baar', 'सिर घुमाओ', 'ghoomne gaya', 'sir said good set', 'अंधेरे में कसरत',
     'back straight, 12 reps', 'Push-ups 10, 8, 6 pannen, konjam hard-a irundhuchu',
   ])('%s', (text) => expect(painWords(text)).toBeNull());
 });
