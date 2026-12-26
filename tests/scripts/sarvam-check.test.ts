@@ -13,15 +13,16 @@ async function run(env: Record<string, string>, answer: (address: string) => Res
 }
 const good = (address: string) =>
   address.includes("text-to-speech") ? Response.json({ audios: [Buffer.alloc(3_000, 7).toString("base64")] })
+    : address.includes("systemone") ? Response.json({ answers: { pain: { type: "noul", noul: 0.93 } } })
       : Response.json({ url: "https://voice.test/secret-link", reference_id: "secret-reference" });
 
 it("asks every product twice, and prints no key, link or reply", async () => {
   const { code, text } = await run({ sarvam_key: KEY, ...AGENT }, good);
   expect(code).toBe(0);
-  for (const product of ["Text to Speech", "Voice agent link"]) {
+  for (const product of ["Text to Speech", "Voice agent link", "Prism (pain)"]) {
     expect(text.match(new RegExp(`^${product.replace(/[()]/g, "\\$&")} +200 +\\d+ ms +pass$`, "gm"))).toHaveLength(2);
   }
-  expect(text).not.toMatch(/secret|test-key|https|agent-1/);
+  expect(text).not.toMatch(/secret|test-key|https|agent-1|0\.93/);
 });
 
 it("a missing agent is not set up, and never a pass", async () => {
@@ -34,7 +35,7 @@ it("a missing agent is not set up, and never a pass", async () => {
 it("without a key nothing is asked, and that is no success", async () => {
   const { code, text, mock } = await run({}, good);
   expect([code, mock.mock.calls.length]).toEqual([1, 0]);
-  expect(text).toContain("0 passed, 0 failed, 2 not set up");
+  expect(text).toContain("0 passed, 0 failed, 3 not set up");
 });
 
 it("a wrong key and a lost connection fail with the reason", async () => {

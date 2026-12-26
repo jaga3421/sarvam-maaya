@@ -1,5 +1,6 @@
 import { DomainError } from "@/domain/errors";
 import type { Dictate } from "@/ports/dictate";
+import type { PainSense } from "@/ports/pain-sense";
 import type { Speech } from "@/ports/speech";
 import type { VoiceLinks } from "@/ports/voice";
 
@@ -24,6 +25,9 @@ export const fakeDictate: Dictate = {
     }) },
   }),
 };
+
+/** Notices nothing, so the word list decides alone. */
+export const fakePainSense: PainSense = { likely: async () => 0 };
 
 const RATE = 8_000;
 
