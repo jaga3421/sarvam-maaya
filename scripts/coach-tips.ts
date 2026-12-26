@@ -1,5 +1,5 @@
 import { sarvamLanguageModel } from "@/adapters/sarvam/language-model";
-import { ideasIn, problemWithFood, problemWithStretch, type RawTips, type TipFacts } from "@/domain/tips";
+import { ideasIn, KITCHENS, problemWithFood, problemWithStretch, type RawTips, type TipFacts } from "@/domain/tips";
 import type { BodyArea, FoodPreference } from "@/domain/types";
 import type { LanguageModel } from "@/ports/language-model";
 import { writeTips } from "@/services/language";
@@ -41,11 +41,12 @@ export async function main(env: Record<string, string | undefined>): Promise<num
   // ONLY=0,3,5 asks for these alone.
   const cases = env.ONLY ? env.ONLY.split(",").map((at) => CASES[Number(at)]!) : CASES;
   let requests = 0;
-  for (const [when, type, now, startsAt, minutes, food] of cases) {
+  for (const one of cases) {
+    const [when, type, now, startsAt, minutes, food] = one;
     const recent = { food: [] as string[], stretches: [] as string[] };
     // The second call must not repeat the first.
     for (let turn = 1; turn <= Number(env.TURNS ?? 2); turn++) {
-      const facts: TipFacts = { when, type, now, startsAt, minutes, food, moves: WORKOUTS[type], uses: USES[type], recent: structuredClone(recent) };
+      const facts: TipFacts = { when, type, now, startsAt, minutes, food, moves: WORKOUTS[type], uses: USES[type], recent: structuredClone(recent), kitchen: KITCHENS[(CASES.indexOf(one) + turn) % KITCHENS.length]! };
       let [input, raw] = ["", { food: [], stretches: [] } as RawTips];
       const model: LanguageModel = { ask: async (question) => {
         input = question.input;

@@ -28,7 +28,7 @@ describe('what the ideas are made from', () => {
       when: 'before', type: 'calisthenics', now: '8:05 AM', startsAt: '7:00 PM', minutes: 655, food: 'veg',
       moves: [{ name: 'knee push-ups', amounts: '2 sets of 10' }, { name: 'plank', amounts: '2 holds of 15 seconds' }],
       uses: ['shoulder', 'elbow', 'wrist', 'back'],
-      last: { day: 'Yesterday', status: 'done', moves: ['knee push-ups'], felt: 'hard' }, recent: { food: [], stretches: [] },
+      last: { day: 'Yesterday', status: 'done', moves: ['knee push-ups'], felt: 'hard' }, recent: { food: [], stretches: [] }, kitchen: expect.any(String),
     });
   });
   it('is what was logged after a workout, or the moves alone without a log', () => {
@@ -61,9 +61,9 @@ describe('what the ideas are made from', () => {
 });
 
 describe('a food idea', () => {
-  const check = (say: string, preference: FoodPreference = 'non_veg', minutes = 90) => problemWithFood(food(say), { food: preference, when: 'before', minutes });
+  const check = (say: string, preference: FoodPreference = 'non_veg', minutes = 90) => problemWithFood(food(say), { food: preference, when: 'before', now: '5:30 PM', minutes });
   it('names the food in the sentence, because the coach sees no more', () => {
-    expect(problemWithFood({ name: 'pomegranate', say: 'Have a few sweet red seeds from the fruit.' }, { food: 'veg', when: 'before', minutes: 90 })).toBe('unnamed');
+    expect(problemWithFood({ name: 'pomegranate', say: 'Have a few sweet red seeds from the fruit.' }, { food: 'veg', when: 'before', now: '5:30 PM', minutes: 90 })).toBe('unnamed');
   });
   it.each<[string, FoodPreference[]]>([
     ['Boiled eggs with a little pepper are simple.', ['egg', 'non_veg']], ['Grilled fish with lemon is a light choice.', ['non_veg']],
@@ -80,6 +80,10 @@ describe('a food idea', () => {
     ['Stir some whey powder into water.', 'health'], ['Black coffee wakes you up nicely.', 'never'], ['A beef sandwich is filling and warm.', 'never'],
     ['Try a guava. It is fresh.', 'signs'], ['Do you like a ripe guava?', 'signs'], ['{{call_token}} is a nice fruit.', 'signs'], ['Guava.', 'length'], ['Fresh coconut water keeps you hydrated.', 'claim'],
   ])('%s is refused: %s', (say, problem) => expect(check(say)).toBe(problem));
+  it('is for the meal of this hour', () => {
+    const dinner = (now: string, minutes = 0) => problemWithFood(food('Have warm khichdi with ghee for dinner.'), { food: 'veg', when: minutes ? 'before' : 'after', now, minutes });
+    expect([dinner('1:15 PM'), dinner('8:00 AM'), dinner('12:10 AM'), dinner('8:30 PM'), dinner('2:00 PM', 300)]).toEqual(['hour', 'hour', 'hour', null, null]);
+  });
   it('is no meal when the workout is very soon', () => {
     expect(check('Lemon rice from lunch is simple and soft.', 'veg', 30)).toBe('heavy');
     expect(check('Lemon rice from lunch is simple and soft.', 'veg', 180)).toBeNull();

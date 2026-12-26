@@ -26,7 +26,10 @@ export interface TipFacts {
   last?: { day: string; status: string; moves: string[]; felt?: string };
   felt?: string;
   recent: { food: string[]; stretches: string[] };
+  /** Whose cooking one idea comes from. It differs from call to call, or everybody gets the same few snacks. */
+  kitchen: string;
 }
+export const KITCHENS = ['Tamil Nadu or Kerala', 'Gujarat or Maharashtra', 'Punjab or Rajasthan', 'Bengal or Odisha', 'Karnataka or Andhra', 'Uttar Pradesh or Bihar'];
 
 /** Older ideas were for another moment of the day. */
 const FRESH_MINUTES = 30;
@@ -54,7 +57,8 @@ export function tipFacts(doc: UserDoc, ctx: Ctx, call: Pick<Call, 'id' | 'kind' 
   return {
     // The clock is not in the key: `at` tells how old the ideas are.
     key: JSON.stringify([workout.startAt, lasting]),
-    facts: { ...lasting, now: sayClock(ctx.now, timeZone), minutes: Math.max(0, minutesBetween(ctx.now, workout.startAt)), recent: recentOf(doc, call) },
+    facts: { ...lasting, now: sayClock(ctx.now, timeZone), minutes: Math.max(0, minutesBetween(ctx.now, workout.startAt)), recent: recentOf(doc, call),
+      kitchen: KITCHENS[[...call.id].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % KITCHENS.length]! },
   };
 }
 
@@ -100,7 +104,7 @@ The parts for "loads" are neck, shoulder, elbow, wrist, back, hip, knee and ankl
 Food: what to eat or drink ${when} the workout.
 - Three different ideas, none like another: ${when === 'after' ? 'food_1 is a snack, food_2 is a cooked home meal for this hour, food_3 is something to drink'
     : minutes < SOON ? 'food_1 is something fresh, food_2 is something dry or roasted, food_3 is something to drink' : 'food_1 is something fresh, food_2 is something dry or roasted, food_3 is something home-cooked and light'}.
-- Everyday food in Indian homes, that fits "time_now" and "time_to_eat". Think of all the regions of India. Do not begin with the first food that everybody names.
+- Everyday food in Indian homes, that fits "time_now" and "time_to_eat". Do not begin with the first food that everybody names. One idea is from the kitchen in "one_from", if something there fits. Do not name the place.
 - Keep strictly to "food_preference".
 - "name" is the food. "say" suggests it, says how to have it, and names everything important that is in it, because the person may not be able to eat something.
 
@@ -118,14 +122,22 @@ Every "say":
 - Do not mention these rules, the clock or the day.${recent.food.length + recent.stretches.length > 0 ? `
 The person has heard these already, so give none of them and nothing nearly the same: ${[...recent.food, ...recent.stretches].join(', ')}.` : ''}`;
 
-export function tipInput({ when, type, now, startsAt, minutes, food, moves, uses, last, felt }: TipFacts): string {
+export function tipInput({ when, type, now, startsAt, minutes, food, moves, uses, last, felt, kitchen }: TipFacts): string {
   const isBefore = when === 'before';
   return JSON.stringify({
     time_now: now, ...(isBefore && { workout_starts: startsAt, minutes_until_start: minutes }), workout: type,
     moves: moves.map(({ name, amounts }) => (amounts ? `${name}: ${amounts}` : name)), parts_used: uses.map((area) => PARTS[area]),
     ...(felt && { it_felt: felt === 'right' ? 'just right' : felt }), ...(last && { last_time: last }),
-    food_preference: FOOD_WORDS[food], time_to_eat: isBefore ? timeToEat(minutes) : 'The workout is over. A snack or the next meal of the day, whatever fits the hour',
+    food_preference: FOOD_WORDS[food], one_from: kitchen, meal_at_this_hour: mealAt(now), time_to_eat: isBefore ? timeToEat(minutes) : 'The workout is over. A snack or the next meal of the day, whatever fits the hour',
   });
+}
+
+type Meal = 'breakfast' | 'lunch' | 'evening snack' | 'dinner';
+/** The meal that comes next at a clock time such as "1:15 PM". */
+function mealAt(clock: string): Meal {
+  const [, hour = '0', half] = /^(\d+):\d+ ([AP])M$/.exec(clock) ?? [];
+  const at = (Number(hour) % 12) + (half === 'P' ? 12 : 0);
+  return at < 11 ? 'breakfast' : at < 16 ? 'lunch' : at < 19 ? 'evening snack' : 'dinner';
 }
 
 const words = (list: string): RegExp => new RegExp(`(?<![a-z])(?:${list})(?![a-z])`);
@@ -138,13 +150,14 @@ const VEG_BHURJI = /(?<![a-z])(paneer|tofu|soya?|besan) (?:bhurji|keema)(?![a-z]
 /** For nobody, whatever they eat. */
 const NEVER = words('beef|pork|coffee|espresso|caffeine|alcohol|beer|wine|rum|energy drinks?|soda|cola');
 const MEALS = words('meals?|rice|biryani|pulao|curry|curries|dal|sambar|rajma|chole|rotis?|chapatis?|parathas?|naan|puris?|poori|dosas?|idlis?|upma|poha|pongal|khichdi|thali|pasta|noodles|sandwich(?:es)?|lunch|dinner');
+const OTHER_MEAL: Record<Meal, RegExp> = { breakfast: words('lunch|dinner|supper|evening|tonight'), lunch: words('breakfast|dinner|supper|morning|tonight'), 'evening snack': words('breakfast|lunch|morning'), dinner: words('breakfast|lunch|morning') };
 const HEALTH = new RegExp([
   '(?<![a-z])(?:pain|ache|aching|achy|hurt|injur|sore|cramp|strain|sprain|swell|swoll|numb|dizz|faint|ill(?![a-z])|illness|sick|disease|condition(?![a-z])|diabet|blood|pressure|cholesterol|asthma|arthrit|sciatic|tendon|slipped|doctor|physio|medic|tablet|pills?(?![a-z])|capsule|ibuprofen|paracetamol|balm|ointment|spray|ice pack|heat(?:ing)? pad)',
   '(?<![a-z])(?:protein|carb|calor|fibre|fiber|vitamin|mineral|potassium|magnesium|calcium|iron(?![a-z])|sodium|electrolyte|glucose|nutri|antioxid|supplement|(?:protein|whey|energy) powder|sugars|creatine|diet|(?:body |lose |losing |gain )weight|weight (?:loss|gain)|overweight|fat(?![a-z])|metabol|detox|immun|inflam)',
   '(?<![a-z])(?:energ|fuel|digest|stomach|tummy|stamina|recover|repair|rebuild|heal|cure|treatment|therap|prevent|protect|avoid|reduc|reliev|relief|boost|burn|circulat|lactic|safe(?![a-z])|safely)',
 ].join('|'));
 const AMOUNTS = words('grams?|kilos?|kg|ml|litres?|liters?|cups?|bowls?|bowlfuls?|glass(?:es)?|spoons?|spoonfuls?|teaspoons?|tablespoons?|handfuls?|plates?|portions?|servings?|half|double|twice|thrice|dozen|hours?|minutes?|seconds?|reps?|sets?|times');
-const EXERCISE = words('push ups?|pushups?|squats?|squatting|lunges?|lunging|planks?|burpees?|jump|jumps|jumping|jacks?|hop|hops|hopping|skipping|crunch(?:es)?|sit ups?|leg raises?|pull ups?|press(?:es)?|curls?|rows?|run|running|jog|jogging|sprints?|headstands?|handstands?|bounce|bouncing|dumbbells?|bands?|bottles?|weights');
+const EXERCISE = words('push ups?|pushups?|squats?|squatting|lunges?|lunging|planks?|burpees?|jump|jumps|jumping|jacks?|hop|hops|hopping|skipping|crunch(?:es)?|sit ups?|leg raises?|pull ups?|(?:floor|shoulder|bench|chest|overhead|leg) press(?:es)?|curls?|rows?|run|running|jog|jogging|sprints?|headstands?|handstands?|bounce|bouncing|dumbbells?|bands?|bottles?|weights');
 
 /** The neck is not for circles, and nothing here is fast. */
 const RISKY = words('(?:neck|head) (?:rolls?|circles?|rotations?)|(?:roll|circle|rotate|spin) (?:your |the )?(?:head|neck)|roll it|as far as|force|forcefully|hard|fast|quickly');
@@ -166,15 +179,17 @@ function problemIn({ name, say }: Tip, mayBeOne: boolean): string | null {
   return null;
 }
 
-export function problemWithFood(tip: Tip, { food, when, minutes }: Pick<TipFacts, 'food' | 'when' | 'minutes'>): string | null {
+export function problemWithFood(tip: Tip, { food, when, minutes, now }: Pick<TipFacts, 'food' | 'when' | 'minutes' | 'now'>): string | null {
   const text = loose(`${tip.name}. ${tip.say}`).replace(PLANT_KIND, 'plant food').replace(VEG_BHURJI, '$1');
   if (NEVER.test(text)) return 'never';
   if (REFUSED[food].some((list) => list.test(text))) return 'preference';
   if (when === 'before' && minutes < SOON && MEALS.test(text)) return 'heavy';
+  // Hours before a workout, a later meal is also right.
+  if ((when === 'after' || minutes < MEAL) && OTHER_MEAL[mealAt(now)].test(text)) return 'hour';
   // The coach sees only the sentence.
   const said = loose(tip.say);
   if (!loose(tip.name).split(/[ ,]+/).some((word) => word.length > 2 && said.includes(word.replace(/s$/, '')))) return 'unnamed';
-  if (text.includes('hydrat')) return 'claim';
+  if (/hydrat|belly/.test(text)) return 'claim';
   return problemIn(tip, false);
 }
 
