@@ -75,12 +75,13 @@ export function FromPhoto({ kind, onDraft }: Props) {
   // The switch can be on the same page. A page on its way is stopped at once. One that only waits here stays, and asks first.
   useEffect(() => onPermission((granted) => {
     setAllowed(granted);
-    if (granted || (shown.current !== "opening" && shown.current !== "reading")) return;
+    if (granted || (shown.current !== "opening" && shown.current !== "reading")) return false;
     work.current?.abort();
     consent.current = null;
     setChosen(null);
     setMessage(STOPPED);
     setStep("ready");
+    return true;
   }), []);
   useEffect(() => () => {
     if (chosen?.address) URL.revokeObjectURL(chosen.address);

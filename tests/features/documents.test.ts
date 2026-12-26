@@ -87,7 +87,7 @@ it("tells the consent to the server in the order of the taps, and the last tap c
   const answered: (() => void)[] = [];
   const saved = vi.spyOn(api, "setConsent").mockImplementation(({ kind, granted }) => new Promise((resolve) => answered.push(() => resolve({ kind, granted } as never))));
   const told: boolean[] = [];
-  const end = onPermission((granted) => told.push(granted));
+  const end = onPermission((granted) => void told.push(granted));
   const [given, takenBack] = [savePermission(true), savePermission(false)];
   expect([told, isTakenBack()]).toEqual([[false], true]);
   await vi.advanceTimersByTimeAsync(0);

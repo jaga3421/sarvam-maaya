@@ -47,11 +47,13 @@ export function PageTest({ words }: { words: PageWords }) {
   const [isStopped, setStopped] = useState(false);
   // This test asks for no consent, but the switch on the same page stops it too.
   useEffect(() => onPermission((granted) => {
-    setStopped(!granted && sending.current !== null);
-    if (granted) return;
+    const isStopping = !granted && sending.current !== null;
+    setStopped(isStopping);
+    if (!isStopping) return false;
     sending.current?.abort();
     sending.current = null;
     setReading(false);
+    return true;
   }), []);
 
   const read = async (event: ChangeEvent<HTMLInputElement>) => {

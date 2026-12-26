@@ -176,6 +176,8 @@ test("settings: switched off right after the tap on a slow connection, the page 
   await button(page, "Use this PDF").click();
   await toggle.click();
   await expect(plan.getByRole("status")).toHaveText(STOPPED, { timeout: 500 });
+  // Also where the person has just tapped.
+  await expect(page.getByText(STOPPED).last()).toBeInViewport();
   await expect(toggle).not.toBeChecked();
   await saved;
   await later(1_500);
@@ -233,7 +235,7 @@ test("the test of a page in the lab stops with the same switch", async ({ page }
   await expect.poll(() => sent).toBe(1);
   const toggle = page.getByLabel(/Read numbers and plans from my photos/);
   await toggle.click();
-  await expect(page.getByText(STOPPED)).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: STOPPED })).toBeVisible();
   await expect(toggle).not.toBeChecked();
   await file.setInputFiles(PDF);
   await later(1_500);
