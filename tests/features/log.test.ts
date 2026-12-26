@@ -91,9 +91,23 @@ it("never replaces a number that was typed, done or counted, and asks instead", 
   expect(mine!.sets[0]).toMatchObject({ amount: "7", from: "typed", said: { amount: "8" } });
   // A second note that agrees ends the question.
   expect(hearSets([mine!], entry("push_up", [heardSet(7)]))[0]!.sets[0]!.said).toBeUndefined();
-  // A second note corrects the first one.
-  const [again] = hearSets(hearSets(rowsOf(plan(PUSH), {}), entry("push_up", [heardSet(8)])), entry("push_up", [heardSet(9)]));
-  expect(again!.sets[0]).toMatchObject({ amount: "9", from: "heard" });
+});
+
+it("asks when a second note says another number, and changes nothing by itself", () => {
+  const once = hearSets(rowsOf(plan(PUSH), {}), entry("push_up", [heardSet(10), heardSet(9), heardSet(8)]));
+  const [twice] = hearSets(once, entry("push_up", [heardSet(12)]));
+  expect(twice!.sets).toEqual([{ ...once[0]!.sets[0], said: { amount: "12", weight: "" } }, ...once[0]!.sets.slice(1)]);
+  expect(readRows([twice!]).entries[0]!.sets).toEqual([{ reps: 10 }, { reps: 9 }, { reps: 8 }]);
+  // Another weight for the same number is a question too.
+  const curls = hearSets(rowsOf(plan(CURL), {}), entry("curl", [heardSet(10, { weightKg: 3 })]));
+  expect(hearSets(curls, entry("curl", [heardSet(10, { weightKg: 4 })]))[0]!.sets[0]).toMatchObject({ weight: "3", said: { amount: "10", weight: "4" } });
+});
+
+it("lets a second note fill what the first one left open, and make sure of the same number", () => {
+  const once = hearSets(rowsOf(plan(PUSH), {}), entry("push_up", [heardSet(null), heardSet(9, { check: true })]));
+  const [twice] = hearSets(once, entry("push_up", [heardSet(12), heardSet(9), heardSet(7)]));
+  expect(twice!.sets).toMatchObject([{ amount: "12", isUnsure: false }, { amount: "9", isUnsure: false }, { amount: "7" }]);
+  expect(twice!.sets.some(({ said }) => said)).toBe(false);
 });
 
 it("takes the weight that was said, and adds a move that is not in the plan", () => {

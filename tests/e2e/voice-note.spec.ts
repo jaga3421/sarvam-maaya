@@ -145,6 +145,22 @@ test("a late answer does not replace what was typed meanwhile, and asks", async 
   await expect(button(page, "Use 12 reps")).toHaveCount(0);
 });
 
+test("a second note with another number asks, and replaces nothing", async ({ page }) => {
+  await openLog(page);
+  await answerWith(page, { entries: [reps("push_up", [10, 9])] });
+  await record(page);
+  await expect(box(page, PUSH_2)).toHaveValue("9");
+  await answerWith(page, { entries: [reps("push_up", [12])] });
+  await record(page);
+  await expect(page.getByText("We heard 10 reps, and also 12 reps. Which is right?")).toBeVisible();
+  await expect(box(page, PUSH_1)).toHaveValue("10");
+  await expect(box(page, PUSH_2)).toHaveValue("9");
+  await shot(page, "second-note");
+  await button(page, "Use 12 reps").click();
+  await expect(box(page, PUSH_1)).toHaveValue("12");
+  await expect(button(page, "Keep 10 reps")).toHaveCount(0);
+});
+
 test("an unknown move stops the log until it is chosen or removed", async ({ page }) => {
   await openLog(page);
   const sent: string[] = [];
@@ -396,7 +412,7 @@ test("a second reading marks what it heard differently, and leaves alone what wa
   await expect(box(page, PUSH_1)).toHaveValue("10");
   await box(page, PUSH_1).fill("11");
   go();
-  await expect(page.getByText("We heard 8 reps. It could also be 7 reps.")).toBeVisible();
+  await expect(page.getByText("We heard 8 reps, and also 7 reps. Which is right?")).toBeVisible();
   await expect(page.getByText(/could also be “Hard”/)).toBeVisible();
   await expect(box(page, PUSH_1)).toHaveValue("11");
   await expect(box(page, PUSH_2)).toHaveValue("8");

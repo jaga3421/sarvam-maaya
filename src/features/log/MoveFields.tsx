@@ -64,13 +64,15 @@ export function MoveFields({ row, wrong, onChange }: { row: MoveRow; wrong: Wron
 function Choice({ set: { said, ...kept }, unit, name, onChoose }: { set: SetRow; unit: string; name: string; onChoose: (set: SetRow) => void }) {
   if (!said) return null;
   const say = ({ amount, weight }: { amount: string; weight: string }) => `${amount} ${unit}${weight !== kept.weight || said.weight !== kept.weight ? `, ${weight || 0} kg` : ""}`;
+  // The person decided, so a reading that comes later asks nothing about it.
+  const from = kept.from === "heard" ? "typed" : kept.from;
   return (
     <div role="group" aria-label={name} className={styles.choice}>
       {kept.amount === "" ? <p>You may have said {say(said)}.</p>
-        : kept.from === "heard" ? <p>We heard {say(kept)}. It could also be {say(said)}.</p>
+        : kept.from === "heard" ? <p>We heard {say(kept)}, and also {say(said)}. Which is right?</p>
           : <p>{kept.isCounted ? "Counted" : "Entered"}: {say(kept)}. You said: {say(said)}.</p>}
-      <Button tone="plain" onClick={() => onChoose({ ...kept, isUnsure: false })}>{kept.amount === "" ? "No" : `Keep ${say(kept)}`}</Button>
-      <Button tone="plain" onClick={() => onChoose({ ...said, isCounted: false, from: "heard" })}>Use {say(said)}</Button>
+      <Button tone="plain" onClick={() => onChoose({ ...kept, from, isUnsure: false })}>{kept.amount === "" ? "No" : `Keep ${say(kept)}`}</Button>
+      <Button tone="plain" onClick={() => onChoose({ ...said, isCounted: false, from: "typed" })}>Use {say(said)}</Button>
     </div>
   );
 }

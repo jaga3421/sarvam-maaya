@@ -76,8 +76,8 @@ export const rowOf = (exerciseId: string): MoveRow | null => {
 };
 
 /**
- * Puts what was heard into the rows. It fills what is empty, what only came from the plan, and what an earlier note
- * said. A number that somebody typed or did stays, and the other one is kept beside it as a question.
+ * Puts what was heard into the rows. It fills what is empty and what only came from the plan. A number that somebody
+ * typed, did or said before stays, and the other one is kept beside it as a question.
  */
 export function hearSets(rows: readonly MoveRow[], { exerciseId, sets, check }: DraftEntry): MoveRow[] {
   const known = rows.find((row) => row.exerciseId === exerciseId);
@@ -88,11 +88,13 @@ export function hearSets(rows: readonly MoveRow[], { exerciseId, sets, check }: 
     const old = next[i] ?? { amount: "", weight: next.at(-1)?.weight ?? "", isCounted: false, from: "plan" as const };
     const amount = text((row.isHold ? set.holdSeconds : set.reps) ?? undefined);
     const weight = set.weightKg === null ? old.weight : String(set.weightKg);
-    const isFree = !old.isCounted && (old.from === "plan" || old.from === "heard" || (old.amount.trim() === "" && (old.weight.trim() === "" || old.weight === weight)));
-    if (isFree) next[i] = { amount: amount || old.amount, weight, isCounted: false, from: "heard", isUnsure: check || set.check || amount === "" };
+    const isUnsure = check || set.check || amount === "";
+    const isFree = !old.isCounted && (old.from === "plan" || (old.amount.trim() === "" && (old.weight.trim() === "" || old.weight === weight)));
+    if (isFree) next[i] = { amount: amount || old.amount, weight, isCounted: false, from: "heard", isUnsure };
     else {
       const isSame = (amount === "" || Number(old.amount.replace(",", ".")) === Number(amount)) && old.weight === weight;
-      next[i] = isSame ? { ...old, said: undefined } : { ...old, said: { amount: amount || old.amount, weight } };
+      // Heard twice, and clear once, is clear.
+      next[i] = isSame ? { ...old, said: undefined, ...(old.isUnsure && { isUnsure }) } : { ...old, said: { amount: amount || old.amount, weight } };
     }
   });
   const filled = { ...row, sets: next, hasWeight: row.hasWeight || sets.some(({ weightKg }) => weightKg !== null) };
