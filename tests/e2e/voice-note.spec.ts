@@ -145,6 +145,26 @@ test("a late answer does not replace what was typed meanwhile, and asks", async 
   await expect(button(page, "Use 12 reps")).toHaveCount(0);
 });
 
+test("Confirm looks different for the moment in which it ignores a tap", async ({ page }) => {
+  await openLog(page);
+  await answerWith(page, { entries: [reps("push_up", [10])] });
+  const confirm = button(page, "Confirm and save");
+  const looks = () => confirm.evaluate((one) => [one.getAttribute("aria-disabled"), getComputedStyle(one).opacity]);
+  expect(await looks()).toEqual([null, "1"]);
+  // Looks at every change, because it lasts for 0.6 seconds only.
+  await confirm.evaluate((one) => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    new MutationObserver(() => one.ariaDisabled === "true" && seen.push(getComputedStyle(one).opacity)).observe(one, { attributes: true });
+  });
+  await record(page);
+  await expect(box(page, PUSH_1)).toHaveValue("10");
+  await expect.poll(looks).toEqual([null, "1"]);
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  expect(seen.length).toBeGreaterThan(0);
+  expect(new Set(seen)).toEqual(new Set(["0.7"]));
+});
+
 test("a second note with another number asks, and replaces nothing", async ({ page }) => {
   await openLog(page);
   await answerWith(page, { entries: [reps("push_up", [10, 9])] });
