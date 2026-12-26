@@ -96,7 +96,7 @@ create table public.calls (
   ended_at          timestamptz,
   ended_by          text,
   end_reason        text,
-  token_hash        text unique,
+  token_hash        text,
   token_expires_at  timestamptz,
   interaction_id    text,
   outcome           jsonb,
@@ -108,6 +108,16 @@ create table public.calls (
 );
 create index calls_user_due on public.calls (user_id, due_at);
 create index calls_live on public.calls (state, due_at) where state in ('scheduled', 'ringing', 'in_call');
+
+-- Which call a token opens. Not on the call itself, because a token is linked before the call is answered, and a
+-- second answer that fails must not take away the token of the first.
+create table public.call_tokens (
+  token_hash  text primary key,
+  user_id     uuid not null references public.profiles (user_id) on delete cascade,
+  call_id     uuid not null,
+  expires_at  timestamptz not null
+);
+create index call_tokens_user on public.call_tokens (user_id);
 
 create table public.push_devices (
   id          uuid primary key,
@@ -140,13 +150,13 @@ create index voice_usage_live on public.voice_usage (live_until) where settled_m
 do $$
 declare t text;
 begin
-  foreach t in array array['profiles','workouts','set_results','mistakes','calls','push_devices','voice_usage'] loop
+  foreach t in array array['profiles','workouts','set_results','mistakes','calls','push_devices','call_tokens','voice_usage'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on table public.%I from public, anon, authenticated', t);
     execute format('grant select, insert, update, delete on table public.%I to service_role', t);
   end loop;
   revoke all on all sequences in schema public from public, anon, authenticated;
-  -- A signed-in user may read their own rows and write nothing. voice_usage stays server-only.
+  -- A signed-in user may read their own rows and write nothing. call_tokens and voice_usage stay server-only.
   foreach t in array array['profiles','workouts','set_results','mistakes','calls','push_devices'] loop
     execute format('grant select on table public.%I to authenticated', t);
     execute format(
@@ -373,15 +383,35 @@ end $$;
 
 -- Users with something for the minute timer to do. The rules themselves run in application code.
 create function public.due_users(p_now timestamptz, p_ring_timeout interval, p_call_timeout interval, p_limit integer)
-returns table (user_id uuid)
+returns uuid[]
 language sql stable security invoker set search_path = ''
 as $$
-  select c.user_id from public.calls c
-  where c.due_at >= private.oldest_call(p_now)
-    and ((c.state = 'scheduled' and c.due_at <= p_now)
-      or (c.state = 'ringing' and coalesce(c.ringing_at, c.due_at) <= p_now - p_ring_timeout)
-      or (c.state = 'in_call' and c.answered_at <= p_now - p_call_timeout))
-  group by c.user_id order by min(c.due_at) limit p_limit
+  select coalesce(array_agg(d.user_id order by d.since), '{}') from (
+    select c.user_id, min(c.due_at) as since from public.calls c
+    where c.due_at >= private.oldest_call(p_now)
+      and ((c.state = 'scheduled' and c.due_at <= p_now)
+        or (c.state = 'ringing' and coalesce(c.ringing_at, c.due_at) <= p_now - p_ring_timeout)
+        or (c.state = 'in_call' and c.answered_at <= p_now - p_call_timeout))
+    group by c.user_id order by min(c.due_at) limit p_limit
+  ) d
+$$;
+
+-- Tokens that are over go at the same time, so nothing else has to clean them up.
+create function public.link_token(p_token_hash text, p_user_id uuid, p_call_id uuid, p_seconds integer) returns void
+language sql security invoker set search_path = ''
+as $$
+  delete from public.call_tokens where user_id = p_user_id and expires_at <= now();
+  insert into public.call_tokens (token_hash, user_id, call_id, expires_at)
+  values (p_token_hash, p_user_id, p_call_id, now() + make_interval(secs => p_seconds))
+  on conflict (token_hash) do update set
+    user_id = excluded.user_id, call_id = excluded.call_id, expires_at = excluded.expires_at;
+$$;
+
+create function public.find_token(p_token_hash text) returns jsonb
+language sql stable security invoker set search_path = ''
+as $$
+  select jsonb_build_object('userId', user_id, 'callId', call_id) from public.call_tokens
+  where token_hash = p_token_hash and expires_at > now()
 $$;
 
 -- What `reserve_minutes` would say about a new call now. Takes nothing.
@@ -433,13 +463,18 @@ create function public.release_minutes(p_call_id uuid) returns void
 language sql security invoker set search_path = ''
 as $$ update public.voice_usage set live_until = '-infinity' where call_id = p_call_id $$;
 
+create function public.total_minutes() returns bigint
+language sql stable security invoker set search_path = ''
+as $$ select coalesce(sum(coalesce(settled_minutes, reserved_minutes)), 0) from public.voice_usage $$;
+
 revoke execute on all functions in schema public, private from public, anon, authenticated;
 grant execute on function private.iso(timestamptz), private.compact(jsonb), private.oldest_call(timestamptz),
   public.load_user_doc(uuid, timestamptz) to authenticated, service_role;
 grant execute on function public.commit_user_doc(uuid, bigint, jsonb), public.due_users(timestamptz, interval, interval, integer),
   public.reserve_minutes(uuid, uuid, integer, date, timestamptz, integer, integer, integer, integer),
   public.check_minutes(uuid, integer, date, timestamptz, integer, integer, integer, integer),
-  public.settle_minutes(uuid, integer), public.release_minutes(uuid) to service_role;
+  public.settle_minutes(uuid, integer), public.release_minutes(uuid), public.total_minutes(),
+  public.link_token(text, uuid, uuid, integer), public.find_token(text) to service_role;
 
 -- 0004_ring_cron.sql
 -- It does nothing until the owner has added the two secrets, `app_url` and `cron_secret`, to the vault by hand.

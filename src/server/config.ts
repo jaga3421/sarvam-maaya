@@ -82,7 +82,8 @@ export function readConfig(env: Env) {
     sessionSecret: r.read("SESSION_SECRET", secret),
     /** null when no invite code is needed. */
     inviteCode: inviteRequired ? r.read("INVITE_CODE", inviteCode) : null,
-    kv: store === "kv" ? { url: r.read("KV_REST_API_URL", httpsUrl), token: r.read("KV_REST_API_TOKEN", text) } : null,
+    /** Supabase keeps the people, and Redis the counters of tries. */
+    kv: store === "kv" || store === "supabase" ? { url: r.read("KV_REST_API_URL", httpsUrl), token: r.read("KV_REST_API_TOKEN", text) } : null,
     /** null when the fakes are in use, so a real call cannot be made by mistake. */
     sarvamApiKey: sarvamFake ? null : r.read("SARVAM_API_KEY", text, r.raw("sarvam_key")),
     enginePre: r.read("ENGINE_PRE", engine, "scripted"),

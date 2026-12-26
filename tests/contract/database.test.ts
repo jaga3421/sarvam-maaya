@@ -1,25 +1,21 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { beforeAll, describe, expect, it } from "vitest";
-import { encodeDoc, wholeMinutes } from "@/adapters/document";
-import { DomainError } from "@/domain/errors";
+import { describe, expect, it } from "vitest";
 import type { Call, Device, Id, Mistake, SetResult, UserDoc, Workout } from "@/domain/types";
-import type { ReserveResult, UsageStore, UserStore } from "@/ports/store";
+import type { UsageStore } from "@/ports/store";
 import { AT, actorOf, fullDoc, sparseDoc } from "./sample";
-import { storeContract } from "./store.contract";
 
-// Runs the first three migrations on a real PostgreSQL. `pnpm test:db` starts one and sets the variable.
+// Runs the first three migrations on a real PostgreSQL. `pnpm test:db` starts one, loads them and sets the variable.
 // The fourth needs extensions that only Supabase has.
 const socket = process.env.DB_TEST_SOCKET;
 
-const TABLES = ["profiles", "workouts", "set_results", "mistakes", "calls", "push_devices", "voice_usage"];
-const file = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+/** A signed-in person cannot read the last two at all. */
+const TABLES = ["profiles", "workouts", "set_results", "mistakes", "calls", "push_devices", "call_tokens", "voice_usage"];
 
 /** Runs SQL on its own connection, so parallel calls really race. Gives the last line of the answer. */
 function run(sql: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const options = ["-h", socket!, "-U", "postgres", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1"];
+    const options = ["-h", socket!, "-U", "postgres", "-d", "sql", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1"];
     const psql = spawn("psql", options);
     let out = "";
     let error = "";
@@ -44,48 +40,25 @@ const load = (userId: Id) => `select public.load_user_doc(${text(userId)}, ${tex
 const commit = async (userId: Id, expected: number, changes: object) =>
   Number(await server(`select public.commit_user_doc(${text(userId)}, ${expected}, ${json(changes)})`));
 
-/** The simplest store on these functions: it sends the whole document each time. */
-const store: UserStore = {
-  async create(doc) {
+/** Straight to the functions, without our adapter. */
+const store = {
+  async create(doc: UserDoc) {
     await signUp(doc.userId);
-    if ((await commit(doc.userId, 0, JSON.parse(encodeDoc(doc, doc.userId, 1)) as UserDoc)) === 0) throw new DomainError("CONFLICT");
+    expect(await commit(doc.userId, 0, doc)).toBe(1);
   },
-  read: async ({ userId }) => JSON.parse((await server(load(userId))) || "null") as UserDoc | null,
-  async update(actor, change) {
-    for (let attempt = 1; attempt <= 5; attempt++) {
-      const before = await store.read(actor);
-      if (!before) throw new DomainError("NOT_FOUND");
-      const { version } = before;
-      const { doc, result } = change(before);
-      if (doc === before) return result;
-      const changes = { restUntil: null, ...(JSON.parse(encodeDoc(doc, actor.userId, version + 1)) as UserDoc) };
-      if ((await commit(actor.userId, version, changes)) > 0) return result;
-    }
-    throw new DomainError("CONFLICT");
-  },
-  erase: async ({ userId }) => void (await server(`delete from public.profiles where user_id = ${text(userId)}`)),
-  linkToken: async (hash, { userId, callId }, seconds) => void (await server(
-    `update public.calls set token_hash = ${text(hash)}, token_expires_at = now() + interval '${seconds} seconds'
-     where id = ${text(callId)} and user_id = ${text(userId)}`)),
-  findByToken: async (hash) => JSON.parse((await server(
-    `select jsonb_build_object('userId', user_id, 'callId', id) from public.calls
-     where token_hash = ${text(hash)} and token_expires_at > now()`)) || "null") as { userId: Id; callId: Id } | null,
+  read: async ({ userId }: { userId: Id }) => JSON.parse((await server(load(userId))) || "null") as UserDoc | null,
 };
 
 const asked = ({ minutes, date, now, caps }: Parameters<UsageStore["check"]>[0]) =>
-  `${wholeMinutes(minutes)}, ${text(date)}, ${text(now)}, ${caps.daily}, ${caps.appDay}, ${caps.build}, ${caps.live}`;
+  `${minutes}, ${text(date)}, ${text(now)}, ${caps.daily}, ${caps.appDay}, ${caps.build}, ${caps.live}`;
 const reserve = (r: Parameters<UsageStore["reserve"]>[0]) =>
   `select public.reserve_minutes(${text(r.userId)}, ${text(r.callId)}, ${asked(r)})`;
-const usage: UsageStore = {
-  async reserve(r) {
+const usage = {
+  async reserve(r: Parameters<UsageStore["reserve"]>[0]) {
     await signUp(r.userId);
-    return (await server(reserve(r))) as ReserveResult;
+    return server(reserve(r));
   },
-  check: async (r) => (await server(`select public.check_minutes(${text(r.userId)}, ${asked(r)})`)) as ReserveResult,
-  settle: async (callId, minutes) => void (await server(`select public.settle_minutes(${text(callId)}, ${wholeMinutes(minutes)})`)),
-  release: async (callId) => void (await server(`select public.release_minutes(${text(callId)})`)),
-  totalMinutes: async () =>
-    Number(await server("select coalesce(sum(coalesce(settled_minutes, reserved_minutes)), 0) from public.voice_usage")),
+  totalMinutes: async () => Number(await server("select public.total_minutes()")),
 };
 
 /**
@@ -113,18 +86,6 @@ function everyField(): UserDoc {
 }
 
 describe.skipIf(!socket)("database", () => {
-  beforeAll(async () => {
-    await run(file("supabase-stand-in.sql"));
-    for (const name of ["0001_tables", "0002_security", "0003_functions"]) {
-      await run(file(`../../supabase/migrations/${name}.sql`));
-    }
-  });
-
-  storeContract("postgres", async () => {
-    await run("truncate public.voice_usage");
-    return { store, usage };
-  });
-
   const saved = async (doc = fullDoc()) => {
     await store.create(doc);
     return doc;
@@ -138,7 +99,7 @@ describe.skipIf(!socket)("database", () => {
     const [first, ...others] = doc.calls;
     const { tokenHash: __, tokenExpiresAt: ___, ...call } = first!;
     const after: UserDoc = { ...rested, calls: [call, ...others] };
-    await store.update(actor, () => ({ doc: after, result: null }));
+    await commit(doc.userId, 1, { ...after, restUntil: null });
     expect(await store.read(actor)).toStrictEqual({ ...after, version: 2 });
   });
 
@@ -154,7 +115,7 @@ describe.skipIf(!socket)("database", () => {
       calls: [{ ...call, id: doc.calls[0]!.id, events: [], kind: "pre_workout", attempt: 1, origin: "manual" }, doc.calls[1]!],
       devices: [device],
     });
-    await store.update(actorOf(doc.userId), () => ({ doc, result: null }));
+    await commit(doc.userId, 1, doc);
     expect(await store.read(actorOf(doc.userId))).toStrictEqual({ ...doc, version: 2 });
   });
 
@@ -279,7 +240,7 @@ describe.skipIf(!socket)("database", () => {
     await usage.reserve({ userId: b.userId, callId: randomUUID(), minutes: 1, date: "2026-12-26", now: AT, caps: { daily: 99, appDay: 999, build: 999, live: 99 } });
     expect(JSON.parse(await as("authenticated", load(b.userId), b.userId))).toStrictEqual(b);
     expect(await as("authenticated", load(a.userId), b.userId)).toBe("");
-    for (const table of TABLES.filter((name) => name !== "voice_usage")) {
+    for (const table of TABLES.slice(0, -2)) {
       const count = `select count(*) filter (where user_id = ${text(a.userId)}) || '/' || count(*) filter (where user_id = ${text(b.userId)}) from public.${table}`;
       expect(await as("authenticated", count, b.userId), table).toMatch(/^0\/[1-9]/);
     }
@@ -301,7 +262,7 @@ describe.skipIf(!socket)("database", () => {
         await refused(`update public.${table} set user_id = user_id`);
         await refused(`delete from public.${table}`);
         await refused(`truncate public.${table}`);
-        if (role === "anon" || table === "voice_usage") await refused(`select 1 from public.${table}`);
+        if (role === "anon" || TABLES.indexOf(table) >= TABLES.length - 2) await refused(`select 1 from public.${table}`);
       }
       await refused(`select public.commit_user_doc(${id}, 1, '{}')`);
       await refused("select public.due_users(now(), '1 minute', '6 minutes', 5)");
@@ -309,6 +270,9 @@ describe.skipIf(!socket)("database", () => {
       await refused(`select public.check_minutes(${id}, 1, '2026-12-26', now(), 9, 9, 9, 9)`);
       await refused(`select public.settle_minutes(${id}, 0)`);
       await refused(`select public.release_minutes(${id})`);
+      await refused("select public.total_minutes()");
+      await refused(`select public.link_token('x', ${id}, ${id}, 60)`);
+      await refused("select public.find_token('x')");
       await refused("select nextval('public.calls_seq_seq')");
     }
     await expect(as("anon", load(userId))).rejects.toThrow("permission denied");
@@ -343,8 +307,7 @@ describe.skipIf(!socket)("database", () => {
     await person({ state: "ringing", ringingAt: "2026-12-26T01:59:01.000Z" });
     const stuck = await person({ state: "in_call", answeredAt: "2026-12-26T01:54:00.000Z" });
     const users = (limit: number) => server(
-      `select string_agg(u.user_id::text, ',' order by u.n) from (select user_id, row_number() over () n
-       from public.due_users(${text(now)}, '60 seconds', '6 minutes', ${limit})) u`);
+      `select array_to_string(public.due_users(${text(now)}, '60 seconds', '6 minutes', ${limit}), ',')`);
     expect((await users(50)).split(",")).toEqual([stuck, rang, due]);
     expect(await users(1)).toBe(stuck);
 
@@ -360,6 +323,7 @@ describe.skipIf(!socket)("database", () => {
   it("deleting a person removes all their rows and leaves only nameless minutes", async () => {
     await run("truncate public.voice_usage");
     const [a, b] = [await saved(everyField()), await saved()];
+    await server(`select public.link_token('gone', ${text(a.userId)}, ${text(a.calls[0]!.id)}, 60)`);
     await usage.reserve({ userId: a.userId, callId: randomUUID(), minutes: 3, date: "2026-12-26", now: AT, caps: { daily: 10, appDay: 500, build: 190, live: 4 } });
     await run(`delete from auth.users where id = ${text(a.userId)}`);
     for (const table of TABLES) {
