@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from "react";
 import type { CallCard } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
 import { api, ApiError } from "../api";
 import { problemOf } from "../home/useHome";
+import { isSeen, markSeen } from "../pain/seen";
 import { INITIAL, isBetweenCalls, reduce, type Wants } from "./state";
 
 const POLL_MS = 4_000;
@@ -32,10 +33,26 @@ export function useLive(firstCallId: Id | null, wants: Wants) {
     latest.current = state;
   }, [state]);
 
+  /** The call in which the coach saved an urgent report that this person has not read about here. */
+  const [urgentCall, setUrgentCall] = useState<Id | null>(null);
+  const [isStopped, setStopped] = useState(false);
+  /** The advice was read. `callId` is the call on the page, whose report may not be known to the server yet. */
+  const closeUrgent = (callId?: Id) => {
+    if (callId) markSeen(callId);
+    if (urgentCall) {
+      markSeen(urgentCall);
+      setStopped(true);
+    }
+    setUrgentCall(null);
+  };
+
   const look = useEffectEvent(async () => {
     if (document.visibilityState !== "visible") return;
     try {
-      const { call } = await api.getActiveCall();
+      const canRing = isBetweenCalls(state);
+      const { call, urgentCallId } = await api.getActiveCall({ canRing });
+      if (urgentCallId && !isSeen(urgentCallId)) setUrgentCall(urgentCallId);
+      if (!canRing) return;
       // What the person did since then is newer: after "Later" an old answer must not bring the ring back.
       if (latest.current !== state) return;
       const shown = state.view === "incoming" ? "ringing" : state.view === "ended" && state.how === "elsewhere" ? "in_call" : null;
@@ -49,7 +66,8 @@ export function useLive(firstCallId: Id | null, wants: Wants) {
       // The next look is a few seconds away.
     }
   });
-  const isLooking = isBetweenCalls(state);
+  // In a workout only for an urgent report that comes after the call.
+  const isLooking = isBetweenCalls(state) || state.view === "workout" || state.view === "log";
   useEffect(() => {
     if (!isLooking) return;
     const again = () => void look();
@@ -75,7 +93,7 @@ export function useLive(firstCallId: Id | null, wants: Wants) {
     return () => worker?.removeEventListener("message", listen);
   }, []);
 
-  return { state, dispatch, load };
+  return { state, dispatch, load, urgentCall, closeUrgent, isStopped };
 }
 
 /** Null for a call that is unknown. */

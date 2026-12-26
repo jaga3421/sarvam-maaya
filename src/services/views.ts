@@ -86,6 +86,11 @@ export function callCard(doc: UserDoc, call: Call, now: Instant): CallCard | nul
 export const activeCall = (doc: UserDoc): Call | undefined =>
   doc.calls.find((call) => call.state === "in_call") ?? doc.calls.find((call) => call.state === "ringing");
 
+/** The call in which the coach heard of something urgent, while the rest lasts. The person may have left it by then. */
+export const urgentCallId = (doc: UserDoc, now: Instant): Id | null =>
+  (isResting(doc, now) && doc.calls.findLast(({ outcome }) =>
+    outcome?.pain?.urgent && (outcome.source === "tool" || outcome.source === "hook"))?.id) || null;
+
 /** Open workouts, soonest first. One left open from last night comes before today's. */
 const activeWorkouts = (doc: UserDoc): Workout[] =>
   doc.workouts.filter((workout) => ["planned", "confirmed", "in_progress"].includes(workout.state))

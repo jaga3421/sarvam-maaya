@@ -4,6 +4,7 @@ import { DomainError } from './errors';
 import { EXERCISES } from './library/exercises';
 import type { Exercise } from './library/types';
 import { LIMITS } from './limits';
+import { assertRested } from './rest';
 import { targetFromLogs } from './targets';
 import { addDays, localDate, toInstant, weekday } from './time';
 import { assertDayHasCome, assertWorkoutTransition } from './transitions';
@@ -154,6 +155,7 @@ export function startWorkout(doc: UserDoc, ctx: Ctx, { workoutId, virtualPt }: {
   if (workout.state === 'in_progress') return doc;
   assertWorkoutTransition(workout.state, 'in_progress');
   assertDayHasCome(doc, workout, ctx.now);
+  assertRested(doc, ctx.now, ctx.now);
   const started: Workout = { ...workout, state: 'in_progress', virtualPt };
   return { ...doc, workouts: doc.workouts.map((item) => item === workout ? started : item) };
 }

@@ -9,7 +9,7 @@ import type { HomeView, WorkoutView } from "./calls";
 export const DecisionRequest: z.ZodType<Decision | Stop> = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("confirm") }),
   z.strictObject({ action: z.literal("skip") }),
-  z.strictObject({ action: z.literal("stop") }),
+  z.strictObject({ action: z.literal("stop"), restFrom: Instant.optional() }),
   z.strictObject({
     action: z.literal("move"),
     to: z.union([
@@ -75,6 +75,8 @@ export interface LogSaved { home: HomeView; postCallId: IdType | null; log: Kept
 
 export const PainRequest = z.strictObject({
   area: Area, urgent: z.boolean(), exerciseId: ExerciseId.optional(), source: z.enum(["setup", "call", "log", "set"]),
+  /** When the person reported it. The server takes at most 48 hours ago, and never a later time than now. */
+  at: Instant.optional(),
 });
 export type PainRequest = z.infer<typeof PainRequest>;
 export interface PainSaved { text: string; urgent: boolean; home: HomeView }

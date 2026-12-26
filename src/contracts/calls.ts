@@ -44,6 +44,8 @@ export interface HomeView {
   missedCall: string | null;
   activeCall: CallCard | null; pushReady: boolean; callsConsent: boolean;
 }
+/** `urgentCallId`: the coach saved an urgent report in that call, so the page shows the fixed advice, once. */
+export interface ActiveCall { call: CallCard | null; urgentCallId: Id | null }
 export interface LiveView { call: CallCard | null; workout: WorkoutView | null; show: "incoming" | "call" | "workout" | "idle"; restUntil: string | null }
 
 export interface Line {

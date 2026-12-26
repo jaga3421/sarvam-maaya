@@ -2,6 +2,7 @@ import type { FinishRequest, FinishSaved, HomeView } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
 import { api } from "./api";
 import { post } from "./outbox";
+import { resumeReports } from "./pain/send";
 import { resumeStopped } from "./stopped";
 import { mayBePerson, rememberPerson, UNSENT } from "./person";
 
@@ -66,6 +67,6 @@ export function resumeUnsent(owner: string, onHome?: (home: HomeView) => void): 
   for (const { owner: whose, callId, body } of kept) {
     if (whose === owner && !sending.has(callId)) sendFinish(owner, callId, body, ({ home }) => onHome?.(home));
   }
-  // Last, because it goes before what waits.
+  resumeReports(owner, onHome);
   resumeStopped(owner, onHome);
 }

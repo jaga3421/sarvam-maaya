@@ -2,6 +2,7 @@ import { callsFor, cancelCalls, replaceCalls, retimeCalls } from './calls';
 import type { Ctx } from './ctx';
 import { DomainError } from './errors';
 import { LIMITS } from './limits';
+import { assertRested, startRest } from './rest';
 import { addDays, addHours, addMinutes, localDate, localTime, roundUp, sayWhen, toInstant, weekday } from './time';
 import { assertWorkoutTransition } from './transitions';
 import type { Id, Instant, LocalDate, LocalTime, Profile, UserDoc, Workout, WorkoutState } from './types';
@@ -13,9 +14,10 @@ export type Decision =
 
 /**
  * Sent by the app and never offered to anyone: closes a workout that must not go on, also a started one. Safe to
- * repeat, so a workout that is already closed is no error.
+ * repeat, so a workout that is already closed is no error. With `restFrom` the day of rest begins then. It never
+ * says why.
  */
-export type Stop = { action: 'stop' };
+export type Stop = { action: 'stop'; restFrom?: Instant };
 
 export interface DecisionResult {
   workoutId: Id;                 // the new workout's ID after a change of date
@@ -62,13 +64,21 @@ export function applyDecision(
   if (decision.action === 'move') {
     assertWorkoutTransition(workout.state, 'moved');
     const startAt = resolveStart(decision.to, ctx.now, profile);
+    assertRested(doc, ctx.now, startAt);
     return localDate(startAt, profile.timeZone) === workout.date
       ? changeTime(doc, ctx, profile, workout, startAt)
       : changeDate(doc, ctx, profile, workout, startAt);
   }
-  if (decision.action === 'stop' && !isActive(workout)) return finish(doc, ctx, profile, workout);
-  if (decision.action === 'skip' || decision.action === 'stop') {
-    if (decision.action === 'skip' && workout.state === 'in_progress') throw new DomainError('WORKOUT_CLOSED', { from: workout.state, to: 'skipped' });
+  if (decision.action === 'stop') {
+    const rested = decision.restFrom ? startRest(doc, ctx, profile, decision.restFrom) : doc;
+    const left = rested.workouts.find((item) => item.id === workoutId)!;
+    if (!isActive(left)) return finish(rested, ctx, profile, left);
+    // Without a rest, or when it is over by now, only this workout ends.
+    const stopped: Workout = { ...left, state: 'skipped', reason: decision.restFrom ? 'pain' : 'user_skipped' };
+    return finish({ ...replace(rested, stopped), calls: cancelCalls(rested.calls, workoutId) }, ctx, profile, stopped);
+  }
+  if (decision.action === 'skip') {
+    if (workout.state === 'in_progress') throw new DomainError('WORKOUT_CLOSED', { from: workout.state, to: 'skipped' });
     assertWorkoutTransition(workout.state, 'skipped');
     const skipped: Workout = { ...workout, state: 'skipped', reason: 'user_skipped' };
     return finish({ ...replace(doc, skipped), calls: cancelCalls(doc.calls, workout.id) }, ctx, profile, skipped);

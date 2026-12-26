@@ -99,8 +99,8 @@ for (const [place, report] of Object.entries(PLACES)) {
     await expect(page.getByText("Hi Asha")).toBeVisible();
     await held();
     await shot(page, `home-${place}`);
-    // Which one, and nothing about why.
-    expect(JSON.parse((await kept(page))!)).toEqual([{ owner: expect.any(String), workoutId: id }]);
+    // Which one and since when to rest, and nothing about why.
+    expect(JSON.parse((await kept(page))!)).toEqual([{ owner: expect.any(String), workoutId: id, restFrom: expect.any(String) }]);
     await page.reload();
     await held();
     for (const address of ["/app/live", "/app/live?start=1", "/app/live?log=1"]) {
@@ -115,7 +115,9 @@ for (const [place, report] of Object.entries(PLACES)) {
     await expect.poll(() => stateOf(page, id)).toBe("skipped");
     await expect.poll(() => kept(page)).toBeNull();
     await expect(heading(page, "Your workout is stopped.")).toBeHidden();
-    expect((await read<HomeView>(page, "/home")).next?.id).not.toBe(id);
+    const home = await read<HomeView>(page, "/home");
+    expect(home.next?.id).not.toBe(id);
+    expect(home.restUntil).toMatch(/^tomorrow at /);
   });
 }
 

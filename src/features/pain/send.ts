@@ -1,8 +1,11 @@
+import { useSyncExternalStore } from "react";
+import type { HomeView } from "@/contracts/calls";
 import type { PainRequest } from "@/contracts/workouts";
+import type { Id } from "@/domain/types";
 import { api } from "../api";
 import { post } from "../outbox";
 import { keepStopped, sendStop, settleStopped } from "../stopped";
-import type { Id } from "@/domain/types";
+import { dropReport, keepReport, type KeptReport, keptReports } from "./kept";
 
 const SOON_MS = 3_000;
 
@@ -10,22 +13,87 @@ const SOON_MS = 3_000;
 export const soon = (work: Promise<unknown>): Promise<unknown> =>
   Promise.race([work, new Promise((resolve) => setTimeout(resolve, SOON_MS))]);
 
-/**
- * Saves the report, before anything else that still waits, and keeps trying. Resolves after the first try, whatever
- * came of it, because the person must get the advice either way. An urgent one stops `workoutId`, also when this page
- * closes before the report is through: the next page then sends the stop alone.
- */
-export function sendPain(owner: string, report: PainRequest, workoutId: Id, onSaved?: () => void): Promise<void> {
-  if (report.urgent) keepStopped(owner, workoutId);
-  return post({
+/** `waiting`: a try has failed or takes long, and it goes on. `lost`: it will not be saved. */
+export type ReportState = "none" | "sending" | "waiting" | "saved" | "lost" | "signedOut";
+
+/** The reports under way on this page, by the time of each. */
+const underWay = new Map<string, "sending" | "waiting">();
+let last: ReportState = "none";
+const listeners = new Set<() => void>();
+function tell(at: string, state: Exclude<ReportState, "none">): void {
+  if (state === "sending" || state === "waiting") underWay.set(at, state);
+  else {
+    underWay.delete(at);
+    last = state;
+  }
+  listeners.forEach((listener) => listener());
+}
+
+/** How it stands with what was reported on this page, or left behind by the one before. */
+export const useReportState = (): ReportState => useSyncExternalStore((listener) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}, () => {
+  const states = [...underWay.values()];
+  return states.includes("waiting") ? "waiting" : states.length > 0 ? "sending" : last;
+}, () => "none");
+
+interface Ends { onDone: (home: HomeView | undefined) => void; onLost: () => void }
+
+async function deliver(owner: string, report: PainRequest & { at: string }, { onDone, onLost }: Ends): Promise<void> {
+  const { at } = report;
+  let home: HomeView | undefined;
+  tell(at, "sending");
+  await post({
     owner,
-    send: () => api.reportPain(report, owner),
+    send: async () => void ({ home } = await api.reportPain(report, owner)),
     onDone() {
-      if (report.urgent) settleStopped(workoutId);
+      onDone(home);
+      tell(at, "saved");
+    },
+    onLost(error) {
+      onLost();
+      tell(at, error?.code === "NOT_SIGNED_IN" ? "signedOut" : "lost");
+    },
+  }, { isAlone: true });
+  if (underWay.has(at)) tell(at, "waiting");
+}
+
+/**
+ * Saves the report beside everything else that is being sent, and keeps trying. Resolves after the first try, whatever
+ * came of it, because the person must get the advice either way. When this page closes too early, the next one goes
+ * on: with the report, or for an urgent one with the stop of `workoutId` and the rest, without saying why.
+ */
+export function sendPain(owner: string, told: Omit<PainRequest, "at">, workoutId: Id, onSaved?: () => void): Promise<void> {
+  const at = new Date().toISOString();
+  const { area, urgent, exerciseId } = told;
+  const kept: KeptReport = { owner, area, at, ...(exerciseId && { exerciseId }) };
+  if (urgent) keepStopped(owner, workoutId, at);
+  else keepReport(kept);
+  return deliver(owner, { ...told, at }, {
+    onDone() {
+      if (urgent) settleStopped(workoutId);
+      else dropReport(kept);
       onSaved?.();
     },
     onLost() {
-      if (report.urgent) sendStop(owner, workoutId);
+      if (urgent) sendStop(owner, workoutId, at);
+      else dropReport(kept);
     },
-  }, { isFirst: true });
+  });
+}
+
+/** Sends what an earlier page left behind. */
+export function resumeReports(owner: string, onSaved?: (home: HomeView) => void): void {
+  for (const kept of keptReports(owner)) {
+    const { area, at, exerciseId } = kept;
+    if (underWay.has(at)) continue;
+    void deliver(owner, { area, at, urgent: false, source: "log", ...(exerciseId && { exerciseId }) }, {
+      onDone(home) {
+        dropReport(kept);
+        if (home) onSaved?.(home);
+      },
+      onLost: () => dropReport(kept),
+    });
+  }
 }

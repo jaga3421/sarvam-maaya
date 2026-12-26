@@ -57,7 +57,7 @@ export function NextWorkout({ home, onSaved, onStale }: Props) {
                 </li>
               ))}
             </ul>
-            {isToday && (
+            {isToday && !home.restUntil && (
               <Link href="/app/live?start=1" className={styles.start}>
                 {next.state === "in_progress" ? "Continue workout" : "Start workout"}
               </Link>

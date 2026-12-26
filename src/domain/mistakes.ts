@@ -2,6 +2,7 @@ import type { Ctx } from './ctx';
 import { DomainError } from './errors';
 import { FAULT_ORDER, FAULTS } from './library/faults';
 import { LIMITS } from './limits';
+import { assertRested } from './rest';
 import { assertDayHasCome, assertMistakeTransition, assertWorkoutTransition } from './transitions';
 import type { FaultCode, Id, Mistake, MistakeState, SetResult, UserDoc } from './types';
 
@@ -15,6 +16,7 @@ export function recordSet(doc: UserDoc, ctx: Ctx, sent: SetResult): UserDoc {
   if (!workout) throw new DomainError('NOT_FOUND');
   if (workout.state !== 'in_progress') assertWorkoutTransition(workout.state, 'in_progress');
   assertDayHasCome(doc, workout, ctx.now);
+  if (workout.state !== 'in_progress') assertRested(doc, ctx.now, ctx.now);
 
   const set: SetResult = { ...sent, faultyReps: countFaults(sent) };
   const next: UserDoc = {

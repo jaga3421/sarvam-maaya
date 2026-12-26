@@ -15,6 +15,7 @@ export function useWorkout(first: WorkoutView) {
   const [workout, setWorkout] = useState(first);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [isLater, setLater] = useState(false);
+  const [isResting, setResting] = useState(false);
   const [progress, dispatch] = useReducer(advance, first, (view): Progress => advance(readProgress(view.id), { type: "synced", workout: view }));
   const { id } = first;
   const isStarted = useRef(false);
@@ -39,6 +40,7 @@ export function useWorkout(first: WorkoutView) {
       const code = error instanceof ApiError ? error.code : null;
       if (code === "NOT_SIGNED_IN") return;   // the API client is already on its way to the sign-in page
       if (code === "INVALID_INPUT") return setLater(true);
+      if (code === "RESTING") return setResting(true);
       if (code === "WORKOUT_CLOSED") {
         // The next look asks how it was closed. Until then nothing more can be done in it.
         isStarted.current = true;
@@ -50,7 +52,7 @@ export function useWorkout(first: WorkoutView) {
     }
   }, [id, first.virtualPt, accept]);
 
-  const isOpen = ["planned", "confirmed", "in_progress"].includes(workout.state) && !isLater;
+  const isOpen = ["planned", "confirmed", "in_progress"].includes(workout.state) && !isLater && !isResting;
   // A closed workout cannot be logged any more, so its numbers have no use.
   useEffect(() => (isOpen ? writeProgress(id, progress) : clearProgress(id)), [id, progress, isOpen]);
 
@@ -80,5 +82,5 @@ export function useWorkout(first: WorkoutView) {
     setWorkout((old) => ({ ...old, state: "skipped", reason: "pain" }));
   };
 
-  return { workout, progress, dispatch, save, problem, isLater, isOpen, accept, refresh, close };
+  return { workout, progress, dispatch, save, problem, isLater, isResting, isOpen, accept, refresh, close };
 }

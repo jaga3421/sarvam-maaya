@@ -243,12 +243,9 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
       clearProgress(workout.id);
     } else {
       const read = readRows(rows);
-      // The log goes first, because the report can take the moves out of a workout that was only planned, or close it.
-      const both = async () => {
-        if (saves && read.wrong.length === 0 && unknown.length === 0 && read.entries.length > 0) await save();
-        await sendPain(owner, { ...told, source: "log" }, workout.id);
-      };
-      await soon(both());
+      const isReady = saves && read.wrong.length === 0 && unknown.length === 0 && read.entries.length > 0;
+      // Side by side, so that neither can keep the other from being saved. The server takes them in any order.
+      await soon(Promise.all([sendPain(owner, { ...told, source: "log" }, workout.id), isReady && save()]));
     }
     setReporting(false);
     setAsking(null);

@@ -12,6 +12,7 @@ import { api } from "../api";
 import { CallCoach, GoHome } from "./actions";
 import { problemOf, type Problem } from "../home/useHome";
 import { type Trouble, useTrouble } from "../outbox";
+import { ReportNote } from "../pain/ReportNote";
 import styles from "./live.module.css";
 import { StartWorkout } from "../workout/StartWorkout";
 import { canTrain, type LiveState } from "./state";
@@ -48,6 +49,7 @@ export function Ended({ state: { how, call, home, note }, isStopped, reload, onS
     <main className={styles.after}>
       <FocusHeading>{TITLES[how]}</FocusHeading>
       <div role="status">{isHere && trouble !== "none" && <Banner tone="warn"><p>{TROUBLE[trouble]}</p></Banner>}</div>
+      <ReportNote />
       {how === "lost" && trouble === "none" && <p>Anything you agreed is saved.</p>}
       {how === "elsewhere" && <p>It may be open in another window or on another device.</p>}
       {isStopped ? (

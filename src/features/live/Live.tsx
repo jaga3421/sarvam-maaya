@@ -13,6 +13,7 @@ import { Log } from "../log/Log";
 import { Saved } from "../log/Saved";
 import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
+import { URGENT } from "../pain/seen";
 import { sendPain } from "../pain/send";
 import { STILL_SAVING, STOPPED_TITLE, type Stopped, useStopped } from "../stopped";
 import { resumeUnsent } from "../unsent";
@@ -35,7 +36,7 @@ import { useLive } from "./useLive";
  */
 export function Live({ owner, callId, wants }: { owner: string; callId: Id | null; wants: Wants }) {
   useEffect(() => resumeUnsent(owner), [owner]);
-  const { state, dispatch, load } = useLive(callId, wants);
+  const { state, dispatch, load, urgentCall, closeUrgent, isStopped } = useLive(callId, wants);
   const call = "call" in state ? state.call : state.view === "log" ? (state.after ?? null) : null;
   const meter = useRef<HTMLDivElement>(null);
   const reload = () => void load(call?.id ?? null);
@@ -45,7 +46,7 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
   // An urgent report that the coach saved. The call goes on behind it, because the coach may still be speaking.
   const [seenCall, setSeenCall] = useState<Id | null>(null);
   const byVoice = call?.pain?.urgent && call.id !== stoppedCall && call.id !== seenCall ? call.pain : null;
-  const shown = pain ?? byVoice;
+  const shown = pain?.urgent ? pain : byVoice ?? (urgentCall ? URGENT : pain);
   const stopped = useStopped(owner, "call" in state ? state.call.workout.id : "workout" in state ? state.workout?.id : undefined);
   const isStoppedHere = !!call && (stoppedCall === call.id || call.pain?.urgent === true);
 
@@ -79,7 +80,9 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
   if (shown) {
     const close = () => {
       setPain(null);
-      if (shown.urgent && call) setSeenCall(call.id);
+      if (!shown.urgent) return;
+      if (call) setSeenCall(call.id);
+      closeUrgent(call?.id);
     };
     return <PainAdvice key={shown.urgent ? "urgent" : "mild"} pain={shown} onClose={close} onStop={canStop ? stop : null} />;
   }
@@ -96,6 +99,7 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
 
   /** Stopped, but the server may still offer it. The workout and the log say it in their own words where it happened. */
   function isHeldBack() {
+    if (isStopped && ["workout", "log", "idle"].includes(state.view)) return true;
     if (stopped === "no") return false;
     if (state.view === "ended") return !isStoppedHere;
     if (state.view === "workout" || state.view === "log") return stopped !== "mine";

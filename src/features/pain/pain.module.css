@@ -3,7 +3,9 @@
 main.advice[class] { max-width: none; }
 .advice { position: fixed; z-index: 20; inset: 0; gap: 1.5rem; padding: max(2.5rem, env(safe-area-inset-top)) max(20px, calc(50vw - 15rem)) max(1.5rem, env(safe-area-inset-bottom)); background: var(--bg); overflow-y: auto; }
 .advice > p { font-size: 1.375rem; font-weight: 600; line-height: 1.4; }
-.advice > div { display: grid; gap: 0.75rem; margin-top: auto; }
+.advice > div:last-child { display: grid; gap: 0.75rem; margin-top: auto; }
+/* Always on the page, so that screen readers hear it. An empty one takes no room. */
+.report:empty { position: absolute; }
 .urgent { background: var(--bad); color: #fff; --focus: #fff; }
 .urgent > p { font-size: 1.625rem; }
 .dial { display: grid; place-items: center; min-height: 5rem; border-radius: 2.5rem; background: #fff; color: var(--bad); font: 850 2rem/1 var(--font-display), system-ui, sans-serif; text-decoration: none; }
