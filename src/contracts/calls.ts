@@ -2,7 +2,8 @@ import { z } from "zod";
 import type { DayMark } from "@/domain/progress";
 import type { DecisionResult } from "@/domain/schedule";
 import type {
-  BodyArea, CallKind, CallState, EngineKind, FaultCode, Id, Instant, LocalDate, MistakeState, PushUpVariant, SetSource, Workout, WorkoutState, WorkoutType,
+  BodyArea, CallKind, CallState, EngineKind, FaultCode, Id, Instant, LanguageCode, LocalDate, MistakeState, PushUpVariant, SetSource, Workout, WorkoutState,
+  WorkoutType,
 } from "@/domain/types";
 import { Area, FeltAnswer } from "./basics";
 import type { Script } from "./script";
@@ -10,6 +11,8 @@ import type { Script } from "./script";
 export interface MoveView {
   exerciseId: string; name: string; variant?: PushUpVariant; sets: number; reps?: number; holdSeconds?: number;
   eachSide: boolean; weightKg?: number; steps: string[]; cue: string;
+  /** The same in the language of the person. Missing when a part of it has no translation. */
+  own?: { steps: string[]; cue: string };
   formCheck: "available" | "not_yet" | "off";     // off: not a beginner
 }
 export interface WorkoutCard {
@@ -21,7 +24,9 @@ export interface WorkoutCard {
 export interface WorkoutView extends WorkoutCard {
   items: MoveView[]; virtualPt: boolean;
   /** The one mistake to work on. `point` says what went wrong in the latest checked set, `rate` how often. */
-  focus?: { exerciseId: string; fault: FaultCode; cue: string; point: string; state: MistakeState; rate: number };
+  focus?: { exerciseId: string; fault: FaultCode; cue: string; point: string; state: MistakeState; rate: number; own?: { cue: string; point: string } };
+  /** The language of every `own` here. `isChecked`: a speaker has read the translations. */
+  ownLanguage?: { code: LanguageCode; name: string; isChecked: boolean };
   restSeconds: number;
   reason?: Workout["reason"];                     // why it was closed
   sets: { id: Id; exerciseId: string; source: SetSource; reps?: number; holdSeconds?: number; weightKg?: number; faultyReps: Partial<Record<FaultCode, number>> }[];

@@ -1,6 +1,10 @@
 /** How long the voice service keeps a call. Change it only after the owner has changed the setting there. */
 export const RETENTION_TEXT = 'Recordings are kept until we delete them.';
 
+/** Beside the switch for the hands-free workout. */
+export const HANDS_FREE_TEXT =
+  'While this is on, short sounds near your phone go to Sarvam to find these words. We do not keep them. We do not know how long Sarvam keeps them.';
+
 /** Beside the note of a log. */
 export const NOTE_CHECK_TEXT = 'When you save, your note goes to Sarvam to check for pain or feeling faint.';
 

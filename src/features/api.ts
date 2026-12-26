@@ -2,6 +2,7 @@ import type {
   ActiveCall, AnswerRequest, CallCreated, CallStatus, CallTicket, ConnectedRequest, CreateCall, FinishRequest,
   FinishSaved, HomeView, Line, LiveView, RespondRequest, RespondSaved, WorkoutView,
 } from "@/contracts/calls";
+import type { CommandHeard } from "@/contracts/commands";
 import type { DocumentKind, DocumentReply, DocumentSent, DocumentTest } from "@/contracts/documents";
 import type { DictateTest, LogDraft } from "@/contracts/logs";
 import type { PainNoteReply } from "@/contracts/notes";
@@ -23,6 +24,8 @@ export { ApiError } from "./request";
 const SPEECH_LIMIT_MS = 12_000;
 /** The service has 15 seconds, and the recording has to get there first. */
 const NOTE_LIMIT_MS = 25_000;
+/** Later than this, the person has already said it again. */
+const PIECE_LIMIT_MS = 6_000;
 /** Somebody waits for this with a finished log. */
 const PAIN_NOTE_LIMIT_MS = 2_000;
 
@@ -56,6 +59,8 @@ export const api = {
   removeSet: (id: Id, setId: Id, owner: string) =>
     request<WorkoutView>("DELETE", workout(id, `/sets/${encodeURIComponent(setId)}`), undefined, { keepalive: true, staysHere: true, owner }),
   sendLog: (id: Id, body: LogRequest) => request<LogSaved>("POST", workout(id, "/log"), body),
+  sendPiece: (id: Id, sound: Blob, signal: AbortSignal) =>
+    request<CommandHeard>("POST", workout(id, "/command"), sound, { limitMs: PIECE_LIMIT_MS, signal }),
   parseNote: (id: Id, recording: Blob, signal: AbortSignal) =>
     request<LogDraft>("POST", `/logs/parse?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
   /** Whether these words sound like pain. True without an answer in time: a needless question is better than a missed faint. */

@@ -5,6 +5,8 @@ import { DomainError } from "@/domain/errors";
 import { EXERCISES } from "@/domain/library/exercises";
 import { FAULTS } from "@/domain/library/faults";
 import { howTo } from "@/domain/library/how-to";
+import { LANGUAGE_NAMES } from "@/domain/library/names";
+import { hasOwn, OWN, ownFault, ownMove, type OwnTexts } from "@/domain/library/own-language";
 import { LIMITS } from "@/domain/limits";
 import { waitsForConfirm } from "@/domain/log";
 import { currentMistake, sessionOf } from "@/domain/mistakes";
@@ -41,19 +43,25 @@ function workoutCard(workout: Workout, profile: Profile, now: Instant): WorkoutC
   };
 }
 
+/** What we have in the language of the person. Null for English and for a language without translations. */
+const ownOf = ({ language: { code } }: Profile): OwnTexts | null => (hasOwn(code) ? OWN[code] : null);
+
 function moveView(item: PlannedMove, profile: Profile): MoveView {
   const words = howTo(item, profile.equipment);
+  const texts = ownOf(profile);
+  const own = words && texts && ownMove(words, texts);
   // The camera arrives in handoff 3. Until then nothing is "available".
   return {
-    ...item, name: nameOf(item), steps: words?.steps ?? [], cue: words?.cue ?? "",
+    ...item, name: nameOf(item), steps: words?.steps ?? [], cue: words?.cue ?? "", ...(own && { own }),
     formCheck: profile.experience === "regular" ? "off" : "not_yet",
   };
 }
 
-function focusOf({ exerciseId, fault, state, latestRate, latestWorkoutId }: Mistake, doc: UserDoc): WorkoutView["focus"] {
+function focusOf({ exerciseId, fault, state, latestRate, latestWorkoutId }: Mistake, doc: UserDoc, texts: OwnTexts | null): WorkoutView["focus"] {
   const { reps, faulty } = sessionOf(doc.sets, latestWorkoutId, exerciseId);
   const { cue, point } = FAULTS[fault];
-  return { exerciseId, fault, cue, point: point(faulty(fault), reps), state, rate: latestRate };
+  const own = texts && ownFault(fault, faulty(fault), reps, texts);
+  return { exerciseId, fault, cue, point: point(faulty(fault), reps), state, rate: latestRate, ...(own && { own }) };
 }
 
 export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutView {
@@ -61,11 +69,14 @@ export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutV
   const workout = doc.workouts.find((item) => item.id === workoutId);
   if (!workout) throw new DomainError("NOT_FOUND");
   const mistake = currentMistake(doc, workout.items.map((item) => item.exerciseId));
+  const { code } = profile.language;
+  const own = ownOf(profile);
   return {
     ...workoutCard(workout, profile, now),
+    ...(own && { ownLanguage: { code, name: LANGUAGE_NAMES[code], isChecked: own.isChecked } }),
     items: workout.items.map((item) => moveView(item, profile)),
     virtualPt: workout.virtualPt,
-    ...(mistake && { focus: focusOf(mistake, doc) }),
+    ...(mistake && { focus: focusOf(mistake, doc, own) }),
     restSeconds: profile.experience === "regular" ? LIMITS.restSecondsRegular : LIMITS.restSeconds,
     ...(workout.reason && { reason: workout.reason }),
     sets: doc.sets.filter((set) => set.workoutId === workoutId)

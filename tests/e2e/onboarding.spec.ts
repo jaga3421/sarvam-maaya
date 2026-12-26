@@ -168,7 +168,7 @@ test("Next explains what is wrong and goes to the first field", async ({ page })
   await expect(page.getByLabel("Language")).toHaveAccessibleDescription("The coach speaks this on calls. The screens stay in English.");
   await page.getByLabel("Language").selectOption("ta");
   await expect(page.getByLabel("Language")).toHaveAccessibleDescription(
-    "Calls and screens are in English for now. A speaker still has to check what the coach says in Tamil.");
+    "Calls and screens are in English for now. A speaker still has to check what the coach says in Tamil. How to do each move is in it already, if we have it.");
   await tap(page, "Mix with English");
   await next(page);
 

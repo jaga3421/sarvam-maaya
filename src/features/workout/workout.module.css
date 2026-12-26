@@ -24,8 +24,14 @@ main.view[class] { max-width: none; }
 .steps li { padding-left: 0.25rem; }
 .steps li::marker { font-weight: 800; }
 .cue { font-size: 1.375rem; font-weight: 700; line-height: 1.3; }
+.steps[lang], .cue[lang], .focus [lang] { line-height: 1.5; overflow-wrap: anywhere; }
+.language { display: grid; justify-items: start; color: var(--ink-soft); }
+.language button { margin-left: max(-0.75rem, -20px); }
 .soft { color: var(--ink-soft); }
 .check { display: flex; align-items: center; gap: 0.875rem; min-height: 3.5rem; font-weight: 600; }
+.handsFree { display: grid; gap: 0.25rem; }
+.handsFree .check { min-height: 3rem; }
+.time ~ .handsFree { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 1rem; font-weight: 600; }
 .check input { flex: none; width: 1.75rem; height: 1.75rem; accent-color: var(--ink); }
 
 /* Stays in reach while the steps scroll behind it. */
@@ -78,4 +84,9 @@ main.view[class] { max-width: none; }
   .target b { font-size: 4rem; }
   .always { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
 }
-@container (max-width: 15rem) { .reps > div { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 15rem) {
+  .reps > div { grid-template-columns: minmax(0, 1fr); }
+  /* Words of other scripts are long. A step must not get taller than what is left of the screen below the bar on top. */
+  .steps[lang] { padding-left: 0; list-style-position: inside; font-size: 1.0625rem; line-height: 1.4; }
+  .steps[lang] li { padding-left: 0; }
+}

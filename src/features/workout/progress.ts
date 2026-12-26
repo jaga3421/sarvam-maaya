@@ -27,6 +27,8 @@ export type ProgressEvent =
   | { type: "set"; move: MoveView; set: DoneSet; now: number; restSeconds: number }
   | { type: "side"; seconds: number }
   | { type: "rested" }
+  /** Rests until then, also when the last rest is over already. */
+  | { type: "rest"; until: number }
   | { type: "skip" | "unskip"; exerciseId: string }
   /** Takes back the set that was done last, or the first side that was held after it. */
   | { type: "undo" }
@@ -56,6 +58,19 @@ export function lastSet(items: readonly MoveView[], progress: Progress): { move:
   return number > 0 ? { move, number } : null;
 }
 
+/** The answer to "How many left?", in a sentence that can be spoken. `seconds` are those of a hold that is on. */
+export function leftText(items: readonly MoveView[], progress: Progress, now: number, seconds?: number): string {
+  const index = currentMove(items, progress);
+  const move = items[index];
+  if (!move) return "Nothing left.";
+  const some = (count: number, what: string) => `${count} ${what}${count === 1 ? "" : "s"}`;
+  if (seconds !== undefined) return `${some(seconds, "second")} left.`;
+  const set = `set ${setsOf(progress, move.exerciseId).length + 1} of ${move.sets}`;
+  if (progress.restUntil !== null) return `${some(Math.max(0, Math.ceil((progress.restUntil - now) / 1000)), "second")} of rest left. Then ${set}.`;
+  const after = items.slice(index + 1).filter((item) => isOpen(progress, item)).length;
+  return `This is ${set}. ${after === 0 ? "It is the last move." : `Then ${some(after, "more move")}.`}`;
+}
+
 /** The move that was skipped last and can still be done. */
 export const lastSkipped = (items: readonly MoveView[], progress: Progress): MoveView | undefined =>
   progress.skipped.flatMap((id) => items.filter((item) => item.exerciseId === id && setsOf(progress, id).length < item.sets)).at(-1);
@@ -80,6 +95,8 @@ export function advance(progress: Progress, event: ProgressEvent): Progress {
       return { ...progress, firstSide: event.seconds };
     case "rested":
       return { ...progress, restUntil: null };
+    case "rest":
+      return { ...progress, restUntil: event.until };
     case "skip":
       return { ...progress, skipped: [...new Set([...progress.skipped, event.exerciseId])], restUntil: null, firstSide: null };
     case "unskip":
