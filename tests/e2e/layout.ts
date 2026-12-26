@@ -5,7 +5,10 @@ export async function expectReachable(page: Page, where: string) {
   const problems = await page.locator("main").evaluate(async (main) => {
     const found: string[] = [];
     const name = (element: Element) => `${element.tagName} "${(element.getAttribute("aria-label") ?? element.textContent ?? "").slice(0, 40)}"`;
-    if (main.scrollWidth > main.clientWidth || document.documentElement.scrollWidth > window.innerWidth) found.push("scrolls sideways");
+    if (main.scrollWidth > main.clientWidth || document.documentElement.scrollWidth > window.innerWidth) {
+      const wide = [...main.querySelectorAll("*")].filter((element) => !element.closest("dialog") && element.getBoundingClientRect().right > window.innerWidth + 0.5);
+      found.push(["scrolls sideways", ...wide.map(name)].join(", "));
+    }
     for (const element of main.querySelectorAll("h1, p, li, legend, button, input, textarea, a")) {
       if (!element.checkVisibility({ visibilityProperty: true }) || element.getClientRects().length === 0 || element.closest("dialog")) continue;
       if (element.matches("input[type=radio], input[type=checkbox]")) continue;

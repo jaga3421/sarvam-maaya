@@ -27,6 +27,8 @@ test("without settings the voice page says what is missing, and a try ends with 
   for (const name of ["SARVAM_FAKE is 1", "SARVAM_ORG_ID", "SARVAM_WORKSPACE_ID", "SARVAM_PRE_AGENT_ID", "SARVAM_PRE_AGENT_VERSION"]) {
     await expect(page.getByRole("listitem").filter({ hasText: new RegExp(`^${name}\\b`) })).toBeVisible();
   }
+  const named = await page.getByRole("listitem").allTextContents();
+  expect(named.filter((text, at) => named.indexOf(text) !== at), "named twice").toEqual([]);
   await page.getByRole("button", { name: "Start the call" }).click();
   await expect(page.getByText("The call was not set up.")).toBeVisible();
   await expect(result(page)).toContainText("Connected: no (network)");

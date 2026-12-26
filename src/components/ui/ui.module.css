@@ -36,8 +36,10 @@
 .input[aria-invalid] { border-color: var(--bad); }
 .select { padding-right: 3rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232b0830' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E"); background-position: right 1rem center; background-repeat: no-repeat; background-size: 1.5rem; text-overflow: ellipsis; }
 
-.field > .check { display: flex; align-items: center; gap: 0.875rem; min-height: 3.5rem; padding: 0.75rem 1.125rem; border: 2px solid var(--line-strong); border-radius: 1.125rem; background: var(--card); font-weight: 600; cursor: pointer; }
+.field > .check { display: flex; align-items: center; gap: min(0.875rem, 4vw); min-height: 3.5rem; padding: 0.75rem min(1.125rem, 5vw); border: 2px solid var(--line-strong); border-radius: 1.125rem; background: var(--card); font-weight: 600; cursor: pointer; }
 .check input { flex: none; width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--ink); cursor: pointer; }
+/* The longest word still fits with very large text. */
+.check > span { min-width: 0; overflow-wrap: anywhere; }
 .check:has([aria-invalid]) { border-color: var(--bad); }
 
 .stepper { display: grid; grid-template-columns: clamp(48px, 3.5rem, 56px) minmax(4rem, 7rem) clamp(48px, 3.5rem, 56px); gap: 0.5rem; }
