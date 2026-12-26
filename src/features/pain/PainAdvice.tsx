@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { FocusHeading } from "@/components/ui/FocusHeading";
@@ -8,6 +8,7 @@ import { useSettled } from "@/components/ui/useSettled";
 import { painText } from "@/domain/safety";
 import { type Problem, problemOf } from "../home/useHome";
 import type { Pain } from "./PainQuestions";
+import { holdSignIn, openSignInAfterAdvice } from "../sign-in-page";
 import { ReportNote } from "./ReportNote";
 import { useReportState } from "./send";
 import styles from "./pain.module.css";
@@ -22,10 +23,16 @@ interface Props {
 /** What to do now, over the whole screen. The words are fixed and need no connection. */
 export function PainAdvice({ pain: { area, urgent }, onClose, onStop }: Props) {
   // The advice takes the place of "Continue", and a second tap there must not close it unread.
-  const isSaved = useReportState() === "saved";
+  const report = useReportState();
+  const isSaved = report === "saved";
   const isSettled = useSettled("advice");
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+
+  useEffect(() => holdSignIn(), []);
+  useEffect(() => {
+    if (report === "signedOut") openSignInAfterAdvice();
+  }, [report]);
 
   const stop = async () => {
     setBusy(true);

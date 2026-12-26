@@ -3,7 +3,7 @@ import type { HomeView } from "@/contracts/calls";
 import type { Id, Instant } from "@/domain/types";
 import { api } from "./api";
 import { post } from "./outbox";
-import { mayBePerson, STOPPED } from "./person";
+import { mayBePerson, reopenUnsaved, STOPPED } from "./person";
 
 // Workouts that were stopped here and that the server may not know about yet. The browser keeps only which ones, and
 // since when the person must rest, and never why. Until the server has closed such a workout, no page may offer it or ring for it.
@@ -35,7 +35,10 @@ function keep(change: (kept: Kept[]) => Kept[]): void {
 /** Remembers it before anything is sent, because the page can close at any moment. */
 export function keepStopped(owner: string, workoutId: Id, restFrom: Instant): void {
   // A person who has left must not leave this behind for the next one.
-  if (mayBePerson(owner)) keep((kept) => [...kept.filter((item) => item.workoutId !== workoutId), { owner, workoutId, restFrom }]);
+  if (mayBePerson(owner)) {
+    keep((kept) => [...kept.filter((item) => item.workoutId !== workoutId), { owner, workoutId, restFrom }]);
+    reopenUnsaved();
+  }
   known.set(workoutId, { owner, isMine: true });
   tellAll();
 }
@@ -61,7 +64,11 @@ export function sendStop(owner: string, workoutId: Id, restFrom?: Instant, onSav
       settle();
       if (home) onSaved?.(home);
     },
-    onLost: settle,
+    onLost(error) {
+      // The same person may sign in again, and then the next page sends it.
+      if (error?.code === "NOT_SIGNED_IN") sending.delete(workoutId);
+      else settle();
+    },
   }, { isAlone: true });
 }
 
