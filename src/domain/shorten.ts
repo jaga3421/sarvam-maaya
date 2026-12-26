@@ -1,5 +1,7 @@
 import { DomainError } from './errors';
 import { notTheirChoice } from './progress';
+import { endedForPain } from './rest';
+import { ofOwnPlan } from './targets';
 import { addDays, addMinutes, localDate } from './time';
 import type { Call, Instant, SetResult, UserDoc, Workout } from './types';
 
@@ -28,9 +30,10 @@ export function shorten(doc: UserDoc, now: Instant, { days, detailDays, dropsStr
   const oldest = addDays(today, -days);
   const isOld = (workout: Workout) => workout.date < oldest && !isOpen(workout);
   // Among the old ones only: a pain report can still take back a recent log, and then an older one counts again.
-  const targets = targetSources(doc.workouts.filter(isOld));
+  // The own plan has its own ones, because it does not look at other logs.
+  const targets = targetSources(doc.workouts.filter(isOld), ofOwnPlan(doc).filter(isOld));
   // The first call tells what happened last, however long ago that was.
-  const last = doc.workouts.filter(isCounted).reduce<Workout | null>((a, b) => (a && a.startAt >= b.startAt ? a : b), null);
+  const last = doc.workouts.filter((workout) => isCounted(workout) || endedForPain(doc, workout)).reduce<Workout | null>((a, b) => (a && a.startAt >= b.startAt ? a : b), null);
   const named = new Set(doc.mistakes.flatMap((mistake) => [mistake.openedInWorkoutId, mistake.latestWorkoutId]));
 
   const isPassed = dropsStreaks ? passedStreaks(doc.workouts) : () => false;
@@ -90,8 +93,14 @@ function passedStreaks(workouts: readonly Workout[]): (workout: Workout) => bool
   return (workout) => passed.has(workout);
 }
 
-/** For each move, the newest workout whose log can give its next target, as `targetFromLogs` chooses it. */
-function targetSources(workouts: readonly Workout[]): Map<Workout, Set<string>> {
+/** For each list and each move, the newest workout whose log can give its next target, as `targetFromLogs` chooses it. */
+function targetSources(...lists: (readonly Workout[])[]): Map<Workout, Set<string>> {
+  const sources = new Map<Workout, Set<string>>();
+  for (const workouts of lists) for (const [key, workout] of newestLogs(workouts)) sources.set(workout, (sources.get(workout) ?? new Set()).add(key));
+  return sources;
+}
+
+function newestLogs(workouts: readonly Workout[]): Map<string, Workout> {
   const newest = new Map<string, Workout>();
   for (const workout of workouts) {
     if (workout.state !== 'done' || workout.reason === 'pain') continue;
@@ -101,9 +110,7 @@ function targetSources(workouts: readonly Workout[]): Map<Workout, Set<string>> 
       if (planned.has(key) && (!before || workout.startAt > before.startAt)) newest.set(key, workout);
     }
   }
-  const sources = new Map<Workout, Set<string>>();
-  for (const [key, workout] of newest) sources.set(workout, (sources.get(workout) ?? new Set()).add(key));
-  return sources;
+  return newest;
 }
 
 /** Keeps what the streak needs, and of the plan and the log only the moves that still give a target. */

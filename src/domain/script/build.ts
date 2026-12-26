@@ -1,4 +1,4 @@
-import type { FirstCallFacts, SecondCallFacts } from '../facts';
+import { type FirstCallFacts, type SecondCallFacts, STOPPED } from '../facts';
 import type { Call } from '../types';
 import { LINES } from './lines';
 import type { Choice, PlainLine, ScriptOf, StepOf } from './types';
@@ -57,6 +57,14 @@ function firstCall(facts: FirstCallFacts, topic: string, lastLine: string): Scri
 
 function secondCall(facts: SecondCallFacts, topic: string): Script {
   const bye: Step = { id: 'bye', say: say(LINES.bye), choices: [], next: null };
+  if (facts.workout_status === STOPPED) {
+    // It is not asked why. Whoever wants to say it can.
+    return { start: 'hello', steps: [
+      { id: 'hello', say: say(LINES.stopped(facts.user_name)), choices: [{ label: 'I feel okay', next: 'rest' }, HURTS] },
+      { id: 'rest', say: say(LINES.takeItEasy), choices: [], next: 'bye' },
+      bye,
+    ] };
+  }
   if (facts.workout_status !== 'done') return notDone(facts, bye);
 
   const form = {

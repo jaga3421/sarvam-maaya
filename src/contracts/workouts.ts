@@ -96,5 +96,5 @@ export const Workout: z.ZodType<WorkoutType> = z.strictObject({
   id: Id, date: LocalDate, startAt: Instant, type: Type, items: z.array(PlannedMove), virtualPt: z.boolean(),
   state: z.enum(["planned", "confirmed", "in_progress", "done", "moved", "skipped"]), movedFrom: Id.optional(),
   reason: z.enum(["user_moved", "shifted", "user_skipped", "day_passed", "no_slot", "pain"]).optional(),
-  log: Log.optional(), createdAt: Instant, doneAt: Instant.optional(),
+  log: Log.optional(), createdAt: Instant, doneAt: Instant.optional(), ownDay: z.int().min(0).max(6).optional(),
 });

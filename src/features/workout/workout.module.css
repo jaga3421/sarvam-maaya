@@ -14,6 +14,8 @@ main.view[class] { max-width: none; }
 
 .body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1rem; flex: 1; padding-block: 0.75rem 1.25rem; }
 .body h1 { font-size: clamp(min(2.25rem, 16vw), 12vw, 3.25rem); font-stretch: 84%; overflow-wrap: anywhere; }
+/* What is scrolled to, such as by the focus, stops above the bar and not behind it. */
+.body :is(h1, p, li, button, input) { scroll-margin-bottom: 15.5rem; }
 .target { display: flex; flex-wrap: wrap; align-items: end; gap: 0.25rem 0.875rem; }
 .target b { font: 850 clamp(5.5rem, 34vw, 9rem)/0.8 var(--font-display), system-ui, sans-serif; font-stretch: 80%; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .target span { display: grid; font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
@@ -24,8 +26,16 @@ main.view[class] { max-width: none; }
 .steps li { padding-left: 0.25rem; }
 .steps li::marker { font-weight: 800; }
 .cue { font-size: 1.375rem; font-weight: 700; line-height: 1.3; }
+.steps[lang], .cue[lang], .focus [lang] { line-height: 1.5; overflow-wrap: anywhere; }
+.language { display: grid; justify-items: start; color: var(--ink-soft); }
+.language button { margin-left: max(-0.75rem, -20px); }
 .soft { color: var(--ink-soft); }
 .check { display: flex; align-items: center; gap: 0.875rem; min-height: 3.5rem; font-weight: 600; }
+.handsFree { display: grid; gap: 0.25rem; }
+.handsFree .check { min-height: 3rem; }
+/* Its line is there before it says something, so nothing jumps. */
+.handsFree [role=status] { min-height: 1.5em; }
+.time ~ .handsFree { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 1rem; font-weight: 600; }
 .check input { flex: none; width: 1.75rem; height: 1.75rem; accent-color: var(--ink); }
 
 /* Stays in reach while the steps scroll behind it. */
@@ -54,6 +64,7 @@ main.view[class] { max-width: none; }
 /* Measured in rem, so that large text counts like a small screen. On its side the phone has little height, so the bar
    scrolls with the rest, and everything is a little closer. */
 @container (max-height: 30rem) {
+  .body :is(h1, p, li, button, input) { scroll-margin-bottom: 0; }
   .safety { position: sticky; z-index: 1; top: 0; display: flex; flex: none; justify-content: end; margin-inline: -20px; padding-inline: 20px; background: inherit; }
   .safety button { min-height: 48px; padding: 0.25rem; }
   .low { display: none; }
@@ -78,4 +89,10 @@ main.view[class] { max-width: none; }
   .target b { font-size: 4rem; }
   .always { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
 }
-@container (max-width: 15rem) { .reps > div { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 15rem) {
+  .reps > div { grid-template-columns: minmax(0, 1fr); }
+  /* Words of other scripts are long. A step must not get taller than what is left of the screen below the bar on top. */
+  .steps[lang] { padding-left: 0; list-style-position: inside; font-size: 1.0625rem; line-height: 1.4; }
+  .steps[lang] li { padding-left: 0; }
+  .cue[lang] { font-size: 1.0625rem; line-height: 1.4; }
+}

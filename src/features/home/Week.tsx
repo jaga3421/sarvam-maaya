@@ -6,6 +6,7 @@ import { dayOf, MARK_NAMES, weekdayOf } from "./words";
 /** A different shape for each mark, so that nothing depends on colour. */
 const SHAPES: Partial<Record<DayMark, string>> = {
   done: "M6 12.5l4 4L18 8",
+  stopped: "M6 12.5l4 4L18 8",
   skipped: "M7 12h10",
   rest: "M16.5 14.5A6 6 0 0 1 9.5 7.5a6 6 0 1 0 7 7z",
 };

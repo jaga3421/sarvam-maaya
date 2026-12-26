@@ -64,7 +64,20 @@ const homeOf = (browser: Browser) => as(browser, () => home(new Request(`${ORIGI
 const comeBack = (browser: Browser, query: string) =>
   as(browser, () => callback(new Request(`${ORIGIN}/auth/callback${query}`, { headers: { cookie: browser.header() } }), none));
 const actorOf = (browser: Browser) => as(browser, () => getActor());
-const setLife = (seconds: number) => fetch(`${url}/auth/v1/test/life`, { method: "POST", headers: { apikey: key! }, body: JSON.stringify({ seconds }) });
+const setTimes = (times: { seconds?: number; reuse?: number }) => fetch(`${url}/auth/v1/test/life`, { method: "POST", headers: { apikey: key! }, body: JSON.stringify(times) });
+const setLife = (seconds: number) => setTimes({ seconds });
+/** What Supabase answers to one refresh token: the next one, or why not. */
+async function renew(refresh_token: string): Promise<string> {
+  const reply = await fetch(`${url}/auth/v1/token?grant_type=refresh_token`, { method: "POST", headers: { apikey: key! }, body: JSON.stringify({ refresh_token }) });
+  const body = (await reply.json()) as { refresh_token?: string; code?: string };
+  return body.refresh_token ?? body.code!;
+}
+/** The same browser with what it has now, as each of several requests at once takes it along. */
+function copyOf(browser: Browser): Browser {
+  const copy = new Browser();
+  for (const { name, value, options } of browser.jar.values()) copy.set(name, value, options);
+  return copy;
+}
 
 /** "Try with a sample person" as the page does it. */
 async function trySample(browser = newBrowser(), persona?: string): Promise<Browser> {
@@ -229,11 +242,68 @@ describe.skipIf(!url || !kv)("the sign-in with Supabase", () => {
     const old = other.header();
     expect((await homeOf(other)).status).toBe(200);
     expect(other.header()).not.toBe(old);
-    // The old one is used up now, so it is over for good.
-    const stale = newBrowser();
-    for (const pair of before.split("; ")) stale.set(pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1));
-    await new Promise((resolve) => setTimeout(resolve, 1_100));
-    expect((await homeOf(stale)).status).toBe(401);
+  });
+
+  it("the stand-in takes a used refresh token as Supabase does", async () => {
+    const { data } = await newBrowser().client().auth.signInAnonymously();
+    const first = data.session!.refresh_token;
+    const [second, ...others] = await Promise.all([first, first, first, first].map(renew));
+    expect(second).not.toBe(first);
+    expect(others).toEqual([second, second, second]);
+    const third = await renew(second!);
+    expect(await renew(first)).toBe(third);
+
+    await setTimes({ reuse: 0 });
+    try {
+      expect(await renew(second!)).toBe(third);   // the one just before: the answer may have been lost
+      expect(await renew(first)).toBe("refresh_token_already_used");
+      expect(await renew(third)).toBe("refresh_token_not_found");   // it ended the whole sign-in
+    } finally {
+      await setTimes({ reuse: 10 });
+    }
+  });
+
+  it("four requests at once with a session that is over all get through, in routes and before pages", async () => {
+    const overdue = async () => {
+      await setLife(1);
+      const browser = await trySample().finally(() => setLife(3_600));
+      await new Promise((resolve) => setTimeout(resolve, 1_100));
+      return browser;
+    };
+    const browser = await overdue();
+    const before = browser.header();
+    const four = [1, 2, 3, 4].map(() => copyOf(browser));
+    expect((await Promise.all(four.map(homeOf))).map(({ status }) => status)).toEqual([200, 200, 200, 200]);
+    // Whichever answer the browser keeps, it goes on with it.
+    for (const one of four) {
+      expect(one.header()).not.toBe(before);
+      expect((await homeOf(one)).status).toBe(200);
+    }
+
+    const reader = await overdue();
+    const places = await Promise.all([1, 2, 3, 4].map(async () => {
+      const response = await proxy(new NextRequest(`${ORIGIN}/app/home`, { headers: { cookie: reader.header() } }));
+      const page = new Browser();
+      for (const pair of response.headers.get("x-middleware-request-cookie")!.split("; ")) page.set(pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1));
+      expect(page.header()).not.toBe(reader.header());
+      return as(page, () => placeOfVisitor());
+    }));
+    expect(places).toEqual(["/app/home", "/app/home", "/app/home", "/app/home"]);
+  });
+
+  it("a used session that is found again later is over", async () => {
+    await setLife(1);
+    try {
+      const browser = await trySample();
+      const stale = copyOf(browser);
+      expect((await homeOf(browser)).status).toBe(200);
+      expect((await homeOf(browser)).status).toBe(200);
+      await setTimes({ reuse: 0 });
+      await new Promise((resolve) => setTimeout(resolve, 1_100));
+      expect((await homeOf(stale)).status).toBe(401);
+    } finally {
+      await setTimes({ seconds: 3_600, reuse: 10 });
+    }
   });
 
   it("the proxy leaves a visitor without a session alone", async () => {

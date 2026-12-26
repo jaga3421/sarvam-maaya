@@ -9,13 +9,13 @@ const isSecure = (): boolean => getConfig().appOrigin.startsWith("https:");
 
 /** The verified person of this request, for routes and pages. */
 export async function supabaseVisitor(auth: AuthConfig): Promise<Visitor | null> {
-  return verifiedVisitor(connectVisitor(auth, await cookies(), isSecure()));
+  return verifiedVisitor(connectVisitor(auth, await cookies(), isSecure()), auth);
 }
 
 /** Makes a session from the code that Google's sign-in came back with. Null when that does not work. */
 export async function finishSignIn(auth: AuthConfig, code: string, flowId: string | null): Promise<Visitor | null> {
   const store = await cookies();
-  return exchangeCode(connectVisitor(auth, store, isSecure()), store, isSecure(), code, flowId);
+  return exchangeCode(connectVisitor(auth, store, isSecure()), auth, store, isSecure(), code, flowId);
 }
 
 /** Ends the session here and at Supabase. The cookies go even when Supabase does not answer. */
@@ -61,6 +61,7 @@ export async function renewSession(request: NextRequest): Promise<{ name: string
     },
   };
   // When Supabase does not answer, the page finds out too, and says so.
-  await verifiedVisitor(connectVisitor(getConfig().supabase!, store, isSecure())).catch(() => null);
+  const auth = getConfig().supabase!;
+  await verifiedVisitor(connectVisitor(auth, store, isSecure()), auth).catch(() => null);
   return [...changed.values()];
 }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SetRequest } from "@/contracts/workouts";
 import type { MoveView } from "@/contracts/calls";
 import { simulatedSet } from "@/features/lab/simulated-set";
-import { advance, currentMove, hasBegun, holdAt, lastSet, lastSkipped, type Progress, setsOf, START } from "@/features/workout/progress";
+import { advance, currentMove, hasBegun, holdAt, lastSet, leftText, lastSkipped, type Progress, setsOf, START } from "@/features/workout/progress";
 import { markLeftovers } from "@/features/person";
 import { clearProgress, dropLeftovers, hasKeptSets, readProgress, writeProgress } from "@/features/workout/storage";
 
@@ -193,4 +193,16 @@ it("finds the move that was skipped last and can still be done", () => {
   // Taken out of the workout since, for pain.
   expect(lastSkipped([PLANK], both)).toBe(PLANK);
   expect(lastSkipped(ITEMS, START)).toBeUndefined();
+});
+
+it("rests more, also when the rest is over already, and says how much is left", () => {
+  const one = done(START, PUSH);
+  const more = advance(one, { type: "rest", until: NOW + 90_000 });
+  expect(more.restUntil).toBe(NOW + 90_000);
+  expect(leftText(ITEMS, more, NOW)).toBe("90 seconds of rest left. Then set 2 of 2.");
+  expect(leftText(ITEMS, more, NOW + 89_500)).toBe("1 second of rest left. Then set 2 of 2.");
+  expect(advance(advance(one, { type: "rested" }), { type: "rest", until: NOW + 5 }).restUntil).toBe(NOW + 5);
+  expect(leftText(ITEMS, START, NOW)).toBe("This is set 1 of 2. Then 1 more move.");
+  expect(leftText(ITEMS, advance(START, { type: "skip", exerciseId: "push_up" }), NOW)).toBe("This is set 1 of 1. It is the last move.");
+  expect(leftText(ITEMS, START, NOW, 12)).toBe("12 seconds left.");
 });

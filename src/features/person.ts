@@ -38,6 +38,32 @@ export function rememberPerson(owner: string): void {
   } catch { /* then only the server's own check is left */ }
 }
 
+/**
+ * Removes only what is about this person, whose data is gone. What somebody else left here still has to be sent.
+ * True unless somebody else is known to be signed in.
+ */
+export function forgetOnly(owner: string): boolean {
+  const isMine = mayBePerson(owner);
+  try {
+    for (const key of [UNSENT, STOPPED, REPORTS]) {
+      const others = itemsOf(key).filter((item) => item?.owner !== owner);
+      if (others.length > 0) localStorage.setItem(key, JSON.stringify(others));
+      else localStorage.removeItem(key);
+    }
+    if (isMine) [PERSON, SEEN].forEach((key) => localStorage.removeItem(key));
+  } catch { /* then nothing was kept either */ }
+  return isMine;
+}
+/** Each of these is a list, whose items name their person. A damaged one is of no use to anybody. */
+function itemsOf(key: string): ({ owner?: unknown } | null)[] {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(kept) ? kept : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Call it when a person leaves and when the next one has signed in. */
 export function forgetPerson(): void {
   try {

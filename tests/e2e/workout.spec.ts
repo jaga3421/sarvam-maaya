@@ -46,6 +46,7 @@ test("a whole workout, move by move, to its end", async ({ page }) => {
   const workout = await today(page);
   await open(page, workout);
   await expect.poll(() => stateOf(page, workout)).toBe("in_progress");
+  await button(page, "Show in English").click();
   await expect(page.getByText("3 of 10 push-ups were not deep enough.")).toBeVisible();
   await expect(page.getByText("No form check for this move yet.")).toBeVisible();
   await shot(page, "move");
@@ -82,6 +83,77 @@ test("a whole workout, move by move, to its end", async ({ page }) => {
   await expect.poll(async () => (await read<WorkoutView>(page, `/workouts/${workout.id}`)).sets.map(({ exerciseId }) => exerciseId)).toEqual(planned);
   expect(await stateOf(page, workout)).toBe("in_progress");
 });
+
+/** The sample person with another language, and the same workout. */
+async function speak(page: Page, code: string): Promise<WorkoutView> {
+  const { id } = await today(page);
+  const { profile } = await read<ProfileView>(page, "/profile");
+  const reply = await page.context().request.put("/api/v1/profile", { data: { ...profile, language: { code, mix: false } }, headers: origin() });
+  expect(reply.ok(), await reply.text()).toBe(true);
+  return read(page, `/workouts/${id}`);
+}
+
+test("the steps are in the language of the person, and in English with one tap", async ({ page }) => {
+  const workout = await today(page);
+  await open(page, workout);
+  const [first, second] = workout.items;
+  const steps = page.locator("main ol");
+  await expect(steps).toHaveAttribute("lang", "ta");
+  await expect(steps.locator("li")).toHaveText(first.own!.steps);
+  await expect(page.getByText(`${workout.focus!.own!.point}.`)).toBeVisible();
+  await expect(page.getByText("No speaker has checked it yet.")).toBeVisible();
+  await shot(page, "own-language");
+  await button(page, "Show in English").click();
+  await expect(steps).not.toHaveAttribute("lang");
+  await expect(steps.locator("li")).toHaveText(first.steps);
+  await expect(page.getByText(`${workout.focus!.point}.`)).toBeVisible();
+  // The choice stays for the next move.
+  await button(page, "Skip this move").click();
+  await expect(heading(page, second.name)).toBeVisible();
+  await expect(steps.locator("li")).toHaveText(second.steps);
+  await button(page, "Show in Tamil").click();
+  await expect(steps.locator("li")).toHaveText(second.own!.steps);
+});
+
+test("a language without translations shows English, and no switch", async ({ page }) => {
+  const workout = await speak(page, "bn");
+  await open(page, workout);
+  await expect(page.locator("main ol li")).toHaveText(workout.items[0].steps);
+  await expect(button(page, /^Show in/)).toHaveCount(0);
+});
+
+for (const code of ["ta", "hi", "te", "kn", "ml"]) {
+  test(`every move fits in ${code}, on small phones and with large text`, async ({ page }) => {
+    const workout = await speak(page, code);
+    for (const type of ["calisthenics", "yoga", "resistance"] as const) {
+      const { items } = type === workout.type ? workout : await send<WorkoutView>(page, `/workouts/${workout.id}/type`, { type });
+      await page.goto("/app/live?start=1");
+      for (const [index, move] of items.entries()) {
+        await expect(heading(page, move.name)).toBeVisible();
+        await expect(page.locator("main ol")).toHaveAttribute("lang", code);
+        await page.setViewportSize(SMALL[0]!);
+        await expectReachable(page, `${code} ${move.name}`);
+        if (index === 0) await shot(page, `${code}-${type}`);
+        const large = await largeText(page);
+        await expectReachable(page, `${code} ${move.name}, 200% text`);
+        if (index === 0) await shot(page, `${code}-${type}-large`);
+        await large.evaluate((style) => (style as unknown as { remove(): void }).remove());
+        // On its side, the longer steps must not push the main button out of view.
+        await page.setViewportSize({ width: 740, height: 360 });
+        for (const part of [0, 0.5, 1]) {
+          await page.locator("main").evaluate((main, at) => main.scrollTo(0, main.scrollHeight * at), part);
+          await expect(button(page, /^Set 1 done$|^Start hold$/), `${code} ${move.name} at ${part}`).toBeInViewport({ ratio: 1 });
+        }
+        await page.locator("main").evaluate((main) => main.scrollTo(0, 0));
+        await expectReachable(page, `${code} ${move.name}, 740 x 360`);
+        if (index === 0) await shot(page, `${code}-${type}-wide`);
+        await page.setViewportSize(SMALL[0]!);
+        if (index < items.length - 1) await button(page, "Skip this move").click();
+      }
+      await page.evaluate(() => localStorage.clear());
+    }
+  });
+}
 
 test("a reload keeps the sets and the rest", async ({ page }) => {
   const workout = await today(page);
@@ -331,9 +403,13 @@ async function tapTwice(page: Page, name: string, gap: number) {
   await expect(button(page, name)).toBeEnabled();
   const box = (await button(page, name).boundingBox())!;
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-  await page.mouse.click(x, y);
-  await page.waitForTimeout(gap);
-  await page.mouse.click(x, y);
+  // Timed in the page: from out here a busy machine made 919 ms of 300, and the app rightly took that for a new tap.
+  await page.evaluate(async ([left, top, wait]) => {
+    const tap = () => (document.elementFromPoint(left!, top!) as HTMLElement | null)?.click();
+    tap();
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    tap();
+  }, [x, y, gap]);
 }
 
 for (const gap of [0, 80, 150, 300]) test(`the second of two taps ${gap} ms apart does nothing`, async ({ page }) => {

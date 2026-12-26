@@ -51,5 +51,6 @@ it("picks Supabase for people and minutes, and Redis for the counters", async ()
   await expect(getStores().usage.totalMinutes()).rejects.toThrow("Supabase total_minutes failed");
   await expect(getStores().store.read({ kind: "system", userId: "x", reason: "timer" })).rejects.toThrow("Supabase load_user_doc failed");
   await expect(getStores().rate.count("invite", "x")).rejects.toThrow("Redis GET failed");
-  expect(takeNetworkAttempts()).toEqual(["fetch", "fetch", "fetch"]);
+  // Reading a person is asked twice.
+  expect(takeNetworkAttempts()).toEqual(["fetch", "fetch", "fetch", "fetch"]);
 });

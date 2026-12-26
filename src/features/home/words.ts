@@ -25,6 +25,8 @@ const say = (date: LocalDate, options: Intl.DateTimeFormatOptions): string =>
   new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 
 export const weekdayOf = (date: LocalDate): string => say(date, { weekday: "long" });
+/** "12 December 2026". */
+export const sayDate = (date: LocalDate): string => say(date, { day: "numeric", month: "long", year: "numeric" });
 /** "Mon 28 Dec". */
 export const shortDay = (date: LocalDate): string => say(date, { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
 
@@ -46,6 +48,7 @@ export function aboutToday({ next, week, serverNow, timeZone, restUntil }: HomeV
   if (!next || next.date === today) return null;
   const mark = week.days.find((day) => day.date === today)?.mark;
   if (mark === "done") return "Today’s workout is done. Nice work.";
+  if (mark === "stopped") return "You stopped early today, and that was the right thing to do.";
   if (mark === "skipped") return "No workout today. Here is your next one.";
   return mark === "rest" ? "Today is a rest day." : null;
 }
@@ -55,7 +58,7 @@ export const aboutNothing = ({ restUntil, hasInjury }: HomeView): string =>
   restUntil ? `You are resting until ${restUntil}.` : hasInjury ? "Rest until your injury is cleared." : "Nothing planned for the next days.";
 
 export const MARK_NAMES: Record<DayMark, string> = {
-  done: "done", skipped: "skipped", planned: "planned", rest: "rest day", none: "nothing planned",
+  done: "done", stopped: "stopped early", skipped: "skipped", planned: "planned", rest: "rest day", none: "nothing planned",
 };
 
 /** The answer to a changed time, with the workout that had to make room. */

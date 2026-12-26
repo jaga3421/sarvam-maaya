@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CheckField } from "@/components/ui/CheckField";
 import { api } from "../api";
 import { problemOf } from "../home/useHome";
+import { onPermission, savePermission } from "./permission";
 
 /** Turns the permission for reading from photos on and off. For Settings. */
 export function PhotoSwitch() {
@@ -20,13 +21,16 @@ export function PhotoSwitch() {
     return () => void (isShown = false);
   }, []);
 
+  // The consent can be given beside it, with the first photo.
+  useEffect(() => onPermission(setOn), []);
+
   const save = async (granted: boolean) => {
     if (isSaving) return;
     setSaving(true);
     setError(null);
     setOn(granted);
     try {
-      await api.setConsent({ kind: "documents", granted });
+      await savePermission(granted);
     } catch (reason) {
       setOn(!granted);
       setError(problemOf(reason).message);

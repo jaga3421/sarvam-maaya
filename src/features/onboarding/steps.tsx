@@ -10,6 +10,7 @@ import { CHECKED_LANGUAGES } from "@/domain/script/lines";
 import type { BodyArea, Equipment, Experience, FoodPreference, Goal, LanguageCode, Weekday } from "@/domain/types";
 import { type Draft, hasWeights, mostDays, pick, type Problems, withRestDays } from "./draft";
 import styles from "./onboarding.module.css";
+import { YourBody } from "./YourBody";
 
 interface Props {
   draft: Draft;
@@ -42,7 +43,7 @@ export function NameAndLanguage({ draft, problems, change }: Props) {
         label="Language"
         hint={CHECKED_LANGUAGES.includes(draft.code)
           ? "The coach speaks this on calls. The screens stay in English."
-          : `Calls and screens are in English for now. A speaker still has to check what the coach says in ${LANGUAGE_NAMES[draft.code]}.`}
+          : `Calls and screens are in English for now. A speaker still has to check what the coach says in ${LANGUAGE_NAMES[draft.code]}. How to do each move is in it already, if we have it.`}
         value={draft.code}
         error={problems.code}
         onChange={(event) => change({ code: event.target.value as LanguageCode })}
@@ -80,18 +81,6 @@ const AboutYou = (props: Props) => (
     <CheckField label="I am 18 or older" checked={props.draft.adult} error={props.problems.adult} onChange={(adult) => props.change({ adult })} />
   </>
 );
-
-export function YourBody({ draft, problems, change }: Props) {
-  return (
-    <>
-      <Banner>This is a demo. Please use made-up numbers, not your real health details.</Banner>
-      <Stepper label="Height, in cm" value={draft.heightCm} min={120} max={230} decimals error={problems.heightCm} onChange={(heightCm) => change({ heightCm })} />
-      <Stepper label="Weight, in kg" value={draft.weightKg} min={30} max={250} decimals error={problems.weightKg} onChange={(weightKg) => change({ weightKg })} />
-      <Stepper label="Waist, in cm (optional)" value={draft.waistCm} min={40} max={200} decimals error={problems.waistCm} onChange={(waistCm) => change({ waistCm })} />
-      <p className={styles.soft}>We use this only to choose safer moves.</p>
-    </>
-  );
-}
 
 export const EXPERIENCE: { value: Experience; label: string }[] = [
   { value: "new", label: "I am new to this" },

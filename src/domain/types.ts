@@ -69,7 +69,11 @@ export interface PlannedMove {
 export interface OwnMove { exerciseId: string; sets: number; reps?: number; holdSeconds?: number; weightKg?: number }
 export interface PlanDay { items: OwnMove[] }
 /** A plan from paper. Its days come in turn on the training days, the first one on the first training day from `since`. */
-export interface OwnPlan { days: PlanDay[]; since: LocalDate }
+export interface OwnPlan {
+  days: PlanDay[]; since: LocalDate;
+  /** Planned workouts that are Maaya's only as long as an injury takes every move of the day: the day, by the workout. */
+  standIns?: Record<Id, number>;
+}
 export interface LoggedSet { reps?: number; holdSeconds?: number; weightKg?: number }
 export interface LogEntry { exerciseId: string; variant?: PushUpVariant; sets: LoggedSet[] }
 export interface WorkoutLog {

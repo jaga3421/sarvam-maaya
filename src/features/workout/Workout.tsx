@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import { Sheet } from "@/components/ui/Sheet";
 import { useSettled } from "@/components/ui/useSettled";
 import type { MoveView, WorkoutView } from "@/contracts/calls";
+import type { Command } from "@/contracts/commands";
 import { unlockSound } from "@/live/sound";
 import { useWakeLock } from "@/live/useWakeLock";
 import { GoHome } from "../live/actions";
@@ -14,9 +15,12 @@ import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { sendPain } from "../pain/send";
 import { ChangeType } from "./ChangeType";
+import { HandsFree } from "./HandsFree";
 import { Move } from "./Move";
-import { currentMove, type DoneSet, type DoneSets, hasBegun, lastSet, setsOf } from "./progress";
+import { currentMove, type DoneSet, type DoneSets, hasBegun, holdAt, lastSet, leftText, setsOf } from "./progress";
 import { Hold, Rest } from "./Timers";
+import { playTone } from "./tone";
+import { useHandsFree } from "./useHandsFree";
 import { useWorkout } from "./useWorkout";
 import styles from "./workout.module.css";
 
@@ -27,6 +31,9 @@ interface Props {
   /** After the last set, or "Finish" before that. */
   onFinish: (workout: WorkoutView, done: DoneSets) => void;
 }
+
+/** For "rest more". [TUNE] */
+const MORE_REST_SECONDS = 30;
 
 const amountOf = ({ reps, holdSeconds, eachSide }: MoveView): string =>
   `${holdSeconds === undefined ? `${reps} reps` : `${holdSeconds} seconds`}${eachSide ? " each side" : ""}`;
@@ -44,6 +51,8 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
   /** The moves that hurt. They leave at once, also before the server has answered. */
   const [hurting, setHurting] = useState<string[]>([]);
   const [isStopped, setStopped] = useState(false);
+  /** Kept from move to move. */
+  const [isEnglish, setEnglish] = useState(false);
   useWakeLock(isOpen && !isStopped);
 
   const { sets: savedSets } = workout;
@@ -53,8 +62,71 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
   const count = move ? setsOf(progress, move.exerciseId).length : 0;
   // A rest belongs to the sets of one move, and goes with it when the move is taken out.
   const restUntil = count > 0 ? progress.restUntil : null;
-  const isSettled = useSettled([pain && "pain", move?.exerciseId, count, progress.firstSide, restUntil, holdStart].join());
+  const view = [pain && "pain", move?.exerciseId, count, progress.firstSide, restUntil, holdStart].join();
+  const isSettled = useSettled(view);
   const finish = () => onFinish({ ...workout, items }, progress.done);
+
+  const saveSet = (item: MoveView, amount: DoneSet) => save(item, { ...amount, ...(item.weightKg !== undefined && { weightKg: item.weightKg }) });
+  const held = (item: MoveView, seconds: number) => {
+    setHoldStart(null);
+    if (seconds < 1) return;
+    if (item.eachSide && progress.firstSide === null) dispatch({ type: "side", seconds });
+    else saveSet(item, { holdSeconds: Math.min(seconds, progress.firstSide ?? seconds) });
+  };
+  const startHold = () => {
+    unlockSound();
+    setHoldStart(Date.now());
+  };
+  const askPain = () => {
+    setHoldStart(null);
+    setAsking("pain");
+  };
+
+  const pressDone = useRef<() => boolean>(null);
+  /** Where a hold was on when somebody said "stop", so that a second "stop" does not end the workout as well. */
+  const stoppedHold = useRef<string | null>(null);
+  const obey = (command: Command, saidIn: string): { text: string; isSpoken?: boolean } => {
+    if (!move) return { text: "" };
+    const hold = holdStart !== null && move.holdSeconds !== undefined ? holdAt(holdStart, Date.now(), move.holdSeconds) : null;
+    switch (command) {
+      case "hurts":
+        askPain();
+        return { text: "" };
+      case "stop":
+        if (stoppedHold.current === saidIn) return { text: "Hold stopped." };
+        if (!hold) {
+          finish();
+          return { text: "" };
+        }
+        stoppedHold.current = view;
+        held(move, hold.held);
+        return { text: "Hold stopped." };
+      case "left":
+        return { text: leftText(items, progress, Date.now(), hold?.phase === "hold" ? hold.left : undefined), isSpoken: true };
+      case "rest_more":
+        if (count === 0 || hold) return { text: "You can rest more after a set." };
+        dispatch({ type: "rest", until: Math.max(progress.restUntil ?? 0, Date.now()) + MORE_REST_SECONDS * 1000 });
+        return { text: `${MORE_REST_SECONDS} seconds more.` };
+      case "next":
+        if (hold) return { text: "Say “done” to end the hold." };
+        if (restUntil !== null) dispatch({ type: "rested" });
+        else if (move.holdSeconds !== undefined) startHold();
+        else return { text: "Say “done” after the set." };
+        playTone("go");
+        return { text: "" };
+      case "done":
+        if (restUntil !== null) return { text: "Say “next” to end the rest." };
+        if (hold && hold.held < 1) return { text: "The hold has not started yet." };
+        if (hold) held(move, hold.held);
+        else if (move.holdSeconds !== undefined) return { text: "Say “next” to start the hold." };
+        else if (!pressDone.current?.()) return { text: "Check the number of reps first." };
+        playTone("go");
+        return { text: "Heard “done”. You can take it back." };
+    }
+  };
+  const handsFree = useHandsFree({
+    workoutId: workout.id, view, onCommand: obey, isBlocked: asking !== null || pain !== null || !isOpen || isStopped || !move,
+  });
 
   const isOver = isOpen && !move && !pain && !isStopped;
   const endOnce = useEffectEvent(finish);
@@ -78,24 +150,13 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
   if (!isOpen || isStopped) return <Closed workout={workout} isLater={isLater} isResting={isResting} isStopped={isStopped} />;
   if (!move) return <main className={styles.view} aria-busy="true" />;
 
-  const { exerciseId, holdSeconds, weightKg, eachSide } = move;
-  const saveSet = (amount: DoneSet) => save(move, { ...amount, ...(weightKg !== undefined && { weightKg }) });
-  const held = (seconds: number) => {
-    setHoldStart(null);
-    if (seconds < 1) return;
-    if (eachSide && progress.firstSide === null) dispatch({ type: "side", seconds });
-    else saveSet({ holdSeconds: Math.min(seconds, progress.firstSide ?? seconds) });
-  };
-
+  const { exerciseId, holdSeconds } = move;
   const skip = () => {
     setHoldStart(null);
     dispatch({ type: "skip", exerciseId });
   };
   const hurts = (
-    <Button tone="quiet" onClick={() => {
-      setHoldStart(null);
-      setAsking("pain");
-    }}>Something hurts</Button>
+    <Button tone="quiet" onClick={askPain}>Something hurts</Button>
   );
   const always = (
     <div className={styles.always}>
@@ -128,11 +189,14 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
     <Button tone="quiet" className={styles.small} busy={!isSettled} onClick={() => dispatch({ type: "undo" })}>Take back {undone}</Button>
   );
 
-  let view;
+  // While a clock runs, it is only there when it is on.
+  const shortHandsFree = handsFree.isOn && <HandsFree isShort handsFree={handsFree} />;
+  let screen;
   if (restUntil !== null) {
-    view = (
+    screen = (
       <Rest top={safety} key={restUntil} until={restUntil} next={`set ${count + 1} of ${move.sets}, ${amountOf(move)}`} onOver={() => dispatch({ type: "rested" })}>
         {takeBack}
+        {shortHandsFree}
         <div className={styles.bottom}>
           <div className={styles.main}><Button tone="plain" className={styles.go} busy={!isSettled} onClick={() => dispatch({ type: "rested" })}>Skip rest</Button></div>
           {always}
@@ -140,32 +204,37 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
       </Rest>
     );
   } else if (holdStart !== null && holdSeconds !== undefined) {
-    view = (
-      <Hold top={safety} key={holdStart} name={move.name} seconds={holdSeconds} startedAt={holdStart} onOver={held} actions={(seconds) => (
-        <div className={styles.bottom}>
-          <div className={styles.main}><Button tone="plain" className={styles.go} busy={!isSettled} onClick={() => held(seconds)}>Stop</Button></div>
-          {always}
-        </div>
+    screen = (
+      <Hold top={safety} key={holdStart} name={move.name} seconds={holdSeconds} startedAt={holdStart} onOver={(seconds) => held(move, seconds)} actions={(seconds) => (
+        <>
+          {shortHandsFree}
+          <div className={styles.bottom}>
+            <div className={styles.main}><Button tone="plain" className={styles.go} busy={!isSettled} onClick={() => held(move, seconds)}>Stop</Button></div>
+            {always}
+          </div>
+        </>
       )} />
     );
   } else {
-    view = (
+    screen = (
       <Move
         key={exerciseId}
         move={move}
         focus={workout.focus}
+        ownLanguage={workout.ownLanguage}
+        isEnglish={isEnglish}
+        onEnglish={setEnglish}
         set={count + 1}
         isSettled={isSettled}
         isOtherSide={progress.firstSide !== null}
         tellsOff={index === 0}
         onReps={(reps) => {
           unlockSound();   // for the tone at the end of the rest
-          saveSet({ reps });
+          saveSet(move, { reps });
         }}
-        onHold={() => {
-          unlockSound();
-          setHoldStart(Date.now());
-        }}
+        onHold={startHold}
+        doneRef={pressDone}
+        handsFree={<HandsFree handsFree={handsFree} />}
         header={
           <>
             {safety}
@@ -192,7 +261,7 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
 
   return (
     <>
-      {view}
+      {screen}
       <Sheet keepHistory open={asking === "type"} title="Change type" onClose={() => setAsking(null)}>
         {asking === "type" && (
           <ChangeType
@@ -217,8 +286,8 @@ function Closed({ workout, isLater, isResting, isStopped }: { workout: WorkoutVi
   const [title, text] = isLater ? ["Not yet", `This workout is ${workout.when}. You can start it on that day.`]
     : isResting ? ["Rest now", "You are resting, so this workout cannot start yet."]
     : isStopped ? ["Stopped for today", "Nothing was logged. Take care of yourself."]
-      : workout.state === "done" ? ["Workout done", "This workout is already logged."]
-        : workout.reason === "pain" ? ["Workout stopped", "You told us that something hurts, so rest today."]
+      : workout.reason === "pain" ? ["Workout stopped", "You told us that something hurts, so rest today."]
+        : workout.state === "done" ? ["Workout done", "This workout is already logged."]
           : ["Workout closed", "This workout was closed on another page."];
   return (
     <main className={styles.view}>

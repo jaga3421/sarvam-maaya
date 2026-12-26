@@ -78,7 +78,8 @@ test("without weights there is no resistance day, and refusing calls leads home"
 
 test("Back, reload and a failed save lose nothing", async ({ page }) => {
   let saves = 0;
-  await page.route("**/api/v1/profile", async (route) => (++saves === 1 ? route.abort() : route.continue()));
+  // The step about the body reads the same address.
+  await page.route("**/api/v1/profile", async (route) => (route.request().method() === "PUT" && ++saves === 1 ? route.abort() : route.continue()));
   await answer(page);
   await expect(page.getByText("We could not connect.")).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();
@@ -123,6 +124,37 @@ test("an area that is taken back before the plan is accepted brings its moves ba
   expect(await openAreas()).toEqual([]);
 });
 
+test("a plan from paper takes the place of the first plan, without what hurts, and Maaya's comes back", async ({ page, context, baseURL }) => {
+  await context.request.post("/api/v1/consents", { data: { kind: "documents", granted: true }, headers: { origin: baseURL! } });
+  await answer(page, "Dumbbells", "Wrist");
+  await expect(page.getByText("The next 7 days.")).toBeVisible();
+  const read = async () => {
+    await expect(page.getByRole("button", { name: /from a photo$/ })).toBeEnabled();
+    await page.getByLabel("Photo or PDF").setInputFiles({ name: "plan.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 plan") });
+    await page.getByRole("button", { name: "Use this PDF" }).click();
+    await expect(heading(page)).toHaveText("Check your plan");
+  };
+  await read();
+  await expect(page.getByRole("listitem").filter({ hasText: "Push-up" })).toContainText("You told us your wrist hurts");
+  await page.goBack();
+  await expect(heading(page)).toHaveText("Your plan");
+  await expect(page.getByText("The next 7 days.")).toBeVisible();
+
+  await read();
+  await page.getByRole("button", { name: "Leave out: “Skipping”" }).click();
+  await page.getByRole("button", { name: "Use this plan" }).click();
+  await expect(heading(page)).toHaveText("Your plan");
+  await expect(heading(page)).toBeFocused();
+  await expect(page.getByText("The next 7 days, from your own plan.")).toBeVisible();
+  await expect(page.getByText("2 × 30 s", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("Squat", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Go back to Maaya’s plan" }).click();
+  await page.getByRole("button", { name: "Use Maaya’s plan" }).click();
+  await expect(page.getByText("The next 7 days.")).toBeVisible();
+  await expect(page.getByText("Squat", { exact: true }).first()).toBeVisible();
+});
+
 test("Next explains what is wrong and goes to the first field", async ({ page }) => {
   await next(page);
   await expect(page.getByLabel("Your name")).toBeFocused();
@@ -137,7 +169,7 @@ test("Next explains what is wrong and goes to the first field", async ({ page })
   await expect(page.getByLabel("Language")).toHaveAccessibleDescription("The coach speaks this on calls. The screens stay in English.");
   await page.getByLabel("Language").selectOption("ta");
   await expect(page.getByLabel("Language")).toHaveAccessibleDescription(
-    "Calls and screens are in English for now. A speaker still has to check what the coach says in Tamil.");
+    "Calls and screens are in English for now. A speaker still has to check what the coach says in Tamil. How to do each move is in it already, if we have it.");
   await tap(page, "Mix with English");
   await next(page);
 
@@ -209,6 +241,13 @@ test("every step fits, also at twice the text size, and targets are large", asyn
         .map((element) => `${element.tagName} "${(element.textContent ?? "").slice(0, 30)}"`));
       expect(wide, `over the edge, ${size} at ${width}`).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${size} at ${width}`).toBe(true);
+      const tight = await page.evaluate(() => [...document.querySelectorAll("main form > :last-child > button")].filter((button) => {
+        const words = document.createRange();
+        words.selectNodeContents(button);
+        const [text, box] = [words.getBoundingClientRect(), button.getBoundingClientRect()];
+        return text.left < box.left + 8 || text.right > box.right - 8;
+      }).map((button) => button.textContent));
+      expect(tight, `words at the edge of their button, ${size} at ${width}`).toEqual([]);
     }
     await page.setViewportSize(window);
     await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));

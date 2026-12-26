@@ -1,6 +1,7 @@
 import { ProfileInput } from "@/contracts/profile";
 import { localDate } from "@/domain/time";
-import type { Equipment, Instant, Profile } from "@/domain/types";
+import type { Equipment, Instant, Measurement, Profile } from "@/domain/types";
+import { NOT_READ } from "../onboarding/body";
 import { type Draft, requestOf } from "../onboarding/draft";
 
 /** What can be changed, each in a sheet of its own. */
@@ -21,7 +22,7 @@ export function draftOf(profile: Profile): Draft {
   const open = injuries.filter(({ cleared }) => !cleared).map(({ area }) => area);
   return {
     displayName: profile.displayName, code: language.code, mix: language.mix, timeZone: profile.timeZone, adult: true,
-    heightCm, weightKg, waistCm: waistCm ?? null, experience, kit: equipment.length > 0 ? equipment : ["nothing"], loadKg: loadKg ?? null,
+    heightCm, weightKg, waistCm: waistCm ?? null, ...NOT_READ, experience, kit: equipment.length > 0 ? equipment : ["nothing"], loadKg: loadKg ?? null,
     workoutTime: profile.workoutTime, callTime: profile.callTime, restDays: profile.restDays, weeklyGoal, goalChosen: true,
     reminderMinutes: profile.reminderMinutes, goals, food, hurts: open.length > 0 ? open : ["nothing"], sent: [],
   };
@@ -31,13 +32,22 @@ export function draftOf(profile: Profile): Draft {
 const inputOf = ({ injuries, ...profile }: Profile): ProfileInput =>
   ({ ...profile, injuries: injuries.map(({ area, since, cleared, source, exerciseId }) => ({ area, since, cleared, source, ...(exerciseId && { exerciseId }) })) });
 
-/** A newer measurement of today takes the place of the older one. */
-function withMeasurement(profile: Profile, sent: unknown, now: Instant): unknown[] {
+/** As many as the server takes. */
+const MOST = 50;
+
+/** One for each day, in order. The new one takes the place of the one from the same day. */
+function withMeasurement(profile: Profile, sent: unknown, { measuredOn }: Draft, now: Instant): unknown[] {
   const today = localDate(now, profile.timeZone);
-  const [measurement] = sent as Profile["measurements"];
-  const before = profile.measurements.filter(({ date }) => date < today);
-  return [...before, { ...measurement, date: today }].slice(-50);
+  const added = { ...(sent as [Measurement])[0], date: measuredOn || today };
+  const others = profile.measurements.filter(({ date }) => date <= today && date !== added.date);
+  // The oldest one goes when there are too many, but never the one that somebody has just entered.
+  return [...others.slice(-(MOST - 1)), added].toSorted((a, b) => a.date.localeCompare(b.date));
 }
+
+/** The numbers that would be lost, when the form names a day. Typing new ones for today asks nothing. */
+export const replacedBy = (profile: Profile, { measuredOn, heightCm, weightKg, waistCm }: Draft): Measurement | null =>
+  profile.measurements.find((old) =>
+    old.date === measuredOn && (old.heightCm !== heightCm || old.weightKg !== weightKg || (old.waistCm ?? null) !== waistCm)) ?? null;
 
 /**
  * `profile` with only this part of the draft. Give it the newest profile, so that what somebody changed or reported
@@ -50,7 +60,7 @@ export function withPart(profile: Profile, part: Part, draft: Draft, now: Instan
     if (field in sent) next[field] = sent[field];
     else delete next[field];
   }
-  if (part === "body") next.measurements = withMeasurement(profile, sent.measurements, now);
+  if (part === "body") next.measurements = withMeasurement(profile, sent.measurements, draft, now);
   return ProfileInput.parse(next);
 }
 

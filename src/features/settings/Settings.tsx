@@ -8,6 +8,7 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { HomeView } from "@/contracts/calls";
+import type { PlanDraft } from "@/contracts/documents";
 import type { ProfileView } from "@/contracts/profile";
 import type { Id, Profile } from "@/domain/types";
 import { api, ApiError } from "../api";
@@ -16,6 +17,9 @@ import { type Problem, problemOf } from "../home/useHome";
 import { aboutNothing } from "../home/words";
 import { leave } from "../leave";
 import { clearSaved } from "../onboarding/storage";
+import { PhotoSwitch } from "../documents/PhotoSwitch";
+import { OwnPlan } from "../own-plan/OwnPlan";
+import { PlanReview } from "../own-plan/PlanReview";
 import { PainAdvice } from "../pain/PainAdvice";
 import { AREA_LABELS, type Pain, PainQuestions } from "../pain/PainQuestions";
 import { ReportNote } from "../pain/ReportNote";
@@ -25,11 +29,12 @@ import { Notifications } from "../push/Notifications";
 import { permission } from "../push/subscription";
 import { resumeUnsent } from "../unsent";
 import { hasLostResistance, type Part, withCleared } from "./edit";
+import { DeleteEverything } from "./DeleteEverything";
 import { EditPart } from "./EditPart";
 import styles from "./settings.module.css";
-import { sayPart, TITLES } from "./words";
+import { sayBodySaved, sayPart, TITLES } from "./words";
 
-type Place = "you" | "training" | "injuries" | "calls" | "demo";
+type Place = "you" | "training" | "plan" | "injuries" | "calls" | "demo";
 interface Data { view: ProfileView; home: HomeView }
 
 const YOU: Part[] = ["name", "body", "food"];
@@ -47,8 +52,10 @@ export function Settings({ owner }: { owner: string }) {
   const [trouble, setTrouble] = useState<{ place: Place; problem: Problem } | null>(null);
   const [part, setPart] = useState<Part | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [asking, setAsking] = useState<"pain" | "calls" | null>(null);
+  const [asking, setAsking] = useState<"pain" | "calls" | "delete" | null>(null);
   const [pain, setPain] = useState<Pain | null>(null);
+  const [page, setPage] = useState<PlanDraft | null>(null);
+  const [hasReviewed, setReviewed] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -94,6 +101,20 @@ export function Settings({ owner }: { owner: string }) {
   }
   const { view, home } = data;
   const profile = view.profile!;
+
+  const showPlan = (next: HomeView) => {
+    setData({ view, home: next });
+    setNews({ place: "plan", text: sayPlan(next) });
+    void load();
+  };
+  if (page) {
+    return (
+      <main className={styles.settings}>
+        <PlanReview draft={page} profile={profile} isOwn={!!view.ownPlan} onClose={() => setPage(null)}
+          onSaved={(next) => { setPage(null); showPlan(next); }} />
+      </main>
+    );
+  }
 
   const accept = (next: Profile, nextHome: HomeView) => setData({ view: { ...view, profile: next }, home: nextHome });
   const act = async (place: Place, name: string, work: () => Promise<void>) => {
@@ -170,6 +191,12 @@ export function Settings({ owner }: { owner: string }) {
         {note("training")}
       </Section>
 
+      <Section title="Plan from paper">
+        {note("plan")}
+        <OwnPlan isOwn={!!view.ownPlan} takesFocus={hasReviewed} onBack={showPlan}
+          onDraft={(draft) => { setNews(null); setReviewed(true); setPage(draft); }} />
+      </Section>
+
       <Section title="Injuries">
         {open.length === 0 ? <p>Nothing hurts right now.</p> : (
           <ul className={styles.rows}>
@@ -203,6 +230,11 @@ export function Settings({ owner }: { owner: string }) {
         {note("calls")}
       </Section>
 
+      {/* Read again after the sheet, where the answer can change. */}
+      <Section title="Photos">
+        <PhotoSwitch key={part === "body" ? "open" : "closed"} />
+      </Section>
+
       <Section title="Notifications">
         <Ringing isReady={view.devices.length > 0} onReady={() => void load()} />
         <Install />
@@ -219,6 +251,11 @@ export function Settings({ owner }: { owner: string }) {
         <p>Exercise and food tips are general. They are not medical advice.</p>
       </Section>
 
+      <Section title="Delete my data">
+        <p>Remove everything Maaya holds about you.</p>
+        <Button tone="danger" disabled={busy !== null} onClick={() => setAsking("delete")}>Delete my data</Button>
+      </Section>
+
       <Sheet open={part !== null} title={part ? TITLES[part] : ""} onClose={() => setPart(null)}>
         {part && (
           <EditPart
@@ -229,7 +266,7 @@ export function Settings({ owner }: { owner: string }) {
               setTrouble(null);
               const lost = hasLostResistance(before, saved.profile)
                 ? " Resistance needs dumbbells, a band or filled bottles, so your plan has no resistance days now." : "";
-              setNews(YOU.includes(part) ? { place: "you", text: "Saved." } : { place: "training", text: sayPlan(saved.home) + lost });
+              setNews(YOU.includes(part) ? { place: "you", text: part === "body" ? sayBodySaved(before, saved.profile) : "Saved." } : { place: "training", text: sayPlan(saved.home) + lost });
               setPart(null);
             }}
           />
@@ -237,6 +274,9 @@ export function Settings({ owner }: { owner: string }) {
       </Sheet>
       <Sheet open={asking === "pain"} title="What hurts?" onClose={() => setAsking(null)}>
         {asking === "pain" && <PainQuestions onReport={report} />}
+      </Sheet>
+      <Sheet open={asking === "delete"} title="Delete everything?" onClose={() => setAsking(null)}>
+        {asking === "delete" && <DeleteEverything owner={owner} onKeep={() => setAsking(null)} />}
       </Sheet>
       <CallsConsent
         open={asking === "calls"}

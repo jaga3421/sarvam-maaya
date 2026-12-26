@@ -52,7 +52,7 @@
 .marks svg { width: min(100%, 2.125rem); border-radius: 50%; fill: none; stroke: var(--ink-soft); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .marks .done { background: var(--ink); stroke: #fff; animation: pop 0.4s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
 .marks .planned { box-shadow: inset 0 0 0 2.5px var(--ink); }
-.marks .skipped, .marks .rest { stroke: var(--ink); }
+.marks .stopped, .marks .skipped, .marks .rest { stroke: var(--ink); }
 .marks .none { box-shadow: inset 0 0 0 2px var(--line); }
 
 .note { display: grid; gap: 0.5rem; padding: 1.5rem 20px; border-radius: 1.75rem; background: var(--ink); color: #ffe3d6; }

@@ -5,11 +5,14 @@ import { DomainError } from "@/domain/errors";
 import { EXERCISES } from "@/domain/library/exercises";
 import { FAULTS } from "@/domain/library/faults";
 import { howTo } from "@/domain/library/how-to";
+import { LANGUAGE_NAMES } from "@/domain/library/names";
+import { hasOwn, OWN, ownFault, ownMove, type OwnTexts } from "@/domain/library/own-language";
 import { LIMITS } from "@/domain/limits";
 import { waitsForConfirm } from "@/domain/log";
 import { currentMistake, sessionOf } from "@/domain/mistakes";
-import { leftOut } from "@/domain/plan";
+import { leftOut, leftOutOfOwn } from "@/domain/plan";
 import { insight, streak, weekOf } from "@/domain/progress";
+import { endedForPain } from "@/domain/rest";
 import { capitalise } from "@/domain/text";
 import { addSeconds, localDate, sayWhen } from "@/domain/time";
 import type { Call, Id, Instant, Mistake, PlannedMove, Profile, UserDoc, Workout } from "@/domain/types";
@@ -32,26 +35,33 @@ const targetOf = ({ sets, reps, holdSeconds, eachSide }: PlannedMove): string =>
   `${sets} × ${reps ?? `${holdSeconds} s`}${eachSide ? " each side" : ""}`;
 
 function workoutCard(workout: Workout, profile: Profile, now: Instant): WorkoutCard {
-  const { id, date, startAt, state, type, items } = workout;
+  const { id, date, startAt, state, type, items, ownDay } = workout;
   return {
     id, date, startAt, when: sayWhen(startAt, now, profile.timeZone), state, type,
+    ...(ownDay !== undefined && { isOwn: true }),
     moves: items.map((item) => ({ name: nameOf(item), target: targetOf(item) })),
   };
 }
 
+/** What we have in the language of the person. Null for English and for a language without translations. */
+const ownOf = ({ language: { code } }: Profile): OwnTexts | null => (hasOwn(code) ? OWN[code] : null);
+
 function moveView(item: PlannedMove, profile: Profile): MoveView {
   const words = howTo(item, profile.equipment);
+  const texts = ownOf(profile);
+  const own = words && texts && ownMove(words, texts);
   // The camera arrives in handoff 3. Until then nothing is "available".
   return {
-    ...item, name: nameOf(item), steps: words?.steps ?? [], cue: words?.cue ?? "",
+    ...item, name: nameOf(item), steps: words?.steps ?? [], cue: words?.cue ?? "", ...(own && { own }),
     formCheck: profile.experience === "regular" ? "off" : "not_yet",
   };
 }
 
-function focusOf({ exerciseId, fault, state, latestRate, latestWorkoutId }: Mistake, doc: UserDoc): WorkoutView["focus"] {
+function focusOf({ exerciseId, fault, state, latestRate, latestWorkoutId }: Mistake, doc: UserDoc, texts: OwnTexts | null): WorkoutView["focus"] {
   const { reps, faulty } = sessionOf(doc.sets, latestWorkoutId, exerciseId);
   const { cue, point } = FAULTS[fault];
-  return { exerciseId, fault, cue, point: point(faulty(fault), reps), state, rate: latestRate };
+  const own = texts && ownFault(fault, faulty(fault), reps, texts);
+  return { exerciseId, fault, cue, point: point(faulty(fault), reps), state, rate: latestRate, ...(own && { own }) };
 }
 
 export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutView {
@@ -59,16 +69,19 @@ export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutV
   const workout = doc.workouts.find((item) => item.id === workoutId);
   if (!workout) throw new DomainError("NOT_FOUND");
   const mistake = currentMistake(doc, workout.items.map((item) => item.exerciseId));
+  const { code } = profile.language;
+  const own = ownOf(profile);
   return {
     ...workoutCard(workout, profile, now),
+    ...(own && { ownLanguage: { code, name: LANGUAGE_NAMES[code], isChecked: own.isChecked } }),
     items: workout.items.map((item) => moveView(item, profile)),
     virtualPt: workout.virtualPt,
-    ...(mistake && { focus: focusOf(mistake, doc) }),
+    ...(mistake && { focus: focusOf(mistake, doc, own) }),
     restSeconds: profile.experience === "regular" ? LIMITS.restSecondsRegular : LIMITS.restSeconds,
     ...(workout.reason && { reason: workout.reason }),
     sets: doc.sets.filter((set) => set.workoutId === workoutId)
       .map(({ id, exerciseId, source, reps, holdSeconds, weightKg, faultyReps }) => ({ id, exerciseId, source, reps, holdSeconds, weightKg, faultyReps })),
-    leftOut: leftOut(profile, workout.type),
+    leftOut: leftOutOfOwn(doc, profile, workout) ?? leftOut(profile, workout.type),
   };
 }
 
@@ -121,7 +134,7 @@ export function homeView(doc: UserDoc, now: Instant): HomeView {
   return {
     serverNow: now, timeZone: profile.timeZone, displayName: profile.displayName, demo: doc.kind !== "real",
     next: next ?? null, upcoming: later.slice(0, UPCOMING),
-    streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now), insight: insight(doc),
+    streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now, (workout) => endedForPain(doc, workout)), insight: insight(doc),
     toConfirm: past ? { id: past.id, hasSets: past.state === "done" } : null,
     restUntil: restOf(doc, profile, now),
     hasInjury: profile.injuries.some((injury) => !injury.cleared),
@@ -150,6 +163,6 @@ export function liveView(doc: UserDoc, now: Instant): LiveView {
   return { call: null, workout: workout ? workoutView(doc, workout.id, now) : null, show: workout ? "workout" : "idle", restUntil, toConfirm };
 }
 
-export const profileView = ({ profile, consents, kind, devices }: UserDoc): ProfileView => ({
-  profile, consents, kind, devices: devices.map(({ id, platform, createdAt }) => ({ id, platform, createdAt })),
+export const profileView = ({ profile, consents, kind, devices, ownPlan }: UserDoc): ProfileView => ({
+  profile, consents, kind, ...(ownPlan && { ownPlan: { days: ownPlan.days, since: ownPlan.since } }), devices: devices.map(({ id, platform, createdAt }) => ({ id, platform, createdAt })),
 });

@@ -2,35 +2,39 @@ import { expect, it, vi } from "vitest";
 import { memoryRateStore } from "@/adapters/memory/stores";
 import { DomainError } from "@/domain/errors";
 import { painWords } from "@/domain/pain-words";
+import type { Signs } from "@/ports/pain-sense";
 import { LIKELY, soundsLikePain } from "@/services/pain-sense";
 import notes from "../fixtures/pain-notes.json";
 
+const NOTHING: Signs = { pain: 0, faint: 0 };
 const actor = { kind: "user", userId: "one" } as const;
 const QUIET = notes.find((note) => note.hurts && !painWords(note.text))!.text;
-function sense(likely: () => Promise<number>, rate = memoryRateStore()) {
-  const painSense = { likely: vi.fn(likely) };
+function sense(signsIn: () => Promise<Signs>, rate = memoryRateStore()) {
+  const painSense = { signsIn: vi.fn(signsIn) };
   return { painSense, ask: (note = QUIET, who: typeof actor | { kind: "user"; userId: string } = actor) => soundsLikePain({ painSense, rate, countForAddress: async () => {} }, who, note) };
 }
 
-it("asks from the threshold on", async () => {
-  expect(await sense(async () => LIKELY).ask()).toEqual({ ask: true });
-  expect(await sense(async () => LIKELY - 0.01).ask()).toEqual({ ask: false });
+it("asks from the threshold on, each question with its own", async () => {
+  expect(await sense(async () => ({ pain: LIKELY.pain, faint: 0 })).ask()).toEqual({ ask: true });
+  expect(await sense(async () => ({ pain: 0, faint: LIKELY.faint })).ask()).toEqual({ ask: true });
+  expect(await sense(async () => ({ pain: LIKELY.pain - 0.01, faint: LIKELY.faint - 0.01 })).ask()).toEqual({ ask: false });
 });
 
 it("never takes back what the word list has found, and does not send that note away", async () => {
-  const { painSense, ask } = sense(async () => 0);
+  const { painSense, ask } = sense(async () => NOTHING);
   expect(await ask("my knee hurts")).toEqual({ ask: true });
-  expect(painSense.likely).not.toHaveBeenCalled();
+  expect(painSense.signsIn).not.toHaveBeenCalled();
 });
 
-it("without an answer the word list decides alone", async () => {
-  expect(await sense(() => Promise.reject(new DomainError("UPSTREAM"))).ask()).toEqual({ ask: false });
+it("asks when there is no answer", async () => {
+  expect(await sense(() => Promise.reject(new DomainError("UPSTREAM"))).ask()).toEqual({ ask: true });
 });
 
 it("stops asking the service after 60 notes of one person in a day, and goes on for others", async () => {
-  const { painSense, ask } = sense(async () => 1);
-  for (let i = 0; i < 60; i++) expect(await ask()).toEqual({ ask: true });
-  expect(await ask()).toEqual({ ask: false });
-  expect(painSense.likely).toHaveBeenCalledTimes(60);
-  expect(await ask(QUIET, { kind: "user", userId: "two" })).toEqual({ ask: true });
+  const { painSense, ask } = sense(async () => NOTHING);
+  for (let i = 0; i < 60; i++) expect(await ask()).toEqual({ ask: false });
+  // Over the limit nobody looks at the note, so the person is asked.
+  expect(await ask()).toEqual({ ask: true });
+  expect(painSense.signsIn).toHaveBeenCalledTimes(60);
+  expect(await ask(QUIET, { kind: "user", userId: "two" })).toEqual({ ask: false });
 });

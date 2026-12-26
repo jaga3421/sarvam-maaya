@@ -1,0 +1,21 @@
+.part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.part:focus { outline: none; }
+.review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; padding-bottom: 1.5rem; }
+.review :is(p, h2, h3, s, button) { overflow-wrap: anywhere; }
+.review :is(input, select, button) { scroll-margin-block: 1rem; }
+.day { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; padding: 1.25rem 20px; border-radius: 1.75rem; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+.day h2 { font: 800 min(1.375rem, 10vw)/1.1 var(--font-display), system-ui, sans-serif; font-stretch: 88%; }
+.day h3 { font: inherit; font-size: 1.125rem; font-weight: 700; }
+.day ul { margin: 0; padding: 0; list-style: none; }
+.day li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; padding-block: 1rem 0.5rem; border-top: 1px solid var(--line); }
+.day li > button { justify-self: start; margin-left: -0.75rem; }
+.day s { font-weight: 600; }
+.soft { color: var(--ink-soft); }
+.numbers { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; font-weight: 600; }
+.number { display: flex; align-items: center; gap: 0.5rem; }
+.box { width: 4.25rem; min-width: 0; min-height: 3.25rem; padding: 0.5rem; border: 2px solid var(--line-strong); border-radius: 1rem; background: var(--bg); color: var(--ink); font: 700 1.25rem/1.2 var(--font-body), system-ui, sans-serif; font-variant-numeric: tabular-nums; text-align: center; }
+.which { width: 100%; min-width: 0; min-height: 3.5rem; padding: 0.75rem 1rem; border: 2px solid var(--line-strong); border-radius: 1.125rem; background: var(--bg); color: var(--ink); font: 600 1.0625rem/1.3 var(--font-body), system-ui, sans-serif; }
+.box[aria-invalid], .which[aria-invalid] { border-color: var(--bad); }
+.unsure { justify-self: start; padding: 0.125rem 0.625rem; border-radius: 0.75rem; background: var(--sun); color: var(--ink); font-size: 0.9375rem; font-weight: 700; }
+.wrong { color: var(--bad); font-weight: 600; }
+.answers { display: grid; gap: 0.75rem; }

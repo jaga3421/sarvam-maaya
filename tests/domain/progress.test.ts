@@ -36,6 +36,12 @@ it('weekOf marks Monday to Sunday', () => {
   expect(week).toMatchObject({ done: 2, goal: 4 });
 });
 
+it('weekOf counts a workout that pain ended, under its own mark', () => {
+  const week = weekOf([workout('2026-12-25', 'done', 'pain'), workout('2026-12-26', 'done')], profileOf(), NOW, ({ reason }) => reason === 'pain');
+  expect(week.days.slice(4, 6).map((day) => day.mark)).toEqual(['stopped', 'done']);
+  expect(week.done).toBe(2);
+});
+
 describe('insight', () => {
   const mistake = (state: MistakeState, changes: Partial<Mistake> = {}): Mistake => ({
     id: state, exerciseId: 'push_up', fault: 'pushup.shallow', state, firstSeenAt: NOW, lastSeenAt: NOW, timesRaised: 0,
