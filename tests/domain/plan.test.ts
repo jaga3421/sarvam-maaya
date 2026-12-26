@@ -169,6 +169,30 @@ describe('rebuildPlan', () => {
     expect(next.calls.filter((call) => call.workoutId === monday.id).map((call) => call.state)).toEqual(['cancelled', 'cancelled', 'cancelled']);
     expect(next.workouts.some((workout) => workout.date === '2026-12-27' && workout.state === 'planned')).toBe(true);
   });
+  it('gives planned workouts their type again after new rest days, so that no strength days meet, also over Sunday', () => {
+    const sets = Array.from({ length: 127 }, (_, set) => ([1, 2, 3, 4, 5, 6, 7] as Weekday[]).filter((day) => set & (1 << (day - 1))));
+    // On a Monday the seven days end with Sunday. On a Thursday they go over it.
+    for (const now of ['2026-12-28T15:00:00.000Z', '2026-12-31T15:00:00.000Z']) for (const goal of ['strength', 'habit'] as Goal[]) {
+      for (const old of sets.filter((_, i) => i % 9 === 0)) for (const restDays of sets) {
+        const was = profileOf({ goals: [goal], restDays: old });
+        // The start of today has passed, so every workout here is from tomorrow on.
+        const start = fillPlan(docOf(was), ctxAt(now));
+        const next = rebuildPlan({ ...start, profile: profileOf({ goals: [goal], restDays }) }, ctxAt(now), was);
+        const strength = active(next).filter(({ type }) => type !== 'yoga').map(({ date }) => date);
+        expect(strength.filter((date) => strength.includes(addDays(date, 1))), `${goal}: ${old} to ${restDays}`).toEqual([]);
+      }
+    }
+  });
+  it('keeps the type of today and of a confirmed workout after new rest days, and every type without them', () => {
+    // Saturday today, and Monday agreed. Both would get another type if they were planned anew.
+    const other = { ...doc, workouts: doc.workouts.map((workout, i) => i === 0 ? { ...workout, type: 'resistance' as const }
+      : i === 1 ? { ...workout, type: 'yoga' as const, state: 'confirmed' as const } : workout) };
+    const types = (from: UserDoc) => Object.fromEntries(active(from).map(({ date, type }) => [date, type[0]]));
+    expect(types(rebuild({ restDays: [2] }, other))).toEqual(
+      { '2026-12-26': 'r', '2026-12-27': 'y', '2026-12-28': 'y', '2026-12-30': 'r', '2026-12-31': 'y', '2027-01-01': 'c' });
+    const chosen = { ...doc, workouts: doc.workouts.map((workout) => ({ ...workout, type: 'yoga' as const })) };
+    expect(Object.values(types(rebuild({ workoutTime: '20:00', restDays: [7] }, chosen)))).toEqual(Array(6).fill('y'));
+  });
   it('keeps a workout the user put on a rest day, at the time they chose', () => {
     const chosen = { ...doc, workouts: doc.workouts.map((workout, i) =>
       i === 0 ? { ...workout, date: '2026-12-27', startAt: '2026-12-27T01:30:00.000Z' } : workout) };

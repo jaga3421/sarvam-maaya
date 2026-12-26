@@ -209,7 +209,8 @@ export function fillPlan(doc: UserDoc, ctx: Ctx): UserDoc {
 
 /**
  * Fits the workouts from today on to a changed profile, then fills the plan. `doc` holds the new profile and
- * `before` is the old one. Rest days and times are only applied where they differ from `before`, so a pain
+ * `before` is the old one. New rest days also give `planned` workouts from tomorrow on their type again. Rest days
+ * and times are only applied where they differ from `before`, so a pain
  * report does not undo a day or time the user chose. It is null when there was no profile before.
  */
 export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): UserDoc {
@@ -217,6 +218,8 @@ export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): Use
   if (!profile) return doc;
   const today = localDate(ctx.now, profile.timeZone);
   const newRestDays = before ? profile.restDays.filter((day) => !before.restDays.includes(day)) : [];
+  const hasNewWeek = !!before && [1, 2, 3, 4, 5, 6, 7].some((day) =>
+    before.restDays.some((rest) => rest === day) !== profile.restDays.some((rest) => rest === day));
   const changed = (...keys: (keyof Profile)[]) => !!before && keys.some((key) => before[key] !== profile[key]);
   const newStart = changed('workoutTime', 'timeZone');
   const newCallTimes = newStart || changed('callTime', 'reminderMinutes');
@@ -230,7 +233,9 @@ export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): Use
   const workouts = doc.workouts.map((workout): Workout => {
     if ((workout.state !== 'planned' && workout.state !== 'confirmed') || workout.date < today) return workout;
     if (newRestDays.includes(weekday(workout.date))) return close(workout, 'no_slot');
-    const type = usableType(workout.type, profile);
+    // Other rest days make other neighbours. What the person agreed to, and today's workout, stay as they are.
+    const isOpen = hasNewWeek && workout.state === 'planned' && workout.date > today;
+    const type = isOpen ? typeFor(profile, workout.date) : usableType(workout.type, profile);
     const items = pickMoves(profile, type, doc.workouts);
     if (items.length === 0) return close(workout, 'pain');   // only injuries can block every move
 
