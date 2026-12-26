@@ -23,16 +23,17 @@ const TIME_LIMIT_MS = 15_000;
 interface Reply { ok: boolean; status: number; text: string }
 
 /** The time limit covers the whole answer, so a body that stops halfway ends too. */
-async function send(method: string, path: string, body: unknown, { limitMs = TIME_LIMIT_MS, keepalive = false, owner }: Options): Promise<Reply> {
+async function send(method: string, path: string, body: unknown, { limitMs = TIME_LIMIT_MS, keepalive = false, owner, signal }: Options): Promise<Reply> {
   const tries = method === "GET" ? GET_TRIES : 1;
   for (let attempt = 1; ; attempt++) {
     try {
       const response = await fetch(`/api/v1${path}`, {
         method,
-        headers: { ...(body !== undefined && { "Content-Type": "application/json" }), ...(owner && { "X-Maaya-Owner": owner }) },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: { ...(body !== undefined && { "Content-Type": body instanceof Blob ? body.type : "application/json" }), ...(owner && { "X-Maaya-Owner": owner }) },
+        body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
         keepalive,
-        signal: AbortSignal.timeout(limitMs),
+        // Older iPhones cannot join two signals. There the answer still comes, and whoever gave up ignores it.
+        signal: signal && "any" in AbortSignal ? AbortSignal.any([signal, AbortSignal.timeout(limitMs)]) : AbortSignal.timeout(limitMs),
       });
       return { ok: response.ok, status: response.status, text: await response.text() };
     } catch (reason) {
@@ -63,6 +64,8 @@ interface Options {
   keepalive?: boolean;
   /** Whom it is about, as the server's mark. The server refuses it when somebody else is signed in. */
   owner?: string;
+  /** Gives up on the answer. */
+  signal?: AbortSignal;
 }
 
 export async function request<T>(

@@ -9,6 +9,7 @@ import { FocusHeading } from "@/components/ui/FocusHeading";
 import { Sheet } from "@/components/ui/Sheet";
 import { useSettled } from "@/components/ui/useSettled";
 import type { WorkoutView } from "@/contracts/calls";
+import type { DraftEntry, LogDraft } from "@/contracts/logs";
 import type { LogSaved } from "@/contracts/workouts";
 import { painWords } from "@/domain/pain-words";
 import type { BodyArea, Felt } from "@/domain/types";
@@ -23,9 +24,17 @@ import { advance, currentMove, type DoneSets, lastSet, lastSkipped, type Progres
 import { clearProgress, readProgress, writeProgress } from "../workout/storage";
 import styles from "./log.module.css";
 import { MoveFields } from "./MoveFields";
-import { FEELINGS, isSameLog, type MoveRow, readRows, rowsOf, type Wrong } from "./rows";
+import { FEELINGS, hearSets, isSameLog, type MoveRow, readRows, rowsOf, type Wrong } from "./rows";
+import { UnknownMove } from "./UnknownMove";
+import { type Listening, VoiceNote } from "./VoiceNote";
 
 const MOST_NOTE = 500;
+/** Said when Confirm was tapped before the words of the person were in the log. */
+const EARLY = {
+  recording: "We are still listening. Tap Stop first, then check your numbers.",
+  writing: "One moment. We are still writing down what you said.",
+  over: "Check your numbers, then confirm.",
+};
 
 /** `isOther`: the server had a log already, and it is not the one on the screen. */
 export interface Logged { rows: MoveRow[]; saved: LogSaved; isOther: boolean }
@@ -50,13 +59,13 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   });
   const [rows, setRows] = useState(() => rowsOf(workout, progress.done));
   const [note, setNote] = useState("");
-  const [felt, setFelt] = useState<Felt | null>(null);
+  const [{ value: felt, isHeard: isFeltHeard }, setFelt] = useState<{ value: Felt | null; isHeard: boolean }>({ value: null, isHeard: false });
   const [wrong, setWrong] = useState<Wrong[]>([]);
   const [isEmpty, setEmpty] = useState(false);
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
-  /** `saves`: the answer goes on with Confirm. */
-  const [asking, setAsking] = useState<{ guess: BodyArea | null; saves: boolean } | null>(null);
+  /** `saves`: the answer goes on with Confirm. `isGuess`: nobody asked for this, the words sounded like pain. */
+  const [asking, setAsking] = useState<{ guess: BodyArea | null; saves: boolean; isGuess: boolean } | null>(null);
   const [isReporting, setReporting] = useState(false);
   /** `saves`: the question came with Confirm. */
   const [pain, setPain] = useState<(Pain & { saves: boolean }) | null>(null);
@@ -67,6 +76,13 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   const [saved, setSaved] = useState<LogSaved | null>(null);
   /** Counts up when the person must be led to what stopped the log. */
   const [stops, setStops] = useState(0);
+  const [listening, setListening] = useState<Listening>(null);
+  const [isEarly, setEarly] = useState(false);
+  const isHeardSettled = useSettled(listening ?? "none");
+  const [isUnused, setUnused] = useState(false);
+  const [voice, setVoice] = useState<{ heard: string; isUnreadable: boolean } | null>(null);
+  const [unknown, setUnknown] = useState<DraftEntry[]>([]);
+  const [isUnknownAsked, setUnknownAsked] = useState(false);
   const form = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -75,7 +91,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     const target = box ?? form.current?.querySelector<HTMLElement>("[type=submit]");
     target?.focus({ preventScroll: true });
     // The message of a box is below the sets of its move, and the other ones are above the button.
-    document.getElementById(box?.getAttribute("aria-describedby") ?? "")?.scrollIntoView({ block: "center" });
+    document.getElementById(box?.getAttribute("aria-describedby")?.split(" ")[0] ?? "")?.scrollIntoView({ block: "center" });
     target?.scrollIntoView({ block: box ? "nearest" : "center" });
   }, [stops]);
 
@@ -88,6 +104,23 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   useEffect(() => {
     if (saved && !isAway) goOn(saved);
   }, [saved, isAway]);
+
+  const fill = ({ entries, felt: heardFelt, note: heardNote, heard, problem: trouble }: LogDraft) => {
+    if (trouble === "empty") return;
+    setVoice({ heard, isUnreadable: trouble === "unreadable" });
+    setRows((all) => entries.reduce(hearSets, all));
+    setUnknown((all) => [...all, ...entries.filter(({ exerciseId }) => exerciseId === null)]);
+    setWrong([]);
+    setEmpty(false);
+    if (heardFelt) setFelt((old) => (old.value === null || old.isHeard ? { value: heardFelt, isHeard: true } : old));
+    // Added to what is there already, never instead of it.
+    if (heardNote) setNote((old) => (old.includes(heardNote) ? old : [old.trim(), heardNote].filter(Boolean).join("\n").slice(0, MOST_NOTE)));
+  };
+  const hear = (draft: LogDraft) => {
+    if (draft.painGuess && !asking) setAsking({ guess: draft.painGuess.area, saves: false, isGuess: true });
+    fill(draft);
+    return { isEmpty: draft.problem === "empty" };
+  };
 
   const canSkip = workout.state === "planned" || workout.state === "confirmed";
   const canGoOn = done !== null && currentMove(workout.items, progress) !== -1;
@@ -119,28 +152,37 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     setProblem(null);
     try {
       const kept = await api.sendLog(workout.id, {
-        entries, ...(note.trim() && { note: note.trim() }), ...(felt && { felt }), source: "typed",
+        entries, ...(note.trim() && { note: note.trim() }), ...(felt && { felt }), source: voice ? "voice" : "typed",
       });
       clearProgress(workout.id);
       setSaved(kept);
+      setBusy(false);
     } catch (error) {
       setProblem(problemOf(error));
       if (error instanceof ApiError && error.code === "WORKOUT_CLOSED") clearProgress(workout.id);
+      setBusy(false);
     }
-    setBusy(false);
   };
 
   const confirm = (event: FormEvent) => {
     event.preventDefault();
-    if (isBusy) return;
+    if (isBusy || saved) return;
     unlockSound();   // so that the second call can be heard
     const read = readRows(rows);
-    setWrong(read.wrong);
-    setEmpty(read.wrong.length === 0 && read.entries.length === 0);
     const hint = answered.current === note ? null : painWords(note);
+    // What was said has to be seen before it is saved. A second tap must not save it just as it arrives.
+    if (listening !== null) setEarly(true);
+    else if (!isHeardSettled) return;
+    else {
+      setEarly(false);
+      setWrong(read.wrong);
+      setUnknownAsked(unknown.length > 0);
+      setEmpty(read.wrong.length === 0 && read.entries.length === 0);
+    }
     // Before anything else: whoever writes about their chest is asked even when a number is missing.
-    if (hint) return setAsking({ guess: hint.area, saves: true });
-    if (read.wrong.length > 0) setStops((count) => count + 1);
+    if (hint) return setAsking({ guess: hint.area, saves: listening === null, isGuess: true });
+    if (listening !== null) return;
+    if (read.wrong.length > 0 || unknown.length > 0) setStops((count) => count + 1);
     else if (read.entries.length > 0) void save();
   };
 
@@ -156,7 +198,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
       const read = readRows(rows);
       // The log goes first, because the report can take the moves out of a workout that was only planned, or close it.
       const both = async () => {
-        if (saves && read.wrong.length === 0 && read.entries.length > 0) await save();
+        if (saves && read.wrong.length === 0 && unknown.length === 0 && read.entries.length > 0) await save();
         await sendPain(owner, { ...told, source: "log" }, workout.id);
       };
       await soon(both());
@@ -168,8 +210,9 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   const nothingHurts = () => {
     answered.current = note;
     setAsking(null);
+    if (!asking?.saves) return;
     const read = readRows(rows);
-    if (read.wrong.length === 0 && read.entries.length > 0) void save();
+    if (read.wrong.length === 0 && unknown.length === 0 && read.entries.length > 0) void save();
     else setStops((count) => count + 1);
   };
 
@@ -208,6 +251,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
       </main>
     );
   }
+  const isSaving = isBusy || saved !== null;
   const skipButton = canSkip && (
     <Button tone="quiet" disabled={isBusy} onClick={() => void skip()}>Skip this workout</Button>
   );
@@ -235,29 +279,60 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
       <form ref={form} onSubmit={confirm} noValidate>
         <FocusHeading>How did it go?</FocusHeading>
         <p>Check your numbers. Leave a set empty if you did not do it.</p>
+        <VoiceNote
+          isBlocked={isAway || isBusy}
+          send={(recording, signal) => api.parseNote(workout.id, recording, signal)}
+          onHeard={hear}
+          onListening={(now) => {
+            setListening(now);
+            if (now === "recording") setEarly(false);
+          }}
+          wasUnused={isUnused}
+          onUnused={setUnused}
+        />
+        <div role="status">
+          {voice && <p className={styles.said}>You said: “{voice.heard}”</p>}
+          {voice?.isUnreadable && <p>We could not find the numbers in that. Your words are in the note. Type the numbers instead.</p>}
+        </div>
+        {unknown.map((entry, i) => (
+          <UnknownMove
+            key={`${entry.said}${i}`}
+            entry={entry}
+            rows={rows}
+            isAsked={isUnknownAsked}
+            onChoose={(exerciseId) => {
+              setRows((all) => hearSets(all, { ...entry, exerciseId, check: false }));
+              setUnknown((all) => all.filter((one) => one !== entry));
+              setEmpty(false);
+            }}
+            onRemove={() => setUnknown((all) => all.filter((one) => one !== entry))}
+          />
+        ))}
         {rows.map((row, i) => (
           <MoveFields key={row.exerciseId} row={row} wrong={wrong.filter(({ move }) => move === i)} onChange={(next) => change(i, next)} />
         ))}
-        <ChipGroup label="How did it feel? (optional)" options={FEELINGS} value={felt} onChange={setFelt} />
+        <ChipGroup label="How did it feel? (optional)" options={FEELINGS} value={felt} onChange={(value) => setFelt({ value, isHeard: false })} />
+        {isFeltHeard && <small className={styles.heard}>Heard</small>}
         <FieldFrame label="Note (optional)">
           {(ids) => <textarea {...ids} className={styles.note} rows={3} maxLength={MOST_NOTE} value={note} onChange={(event) => setNote(event.target.value)} />}
         </FieldFrame>
         <div role="alert">{isEmpty && <p className={styles.empty}>Enter at least one set to save your workout.</p>}</div>
+        <div role="status">{isEarly && <p>{EARLY[listening ?? "over"]}</p>}</div>
         {problem && <ErrorNote error={problem} />}
-        <Button type="submit" busy={isBusy} busyText="Saving…">Confirm and save</Button>
+        <Button type="submit" busy={isSaving || (listening === null && !isHeardSettled)} busyText={isSaving ? "Saving…" : undefined}>Confirm and save</Button>
         <div className={styles.more}>
           {waysBack("quiet")}
-          <Button tone="quiet" data-always disabled={isBusy} onClick={() => setAsking({ guess: null, saves: false })}>Something hurts</Button>
+          <Button tone="quiet" data-always disabled={isBusy} onClick={() => setAsking({ guess: null, saves: false, isGuess: false })}>Something hurts</Button>
           {isEmpty && skipButton}
         </div>
         <GoHome />
       </form>
-      <Sheet keepHistory open={asking !== null} title={asking?.saves ? "Did something hurt?" : "Something hurts"} onClose={() => setAsking(null)}>
+      <Sheet keepHistory open={asking !== null} title={asking?.isGuess ? "Did something hurt?" : "Something hurts"} onClose={() => setAsking(null)}>
         {asking && (
           <>
-            {asking.saves && <p>Your note sounds like it.</p>}
+            {asking.isGuess && <p>Your note sounds like it.</p>}
             <PainQuestions guess={asking.guess} onReport={report} />
-            {asking.saves && <Button tone="quiet" disabled={isReporting} onClick={nothingHurts}>No, nothing hurts</Button>}
+            {asking.isGuess && <Button tone="quiet" disabled={isReporting} onClick={nothingHurts}>No, nothing hurts</Button>}
           </>
         )}
       </Sheet>

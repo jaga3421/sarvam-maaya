@@ -1,4 +1,5 @@
 import { DomainError } from "@/domain/errors";
+import type { Dictate } from "@/ports/dictate";
 import type { Speech } from "@/ports/speech";
 import type { VoiceLinks } from "@/ports/voice";
 
@@ -8,6 +9,20 @@ export const fakeVoiceLinks: VoiceLinks = {
   open: async () => {
     throw new DomainError("UPSTREAM");
   },
+};
+
+/** Always hears the same note. */
+export const fakeDictate: Dictate = {
+  listen: async () => ({
+    transcript: "Push-ups 10, 8 and squats 12. It was hard.", text: "Push-ups 10, 8 and squats 12. It was hard.", degraded: null, corrections: [],
+    output: { degraded: null, text: JSON.stringify({
+      moves: [
+        { name: "push-ups", sets: [10, 8].map((reps) => ({ reps, seconds: null, weight_kg: null })) },
+        { name: "squats", sets: [{ reps: 12, seconds: null, weight_kg: null }] },
+      ],
+      felt: "hard", note: null,
+    }) },
+  }),
 };
 
 const RATE = 8_000;

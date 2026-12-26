@@ -18,3 +18,5 @@
 .report { margin: 0; font: 500 1rem/1.5 ui-monospace, monospace; white-space: pre-wrap; user-select: text; }
 .stack audio { width: 100%; }
 @media (prefers-reduced-motion: reduce) { .meter span { transition: none; } }
+.beside { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1rem; }
+.beside > div { min-width: 0; }
