@@ -101,8 +101,6 @@ The sample person "Demo: after abs day" gets `call_style` = `short`, and everybo
 
 Only the person and their history are made up. The sets and reps go into the log of today's workout and stand on Home after the call. The advice comes from Sarvam 105B, and the next day, its first move and its time come from the saved plan. The app knows crunches, sit-ups, leg raises, planks and all its other moves. A move that it does not know is not saved. When someone says that something hurts, the coach goes on with "Pain", and the short call is over.
 
-This person has 40 live minutes a day. The limits for everybody together stay as they are.
-
 ## What happens to the words
 
 The page keeps the words of a live call only in memory and sends them once, with the end of the call. The server uses them only when the agent's notes did not come, and never saves or logs them. In a short call the agent also sends the words about the sets and the feeling to `save_and_advise`. The app reads them once with Sarvam 105B, keeps only the numbers and "easy", "right" or "hard", and never saves or logs the words.

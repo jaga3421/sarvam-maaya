@@ -42,10 +42,12 @@ export function untilStart({ next, serverNow, timeZone }: HomeView): string | nu
 }
 
 /** What to say about today when the next workout is on another day. */
-export function aboutToday({ next, week, serverNow, timeZone, restUntil }: HomeView): string | null {
+export function aboutToday({ next, week, serverNow, timeZone, restUntil, shortCall }: HomeView): string | null {
   const today = dayOf(serverNow, timeZone);
   if (next && restUntil) return `You are resting until ${restUntil}.`;
   if (!next || next.date === today) return null;
+  // Home shows that day by itself.
+  if (shortCall) return null;
   const mark = week.days.find((day) => day.date === today)?.mark;
   if (mark === "done") return "Today’s workout is done. Nice work.";
   if (mark === "stopped") return "You stopped early today, and that was the right thing to do.";

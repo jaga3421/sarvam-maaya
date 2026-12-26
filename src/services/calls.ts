@@ -19,7 +19,7 @@ import type { Speech } from "@/ports/speech";
 import type { Actor } from "@/ports/store";
 import { change, type Deps } from "./deps";
 import { countToday } from "./daily";
-import { chooseEngine, dailyMinutes, type VoiceDeps } from "./voice";
+import { chooseEngine, type VoiceDeps } from "./voice";
 import { callCard, homeView, needProfile, workoutView } from "./views";
 
 export interface LineSigner {
@@ -67,7 +67,7 @@ export async function answer(
     const saved = doc.calls.find((item) => item.id === callId);
     // Refuses here what can no longer be answered, so nothing is reserved for it. This is not saved.
     const { result: call } = answerCall(doc, ctx, { callId, engine: "scripted", fallbackFrom });
-    return { doc, result: { kind: call.kind, daily: dailyMinutes(doc), was: saved?.engine, isLinked: !!saved && hasLink(saved) } };
+    return { doc, result: { kind: call.kind, was: saved?.engine, isLinked: !!saved && hasLink(saved) } };
   });
   // A call gets one link to the voice service. Without a second one, a second answer can only be the script.
   const { version, reason } = before.isLinked && !fallbackFrom ? { version: undefined, reason: "failed" as const }

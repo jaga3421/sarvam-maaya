@@ -7,7 +7,6 @@ export const LIMITS = {
   minutesPostCall: 4,
   wrapUpSeconds: 20,              // the app warns this long before the cap
   dailyVoiceMinutes: 10,          // for one person
-  demoVoiceMinutes: 40,           // for the sample person whose call is filmed, take after take [TUNE]
   appDayVoiceMinutes: 60,         // for everybody together, so that one day cannot use up the total [TUNE]
   liveCalls: 4,
   connectSeconds: 10,
