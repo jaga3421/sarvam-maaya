@@ -7,6 +7,7 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import { useSettled } from "@/components/ui/useSettled";
 import type { CallCard, HomeView, WorkoutCard, WorkoutView } from "@/contracts/calls";
+import { URGENT_TEXT } from "@/domain/safety";
 import { api } from "../api";
 import { CallCoach, GoHome } from "./actions";
 import { problemOf, type Problem } from "../home/useHome";
@@ -49,9 +50,13 @@ export function Ended({ state: { how, call, home, note }, isStopped, reload, onS
       <div role="status">{isHere && trouble !== "none" && <Banner tone="warn"><p>{TROUBLE[trouble]}</p></Banner>}</div>
       {how === "lost" && trouble === "none" && <p>Anything you agreed is saved.</p>}
       {how === "elsewhere" && <p>It may be open in another window or on another device.</p>}
-      {isHere && (isStopped && call.workout.state !== "skipped"
-        ? <div className={styles.outcome}><p>Your workout is stopped. Rest now, and do not train today.</p></div>
-        : <Outcome call={call} home={home} note={note} />)}
+      {isStopped ? (
+        <div className={styles.outcome}>
+          <p>Your workout is stopped. Rest now, and do not train today.</p>
+          <p>{URGENT_TEXT}</p>
+          <a href="tel:112" className={styles.dial}>Call 112</a>
+        </div>
+      ) : isHere && <Outcome call={call} home={home} note={note} />}
       <div
         className={styles.afterActions}
         role="group"

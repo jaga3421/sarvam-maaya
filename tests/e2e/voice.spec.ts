@@ -87,6 +87,45 @@ test("the coach talks, and a new time appears without a tap", async ({ page }) =
   expect(page.url()).toBe(address);
 });
 
+test("urgent pain told to the coach shows what to do, on the call, after it and after a reload", async ({ page }) => {
+  const { sarvam, microphones, id } = await talking(page);
+  await tool(page, sarvam, "report-pain", { area: "knee", urgent: "no" });
+  await expect(page.getByText("Saved that your knee hurts")).toBeVisible({ timeout: 4_000 });
+  await tool(page, sarvam, "report-pain", { area: "chest", urgent: "yes" });
+  await expect(heading(page, "Get help now")).toBeVisible({ timeout: 4_000 });
+  await expect(page.getByRole("link", { name: "Call 112" })).toHaveAttribute("href", "tel:112");
+  // The coach may still be saying it.
+  expect(await microphones.on()).toBe(1);
+  expect(await stateOf(page, id)).toBe("in_call");
+  await button(page, "Close").click();
+  await expect(page.getByText("Your workout is stopped")).toBeVisible();
+  await button(page, "End call").click();
+  const stopped = async () => {
+    await expect(page.getByText("Your workout is stopped. Rest now, and do not train today.")).toBeVisible();
+    await expect(page.getByText("In India, dial 112.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Call 112" })).toBeVisible();
+    await expect(button(page, "Start workout")).toBeHidden();
+  };
+  await expect(heading(page, "Call ended")).toBeVisible();
+  await stopped();
+  await shot(page, "urgent-ended");
+  await page.goto(`/app/live?call=${id}`);
+  await expect(heading(page, "Get help now")).toBeVisible();
+  await button(page, "Close").click();
+  await expect(heading(page, "This call has ended.")).toBeVisible();
+  await stopped();
+  await page.goto("/app/live");
+  await expect(page.getByText(/^You are resting until tomorrow at /)).toBeVisible();
+});
+
+test("urgent pain that is saved just after hanging up still shows", async ({ page }) => {
+  const { sarvam } = await talking(page);
+  await button(page, "End call").click();
+  await expect(heading(page, "Call ended")).toBeVisible();
+  await tool(page, sarvam, "report-pain", { area: "chest", urgent: "yes" });
+  await expect(heading(page, "Get help now")).toBeVisible({ timeout: 5_000 });
+});
+
 test("a dropped line keeps what was agreed", async ({ page }) => {
   const { sarvam, microphones, id } = await talking(page);
   const { start } = await tool(page, sarvam, "update-workout", { action: "move", in_minutes: "90" });

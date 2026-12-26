@@ -10,7 +10,7 @@ export type Wants = "workout" | "log" | null;
 export type LiveState =
   | { view: "loading" }
   | { view: "failed"; problem: Problem }
-  | { view: "idle"; workout: WorkoutCard | null; note: string }
+  | { view: "idle"; workout: WorkoutCard | null; note: string; restUntil?: string | null }
   | { view: "workout"; workout: WorkoutView }
   /**
    * `done` comes from the workout that has just ended here. Null when the log was opened by itself. `after` is the call
@@ -73,7 +73,7 @@ export function reduce(state: LiveState, event: LiveEvent): LiveState {
       if (named && named.state !== "scheduled" && named.state !== "ringing") return closed(named);
       // A reload in the middle of a workout goes on with it. One that is only planned waits for its button.
       if (!named && live.workout?.state === "in_progress") return { view: "workout", workout: live.workout };
-      return { view: "idle", workout: live.workout, note: "" };
+      return { view: "idle", workout: live.workout, note: "", restUntil: live.restUntil };
     }
     case "train":
       return ["idle", "ended", "log"].includes(state.view) ? { view: "workout", workout: event.workout } : state;
@@ -106,14 +106,21 @@ export function reduce(state: LiveState, event: LiveEvent): LiveState {
       if (!("call" in state) || state.call.id !== call.id) return state;
       if (state.view === "ended") return { ...state, call, home: home ?? state.home };
       if (state.view !== "call") return { ...state, call };
-      const changed = whatChanged(state.call.workout, call.workout);
+      const changed = whatWasTold(state.call.pain, call.pain) ?? whatChanged(state.call.workout, call.workout);
       return { ...state, call, news: event.note ?? changed ?? state.news, note: event.note ?? (changed ? undefined : state.note) };
     }
     case "over":
       if (state.view !== "connecting" && state.view !== "call") return state;
-      if (state.view === "call" && state.toLog) return { view: "log", workout: state.toLog, done: null, after: state.call };
+      if (state.view === "call" && state.toLog && !state.call.pain?.urgent) return { view: "log", workout: state.toLog, done: null, after: state.call };
       return { view: "ended", how: event.how, call: state.call, home: null, ...(state.view === "call" && state.note && { note: state.note }) };
   }
+}
+
+/** Pain that the coach has just saved. An urgent report also has its own page. */
+function whatWasTold(before: CallCard["pain"], after: CallCard["pain"]): string | null {
+  if (!after || (before?.area === after.area && before.urgent === after.urgent)) return null;
+  if (after.urgent) return "Your workout is stopped";
+  return after.area === "other" ? "Saved that something hurts" : `Saved that your ${after.area} hurts`;
 }
 
 function whatChanged(before: WorkoutCard, after: WorkoutCard): string | null {

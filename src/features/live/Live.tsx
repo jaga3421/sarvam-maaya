@@ -41,6 +41,10 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
   const { talk, answer, choose, hurts, toggleMute, hangUp, answerQuestion } = useCall({ owner, call, dispatch, reload, meter });
   const [pain, setPain] = useState<Pain | null>(null);
   const [stoppedCall, setStoppedCall] = useState<Id | null>(null);
+  // An urgent report that the coach saved. The call goes on behind it, because the coach may still be speaking.
+  const [seenCall, setSeenCall] = useState<Id | null>(null);
+  const byVoice = call?.pain?.urgent && call.id !== stoppedCall && call.id !== seenCall ? call.pain : null;
+  const shown = pain ?? byVoice;
 
   const refresh = async (id: Id) => {
     const now = await api.getCall(id);
@@ -69,7 +73,13 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
 
   const train = (workout: WorkoutView) => dispatch({ type: "train", workout });
 
-  if (pain) return <PainAdvice pain={pain} onClose={() => setPain(null)} onStop={canStop ? stop : null} />;
+  if (shown) {
+    const close = () => {
+      setPain(null);
+      if (shown.urgent && call) setSeenCall(call.id);
+    };
+    return <PainAdvice key={shown.urgent ? "urgent" : "mild"} pain={shown} onClose={close} onStop={canStop ? stop : null} />;
+  }
 
   // Beside the views and not in one of them: the call can end while someone answers these questions.
   return (
@@ -101,7 +111,7 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
           </main>
         );
       case "idle":
-        return <Idle workout={state.workout} note={state.note} onStart={train} />;
+        return <Idle workout={state.workout} note={state.note} restUntil={state.restUntil ?? null} onStart={train} />;
       case "workout":
         return <Workout owner={owner} key={state.workout.id} workout={state.workout} onFinish={(workout, done) => dispatch({ type: "log", workout, done })} />;
       case "log":
@@ -148,16 +158,17 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
           </>
         );
       case "ended":
-        return <Ended key={`${state.call.id}${state.how}`} state={state} isStopped={stoppedCall === state.call.id} reload={reload} onStart={train} />;
+        return <Ended key={`${state.call.id}${state.how}`} state={state} isStopped={stoppedCall === state.call.id || state.call.pain?.urgent === true} reload={reload} onStart={train} />;
     }
   }
 }
 
-function Idle({ workout, note, onStart }: { workout: WorkoutCard | null; note: string; onStart: (workout: WorkoutView) => void }) {
+function Idle({ workout, note, restUntil, onStart }: { workout: WorkoutCard | null; note: string; restUntil: string | null; onStart: (workout: WorkoutView) => void }) {
   return (
     <main className={styles.after}>
       <FocusHeading>{note ? "All set" : "No call right now"}</FocusHeading>
       {note && <Banner><p>{note}</p></Banner>}
+      {restUntil && <p className={styles.outcome}>You are resting until <strong>{restUntil}</strong>.</p>}
       {workout && <p className={styles.outcome}>Workout: <strong>{workout.when}</strong></p>}
       <div className={styles.afterActions}>
         {workout && canTrain(workout) && <StartWorkout workout={workout} onStart={onStart} tone="plain" />}

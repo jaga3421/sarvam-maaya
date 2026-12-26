@@ -474,7 +474,9 @@ test("an urgent report made offline is sent before the end of the call, and nobo
   await shot(page, "stopped");
   expect(await kept(page)).not.toContain("pain");
   await context.setOffline(false);
-  await expect(page.getByText("Workout skipped.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(NOT_SAVED)).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByText("Your workout is stopped. Rest now, and do not train today.")).toBeVisible();
+  expect((await read<HomeView>(page, "/home")).restUntil).toMatch(/^tomorrow at /);
   expect(sent).toEqual(["pain", "finish"]);
 });
 
@@ -582,7 +584,7 @@ test("a full storage does not keep an urgent report or the end of the call from 
   await sheet.getByRole("radio", { name: "Yes" }).check();
   await sheet.getByRole("button", { name: "Continue" }).click();
   await button(page, "Close").click();
-  await expect(page.getByText("Workout skipped.")).toBeVisible();
+  await expect.poll(async () => (await read<HomeView>(page, "/home")).restUntil).toMatch(/^tomorrow at /);
   await expect.poll(() => stateOf(page, id)).toBe("completed");
 });
 

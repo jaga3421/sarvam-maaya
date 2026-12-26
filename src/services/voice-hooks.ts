@@ -40,8 +40,9 @@ export async function updateWorkout(deps: Deps & VoiceDeps, body: HookBody): Pro
   }
 }
 
+/** Also shortly after the call: someone can say it and hang up before the agent has sent it. */
 export const reportPain = (deps: Deps & VoiceDeps, body: HookBody): Promise<{ ok: boolean; say: string }> =>
-  onCall(deps, body, (doc, ctx, call) => painByVoice(doc, ctx, call, readPain(body)));
+  onCall(deps, body, (doc, ctx, call) => painByVoice(doc, ctx, call, readPain(body)), true);
 
 /** Often arrives after the page has closed the call. */
 export const callEnded = (deps: Deps & VoiceDeps, body: HookBody): Promise<void> =>

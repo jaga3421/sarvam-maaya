@@ -7,7 +7,7 @@ import { painWords } from './pain-words';
 import { reportPain } from './safety';
 import { applyDecision, type Decision, type DecisionResult } from './schedule';
 import { addMinutes, sayWhen } from './time';
-import type { BodyArea, Call, CallEvent, CallOutcome, Id, UserDoc } from './types';
+import type { BodyArea, Call, CallEvent, CallOutcome, Id, UserDoc, Workout } from './types';
 
 // What the voice agent may do during a call. A language model fills these values in, so nothing in them is trusted.
 
@@ -94,23 +94,27 @@ export function callOfToken(doc: UserDoc, ctx: Ctx, { callId, hash, orClosed }: 
 }
 
 type Action = Exclude<CallEvent['action'], 'link'>;
-type Worked<T> = { doc: UserDoc; response: T; outcome?: CallOutcome };
+type Worked<T> = { doc: UserDoc; response: T; outcome?: CallOutcome; left?: string };
 
 /**
  * Runs a tool once. The same request straight after itself gets the saved reply and changes nothing. Only the latest
- * one counts: "4 PM", then "5 PM", then "4 PM" again must end at 4.
+ * one counts: "4 PM", then "5 PM", then "4 PM" again must end at 4. A reply that is no longer true is not given again.
  */
-function once<T extends object>(doc: UserDoc, ctx: Ctx, call: Call, action: Action, key: string, work: () => Worked<T>): { doc: UserDoc; result: T } {
+function once<T extends object>(
+  doc: UserDoc, ctx: Ctx, call: Call, action: Action, key: string, work: () => Worked<T>, isStillTrue: (event: CallEvent) => boolean = () => true,
+): { doc: UserDoc; result: T } {
   const latest = call.events.findLast((event) => event.action === action);
-  if (latest?.key === key) return { doc, result: latest.response as T };
-  const { doc: next, response, outcome } = work();
-  const event: CallEvent = { at: ctx.now, action, key, response: response as Record<string, unknown> };
+  if (latest?.key === key && isStillTrue(latest)) return { doc, result: latest.response as T };
+  const { doc: next, response, outcome, left } = work();
+  const event: CallEvent = { at: ctx.now, action, key, response: response as Record<string, unknown>, ...(left && { left }) };
   return {
     doc: { ...next, calls: next.calls.map((item) => (item.id === call.id
       ? { ...item, ...(outcome && { outcome }), events: [...item.events, event] } : item)) },
     result: response,
   };
 }
+
+const stateOf = (workout: Workout | undefined): string => (workout ? `${workout.id} ${workout.startAt} ${workout.state}` : '');
 
 export function updateByVoice(doc: UserDoc, ctx: Ctx, call: Call, decision: Decision): { doc: UserDoc; result: ToolReply } {
   return once(doc, ctx, call, 'update_workout', JSON.stringify(decision), () => {
@@ -121,10 +125,11 @@ export function updateByVoice(doc: UserDoc, ctx: Ctx, call: Call, decision: Deci
     const word = decision.action === 'confirm' ? 'confirmed' : decision.action === 'skip' ? 'skipped'
       : dayIn(sayWhen(result.startAt, ctx.now, doc.profile!.timeZone)) === 'today' ? 'later_today' : 'tomorrow';
     return {
-      doc: next, response: sayDecided(decision.action, result),
+      doc: next, response: sayDecided(decision.action, result), left: stateOf(currentWorkout(next, call.workoutId)),
       outcome: { ...call.outcome, decision: word, source: 'tool' },
     };
-  });
+  }, (event) => event.left === stateOf(currentWorkout(doc, call.workoutId))
+    && !call.events.slice(call.events.indexOf(event)).some(({ action }) => action === 'report_pain'));
 }
 
 /** An unknown place becomes "other". Words such as "chest" are urgent whatever the agent thought. */
@@ -154,11 +159,14 @@ export function endedByVoice(doc: UserDoc, ctx: Ctx, call: Call, input: EndedInp
   const decision = (['confirmed', 'later_today', 'tomorrow', 'skipped'] as const).find((item) => item === word);
   const note = clean(input.feeling).replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').slice(0, MAX_FEELING);
   const place = clean(input.pain_area);
-  const pain = isArea(place) ? { area: place, urgent: false } : undefined;
+  // "chest" is no place on the list, but it must not get lost. Other words that are not on it say too little.
+  const read = place ? readPain({ area: place }) : undefined;
+  const pain = read && (read.urgent || isArea(place)) ? read : undefined;
   const interactionId = typeof input.interaction_id === 'string' ? input.interaction_id.trim() : '';
 
-  return once(doc, ctx, call, 'call_ended', JSON.stringify([decision, note, pain?.area]), () => {
-    const isNew = pain && !call.outcome?.pain && !call.events.some((event) => event.action === 'report_pain');
+  return once(doc, ctx, call, 'call_ended', JSON.stringify([decision, note, pain]), () => {
+    const isNew = pain && (pain.urgent ? !call.outcome?.pain?.urgent
+      : !call.outcome?.pain && !call.events.some((event) => event.action === 'report_pain'));
     const next = isNew ? reportPain(doc, ctx, { ...pain, source: 'call' }).doc : doc;
     const told = decision || note || pain;
     const withId = !call.interactionId && interactionId && interactionId.length <= MAX_VALUE

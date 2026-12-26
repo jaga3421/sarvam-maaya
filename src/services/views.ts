@@ -73,10 +73,12 @@ export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutV
 export function callCard(doc: UserDoc, call: Call, now: Instant): CallCard | null {
   const workout = currentWorkout(doc, call.workoutId);
   if (!workout) return null;
-  const { id, kind, state, engine, ringingAt } = call;
+  const { id, kind, state, engine, ringingAt, outcome } = call;
+  const pain = outcome?.pain && (outcome.pain.urgent ? isResting(doc, now) : state === "in_call") ? outcome.pain : null;
   return {
     id, kind, state, ...(engine && { engine }), workout: workoutCard(workout, needProfile(doc), now),
     ...(state === "ringing" && ringingAt && { ringEndsAt: addSeconds(ringingAt, LIMITS.ringSeconds) }),
+    ...(pain && { pain }),
   };
 }
 
@@ -98,6 +100,9 @@ function missedCall(doc: UserDoc, now: Instant, timeZone: string): string | null
   return matters ? sayWhen(last.ringingAt!, now, timeZone) : null;
 }
 
+const restOf = (doc: UserDoc, { timeZone }: Profile, now: Instant): string | null =>
+  isResting(doc, now) ? sayWhen(doc.restUntil!, now, timeZone) : null;
+
 export function homeView(doc: UserDoc, now: Instant): HomeView {
   const profile = needProfile(doc);
   const [next, ...later] = activeWorkouts(doc).map((workout) => workoutCard(workout, profile, now));
@@ -106,7 +111,7 @@ export function homeView(doc: UserDoc, now: Instant): HomeView {
     serverNow: now, timeZone: profile.timeZone, displayName: profile.displayName, demo: doc.kind !== "real",
     next: next ?? null, upcoming: later.slice(0, UPCOMING),
     streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now), insight: insight(doc),
-    restUntil: isResting(doc, now) ? sayWhen(doc.restUntil!, now, profile.timeZone) : null,
+    restUntil: restOf(doc, profile, now),
     hasInjury: profile.injuries.some((injury) => !injury.cleared),
     missedCall: missedCall(doc, now, profile.timeZone),
     activeCall: call ? callCard(doc, call, now) : null,
@@ -122,12 +127,13 @@ export function liveView(doc: UserDoc, now: Instant): LiveView {
   const profile = needProfile(doc);
   const call = activeCall(doc);
   const card = call ? callCard(doc, call, now) : null;
+  const restUntil = restOf(doc, profile, now);
   if (card) {
-    return { call: card, workout: workoutView(doc, card.workout.id, now), show: card.state === "ringing" ? "incoming" : "call" };
+    return { call: card, workout: workoutView(doc, card.workout.id, now), show: card.state === "ringing" ? "incoming" : "call", restUntil };
   }
   const today = localDate(now, profile.timeZone);
   const workout = activeWorkouts(doc).find((item) => item.date <= today);
-  return { call: null, workout: workout ? workoutView(doc, workout.id, now) : null, show: workout ? "workout" : "idle" };
+  return { call: null, workout: workout ? workoutView(doc, workout.id, now) : null, show: workout ? "workout" : "idle", restUntil };
 }
 
 export const profileView = ({ profile, consents, kind, devices }: UserDoc): ProfileView => ({

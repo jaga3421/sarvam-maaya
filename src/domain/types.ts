@@ -104,6 +104,8 @@ export interface CallOutcome {
 export interface CallEvent {
   at: Instant; action: 'link' | 'update_workout' | 'report_pain' | 'call_ended';
   key: string; response: Record<string, unknown>;
+  /** How an update left the workout. Its reply may be given again only while this is still so. */
+  left?: string;
 }
 export interface Call {
   id: Id; workoutId: Id; kind: CallKind; dueAt: Instant; state: CallState;

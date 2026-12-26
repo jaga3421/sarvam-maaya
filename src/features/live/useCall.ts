@@ -19,6 +19,8 @@ import type { LiveEvent } from "./state";
 type Answered = Partial<CallOutcome>;
 
 const REFRESH_MS = 3_000;
+/** What was said last can be saved a moment after the call. */
+const LAST_LOOK_MS = 30_000;
 
 export interface Talk {
   /** A live coach listens. The scripted one waits for taps. */
@@ -67,6 +69,7 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
   // Replies can overtake each other. An older one must not bring back the time from before a change.
   const lastAsked = useRef(0);
   const lastShown = useRef(0);
+  const stopWatching = useRef(() => {});
   const workoutId = useRef("");
   const asking = useRef<Talk["asking"]>(null);
   const settle = useRef<((result: Answered | null) => void) | null>(null);
@@ -81,6 +84,7 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
   // Closing the page and going back to another one both end the call. Nothing may listen or speak after that.
   useEffect(() => {
     const leave = () => {
+      stopWatching.current();
       // The session aborts it too, after which it sends the finish.
       if (session.current) session.current.leave();
       else wanted.current?.abort();
@@ -228,13 +232,15 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
         hasStarted = true;
         letGo(mic);
         watch.start();
+        stopWatching.current = watch.stop;
         update({ isLive: ticket.engine === "voice_agent", startedAt: Date.now(), fallback: ticket.fallbackReason, mic: mic.state });
         dispatch({ type: "live" });
       },
       wrapUp: () => update({ isWrappingUp: true }),
       over({ by, problem }) {
         letGo(mic);
-        watch.stop();
+        if (live.current && hasStarted) setTimeout(watch.stop, LAST_LOOK_MS);
+        else watch.stop();
         session.current = null;
         script.current = null;
         live.current = null;
@@ -258,6 +264,7 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
       if (wanted.current) return;
       const stop = new AbortController();
       wanted.current = stop;
+      stopWatching.current();
       const sound = unlockSound();
       const asked = ringing.usesMic ? askForMicrophone() : Promise.resolve(NOT_ASKED);
       answerQuestion(null);

@@ -287,9 +287,9 @@ describe("who may call the hooks", () => {
     const person = await talking();
     await call(app.finish, person.cookie, person.id, { by: "user", seconds: 5 });
     expect(outcome(await move(person.token, { time: "16:00" }))).toEqual([404, "NOT_FOUND"]);
-    expect(outcome(await hook(app.pain, { call_token: person.token, area: "knee" }))).toEqual([404, "NOT_FOUND"]);
     expect((await hook(app.ended, { call_token: person.token })).status).toBe(204);
     later(30 * 60);
+    expect(outcome(await hook(app.pain, { call_token: person.token, area: "knee" }))).toEqual([404, "NOT_FOUND"]);
     expect(outcome(await hook(app.ended, { call_token: person.token }))).toEqual([404, "NOT_FOUND"]);
   });
   it("an expired token does nothing even if the store still knows it", async () => {
@@ -360,6 +360,29 @@ describe("update_workout", () => {
     expect((await callOf(person)).events.map(({ action }) => action)).toEqual(["update_workout", "update_workout", "update_workout"]);
   });
 
+  it("never says that a workout is saved after pain has stopped it", async () => {
+    const person = await talking();
+    await move(person.token, { time: "16:00" });
+    await hook(app.pain, { call_token: person.token, area: "chest" });
+    const { body } = await move(person.token, { time: "16:00" });
+    expect(body).toEqual({ ok: false, say: "This workout is already closed. It can be changed in the app.", start: "" });
+  });
+
+  it("runs again when something else has changed the workout, or pain was told, since the first time", async () => {
+    const person = await talking();
+    await move(person.token, { time: "16:00" });
+    const { workout } = (await call(app.status, person.cookie, person.id)).body.call;
+    await edit(person, (doc) => ({ ...doc, workouts: doc.workouts.map((item) => (item.id === workout.id ? { ...item, startAt: "2026-12-26T13:30:00.000Z" } : item)) }));
+    expect(await whenOf(person)).toBe("today at 7:00 PM");
+    expect((await move(person.token, { time: "16:00" })).body.start).toBe("today at 4:00 PM");
+    expect(await whenOf(person)).toBe("today at 4:00 PM");
+    expect((await callOf(person)).events).toHaveLength(2);
+
+    await hook(app.pain, { call_token: person.token, area: "knee" });
+    expect((await move(person.token, { time: "16:00" })).body.start).toBe("today at 4:00 PM");
+    expect((await callOf(person)).events).toHaveLength(4);
+  });
+
   it("two copies at the same moment save once", async () => {
     const person = await talking();
     const [one, two] = await Promise.all([move(person.token, { day: "tomorrow" }), move(person.token, { day: "tomorrow" })]);
@@ -402,6 +425,30 @@ describe("report_pain", () => {
     expect((await callOf(person)).outcome).toEqual({ pain: { area: "other", urgent: true }, source: "tool" });
   });
 
+  it("counts when it arrives just after the person hung up", async () => {
+    const person = await talking();
+    await call(app.finish, person.cookie, person.id, { by: "user", seconds: 20 });
+    later(5);
+    expect((await hook(app.pain, { call_token: person.token, area: "chest" })).body.say).toContain("dial 112");
+    expect((await docOf(person)).restUntil).toBeDefined();
+    expect((await call(app.status, person.cookie, person.id)).body.call).toMatchObject({ state: "completed", pain: { urgent: true }, workout: { state: "skipped" } });
+  });
+
+  it("shows on the page: urgent while the rest lasts, another one while the call runs", async () => {
+    const person = await talking();
+    const pain = async () => (await call(app.status, person.cookie, person.id)).body.call.pain;
+    expect(await pain()).toBeUndefined();
+    await hook(app.pain, { call_token: person.token, area: "knee" });
+    expect(await pain()).toEqual({ area: "knee", urgent: false });
+    await call(app.finish, person.cookie, person.id, { by: "user", seconds: 20 });
+    expect(await pain()).toBeUndefined();
+    await hook(app.pain, { call_token: person.token, area: "chest" });
+    expect(await pain()).toEqual({ area: "other", urgent: true });
+    expect((await call(app.live, person.cookie)).body).toMatchObject({ call: null, workout: null, restUntil: expect.stringMatching(/^tomorrow at /) });
+    later(24 * 60 * 60);
+    expect(await pain()).toBeUndefined();
+  });
+
   it("an urgent report after a mild one counts, and a mild one never hides it", async () => {
     const person = await talking();
     const tell = (urgent: string) => hook(app.pain, { call_token: person.token, area: "knee", urgent });
@@ -414,6 +461,23 @@ describe("report_pain", () => {
 });
 
 describe("call_ended", () => {
+  it("keeps chest pain that only the summary names, as an urgent report", async () => {
+    const person = await talking();
+    await hook(app.pain, { call_token: person.token, area: "knee" });
+    const end = () => hook(app.ended, { call_token: person.token, pain_area: "Chest" });
+    expect((await end()).status).toBe(204);
+    const { restUntil } = await docOf(person);
+    expect(restUntil).toBeDefined();
+    expect((await callOf(person)).outcome!.pain).toEqual({ area: "other", urgent: true });
+    later(60);
+    await end();
+    expect((await docOf(person)).restUntil).toBe(restUntil);
+  });
+  it.each(["none", "leg", "", "no pain"])("a pain area of \"%s\" saves nothing", async (area) => {
+    const person = await talking();
+    await hook(app.ended, { call_token: person.token, pain_area: area });
+    expect((await docOf(person)).profile!.injuries).toEqual([]);
+  });
   const END = { interaction_id: "interaction-9", seconds: "75", decision: "tomorrow", feeling: "A bit\ntired", pain_area: "none" };
   it("fills only the gaps, once, and moves nothing", async () => {
     const person = await talking();

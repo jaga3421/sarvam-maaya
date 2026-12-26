@@ -99,7 +99,7 @@ The docs do not say whether the second nudge's seconds count from the first nudg
 
 ## 6. Tools
 
-The app answers at the three addresses in `tools.json`. It accepts a request only with the right secret and the token of a running call. The first voice test (T1) belongs to no call, so there every tool fails and you hear "I could not save that. You can change it in the app." That is right. The second test (T2) saves for real.
+The app answers at the three addresses in `tools.json`. It accepts a request only with the right secret and the token of a running call. `report_pain` and `call_ended` still work for a few minutes after the call. The first voice test (T1) belongs to no call, so there every tool fails and you hear "I could not save that. You can change it in the app." That is right. The second test (T2) saves for real.
 
 If you change a field name here, the app no longer understands it. The fields and the answers are fixed.
 
