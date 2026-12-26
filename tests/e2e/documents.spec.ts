@@ -125,6 +125,21 @@ test("the consent is asked once, and the switch takes it back", async ({ page })
   await expect(page.getByRole("dialog", { name: "Read it from a photo?" })).toBeVisible();
 });
 
+test("a consent taken back while a page is being read ends the reading, and the next tap asks again", async ({ page }) => {
+  await allow(page);
+  await open(page);
+  let asked = 0;
+  await page.route("**/documents/result", (route) => (++asked === 1 ? route.fulfill({ json: { state: "reading", waitMs: 1_000 } }) : route.continue()));
+  await choose(page, { name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") });
+  await button(page, "Use this PDF").click();
+  await expect.poll(() => asked).toBe(1);
+  await page.request.post("/api/v1/consents", { data: { kind: "documents", granted: false }, headers: { origin: test.info().project.use.baseURL! } });
+  await expect(said(page)).toHaveText("Allow reading from photos first.");
+  expect(asked).toBe(2);
+  await button(page, "Fill in from a photo").click();
+  await expect(page.getByRole("dialog", { name: "Read it from a photo?" })).toBeVisible();
+});
+
 test("a consent that is not saved sends nothing", async ({ page }) => {
   await open(page);
   await page.route("**/api/v1/consents", (route) => route.abort());

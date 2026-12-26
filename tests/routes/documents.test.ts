@@ -76,10 +76,17 @@ it("sends nothing before the consent, and nothing after it is taken back", async
   expect(refused.status).toBe(403);
   expect(await refused.json()).toMatchObject({ error: { code: "CONSENT_NEEDED", message: "Allow reading from photos first." } });
   await allow(cookie);
-  await ticketOf(cookie);
+  const ticket = await ticketOf(cookie);
   await allow(cookie, false);
   expect(await code(await upload(cookie))).toBe("CONSENT_NEEDED");
   expect(start).toHaveBeenCalledTimes(1);
+
+  // Also not for a page that was sent before, and nobody asks the service about it.
+  const read = vi.spyOn(fakeDocuments, "read");
+  const late = await ask(cookie, ticket);
+  expect(late.status).toBe(403);
+  expect(await late.json()).toEqual({ error: expect.objectContaining({ code: "CONSENT_NEEDED", message: "Allow reading from photos first." }) });
+  expect(read).not.toHaveBeenCalled();
 });
 
 it("gives a draft, also before there is a profile, and saves and logs nothing of the page", async () => {

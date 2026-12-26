@@ -51,6 +51,8 @@ export async function sendDocument(request: Request, actor: User): Promise<Docum
 export async function documentResult(request: Request, actor: User, ticket: string): Promise<DocumentReply> {
   const job = openTicket(ticket, actor.userId);
   if (!job) throw new DomainError("NOT_FOUND");
+  // It can have been taken back while the page was being read.
+  await needConsent(getDocumentDeps(request), actor);
   return (await finishReading(getDocumentDeps(request), actor, job)).reply;
 }
 
