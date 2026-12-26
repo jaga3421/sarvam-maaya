@@ -73,6 +73,7 @@ export function Home({ owner }: { owner: string }) {
       <div className={styles.top}>
         <p>Hi {home.displayName}</p>
         {home.demo && <p className={styles.demo}>Demo data</p>}
+        <Link href="/app/settings" className={styles.settings}>Settings</Link>
       </div>
 
       <div role="alert" className={styles.alert}>

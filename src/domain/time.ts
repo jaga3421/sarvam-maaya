@@ -85,6 +85,9 @@ export function sayWhen(startAt: Instant, now: Instant, tz: string): string {
   return `${day} at ${clock(start)}`;
 }
 
+/** "7:00 PM". */
+export const sayClock = (at: Instant, tz: string): string => clock(zoned(at, tz));
+
 /** "Saturday 26 December, 8:05 AM". */
 export function sayNow(now: Instant, tz: string): string {
   const here = zoned(now, tz);

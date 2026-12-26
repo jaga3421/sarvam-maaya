@@ -1,11 +1,12 @@
 import { DomainError } from "@/domain/errors";
+import { nextTimerAt } from "@/domain/timer";
 import type { Id, UserDoc } from "@/domain/types";
 import type { RateStore } from "@/ports/rate";
-import type { ReserveResult, UsageStore, UserStore } from "@/ports/store";
+import type { Actor, DueStore, ReserveResult, UsageStore, UserStore } from "@/ports/store";
 import { encodeDoc, liveUntil, wholeMinutes } from "../document";
 import type { Kv } from "./client";
 import { CHECK, RESERVE } from "./reserve";
-import { SAVE } from "./save";
+import { DUE, FORGET, SAVE } from "./save";
 import { RELEASE, SETTLE } from "./settle";
 
 /** Tests pass their own prefix, so they never touch the app's keys. */
@@ -16,8 +17,10 @@ const TRIES = 5;
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function kvUserStore(kv: Kv, prefix = KEY_PREFIX): UserStore {
+export function kvUserStore(kv: Kv, prefix = KEY_PREFIX): UserStore & DueStore {
   const userKey = (userId: Id) => `${prefix}user:${userId}`;
+  /** Everybody whose calls need the timer, scored by the moment it has to look. */
+  const due = `${prefix}due`;
   const tokenKey = (tokenHash: string) => `${prefix}token:${tokenHash}`;
 
   const load = async (userId: Id): Promise<UserDoc | null> => {
@@ -25,24 +28,30 @@ export function kvUserStore(kv: Kv, prefix = KEY_PREFIX): UserStore {
     return json === null ? null : (JSON.parse(json) as UserDoc);
   };
   /** 1 saved, 0 somebody else saved first, -1 no such user. Version 0 means "must not exist yet". */
-  const save = async (doc: UserDoc, userId: Id, from: number): Promise<number> => {
+  const save = async (doc: UserDoc, actor: Actor, from: number): Promise<number> => {
+    const { userId } = actor;
     const json = encodeDoc(doc, userId, from + 1);
-    return Number(await kv.eval(SAVE, [userKey(userId)], [String(from), String(from + 1), json, String(USER_SECONDS)]));
+    // Only the person keeps their document alive. The timer comes every day, and would never let it end.
+    const seconds = actor.kind === "system" && actor.reason === "timer" ? "" : String(USER_SECONDS);
+    const at = nextTimerAt(doc);
+    const args = [String(from), String(from + 1), json, seconds, userId, at === null ? "" : String(Date.parse(at))];
+    return Number(await kv.eval(SAVE, [userKey(userId), due], args));
   };
 
   return {
     async create(doc) {
-      if ((await save(doc, doc.userId, 0)) !== 1) throw new DomainError("CONFLICT");
+      if ((await save(doc, { kind: "user", userId: doc.userId }, 0)) !== 1) throw new DomainError("CONFLICT");
     },
     read: ({ userId }) => load(userId),
-    async update({ userId }, change) {
+    async update(actor, change) {
+      const { userId } = actor;
       for (let attempt = 1; ; attempt++) {
         const before = await load(userId);
         if (!before) throw new DomainError("NOT_FOUND");
         const { version } = before;
         const { doc, result } = change(before);
         if (doc === before) return result;
-        const saved = await save(doc, userId, version);
+        const saved = await save(doc, actor, version);
         if (saved === 1) return result;
         if (saved === -1) throw new DomainError("NOT_FOUND");
         if (attempt === TRIES) throw new DomainError("CONFLICT");
@@ -52,6 +61,7 @@ export function kvUserStore(kv: Kv, prefix = KEY_PREFIX): UserStore {
     async erase({ userId }) {
       const doc = await load(userId);
       const hashes = doc?.calls.flatMap((call) => call.tokenHash ?? []) ?? [];
+      await kv.eval(FORGET, [due], [userId]);
       await kv.del([userKey(userId), ...hashes.map(tokenKey)]);
     },
     async linkToken(tokenHash, { userId, callId }, ttlSeconds) {
@@ -60,6 +70,14 @@ export function kvUserStore(kv: Kv, prefix = KEY_PREFIX): UserStore {
     async findByToken(tokenHash) {
       const json = await kv.get(tokenKey(tokenHash));
       return json === null ? null : (JSON.parse(json) as { userId: Id; callId: Id });
+    },
+    async dueUsers(now, limit) {
+      const userIds = (await kv.eval(DUE, [due], [String(Date.parse(now)), String(limit)])) as Id[];
+      // A document ends by itself after a month. Its place in the row does not, and would keep others waiting.
+      const versions = await Promise.all(userIds.map((userId) => kv.hget(userKey(userId), "v")));
+      const gone = userIds.filter((_, i) => versions[i] === null);
+      if (gone.length > 0) await kv.eval(FORGET, [due], gone);
+      return userIds.filter((userId) => !gone.includes(userId));
     },
   };
 }
