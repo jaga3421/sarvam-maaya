@@ -27,12 +27,19 @@ async function fits(page: Page) {
 
 test("a wrong address below /app says so and leads home", async ({ page }) => {
   await signIn(page);
-  for (const path of ["/app", "/app/nowhere", "/app/home/deeper"]) {
+  for (const path of ["/app/nowhere", "/app/home/deeper"]) {
     expect((await page.goto(path))?.status(), path).toBe(404);
     await expect(heading(page, "We could not find that page.")).toBeVisible();
   }
   await fits(page);
   await goHome(page);
+});
+
+test("/app alone is home", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/app");
+  await expect(page).toHaveURL(/\/app\/home$/);
+  await expect(page.getByText("Hi Asha")).toBeVisible();
 });
 
 test("an error on a page says so and leads home", async ({ page }) => {
