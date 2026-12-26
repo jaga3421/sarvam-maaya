@@ -83,7 +83,8 @@ export function Home({ owner }: { owner: string }) {
           </p>
         )}
       </div>
-      {problem && (
+      {/* Trying again does not help when somebody else is signed in. SignedIn.tsx says that. */}
+      {problem && problem.code !== "OTHER_PERSON" && (
         <Banner tone="warn">
           <p>Could not refresh.</p>
           <Button tone="quiet" className={styles.retry} busy={isRetrying} busyText="Trying…" onClick={again}>

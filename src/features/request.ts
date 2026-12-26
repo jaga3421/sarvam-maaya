@@ -20,6 +20,40 @@ export class ApiError extends Error {
 const GET_TRIES = 3;
 const TIME_LIMIT_MS = 15_000;
 
+/**
+ * Whom the page in this tab is about, as the server's mark. Kept in memory, because other tabs change what the browser
+ * stores. Null before somebody is signed in.
+ */
+let person: string | null = null;
+let isOther = false;
+const listeners = new Set<() => void>();
+
+function setOther(next: boolean): void {
+  if (next === isOther) return;
+  isOther = next;
+  listeners.forEach((tell) => tell());
+}
+
+/** Each page of a signed-in person sets it before its first request. Returns the way to take it back. */
+export function setPerson(owner: string | null): () => void {
+  person = owner;
+  setOther(false);
+  return () => {
+    person = null;
+    setOther(false);
+  };
+}
+
+/** Whether the server has refused this page because somebody else is signed in now. */
+export const isOtherPerson = (): boolean => isOther;
+export function onOtherPerson(tell: () => void): () => void {
+  listeners.add(tell);
+  return () => void listeners.delete(tell);
+}
+
+/** The one place that names the person of a request. The server refuses it when somebody else is signed in. */
+export const personHeader = (owner: string | null = person): Record<string, string> => (owner ? { "X-Maaya-Owner": owner } : {});
+
 interface Reply { ok: boolean; status: number; text: string }
 
 /** The time limit covers the whole answer, so a body that stops halfway ends too. */
@@ -29,7 +63,7 @@ async function send(method: string, path: string, body: unknown, { limitMs = TIM
     try {
       const response = await fetch(`/api/v1${path}`, {
         method,
-        headers: { ...(body !== undefined && { "Content-Type": body instanceof Blob ? body.type : "application/json" }), ...(owner && { "X-Maaya-Owner": owner }) },
+        headers: { ...(body !== undefined && { "Content-Type": body instanceof Blob ? body.type : "application/json" }), ...personHeader(owner) },
         body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
         keepalive,
         // Older iPhones cannot join two signals. There the answer still comes, and whoever gave up ignores it.
@@ -62,7 +96,7 @@ interface Options {
   staysHere?: boolean;
   /** The browser still sends it when the page closes. */
   keepalive?: boolean;
-  /** Whom it is about, as the server's mark. The server refuses it when somebody else is signed in. */
+  /** Whom it is about, when it can outlive its page. Without it, the person of the page. */
   owner?: string;
   /** Gives up on the answer. */
   signal?: AbortSignal;
@@ -71,12 +105,15 @@ interface Options {
 export async function request<T>(
   method: string, path: string, body?: unknown, options: Options = {},
 ): Promise<T> {
-  const { ok, status, text } = await send(method, path, body, options);
+  const owner = options.owner ?? person ?? undefined;
+  const { ok, status, text } = await send(method, path, body, { ...options, owner });
   const reply = parse(text);
   if (ok && (reply !== null || status === 204)) return (status === 204 ? undefined : reply) as T;
 
   const error = (reply as Partial<ErrorBody> | null)?.error;
   if (error?.code === "NOT_SIGNED_IN" && !options.staysHere) window.location.assign("/login");
+  // What is still sent for a person before does not concern the page of the next one.
+  if (error?.code === "OTHER_PERSON" && owner === person) setOther(true);
   const { code = "INTERNAL", message = "Something went wrong on our side.", retryable = true, details } = error ?? {};
   throw new ApiError(status, code, message, retryable, details);
 }

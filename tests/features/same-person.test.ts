@@ -1,0 +1,113 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { api } from "@/features/api";
+import { forget } from "@/features/push/subscription";
+import { isOtherPerson, onOtherPerson, request, setPerson } from "@/features/request";
+
+let leave = () => {};
+let sent: { path: string; method: string; owner: string | null }[] = [];
+let answer = () => Response.json({ ok: true });
+const REFUSED = () => Response.json({ error: { code: "OTHER_PERSON", message: "Somebody else.", retryable: false } }, { status: 403 });
+
+beforeEach(() => {
+  sent = [];
+  answer = () => Response.json({ ok: true });
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
+    sent.push({ path, method: init.method ?? "GET", owner: new Headers(init.headers).get("x-maaya-owner") });
+    return answer();
+  });
+  leave = setPerson("me");
+});
+afterEach(() => {
+  leave();
+  vi.unstubAllGlobals();
+});
+
+/** Only the address and the header matter here, so every request gets arguments that are good enough to be sent. */
+const signal = new AbortController().signal;
+const sound = new Blob(["x"]);
+const CALLS: { [Name in keyof typeof api]: () => unknown } = {
+  endSession: () => api.endSession(),
+  deleteMe: () => api.deleteMe("me"),
+  getHome: () => api.getHome(),
+  getLive: () => api.getLive(),
+  getProfile: () => api.getProfile(),
+  saveProfile: () => api.saveProfile({} as never),
+  setConsent: () => api.setConsent({ kind: "calls", granted: true }),
+  savePlan: () => api.savePlan({} as never),
+  dropPlan: () => api.dropPlan(),
+  getWorkout: () => api.getWorkout("w"),
+  decide: () => api.decide("w", { action: "skip" }),
+  stop: () => api.stop("w", "me"),
+  changeType: () => api.changeType("w", {} as never),
+  startWorkout: () => api.startWorkout("w", {} as never),
+  sendSet: () => api.sendSet("w", {} as never),
+  removeSet: () => api.removeSet("w", "s", "me"),
+  sendLog: () => api.sendLog("w", {} as never),
+  sendPiece: () => api.sendPiece("w", sound, signal),
+  parseNote: () => api.parseNote("w", sound, signal),
+  soundsLikePain: () => api.soundsLikePain("words"),
+  rereadNote: () => api.rereadNote({} as never, signal),
+  testNote: () => api.testNote("w", sound, signal),
+  sendPage: () => api.sendPage("plan", sound, signal),
+  readPage: () => api.readPage("ticket", signal),
+  testPage: () => api.testPage("plan", sound, signal),
+  createCall: () => api.createCall({} as never),
+  getActiveCall: () => api.getActiveCall(),
+  getCall: () => api.getCall("c"),
+  respond: () => api.respond("c", {} as never),
+  answer: () => api.answer("c", {} as never),
+  connected: () => api.connected("c", {} as never),
+  finish: () => api.finish("c", {} as never),
+  speak: () => api.speak("c", { speech: "x", lang: "en-IN", sig: "s" } as never),
+  reportPain: () => api.reportPain({} as never, "me"),
+};
+
+it.each(Object.keys(api) as (keyof typeof api)[])("%s names the person of the page", async (name) => {
+  await CALLS[name]();
+  expect(sent.map(({ owner }) => owner)).toEqual(["me"]);
+});
+
+it("names nobody before somebody is signed in, and the next person after a change in the same tab", async () => {
+  leave();
+  await request("POST", "/session", {});
+  leave = setPerson("next");
+  await api.getHome();
+  expect(sent.map(({ owner }) => owner)).toEqual([null, "next"]);
+});
+
+it("tells the page once when somebody else is signed in, until another person has the page", async () => {
+  const told = vi.fn();
+  const stop = onOtherPerson(told);
+  answer = REFUSED;
+  for (let i = 0; i < 2; i++) await expect(api.saveProfile({} as never)).rejects.toMatchObject({ code: "OTHER_PERSON", retryable: false });
+  expect([isOtherPerson(), told.mock.calls.length]).toEqual([true, 1]);
+  leave = setPerson("next");
+  expect([isOtherPerson(), told.mock.calls.length]).toEqual([false, 2]);
+  stop();
+});
+
+it("does not tell the page about something late from the person before, or about another refusal", async () => {
+  answer = REFUSED;
+  await expect(api.finish("c", {} as never, "before")).rejects.toMatchObject({ code: "OTHER_PERSON" });
+  expect(sent[0]!.owner).toBe("before");
+  const late = api.getHome();
+  leave = setPerson("next");
+  await expect(late).rejects.toMatchObject({ code: "OTHER_PERSON" });
+  answer = () => Response.json({ error: { code: "FORBIDDEN", message: "No.", retryable: false } }, { status: 403 });
+  await expect(api.getHome()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(isOtherPerson()).toBe(false);
+});
+
+it("leaves the push address alone when it belongs to somebody else by now", async () => {
+  const unsubscribe = vi.fn(async () => true);
+  vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => ({
+    getNotifications: async () => [], pushManager: { getSubscription: async () => ({ endpoint: "https://push.test/1", unsubscribe }) },
+  }) } });
+  answer = REFUSED;
+  await forget();
+  expect(sent).toEqual([{ path: "/api/v1/devices", method: "DELETE", owner: "me" }]);
+  expect(unsubscribe).not.toHaveBeenCalled();
+  answer = () => Response.json({ error: { code: "INTERNAL", message: "Broken.", retryable: true } }, { status: 500 });
+  await forget();
+  expect(unsubscribe).toHaveBeenCalledOnce();
+});

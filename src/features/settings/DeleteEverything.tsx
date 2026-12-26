@@ -43,8 +43,8 @@ export function DeleteEverything({ owner, onKeep }: { owner: string; onKeep: () 
       if (isSignedOut && !mayBeGone.current) return window.location.assign("/login");
       if (!isSignedOut) {
         if (error instanceof ApiError && isUnknown(error)) mayBeGone.current = true;
-        setProblem(error instanceof ApiError && error.code === "FORBIDDEN"
-          ? { message: "Somebody else is signed in on this device now. Nothing was deleted.", retryable: false } : problemOf(error));
+        setProblem(error instanceof ApiError && error.code === "OTHER_PERSON"
+          ? { message: "Somebody else is signed in on this device now. Nothing was deleted.", retryable: false, code: error.code } : problemOf(error));
         setBusy(false);
         return;
       }
