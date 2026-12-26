@@ -79,6 +79,13 @@ it("asks for what the chosen options need", () => {
     "KV_REST_API_URL is missing",
     "KV_REST_API_TOKEN is missing",
   ]);
+  expect(problems(() => readConfig({ ...base, STORE: "supabase" }))).toEqual([
+    "KV_REST_API_URL is missing",
+    "KV_REST_API_TOKEN is missing",
+    "NEXT_PUBLIC_SUPABASE_URL is missing",
+    "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is missing",
+    "SUPABASE_SECRET_KEY is missing",
+  ]);
   expect(problems(() => readConfig({ ...base, INVITE_REQUIRED: "1" }))).toEqual(["INVITE_CODE is missing"]);
   expect(problems(() => readConfig({ ...base, INVITE_REQUIRED: "1", INVITE_CODE: "short" }))).toEqual(["INVITE_CODE must have at least 8 characters"]);
   expect(problems(() => readConfig({ ...base, RING: "cron" }))).toEqual(["CRON_SECRET is missing"]);

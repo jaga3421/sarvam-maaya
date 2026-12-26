@@ -9,6 +9,11 @@ create function private.compact(j jsonb) returns jsonb
 language sql immutable parallel safe set search_path = ''
 as $$ select coalesce(jsonb_object_agg(key, value) filter (where value <> 'null'::jsonb), '{}'::jsonb) from jsonb_each(j) $$;
 
+-- Calls due before this stay in their table, but the app no longer sees them, so nothing may wait for them either.
+create function private.oldest_call(p_now timestamptz) returns timestamptz
+language sql immutable parallel safe set search_path = ''
+as $$ select p_now - interval '14 days' $$;
+
 -- Whole user document. SECURITY INVOKER: row-level security decides what comes back.
 -- `p_now` is only for tests with a fixed date.
 create function public.load_user_doc(p_user_id uuid, p_now timestamptz default now()) returns jsonb
@@ -49,7 +54,7 @@ as $$
         'interactionId', c.interaction_id, 'outcome', c.outcome, 'replacedBy', c.replaced_by,
         'mistakeId', c.mistake_id, 'coachLine', c.coach_line, 'events', c.events))
         order by c.seq)
-      from public.calls c where c.user_id = p_user_id and c.due_at >= p_now - interval '14 days'), '[]'::jsonb),
+      from public.calls c where c.user_id = p_user_id and c.due_at >= private.oldest_call(p_now)), '[]'::jsonb),
     'devices', coalesce((select jsonb_agg(private.compact(jsonb_build_object(
         'id', d.id, 'endpoint', d.endpoint, 'keys', d.keys, 'platform', d.platform,
         'createdAt', private.iso(d.created_at), 'lastOkAt', private.iso(d.last_ok_at), 'failures', d.failures,
@@ -60,6 +65,7 @@ as $$
 $$;
 
 -- Compare-and-set. p_expected = 0 creates the user. Returns the new version, or 0 when someone else got there first.
+-- A row that exists is written again in full, so no change can be lost. Only its ID and its place in the list stay.
 -- Every row is written with p_user_id, whatever the payload says, and a row owned by someone else is never touched.
 create function public.commit_user_doc(p_user_id uuid, p_expected bigint, p_changes jsonb) returns bigint
 language plpgsql security invoker set search_path = ''
@@ -68,10 +74,25 @@ declare
   v bigint;
   n integer;
   touched integer := 0;
+  endpoint_key bigint;
   expected integer := jsonb_array_length(coalesce(p_changes -> 'workouts', '[]'::jsonb))
                     + jsonb_array_length(coalesce(p_changes -> 'mistakes', '[]'::jsonb))
                     + jsonb_array_length(coalesce(p_changes -> 'calls', '[]'::jsonb));
 begin
+  -- Two people can save the same phones at once. Everybody waits in the same order, first for the phones and then for
+  -- the people, so that nobody waits in a circle.
+  for endpoint_key in
+    select distinct hashtextextended(x ->> 'endpoint', 0) as k
+    from jsonb_array_elements(coalesce(p_changes -> 'devices', '[]'::jsonb)) x order by k
+  loop
+    perform pg_advisory_xact_lock(endpoint_key);
+  end loop;
+  perform 1 from public.profiles p
+  where p.user_id = p_user_id or p.user_id in (
+    select d.user_id from public.push_devices d
+      join jsonb_array_elements(coalesce(p_changes -> 'devices', '[]'::jsonb)) x on d.endpoint = x ->> 'endpoint')
+  order by p.user_id for update;
+
   if p_expected = 0 then
     insert into public.profiles (user_id, kind, persona, version, profile, consents, rest_until, created_at)
     values (p_user_id, p_changes ->> 'kind', p_changes ->> 'persona', 1,
@@ -104,7 +125,7 @@ begin
   on conflict (id) do update set
     local_date = excluded.local_date, start_at = excluded.start_at, state = excluded.state, type = excluded.type,
     items = excluded.items, virtual_pt = excluded.virtual_pt, moved_from = excluded.moved_from, reason = excluded.reason,
-    log = excluded.log, done_at = excluded.done_at
+    log = excluded.log, created_at = excluded.created_at, done_at = excluded.done_at
   where t.user_id = p_user_id;
   get diagnostics n = row_count;
   touched := touched + n;
@@ -136,6 +157,7 @@ begin
     "latestWorkoutId" uuid)) with ordinality as x
   order by x.ordinality
   on conflict (id) do update set
+    exercise_id = excluded.exercise_id, fault = excluded.fault, first_seen_at = excluded.first_seen_at,
     state = excluded.state, last_seen_at = excluded.last_seen_at, times_raised = excluded.times_raised,
     baseline_rate = excluded.baseline_rate, latest_rate = excluded.latest_rate,
     opened_in_workout_id = excluded.opened_in_workout_id, latest_workout_id = excluded.latest_workout_id
@@ -157,6 +179,7 @@ begin
     "replacedBy" uuid, "mistakeId" uuid, "coachLine" jsonb)) with ordinality as x
   order by x.ordinality
   on conflict (id) do update set
+    workout_id = excluded.workout_id, kind = excluded.kind, attempt = excluded.attempt, origin = excluded.origin,
     due_at = excluded.due_at, state = excluded.state, engine = excluded.engine, ringing_at = excluded.ringing_at,
     answered_at = excluded.answered_at, connected_at = excluded.connected_at, ended_at = excluded.ended_at,
     ended_by = excluded.ended_by, end_reason = excluded.end_reason, token_hash = excluded.token_hash,
@@ -168,7 +191,12 @@ begin
   touched := touched + n;
   if touched <> expected then raise exception 'FOREIGN_ROW'; end if;
 
-  -- A push endpoint belongs to one phone. If that phone signs in as someone else, the row moves with it.
+  -- A push endpoint belongs to one phone. If that phone signs in as someone else, the row moves with it. That changes
+  -- the document of the person who had it, so their version rises too.
+  update public.profiles p set version = p.version + 1, updated_at = now()
+  where p.user_id <> p_user_id and p.user_id in (
+    select d.user_id from public.push_devices d
+      join jsonb_array_elements(coalesce(p_changes -> 'devices', '[]'::jsonb)) x on d.endpoint = x ->> 'endpoint');
   insert into public.push_devices (id, user_id, endpoint, keys, platform, created_at, last_ok_at, failures, last_status)
   select x.id, p_user_id, x.endpoint, x.keys, x.platform, x."createdAt", x."lastOkAt", coalesce(x.failures, 0),
          x."lastStatus"
@@ -188,14 +216,35 @@ end $$;
 
 -- Users with something for the minute timer to do. The rules themselves run in application code.
 create function public.due_users(p_now timestamptz, p_ring_timeout interval, p_call_timeout interval, p_limit integer)
-returns table (user_id uuid)
+returns uuid[]
 language sql stable security invoker set search_path = ''
 as $$
-  select c.user_id from public.calls c
-  where (c.state = 'scheduled' and c.due_at <= p_now)
-     or (c.state = 'ringing' and coalesce(c.ringing_at, c.due_at) <= p_now - p_ring_timeout)
-     or (c.state = 'in_call' and c.answered_at <= p_now - p_call_timeout)
-  group by c.user_id order by min(c.due_at) limit p_limit
+  select coalesce(array_agg(d.user_id order by d.since), '{}') from (
+    select c.user_id, min(c.due_at) as since from public.calls c
+    where c.due_at >= private.oldest_call(p_now)
+      and ((c.state = 'scheduled' and c.due_at <= p_now)
+        or (c.state = 'ringing' and coalesce(c.ringing_at, c.due_at) <= p_now - p_ring_timeout)
+        or (c.state = 'in_call' and c.answered_at <= p_now - p_call_timeout))
+    group by c.user_id order by min(c.due_at) limit p_limit
+  ) d
+$$;
+
+-- Tokens that are over go at the same time, so nothing else has to clean them up.
+create function public.link_token(p_token_hash text, p_user_id uuid, p_call_id uuid, p_seconds integer) returns void
+language sql security invoker set search_path = ''
+as $$
+  delete from public.call_tokens where user_id = p_user_id and expires_at <= now();
+  insert into public.call_tokens (token_hash, user_id, call_id, expires_at)
+  values (p_token_hash, p_user_id, p_call_id, now() + make_interval(secs => p_seconds))
+  on conflict (token_hash) do update set
+    user_id = excluded.user_id, call_id = excluded.call_id, expires_at = excluded.expires_at;
+$$;
+
+create function public.find_token(p_token_hash text) returns jsonb
+language sql stable security invoker set search_path = ''
+as $$
+  select jsonb_build_object('userId', user_id, 'callId', call_id) from public.call_tokens
+  where token_hash = p_token_hash and expires_at > now()
 $$;
 
 -- What `reserve_minutes` would say about a new call now. Takes nothing.
@@ -247,9 +296,15 @@ create function public.release_minutes(p_call_id uuid) returns void
 language sql security invoker set search_path = ''
 as $$ update public.voice_usage set live_until = '-infinity' where call_id = p_call_id $$;
 
+create function public.total_minutes() returns bigint
+language sql stable security invoker set search_path = ''
+as $$ select coalesce(sum(coalesce(settled_minutes, reserved_minutes)), 0) from public.voice_usage $$;
+
 revoke execute on all functions in schema public, private from public, anon, authenticated;
-grant execute on function private.iso(timestamptz), private.compact(jsonb), public.load_user_doc(uuid, timestamptz) to authenticated, service_role;
+grant execute on function private.iso(timestamptz), private.compact(jsonb), private.oldest_call(timestamptz),
+  public.load_user_doc(uuid, timestamptz) to authenticated, service_role;
 grant execute on function public.commit_user_doc(uuid, bigint, jsonb), public.due_users(timestamptz, interval, interval, integer),
   public.reserve_minutes(uuid, uuid, integer, date, timestamptz, integer, integer, integer, integer),
   public.check_minutes(uuid, integer, date, timestamptz, integer, integer, integer, integer),
-  public.settle_minutes(uuid, integer), public.release_minutes(uuid) to service_role;
+  public.settle_minutes(uuid, integer), public.release_minutes(uuid), public.total_minutes(),
+  public.link_token(text, uuid, uuid, integer), public.find_token(text) to service_role;
