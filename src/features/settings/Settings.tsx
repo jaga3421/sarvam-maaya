@@ -59,10 +59,15 @@ export function Settings({ owner }: { owner: string }) {
   const [page, setPage] = useState<PlanDraft | null>(null);
   const [hasReviewed, setReviewed] = useState(false);
 
+  /** Counts the saved answers about calls, so that a page read before one does not put the old answer back. */
+  const answers = useRef(0);
   const load = useCallback(async () => {
+    const before = answers.current;
     try {
       const [view, home] = await Promise.all([api.getProfile(), api.getHome()]);
-      setData({ view, home });
+      const isOlder = before !== answers.current;
+      setData((now) => now && isOlder
+        ? { view: { ...view, consents: now.view.consents }, home: { ...home, callsConsent: now.home.callsConsent } } : { view, home });
       setProblem(null);
     } catch (error) {
       if (error instanceof ApiError && error.code === "NOT_SIGNED_IN") return;   // the API client opens the sign-in page
@@ -137,13 +142,16 @@ export function Settings({ owner }: { owner: string }) {
     accept(saved.profile, saved.home);
     setNews({ place: "injuries", text: sayPlan(saved.home) });
   });
+  const showCalls = (consents: ProfileView["consents"]) => {
+    answers.current++;
+    setData((now) => now && { home: { ...now.home, callsConsent: consents.calls?.granted ?? false }, view: { ...now.view, consents } });
+  };
   const stopCalls = async () => {
     setStopping(true);
     setTrouble(null);
     setNews(null);
     try {
-      const { consents } = await api.setConsent({ kind: "calls", granted: false });
-      setData((now) => now && { home: { ...now.home, callsConsent: false }, view: { ...now.view, consents } });
+      showCalls((await api.setConsent({ kind: "calls", granted: false })).consents);
     } catch (error) {
       setTrouble({ place: "calls", problem: problemOf(error) });
     }
@@ -294,6 +302,7 @@ export function Settings({ owner }: { owner: string }) {
       <CallsConsent
         open={asking === "calls"}
         onClose={() => setAsking(null)}
+        onSaved={showCalls}
         onAnswer={(granted) => {
           setAsking(null);
           if (granted) void load();

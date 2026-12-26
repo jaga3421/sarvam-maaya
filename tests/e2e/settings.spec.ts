@@ -209,6 +209,22 @@ test("taking the calls back counts while something else is being saved, and stay
   await expect(consent).not.toBeChecked();
 });
 
+test("a saved yes to calls shows, also when the page cannot be read again, and can be taken back", async ({ page }) => {
+  await open(page);
+  let failed = 0;
+  await page.route(/\/api\/v1\/(profile|home)$/, (route) => { failed++; return route.abort(); });
+  const consent = page.getByRole("switch", { name: "The coach may call me" });
+  await consent.click();
+  await sheet(page).getByRole("button", { name: "Yes, call me" }).click();
+  await expect(sheet(page)).toBeHidden();
+  await expect.poll(() => failed).toBeGreaterThan(0);
+  await expect(consent).toBeChecked();
+  expect(await homeOf(page)).toMatchObject({ callsConsent: true });
+  await consent.click();
+  await expect(consent).not.toBeChecked();
+  expect(await homeOf(page)).toMatchObject({ callsConsent: false });
+});
+
 test("a switch that could not be saved stays where it was and says so", async ({ page }) => {
   await open(page, { calls: true });
   await page.route("**/consents", (route) => route.abort());
