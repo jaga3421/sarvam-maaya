@@ -194,6 +194,28 @@ test("a late done does nothing to the next view, and other words do nothing", as
   await expect(button(page, "Set 2 done")).toBeVisible();
 });
 
+test("a third piece waits for its turn, and stop in it still acts", async ({ page }) => {
+  await open(page);
+  await toggle(page).check();
+  await expect.poll(() => isOn(page)).toBe(1);
+  let [answer, asked] = [() => {}, 0];
+  const gate = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/command", async (route) => {
+    const mine = ++asked;
+    if (mine <= 2) await gate;
+    await route.fulfill({ json: { command: mine === 3 ? "stop" : null } });
+  });
+  for (let i = 0; i < 3; i++) {
+    await page.waitForTimeout(1_300);
+    await hands(page, (it) => it.speak());
+  }
+  await page.waitForTimeout(1_300);
+  expect(asked).toBe(2);
+  answer();
+  await expect(heading(page, "How did it go?")).toBeVisible();
+  expect(asked).toBe(3);
+});
+
 test("over the limit of the day it turns itself off and says so", async ({ page }) => {
   await open(page);
   await toggle(page).check();

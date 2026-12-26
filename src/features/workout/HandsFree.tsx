@@ -13,7 +13,7 @@ export function HandsFree({ handsFree: { isOn, isListening, text, turn }, isShor
       <p role="status">{text || (isListening ? "Listening." : isOn ? "Starting the microphone…" : "")}</p>
       {!isShort && (
         <>
-          <p>Say “done”, “next”, “rest more”, “how many left”, “stop” or “it hurts”, in English.</p>
+          <p>The commands are in English: “done”, “next”, “rest more”, “how many left”, “stop”, “it hurts”. You can also say in Tamil or Hindi that something hurts.</p>
           <p className={styles.soft}>{HANDS_FREE_TEXT}</p>
         </>
       )}

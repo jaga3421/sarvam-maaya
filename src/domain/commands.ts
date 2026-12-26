@@ -1,3 +1,5 @@
+import { painWords } from './pain-words';
+
 // The few words that work in a workout while the phone lies on the floor. Whatever else was said is dropped.
 
 export const COMMANDS = ['done', 'next', 'rest_more', 'left', 'stop', 'hurts'] as const;
@@ -11,18 +13,31 @@ const PHRASES: Record<Command, [string, ...string[]]> = {
   stop: ['stop'],
   hurts: ['it hurts', 'that hurts', 'this hurts', 'something hurts', 'it is hurting', 'its hurting'],
 };
-/** Helps the speech service to expect these words. */
-export const KEYTERMS: string[] = COMMANDS.map((command) => PHRASES[command][0]);
+/**
+ * Helps the speech service to expect these words. It writes everything in Latin letters, and without the Tamil and the
+ * Hindi word here it once wrote "malikkuthu" for "valikkudhu", which no list knows.
+ */
+export const KEYTERMS: string[] = [...COMMANDS.map((command) => PHRASES[command][0]), 'hurts', 'pain', 'valikkudhu', 'dard'];
+
+/** What somebody cries out, which nobody writes in a note. */
+const CRY = /(?<!\p{L})(?:ouch|ow+)(?!\p{L})/u;
+/** Only when it is all that was said. "It does not hurt there, but here" still asks. */
+const DENIAL = /^(?:no |(?:it|that|this) (?:does not|doesnt|did not|didnt|never) |nothing )(?:pain|hurts?)(?: (?:at all|any ?more|now))?$/;
 
 /** People say these again and again until something happens. */
 const URGENT: readonly Command[] = ['stop', 'hurts'];
 
-/** The command, only when it is all that was said: "I am not done" and "do not stop" are none. */
+/**
+ * The command, only when it is all that was said: "I am not done" and "do not stop" are none. Pain is different. Any
+ * word for it counts, in every language of the pain list: a needless question does no harm, and a missed report can.
+ */
 export function commandIn(transcript: string): Command | null {
   const said = transcript.normalize('NFC').toLowerCase().replace(/['\u2018\u2019]/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
   const isOnly = (phrase: string, command: Command) =>
     said === phrase || (URGENT.includes(command) && new RegExp(`^${phrase}(?: ${phrase})+$`).test(said));
-  return COMMANDS.find((command) => PHRASES[command].some((phrase) => isOnly(phrase, command))) ?? null;
+  const exact = COMMANDS.find((command) => PHRASES[command].some((phrase) => isOnly(phrase, command)));
+  if (exact) return exact;
+  return !DENIAL.test(said) && (CRY.test(said) || painWords(transcript)) ? 'hurts' : null;
 }
 
 /** A piece of speech: 16-bit sound with one channel, which is what the speech service reads best. */

@@ -9,7 +9,7 @@ import { countToday } from "./daily";
 import { change, type Deps } from "./deps";
 
 /** A workout needs about 40. The rest is for a noisy room, where other sounds are sent too. [TUNE] */
-const PIECES_A_DAY = { person: 300, app: 3_000 };
+const PIECES_A_DAY = { person: 200, app: 1_500 };
 
 export type CommandDeps = Deps & { hearing: Hearing; rate: RateStore; countForAddress: () => Promise<unknown> };
 

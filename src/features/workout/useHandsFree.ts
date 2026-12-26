@@ -19,6 +19,9 @@ const TROUBLE = {
   today: "That was all for hands-free today. Use the buttons.",
 };
 
+/** Speech, and what was on the screen when it began. */
+interface Piece { sound: Blob; saidIn: string }
+
 interface Options {
   workoutId: Id;
   /** Something else has the screen, such as a sheet. The microphone is off until it is gone. */
@@ -50,6 +53,8 @@ export function useHandsFree({ workoutId, isBlocked, view, onCommand }: Options)
   const asking = useRef<AbortController | null>(null);
   const atOnce = useRef(0);
   const failures = useRef(0);
+  /** One more piece, for when two are on their way. It may be the "stop". */
+  const waiting = useRef<Piece | null>(null);
 
   const turnOff = (why: keyof typeof TROUBLE) => {
     setOn(false);
@@ -81,6 +86,7 @@ export function useHandsFree({ workoutId, isBlocked, view, onCommand }: Options)
     const mine = (asking.current = new AbortController());
     return () => {
       mine.abort();
+      waiting.current = null;
       setAnswer(null);
     };
   }, [isActive]);
@@ -91,10 +97,9 @@ export function useHandsFree({ workoutId, isBlocked, view, onCommand }: Options)
     setText(reply);
     if (isSpoken) setAnswer(reply);
   });
-  const send = useEffectEvent(async (sound: Blob, saidIn: string) => {
+  const ask = useEffectEvent(async ({ sound, saidIn }: Piece) => {
     const signal = asking.current?.signal;
-    if (!signal || signal.aborted || atOnce.current >= MOST_AT_ONCE) return;
-    atOnce.current++;
+    if (!signal || signal.aborted) return;
     try {
       const { command } = await api.sendPiece(workoutId, sound, signal);
       failures.current = 0;
@@ -103,9 +108,20 @@ export function useHandsFree({ workoutId, isBlocked, view, onCommand }: Options)
       if (signal.aborted) return;
       if (error instanceof ApiError && error.code === "RATE_LIMITED") turnOff("today");
       else if (++failures.current >= MOST_FAILURES) turnOff("service");
-    } finally {
-      atOnce.current--;
     }
+  });
+  const send = useEffectEvent(async (piece: Piece) => {
+    if (atOnce.current >= MOST_AT_ONCE) {
+      waiting.current ??= piece;
+      return;
+    }
+    atOnce.current++;
+    for (let next: Piece | null = piece; next; ) {
+      await ask(next);
+      next = waiting.current;
+      waiting.current = null;
+    }
+    atOnce.current--;
   });
   const viewNow = useEffectEvent(() => view);
   const fail = useEffectEvent((error: unknown) => turnOff(error instanceof DOMException && ["NotAllowedError", "NotFoundError"].includes(error.name) ? "refused" : "broken"));
@@ -113,7 +129,7 @@ export function useHandsFree({ workoutId, isBlocked, view, onCommand }: Options)
   useEffect(() => {
     if (!isActive || !isQuiet) return;
     const stop = new AbortController();
-    void listenForPieces(stop.signal, () => viewNow(), (sound, saidIn) => void send(sound, saidIn), () => setListening(true))
+    void listenForPieces(stop.signal, () => viewNow(), (sound, saidIn) => void send({ sound, saidIn }), () => setListening(true))
       .catch((error: unknown) => !stop.signal.aborted && fail(error));
     return () => {
       stop.abort();

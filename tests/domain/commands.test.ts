@@ -9,11 +9,18 @@ describe('a command', () => {
 
   it.each([
     '', '...', 'Not done.', 'I am not done.', 'Do not stop.', 'Don\u2019t stop', 'Nonstop', 'Unstoppable', 'Next time', 'What is next?', 'Well done',
-    'Done done', 'Next, next', 'It never hurts', 'It hurts so good', 'Rest', 'Stop it', 'Done. Stop.', 'stopstop', 'One more',
+    'Done done', 'Next, next', 'It does not hurt.', 'It doesn\u2019t hurt anymore', 'No pain.', 'Nothing hurts', 'Now', 'How', 'Slow down', 'Rest', 'Stop it', 'Done. Stop.', 'stopstop', 'One more',
   ])('is not in "%s"', (said) => expect(commandIn(said)).toBeNull());
 
+  it.each([
+    'My knee hurts', 'Ouch, my back!', 'Ow!', 'My chest hurts', 'Stop, it hurts', 'It does not hurt there, it hurts here', 'I feel dizzy',
+    // As the speech service wrote them on 26 December, and in their own script.
+    'Mutti valikkudhu.', 'Valikkudhu.', 'Ghutne mein dard hai.', 'Dard ho raha hai.', 'முட்டி வலிக்குது.', 'घुटने में दर्द है।',
+  ])('for pain is found anywhere, as in "%s"', (said) => expect(commandIn(said)).toBe('hurts'));
+
   it('is told to the speech service in at most 50 short terms', () => {
-    expect(KEYTERMS.map(commandIn)).toEqual(['done', 'next', 'rest_more', 'left', 'stop', 'hurts']);
+    expect(KEYTERMS.map(commandIn)).toEqual(['done', 'next', 'rest_more', 'left', 'stop', 'hurts', 'hurts', 'hurts', 'hurts', 'hurts']);
+    expect(KEYTERMS.every((term) => term.length <= 64)).toBe(true);
   });
 });
 

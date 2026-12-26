@@ -8,10 +8,11 @@ import { GET as workout } from "@/app/api/v1/workouts/[id]/route";
 import type { HomeView } from "@/contracts/calls";
 import { PIECE_BYTES } from "@/contracts/commands";
 import type { ErrorBody } from "@/contracts/errors";
-import { toWav } from "@/domain/commands";
+import { KEYTERMS, toWav } from "@/domain/commands";
 import { seal } from "@/server/cookies";
 import { inviteMark } from "@/server/invite";
 import { getStores } from "@/server/container";
+import { inToday } from "@/services/daily";
 import { getActor } from "@/server/session";
 import { lines, ORIGIN, post, setUpServer } from "./setup";
 
@@ -45,7 +46,7 @@ it("gives the command alone, and neither saves nor logs the words", async () => 
   const hear = vi.spyOn(fakeHearing, "hear").mockResolvedValueOnce("Done.").mockResolvedValueOnce("My secret plan is done");
   expect(await (await say(id, cookie)).json()).toEqual({ command: "done" });
   expect(await (await say(id, cookie)).json()).toEqual({ command: null });
-  expect(hear.mock.calls[0]).toEqual([PIECE, ["done", "next", "rest more", "how many left", "stop", "it hurts"]]);
+  expect(hear.mock.calls[0]).toEqual([PIECE, KEYTERMS]);
   expect(await view()).toEqual(before);
   expect(JSON.stringify(lines())).not.toMatch(/secret|done/i);
 });
@@ -62,10 +63,10 @@ it("hears nobody outside, no closed workout, and nothing but a short piece", asy
   expect(hear).not.toHaveBeenCalled();
 });
 
-it("stops one person after 300 pieces a day, before the address and the app are counted", async () => {
+it("stops one person after 200 pieces a day, before the address and the app are counted", async () => {
   const [one, two] = [await person(), await person()];
   const { rate } = getStores();
-  for (let i = 0; i < 300; i++) await rate.hit("command", one.userId, 86_400);
+  for (let i = 0; i < 200; i++) await rate.hit("command", inToday(one.userId), 86_400);
   const hit = vi.spyOn(rate, "hit");
   expect(await errorOf(await say(one.id, one.cookie))).toMatchObject({ code: "RATE_LIMITED", message: expect.stringContaining("tomorrow") });
   expect(hit.mock.calls.map(([name]) => name)).toEqual(["command"]);
