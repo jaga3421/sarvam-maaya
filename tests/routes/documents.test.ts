@@ -156,7 +156,7 @@ it("stops one person after 5 pages a day, and not the others", async () => {
   await allow(two);
   for (let i = 0; i < 5; i++) await ticketOf(one);
   const response = await upload(one);
-  expect(await response.json()).toMatchObject({ error: { code: "RATE_LIMITED", message: "You can read more pages tomorrow. You can type it now." } });
+  expect(await response.json()).toMatchObject({ error: { code: "RATE_LIMITED", message: "You can read more pages tomorrow." } });
   await ticketOf(two);
 });
 

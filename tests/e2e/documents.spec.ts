@@ -185,6 +185,16 @@ test("a photo that this browser cannot open, a page with nothing on it, Stop, an
   expect(asked).toBeLessThanOrEqual(before + 1);
 });
 
+test("a plan has its own button, and nothing there offers to type it", async ({ page }) => {
+  await open(page);
+  await page.getByLabel("My plan", { exact: true }).check();
+  const plan = page.getByRole("region", { name: "Read my plan from a photo" });
+  await plan.getByRole("button", { name: "Read my plan from a photo" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Not now" }).click();
+  await choose(page, { name: "IMG_2.HEIC", mimeType: "image/heic", buffer: Buffer.from("no picture") });
+  await expect(plan.getByRole("status")).toHaveText("We cannot open this photo. Take a new one.");
+});
+
 test("works with the keyboard alone, and fits small screens and large text", async ({ page }) => {
   await open(page);
   await button(page, "Fill in from a photo").focus();

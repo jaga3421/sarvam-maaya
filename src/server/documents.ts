@@ -18,8 +18,8 @@ type User = Actor & { kind: "user" };
 export const DOCUMENT_MESSAGES: Partial<Record<ErrorCode, string>> = {
   CONSENT_NEEDED: "Allow reading from photos first.",
   UNSUPPORTED_MEDIA: "We cannot open this file.",
-  RATE_LIMITED: "You can read more pages tomorrow. You can type it now.",
-  UPSTREAM: "We could not read the page. Try again, or type it.",
+  RATE_LIMITED: "You can read more pages tomorrow.",
+  UPSTREAM: "We could not read the page. Try again.",
 };
 
 function getDocumentDeps(request: Request): DocumentDeps {

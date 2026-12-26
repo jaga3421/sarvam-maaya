@@ -14,18 +14,22 @@ import { type Outcome, readPage } from "./read";
 
 type Step = "ready" | "opening" | "preview" | "reading";
 
+/** Settings has both. */
+const NAME: Record<DocumentKind, string> = { measurements: "Fill in from a photo", plan: "Read my plan from a photo" };
 const EMPTY: Record<DocumentKind, string> = {
   measurements: "We could not find height, weight or waist on this page.",
   plan: "We could not find any exercises on this page.",
 };
+/** A plan cannot be typed, so there the sentence ends earlier. */
+const say = (kind: DocumentKind, text: string): string => `${text}${kind === "measurements" ? ", or type it" : ""}.`;
 const UNOPENED = {
-  unopened: "We cannot open this photo. Take a new one, or type it.",
-  tooBig: "This file is too big. Choose one of up to 4 MB, or type it.",
+  unopened: "We cannot open this photo. Take a new one",
+  tooBig: "This file is too big. Choose one of up to 4 MB",
 };
 const NOTHING: Record<Exclude<(Outcome & { state: "nothing" })["problem"], "empty">, string> = {
-  unreadable: "We could not read this page. Take a clearer photo, or type it.",
-  too_long: "This file has more than 3 pages. Choose a shorter one, or type it.",
-  late: "This takes too long. Try again, or type it.",
+  unreadable: "We could not read this page. Take a clearer photo",
+  too_long: "This file has more than 3 pages. Choose a shorter one",
+  late: "This takes too long. Try again",
 };
 
 interface Props {
@@ -52,6 +56,11 @@ export function FromPhoto({ kind, onDraft }: Props) {
   const consent = useRef<Promise<unknown> | null>(null);
   const work = useRef<AbortController | null>(null);
   const shown = useRef<Step>("ready");
+  /** The newest one, because somebody can type while the page is being read. */
+  const give = useRef(onDraft);
+  useEffect(() => {
+    give.current = onDraft;
+  });
 
   // Known before the first tap, because a browser opens the file chooser only straight after one. Until then we ask.
   useEffect(() => {
@@ -106,7 +115,7 @@ export function FromPhoto({ kind, onDraft }: Props) {
     const prepared = await prepare(file);
     if (signal.aborted) return;
     if ("problem" in prepared) {
-      setMessage(UNOPENED[prepared.problem]);
+      setMessage(say(kind, UNOPENED[prepared.problem]));
       return setStep("ready");
     }
     const { page } = prepared;
@@ -127,8 +136,8 @@ export function FromPhoto({ kind, onDraft }: Props) {
       if (signal.aborted) return;
       if (outcome.state === "done") {
         setMessage(["Done. Please check what we filled in.", ...draftNotes(outcome.draft)].join(" "));
-        onDraft(outcome.draft);
-      } else setMessage(outcome.problem === "empty" ? EMPTY[kind] : NOTHING[outcome.problem]);
+        give.current(outcome.draft);
+      } else setMessage(outcome.problem === "empty" ? EMPTY[kind] : say(kind, NOTHING[outcome.problem]));
     } catch (error) {
       if (signal.aborted) return;
       // Without a saved consent the next tap asks again.
@@ -141,7 +150,7 @@ export function FromPhoto({ kind, onDraft }: Props) {
   };
 
   return (
-    <section ref={part} tabIndex={-1} className={styles.photo} aria-label="Fill in from a photo">
+    <section ref={part} tabIndex={-1} className={styles.photo} aria-label={NAME[kind]}>
       <input ref={picker} type="file" hidden accept="image/*,application/pdf" aria-label="Photo or PDF" onChange={(event) => void open(event)} />
       {step === "preview" && chosen && (
         <>
@@ -155,7 +164,7 @@ export function FromPhoto({ kind, onDraft }: Props) {
       )}
       <p role="status">{step === "reading" ? "Reading your page. This can take up to a minute." : step === "opening" ? "Opening your photo…" : message}</p>
       {step === "reading" && <Button tone="plain" busy={!isSettled} onClick={stop}>Stop</Button>}
-      {(step === "ready" || step === "opening") && <Button tone="plain" busy={step === "opening"} onClick={start}>Fill in from a photo</Button>}
+      {(step === "ready" || step === "opening") && <Button tone="plain" busy={step === "opening"} onClick={start}>{NAME[kind]}</Button>}
       <PhotoConsent kind={kind} open={isAsking} onClose={() => setAsking(false)} onAgree={agree} />
     </section>
   );

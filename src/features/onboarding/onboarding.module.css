@@ -9,6 +9,12 @@
 .track .reached { background: var(--sun); }
 .waiting { display: grid; gap: 1rem; padding-top: 1rem; }
 .soft { color: var(--ink-soft); }
+.numbers { display: grid; gap: 1.5rem; }
+.numbers:focus { outline: none; }
+.numbers > * { min-width: 0; }
+.read { font-style: normal; font-weight: 600; }
+.instead { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; }
+.instead p { min-width: 0; }
 .zone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
 .zone p { min-width: 0; overflow-wrap: anywhere; }
 .other { display: grid; justify-items: start; gap: 0.75rem; }

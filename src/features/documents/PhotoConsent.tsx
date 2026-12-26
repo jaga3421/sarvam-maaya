@@ -27,7 +27,7 @@ export function PhotoConsent({ kind, open, onClose, onAgree }: Props) {
       </div>
       <div className={styles.words}>
         <Button onClick={onAgree}>Choose a photo</Button>
-        <Button tone="plain" onClick={onClose}>I will type it</Button>
+        <Button tone="plain" onClick={onClose}>{kind === "plan" ? "Not now" : "I will type it"}</Button>
       </div>
     </Sheet>
   );

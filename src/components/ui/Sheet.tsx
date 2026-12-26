@@ -70,6 +70,8 @@ export function Sheet({ open, title, onClose, keepHistory = false, children }: P
       className={styles.sheet}
       aria-labelledby={`${id}-title`}
       onCancel={(event) => {
+        // A file chooser inside that is closed without a file says the same.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         tryToClose();
       }}

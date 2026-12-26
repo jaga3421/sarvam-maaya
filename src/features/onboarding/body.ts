@@ -1,0 +1,55 @@
+import type { StepperValue } from "@/components/ui/Stepper";
+import type { MeasurementsDraft, Read } from "@/contracts/documents";
+import type { LocalDate } from "@/domain/types";
+
+// The numbers of the body on a form, when a photo can fill them in too. What somebody typed is never replaced without
+// a tap. The numbers that a form starts with do not count as typed.
+
+export const NUMBERS = ["heightCm", "weightKg", "waistCm"] as const;
+export type BodyField = (typeof NUMBERS)[number] | "measuredOn";
+type Value = StepperValue;
+
+export interface Body {
+  heightCm: Value; weightKg: Value; waistCm: Value;
+  /** The day of the numbers. Null means today, and that the form does not ask. Empty means that it has to be chosen. */
+  measuredOn: LocalDate | "" | null;
+  typed: BodyField[];
+  /** What the photo says, for the marks beside the fields. */
+  fromPhoto: Partial<Record<BodyField, Read<number | LocalDate>>>;
+}
+
+export const NOT_READ: Pick<Body, "measuredOn" | "typed" | "fromPhoto"> = { measuredOn: null, typed: [], fromPhoto: {} };
+
+const without = ({ fromPhoto }: Body, field: BodyField): Body["fromPhoto"] =>
+  Object.fromEntries(Object.entries(fromPhoto).filter(([name]) => name !== field));
+
+/** Somebody changed a field. What the photo said about it no longer matters. */
+export const typeIn = (body: Body, field: BodyField, value: Value): Partial<Body> =>
+  ({ [field]: value, typed: [...body.typed.filter((name) => name !== field), field], fromPhoto: without(body, field) });
+
+/** Fills in what a photo says, except where somebody typed. */
+export function fillIn(body: Body, read: MeasurementsDraft, today: LocalDate): Partial<Body> {
+  const said: Body["fromPhoto"] = Object.fromEntries(NUMBERS.flatMap((field) => (read[field] ? [[field, read[field]]] : [])));
+  const fromPhoto = { ...without(body, "measuredOn"), ...said, ...(read.date && { measuredOn: read.date }) };
+  const isFree = (field: BodyField) => !body.typed.includes(field);
+  return {
+    fromPhoto,
+    ...Object.fromEntries(Object.entries(said).filter(([field]) => isFree(field as BodyField)).map(([field, { value }]) => [field, value])),
+    // A date that is there but could not be read is asked for. Without one it is today.
+    ...(isFree("measuredOn") && { measuredOn: read.date?.value ?? (read.unused.includes("date") ? "" : today) }),
+  };
+}
+
+/** The tap on "Use it". */
+export function takeFromPhoto(body: Body, field: BodyField): Partial<Body> {
+  const said = body.fromPhoto[field];
+  return said ? { [field]: said.value, typed: body.typed.filter((name) => name !== field) } : {};
+}
+
+/** The mark beside a field, or what the photo says instead of the typed value, or neither. */
+export function noteOf(body: Body, field: BodyField): { mark: string } | { instead: number | LocalDate } | null {
+  const said = body.fromPhoto[field];
+  if (!said) return null;
+  if (body.typed.includes(field)) return said.value === body[field] ? null : { instead: said.value };
+  return { mark: said.check ? "From your photo. Is this right?" : "From your photo" };
+}
