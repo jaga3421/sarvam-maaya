@@ -93,7 +93,8 @@ it("stops one address after 300 a day, whoever asks there, and no other address"
   for (let i = 0; i < 300; i++) expect((await ask(people[Math.floor(i / 40)]!)).status).toBe(200);
   const late = people[8]!;
   const response = await ask(late);
-  expect([response.status, await code(response)]).toEqual([429, "RATE_LIMITED"]);
+  expect(response.status).toBe(429);
+  expect(((await response.json()) as ErrorBody).error).toMatchObject({ code: "RATE_LIMITED", message: expect.stringContaining("tomorrow") });
   expect(sarvam).toHaveBeenCalledTimes(300);
   expect((await ask(late, { address: "203.0.113.2" })).status).toBe(200);
 });

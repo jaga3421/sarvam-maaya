@@ -7,10 +7,10 @@ import type { CoachLine, Id } from "@/domain/types";
 import type { LanguageModel } from "@/ports/language-model";
 import type { RateStore } from "@/ports/rate";
 import type { Actor } from "@/ports/store";
+import { countToday } from "./daily";
 import { change, type Deps } from "./deps";
 import { needProfile } from "./views";
 
-const DAY_SECONDS = 86_400;
 /** [TUNE] */
 const LINES_A_DAY = { person: 40, app: 2_000 };
 const READINGS_A_DAY = { person: 40, app: 1_000 };
@@ -64,9 +64,15 @@ export async function prepareLine(deps: LanguageDeps, userId: Id, callId: Id): P
   if (!wanted?.made) return { ready: false };
   const { facts, style, key } = wanted.made;
   if (wanted.old?.madeFrom === key) return { ready: true };
-  if ((await deps.rate.hit("coach-line", userId, DAY_SECONDS)) > LINES_A_DAY.person) return { ready: false };
-  await deps.countForAddress();
-  if ((await deps.rate.hit("coach-lines", "app", DAY_SECONDS)) > LINES_A_DAY.app) return { ready: false };
+  try {
+    // Each throws over its limit. The person comes first, so that one of them cannot use up a shared address.
+    await countToday(deps.rate, "coach-line", userId, LINES_A_DAY.person);
+    await deps.countForAddress();
+    await countToday(deps.rate, "coach-lines", "app", LINES_A_DAY.app);
+  } catch {
+    // The coach says the fixed words.
+    return { ready: false };
+  }
   const line = await writeLines(deps.model, facts, style);
   return { ready: line !== null && await change(deps, actor, (doc, ctx) => keepLine(doc, ctx, callId, line)) };
 }
@@ -83,8 +89,8 @@ export async function rereadNote(
     assertDayHasCome(doc, workout, now);
     return { doc, result: workout.items.map(({ exerciseId }) => exerciseId) };
   });
-  if ((await deps.rate.hit("reading", actor.userId, DAY_SECONDS)) > READINGS_A_DAY.person) throw new DomainError("RATE_LIMITED");
+  await countToday(deps.rate, "reading", actor.userId, READINGS_A_DAY.person);
   await deps.countForAddress();
-  if ((await deps.rate.hit("readings", "app", DAY_SECONDS)) > READINGS_A_DAY.app) throw new DomainError("RATE_LIMITED");
+  await countToday(deps.rate, "readings", "app", READINGS_A_DAY.app);
   return readAgain(deps.model, note, today);
 }

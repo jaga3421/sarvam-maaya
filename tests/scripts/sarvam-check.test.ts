@@ -56,7 +56,7 @@ it("Dictate fails when the words are not the ones that were said", async () => {
 it("without a key nothing is asked, and that is no success", async () => {
   const { code, text, mock } = await run({}, good);
   expect([code, mock.mock.calls.length]).toEqual([1, 0]);
-  expect(text).toContain("0 passed, 0 failed, 5 not set up");
+  expect(text).toContain("0 passed, 0 failed, 6 not set up");
 });
 
 it("a wrong key and a lost connection fail with the reason", async () => {

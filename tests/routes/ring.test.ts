@@ -76,11 +76,12 @@ it("lets a person ask for 40 calls a day, counts no refusal, and still rings the
   expect((await call(ask, cookie, { kind: "pre_workout", delaySeconds: 120 })).status).toBe(202);
   const refused = await call(ask, cookie, { kind: "pre_workout", delaySeconds: 0 });
   expect([refused.status, refused.body.error.message]).toEqual([429, "Too many tries. Try again tomorrow."]);
-  expect(later).toHaveLength(1);
+  // The ring and the line of the coach.
+  expect(later).toHaveLength(2);
 
   const { id } = (await call(home, cookie)).body.next;
   const { postCallId } = (await call(log, cookie, { entries: [{ exerciseId: "push_up", variant: "knee", sets: [{ reps: 10 }] }], source: "typed" }, { id })).body;
-  const work = later[1]!();
+  const work = later[2]!();
   await vi.advanceTimersByTimeAsync(10_000);
   await work;
   expect((await call(active, cookie)).body.call).toMatchObject({ id: postCallId, state: "ringing" });

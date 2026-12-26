@@ -45,6 +45,21 @@ const newCall = async () => (await createCall(deps, actor, { kind: "pre_workout"
 const lineOf = async (id: string) => (await deps.store.read(actor))!.calls.find((call: Call) => call.id === id)!.coachLine;
 
 describe("the line of the coach", () => {
+  it("is left out over any limit, and the person is counted before the address and the app", async () => {
+    const counted: string[] = [];
+    const hit = deps.rate.hit.bind(deps.rate);
+    vi.spyOn(deps.rate, "hit").mockImplementation((name, who, seconds) => {
+      counted.push(name);
+      return hit(name, who, seconds);
+    });
+    deps.countForAddress = async () => {
+      counted.push("address");
+      throw new DomainError("RATE_LIMITED", { window: "day" });
+    };
+    expect(await prepareLine(deps, actor.userId, await newCall())).toEqual({ ready: false });
+    expect(counted).toEqual(["coach-line", "address"]);
+    expect(asked).toEqual([]);
+  });
   it("is kept with the call, and written once", async () => {
     const id = await newCall();
     expect(await prepareLine(deps, actor.userId, id)).toEqual({ ready: true });
