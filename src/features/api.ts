@@ -2,6 +2,7 @@ import type {
   AnswerRequest, CallCard, CallCreated, CallStatus, CallTicket, ConnectedRequest, CreateCall, FinishRequest,
   FinishSaved, HomeView, Line, LiveView, RespondRequest, RespondSaved, WorkoutView,
 } from "@/contracts/calls";
+import type { DocumentKind, DocumentTest } from "@/contracts/documents";
 import type { DictateTest, LogDraft } from "@/contracts/logs";
 import type { PainNoteReply } from "@/contracts/notes";
 import type { ConsentRequest, ConsentSaved, ProfileInput, ProfileSaved, ProfileView } from "@/contracts/profile";
@@ -21,6 +22,9 @@ const SPEECH_LIMIT_MS = 12_000;
 const NOTE_LIMIT_MS = 25_000;
 /** Somebody waits for this with a finished log. */
 const PAIN_NOTE_LIMIT_MS = 2_000;
+
+/** The test page waits for the whole reading in one request. */
+const TEST_PAGE_LIMIT_MS = 65_000;
 
 const call = (id: Id, part = "") => `/calls/${encodeURIComponent(id)}${part}`;
 const workout = (id: Id, part = "") => `/workouts/${encodeURIComponent(id)}${part}`;
@@ -47,6 +51,8 @@ export const api = {
     request<PainNoteReply>("POST", "/notes/pain", { note: note.slice(0, 2_000) }, { limitMs: PAIN_NOTE_LIMIT_MS }).then(({ ask }) => ask, () => false),
   testNote: (id: Id, recording: Blob, signal: AbortSignal) =>
     request<DictateTest>("POST", `/lab/dictate?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
+  testPage: (kind: DocumentKind, file: Blob, signal: AbortSignal) =>
+    request<DocumentTest>("POST", `/lab/document?kind=${kind}`, file, { limitMs: TEST_PAGE_LIMIT_MS, signal }),
   createCall: (body: CreateCall) => request<CallCreated>("POST", "/calls", body),
   getActiveCall: () => request<{ call: CallCard | null }>("GET", "/calls/active"),
   getCall: (id: Id) => request<CallStatus>("GET", call(id)),

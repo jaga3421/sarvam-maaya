@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { sarvamDictate } from "@/adapters/sarvam/dictate";
+import { sarvamDocuments } from "@/adapters/sarvam/documents";
 import { sarvamPainSense } from "@/adapters/sarvam/pain-sense";
 import { sarvamSpeech } from "@/adapters/sarvam/speech";
 import { sarvamVoiceLinks } from "@/adapters/sarvam/voice-link";
@@ -53,6 +54,37 @@ async function hears(key: string, audio: Uint8Array): Promise<boolean> {
   return /squat/i.test(transcript) && !!output?.text;
 }
 
+/** One page with one line of text, as the smallest PDF that has it. */
+export function makePdf(line: string): Uint8Array<ArrayBuffer> {
+  const text = `BT /F1 32 Tf 60 700 Td (${line}) Tj ET`;
+  const parts = [
+    "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let file = "%PDF-1.4\n";
+  const places = parts.map((part, i) => {
+    const place = file.length;
+    file += `${i + 1} 0 obj\n${part}\nendobj\n`;
+    return `${String(place).padStart(10, "0")} 00000 n \n`;
+  });
+  const table = file.length;
+  file += `xref\n0 6\n0000000000 65535 f \n${places.join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`;
+  return new TextEncoder().encode(file);
+}
+
+/** An invented page, sent and then asked for until it is read, as the app does. */
+async function reads(key: string): Promise<boolean> {
+  const reader = sarvamDocuments(key);
+  const { jobId } = await reader.start({ bytes: makePdf("Height 168 cm"), type: "application/pdf" }, "measurements", "en-IN");
+  for (let i = 0; i < 30; i++) {
+    const job = await reader.read(jobId);
+    if (job.state !== "reading") return job.state === "done" && /168/.test(JSON.stringify(job.result));
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  return false;
+}
+
 /** Our pages may connect to this host alone, so a link to another one would fail in the browser. See src/server/policy.ts. */
 const isAllowed = (link: string) => /^wss:$/.test(new URL(link).protocol) && new URL(link).hostname.endsWith(".sarvam.ai");
 
@@ -63,6 +95,7 @@ export function casesFor(env: Env): Case[] {
   return [
     { product: "Text to Speech", run: key ? async () => (await speak()).length > 1_000 : null },
     { product: "Dictate", ...(key ? { prepare: speak, run: (sound: unknown) => hears(key, sound as Uint8Array) } : { run: null }) },
+    { product: "Document AI", run: key ? () => reads(key) : null },
     { product: "Voice agent link", run: voice?.apiKey ? async () => isAllowed((await sarvamVoiceLinks(voice.apiKey!).open(voice)).url) : null },
     { product: "Prism (pain)", run: key ? async () => (await sarvamPainSense(key).likely("Something pulled behind my leg and I had to sit down")) > 0.5 : null },
   ];

@@ -15,13 +15,16 @@ async function run(env: Record<string, string>, answer: (address: string) => Res
 const good = (address: string) =>
   address.includes("text-to-speech") ? Response.json({ audios: [Buffer.alloc(3_000, 7).toString("base64")] })
     : address.includes("dictate") ? Response.json({ transcript: "secret ten squats", text: "x", output: { text: "{}" } })
+    : address.endsWith("/job/extract") ? Response.json({ job_id: "secret-job" }, { status: 201 })
+    : address.endsWith("/status") ? Response.json({ status: "completed", usage: { pages_total: 1 } })
+    : address.endsWith("/results") ? Response.json({ result: { height: "168 cm" }, annotations: {}, documents: [{ source_file: { url: "https://files.test/secret" } }] })
     : address.includes("systemone") ? Response.json({ answers: { pain: { type: "noul", noul: 0.93 } } })
       : Response.json({ url: "wss://voice.sarvam.ai/secret-link", reference_id: "secret-reference" });
 
 it("asks every product twice, and prints no key, link or reply", async () => {
   const { code, text, mock } = await run({ sarvam_key: KEY, ...AGENT }, good);
   expect(code).toBe(0);
-  for (const product of ["Text to Speech", "Dictate", "Voice agent link", "Prism (pain)"]) {
+  for (const product of ["Text to Speech", "Dictate", "Document AI", "Voice agent link", "Prism (pain)"]) {
     expect(text.match(new RegExp(`^${product.replace(/[()]/g, "\\$&")} +200 +\\d+ ms +pass$`, "gm"))).toHaveLength(2);
   }
   expect(text).not.toMatch(/secret|test-key|wss?:|https|agent-1|0\.93/);
@@ -52,7 +55,7 @@ it("Dictate fails when the words are not the ones that were said", async () => {
 it("without a key nothing is asked, and that is no success", async () => {
   const { code, text, mock } = await run({}, good);
   expect([code, mock.mock.calls.length]).toEqual([1, 0]);
-  expect(text).toContain("0 passed, 0 failed, 4 not set up");
+  expect(text).toContain("0 passed, 0 failed, 5 not set up");
 });
 
 it("a wrong key and a lost connection fail with the reason", async () => {
