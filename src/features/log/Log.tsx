@@ -15,13 +15,13 @@ import { NOTE_CHECK_TEXT } from "@/domain/notices";
 import { painWords } from "@/domain/pain-words";
 import type { BodyArea, Felt } from "@/domain/types";
 import { unlockSound } from "@/live/sound";
-import { api } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { GoHome } from "../live/actions";
 import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { ReportNote } from "../pain/ReportNote";
 import { sendPain, soon } from "../pain/send";
+import { useApi } from "../useApi";
 import { advance, currentMove, type DoneSets, lastSet, lastSkipped, type ProgressEvent } from "../workout/progress";
 import { clearProgress, readProgress, writeProgress } from "../workout/storage";
 import styles from "./log.module.css";
@@ -57,6 +57,7 @@ interface Props {
 
 /** Everything that was done, to check and complete. Nothing is saved before "Confirm and save". */
 export function Log({ owner, workout, done, onBack, onSaved }: Props) {
+  const api = useApi();
   // Also what a camera or the test page has saved meanwhile.
   const [progress] = useState(() => {
     const kept = readProgress(workout.id);

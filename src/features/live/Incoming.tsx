@@ -5,16 +5,18 @@ import { FocusHeading } from "@/components/ui/FocusHeading";
 import type { CallCard } from "@/contracts/calls";
 import type { RespondRequest } from "@/contracts/calls";
 import { startRinging } from "@/live/sound";
-import { api, ApiError } from "../api";
+import { ApiError } from "../api";
 import { problemOf } from "../home/useHome";
 import { sayMoved } from "../home/words";
 import { Coach } from "./Coach";
 import styles from "./live.module.css";
 import type { LiveEvent } from "./state";
+import { useApi } from "../useApi";
 
 interface Props { call: CallCard; dispatch: Dispatch<LiveEvent>; onAnswer: () => void }
 
 export function Incoming({ call, dispatch, onAnswer }: Props) {
+  const api = useApi();
   const [saving, setSaving] = useState<RespondRequest["choice"] | null>(null);
   const [problem, setProblem] = useState("");
   const isFirst = call.kind !== "post_workout";

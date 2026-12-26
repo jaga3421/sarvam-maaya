@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { DocumentReply } from "@/contracts/documents";
-import { api, ApiError } from "@/features/api";
+import { apiFor, ApiError } from "@/features/api";
 import { isTakenBack, onPermission, savePermission } from "@/features/documents/permission";
 import { fit, prepare } from "@/features/documents/prepare";
 import { readPage } from "@/features/documents/read";
 
+const api = apiFor("me");
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
   vi.useRealTimers();
@@ -23,7 +24,7 @@ function answers(...list: (DocumentReply | ApiError)[]) {
     return next;
   });
 }
-const read = (signal = new AbortController().signal) => readPage("plan", new Blob(["x"]), signal);
+const read = (signal = new AbortController().signal) => readPage(api, "plan", new Blob(["x"]), signal);
 
 it("asks every 2 seconds, and stops at the first answer", async () => {
   const asked = answers(reading, reading, { state: "done", draft: DRAFT });
@@ -87,9 +88,9 @@ it("tells the consent to the server in the order of the taps, and the last tap c
   const answered: (() => void)[] = [];
   const saved = vi.spyOn(api, "setConsent").mockImplementation(({ kind, granted }) => new Promise((resolve) => answered.push(() => resolve({ kind, granted } as never))));
   const told: boolean[] = [];
-  const end = onPermission((granted) => void told.push(granted));
-  const [given, takenBack] = [savePermission(true), savePermission(false)];
-  expect([told, isTakenBack()]).toEqual([[false], true]);
+  const end = onPermission(api, (granted) => void told.push(granted));
+  const [given, takenBack] = [savePermission(api, true), savePermission(api, false)];
+  expect([told, isTakenBack(api)]).toEqual([[false], true]);
   await vi.advanceTimersByTimeAsync(0);
   expect(saved.mock.calls).toEqual([[{ kind: "documents", granted: true }]]);
   answered[0]!();
@@ -102,8 +103,8 @@ it("tells the consent to the server in the order of the taps, and the last tap c
 
   // Taken back stays taken back when it could not be saved.
   saved.mockRejectedValueOnce(lost());
-  await expect(savePermission(false)).rejects.toThrow();
-  expect(isTakenBack()).toBe(true);
+  await expect(savePermission(api, false)).rejects.toThrow();
+  expect(isTakenBack(api)).toBe(true);
   end();
 });
 

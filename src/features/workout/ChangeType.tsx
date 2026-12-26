@@ -6,10 +6,11 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import { useKeepSheetOpen } from "@/components/ui/Sheet";
 import type { WorkoutView } from "@/contracts/calls";
 import type { WorkoutType } from "@/domain/types";
-import { api, ApiError } from "../api";
+import { ApiError } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { hasBegun } from "./progress";
 import { readProgress } from "./storage";
+import { useApi } from "../useApi";
 
 const TYPES: { type: WorkoutType; label: string }[] = [
   { type: "calisthenics", label: "Calisthenics" }, { type: "yoga", label: "Yoga" }, { type: "resistance", label: "Resistance" },
@@ -25,6 +26,7 @@ interface Props {
 
 /** The three kinds of workout, for a sheet. */
 export function ChangeType({ workout, onChanged, onStale }: Props) {
+  const api = useApi();
   const [busy, setBusy] = useState<WorkoutType | null>(null);
   useKeepSheetOpen(busy !== null);
   const [problem, setProblem] = useState<Problem | null>(null);

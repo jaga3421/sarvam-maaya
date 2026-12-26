@@ -9,12 +9,12 @@ import { HURTS, type ScriptedEngine, scriptedEngine } from "@/live/engines/scrip
 import type { CallEngine } from "@/live/engines/types";
 import { unlockSound } from "@/live/sound";
 import { useWakeLock } from "@/live/useWakeLock";
-import { api } from "../api";
 import { problemOf } from "../home/useHome";
 import { sayMoved } from "../home/words";
 import { sendFinish } from "../unsent";
 import { askForMicrophone, letGo, type Microphone, NOT_ASKED } from "./microphone";
 import type { LiveEvent } from "./state";
+import { useApi } from "../useApi";
 
 type Answered = Partial<CallOutcome>;
 
@@ -65,6 +65,7 @@ interface Options {
 
 /** Everything of one call that is not the page: microphone, sound, screen lock, engine, and the one finish. */
 export function useCall({ owner, call, dispatch, reload, meter }: Options) {
+  const api = useApi();
   const [talk, setTalk] = useState<Talk>(SILENT);
   const [isBusy, setBusy] = useState(false);
   const session = useRef<CallSession | null>(null);

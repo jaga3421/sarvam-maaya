@@ -10,10 +10,10 @@ import type { HomeView } from "@/contracts/calls";
 import type { PlanDraft } from "@/contracts/documents";
 import { draftNotes } from "@/domain/documents";
 import type { Profile } from "@/domain/types";
-import { api } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { choicesFor, type Day, daysOf, type Part, readDays, type Row, type State, statesOf, withMove, withTyped, type Wrong } from "./rows";
 import styles from "./own-plan.module.css";
+import { useApi } from "../useApi";
 
 interface Props {
   draft: PlanDraft;
@@ -27,6 +27,7 @@ interface Props {
 
 /** What was read from the page, to check and to change. Nothing is saved before "Use this plan". */
 export function PlanReview({ draft, profile, isOwn, onSaved, onClose }: Props) {
+  const api = useApi();
   const [days, setDays] = useState(() => daysOf(draft, profile));
   const [wrong, setWrong] = useState<Wrong[]>([]);
   const [isBusy, setBusy] = useState(false);

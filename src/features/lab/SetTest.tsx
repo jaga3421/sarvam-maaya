@@ -6,10 +6,10 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Stepper, type StepperValue } from "@/components/ui/Stepper";
 import type { WorkoutView } from "@/contracts/calls";
 import type { Mistake } from "@/domain/types";
-import { api } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { Report, type ReportLine, type ReportWords } from "./Report";
 import { simulatedSet } from "./simulated-set";
+import { useApi } from "../useApi";
 
 export interface SetWords {
   reps: string; shallow: string; sagging: string; send: string; sending: string; wrong: string; none: string; loading: string;
@@ -24,6 +24,7 @@ const say = (mistake: Shown | null | undefined, nothing: string): string =>
   mistake ? `${mistake.fault}, ${mistake.state}, ${Number(mistake.rate.toFixed(2))}` : nothing;
 
 export function SetTest({ words }: { words: SetWords }) {
+  const api = useApi();
   const [workout, setWorkout] = useState<WorkoutView | null | undefined>(undefined);
   const [reps, setReps] = useState<StepperValue>(10);
   const [shallow, setShallow] = useState<StepperValue>(3);
@@ -36,7 +37,7 @@ export function SetTest({ words }: { words: SetWords }) {
     let isShown = true;
     api.getLive().then((live) => isShown && setWorkout(live.workout), (error) => isShown && setProblem(problemOf(error)));
     return () => void (isShown = false);
-  }, []);
+  }, [api]);
 
   const move = workout?.items.find((item) => item.exerciseId === PUSH_UP);
   const send = async () => {

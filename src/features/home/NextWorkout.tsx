@@ -7,11 +7,12 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Mark } from "@/components/ui/Mark";
 import { Sheet, useKeepSheetOpen } from "@/components/ui/Sheet";
 import type { HomeView, WorkoutCard } from "@/contracts/calls";
-import { api, ApiError } from "../api";
+import { ApiError } from "../api";
 import { ChangeTime, Closed } from "./ChangeTime";
 import styles from "./home.module.css";
 import { type Problem, problemOf } from "./useHome";
 import { aboutNothing, aboutToday, dayOf, splitWhen, untilStart } from "./words";
+import { useApi } from "../useApi";
 
 interface Props {
   home: HomeView;
@@ -118,6 +119,7 @@ export function NextWorkout({ home, onSaved, onStale }: Props) {
 interface SkipProps { workout: WorkoutCard; onKeep: () => void; onSaved: (home: HomeView) => void; onStale: () => void }
 
 function Skip({ workout, onKeep, onSaved, onStale }: SkipProps) {
+  const api = useApi();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [isClosed, setClosed] = useState(false);

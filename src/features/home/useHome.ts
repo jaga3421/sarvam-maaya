@@ -2,8 +2,9 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { HomeView } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
-import { api, ApiError } from "../api";
+import { ApiError } from "../api";
 import { isSeen, markSeen } from "../pain/seen";
+import { useApi } from "../useApi";
 
 const REFRESH_MS = 60_000;
 /** A ring lasts 60 seconds, and without notifications this page is the only one to show it. */
@@ -16,6 +17,7 @@ export const problemOf = (error: unknown): Problem =>
 
 /** The home data, kept fresh while the page is looked at. A failed refresh leaves the last data in place. */
 export function useHome() {
+  const api = useApi();
   const router = useRouter();
   const [home, setHome] = useState<HomeView | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -39,7 +41,7 @@ export function useHome() {
       setProblem(problemOf(error));
     }
     setRetrying(false);
-  }, [router]);
+  }, [api, router]);
 
   const retry = () => {
     setRetrying(true);

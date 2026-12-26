@@ -4,13 +4,14 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import type { WorkoutCard, WorkoutView } from "@/contracts/calls";
-import { api } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
+import { useApi } from "../useApi";
 
 interface Props { workout: WorkoutCard; tone: "main" | "plain"; onStart: (workout: WorkoutView) => void }
 
 /** Opens the workout inside /app/live. Home has a link instead. */
 export function StartWorkout({ workout: { id, state }, tone, onStart }: Props) {
+  const api = useApi();
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const start = async () => {

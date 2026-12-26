@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/Button";
 import { announce } from "@/components/ui/Status";
+import { useApi } from "../useApi";
 import { deviceKind, mustInstallFirst } from "./browser";
 import { askPermission, permission, subscribe } from "./subscription";
 import styles from "./push.module.css";
@@ -10,11 +11,11 @@ import styles from "./push.module.css";
 export const ONLY_WHILE_OPEN = "Notifications are off, so the coach can only ring while the app is open.";
 
 /** Asks, and subscribes after a yes. Call it first thing in the tap. Tells whether this device can ring now. */
-export async function turnOn(): Promise<boolean> {
+export async function turnOn(person: string | null): Promise<boolean> {
   const answer = askPermission();
   if ((await answer) !== "granted") return false;
   try {
-    await subscribe();
+    await subscribe(person);
     return true;
   } catch {
     return false;
@@ -25,6 +26,7 @@ const never = () => () => {};
 
 /** Says that the coach cannot ring a locked phone yet, and what to do about it. */
 export function Notifications({ onReady }: { onReady: () => void }) {
+  const { owner } = useApi();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const state = useSyncExternalStore(never, permission, () => null);
@@ -32,7 +34,7 @@ export function Notifications({ onReady }: { onReady: () => void }) {
   const start = async () => {
     setBusy(true);
     setFailed(false);
-    const isOn = await turnOn();
+    const isOn = await turnOn(owner);
     setBusy(false);
     if (isOn) {
       announce("Notifications are on.");
@@ -42,7 +44,7 @@ export function Notifications({ onReady }: { onReady: () => void }) {
 
   // Already allowed, for example by the person before: then there is nothing to ask.
   const connect = useEffectEvent(() => {
-    if (permission() === "granted") subscribe().then(onReady, () => setFailed(true));
+    if (permission() === "granted") subscribe(owner).then(onReady, () => setFailed(true));
   });
   useEffect(() => connect(), []);
 

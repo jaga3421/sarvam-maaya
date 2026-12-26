@@ -12,7 +12,7 @@ import type { PlanDraft } from "@/contracts/documents";
 import type { ProfileView } from "@/contracts/profile";
 import { CALL_IDEAS_TEXT } from "@/domain/notices";
 import type { Id, Profile } from "@/domain/types";
-import { api, ApiError } from "../api";
+import { ApiError } from "../api";
 import { CallsConsent } from "../consent/CallsConsent";
 import { type Problem, problemOf } from "../home/useHome";
 import { aboutNothing } from "../home/words";
@@ -34,6 +34,7 @@ import { DeleteEverything } from "./DeleteEverything";
 import { EditPart } from "./EditPart";
 import styles from "./settings.module.css";
 import { sayBodySaved, sayPart, TITLES } from "./words";
+import { useApi } from "../useApi";
 
 type Place = "you" | "training" | "plan" | "injuries" | "calls" | "demo";
 interface Data { view: ProfileView; home: HomeView }
@@ -46,6 +47,7 @@ const sayPlan = (home: HomeView): string =>
   `Your plan is updated. ${home.next ? `Next workout: ${home.next.type}, ${home.next.when}.` : aboutNothing(home)}`;
 
 export function Settings({ owner }: { owner: string }) {
+  const api = useApi();
   const [data, setData] = useState<Data | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [news, setNews] = useState<{ place: Place; text: string } | null>(null);
@@ -74,7 +76,7 @@ export function Settings({ owner }: { owner: string }) {
       if (error instanceof ApiError && error.code === "NOT_SIGNED_IN") return;   // the API client opens the sign-in page
       setProblem(problemOf(error));
     }
-  }, []);
+  }, [api]);
   useEffect(() => {
     const first = setTimeout(() => void load(), 0);
     return () => clearTimeout(first);
@@ -160,7 +162,7 @@ export function Settings({ owner }: { owner: string }) {
   };
   const isBusy = busy !== null || isStopping;
   const switchPerson = () => act("demo", "demo", async () => {
-    await leave();
+    await leave(api);
     clearSaved();
   });
   const report = async (told: Pain) => {

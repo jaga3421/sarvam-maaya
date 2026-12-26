@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { HomeView } from "@/contracts/calls";
 import type { Id, Instant } from "@/domain/types";
-import { api } from "./api";
+import { apiFor } from "./api";
 import { post } from "./outbox";
 import { markDropped, mayBePerson, reopenUnsaved, STOPPED } from "./person";
 
@@ -59,7 +59,7 @@ export function sendStop(owner: string, workoutId: Id, restFrom?: Instant, onSav
   };
   void post({
     owner,
-    send: async () => void ({ home } = await api.stop(workoutId, owner, restFrom)),
+    send: async () => void ({ home } = await apiFor(owner).stop(workoutId, restFrom)),
     onDone() {
       settle();
       if (home) onSaved?.(home);

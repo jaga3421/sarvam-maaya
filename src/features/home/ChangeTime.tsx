@@ -9,9 +9,10 @@ import { TimeField } from "@/components/ui/Field";
 import { useKeepSheetOpen } from "@/components/ui/Sheet";
 import type { HomeView, WorkoutCard } from "@/contracts/calls";
 import type { Decision } from "@/domain/schedule";
-import { api, ApiError } from "../api";
+import { ApiError } from "../api";
 import { type Problem, problemOf } from "./useHome";
 import { dayOf, readSuggestion, sayMoved, timeOf } from "./words";
+import { useApi } from "../useApi";
 
 interface Props {
   workout: WorkoutCard;
@@ -24,6 +25,7 @@ interface Props {
 const DAYS = [{ value: "today", label: "Today" }, { value: "tomorrow", label: "Tomorrow" }] as const;
 
 export function ChangeTime({ workout, home, onSaved, onStale, onClose }: Props) {
+  const api = useApi();
   const { serverNow, timeZone } = home;
   const [day, setDay] = useState<"today" | "tomorrow">(workout.date === dayOf(serverNow, timeZone) ? "today" : "tomorrow");
   const [time, setTime] = useState(timeOf(workout.startAt, timeZone));

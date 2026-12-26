@@ -1,4 +1,4 @@
-import { api } from "./api";
+import type { Api } from "./api";
 import { clearSaved } from "./onboarding/storage";
 import { forgetOnly, forgetPerson, markLeftovers } from "./person";
 import { forget, forgetAddress } from "./push/subscription";
@@ -9,10 +9,11 @@ const FORGET_MS = 5_000;
 
 /**
  * Ends the session and opens the sign-in page. Everything that lets a person leave uses this, because this device
- * must stop ringing for them first: the session is what allows it. Trouble with that never keeps anyone here.
+ * must stop ringing for them first: the session is what allows it. Trouble with that never keeps anyone here. Only the
+ * person of the page can leave: whoever signed in meanwhile stays.
  */
-export async function leave(): Promise<void> {
-  await Promise.race([forget().catch(() => {}), new Promise((resolve) => setTimeout(resolve, FORGET_MS))]);
+export async function leave(api: Api): Promise<void> {
+  await Promise.race([forget(api.owner).catch(() => {}), new Promise((resolve) => setTimeout(resolve, FORGET_MS))]);
   await api.endSession();
   clearProgress();
   forgetPerson();

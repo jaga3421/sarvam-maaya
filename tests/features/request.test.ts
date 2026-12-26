@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { request } from "@/features/request";
+import { requestFor } from "@/features/request";
+
+const request = requestFor(null);
 
 afterEach(() => vi.unstubAllGlobals());
 

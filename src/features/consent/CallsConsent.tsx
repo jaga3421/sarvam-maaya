@@ -7,9 +7,10 @@ import { Sheet } from "@/components/ui/Sheet";
 import { announce } from "@/components/ui/Status";
 import { CALL_IDEAS_TEXT, RETENTION_TEXT } from "@/domain/notices";
 import type { Consents } from "@/domain/types";
-import { ApiError, api } from "../api";
+import { ApiError } from "../api";
 import { ONLY_WHILE_OPEN, turnOn } from "../push/Notifications";
 import styles from "./consent.module.css";
+import { useApi } from "../useApi";
 
 interface Props {
   open: boolean;
@@ -23,6 +24,7 @@ interface Props {
 
 /** Asks whether the coach may call. Only a tap on "Yes" agrees. */
 export function CallsConsent({ open, onClose, onAnswer, onSaved }: Props) {
+  const api = useApi();
   const [saving, setSaving] = useState(false);
   // The consent is saved and the browser is still asking about notifications. Some browsers never get an answer.
   const [asking, setAsking] = useState(false);
@@ -39,7 +41,7 @@ export function CallsConsent({ open, onClose, onAnswer, onSaved }: Props) {
   };
 
   const agree = async () => {
-    const notifications = turnOn();   // before anything is awaited, or an iPhone does not ask
+    const notifications = turnOn(api.owner);   // before anything is awaited, or an iPhone does not ask
     isOver.current = false;
     setSaving(true);
     setError(null);

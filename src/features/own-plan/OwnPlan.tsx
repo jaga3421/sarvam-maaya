@@ -6,10 +6,10 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Sheet, useKeepSheetOpen } from "@/components/ui/Sheet";
 import type { HomeView } from "@/contracts/calls";
 import type { PlanDraft } from "@/contracts/documents";
-import { api } from "../api";
 import { FromPhoto } from "../documents/FromPhoto";
 import { type Problem, problemOf } from "../home/useHome";
 import styles from "./own-plan.module.css";
+import { useApi } from "../useApi";
 
 interface Props {
   isOwn: boolean;
@@ -41,6 +41,7 @@ export function OwnPlan({ isOwn, takesFocus = false, onDraft, onBack }: Props) {
 }
 
 function GoBack({ onKeep, onBack }: { onKeep: () => void; onBack: (home: HomeView) => void }) {
+  const api = useApi();
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   useKeepSheetOpen(isBusy);

@@ -1,27 +1,29 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from "react";
 import type { CallCard } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
-import { api, ApiError } from "../api";
+import { type Api, ApiError } from "../api";
 import { problemOf } from "../home/useHome";
 import { isSeen, markSeen } from "../pain/seen";
 import { INITIAL, isBetweenCalls, reduce, type Wants } from "./state";
+import { useApi } from "../useApi";
 
 const POLL_MS = 4_000;
 
 /** The state of the page, loaded once and then kept in step with the server between calls. */
 export function useLive(firstCallId: Id | null, wants: Wants) {
+  const api = useApi();
   const [state, dispatch] = useReducer(reduce, INITIAL);
 
   const load = useCallback(async (callId: Id | null, wants: Wants = null) => {
     try {
-      const [live, named] = await Promise.all([api.getLive(callId ?? undefined), callId ? find(callId) : null]);
+      const [live, named] = await Promise.all([api.getLive(callId ?? undefined), callId ? find(api, callId) : null]);
       dispatch({ type: "loaded", live, named, wants });
     } catch (error) {
       // The API client is already on its way to the sign-in page.
       if (error instanceof ApiError && error.code === "NOT_SIGNED_IN") return;
       dispatch({ type: "failed", problem: problemOf(error) });
     }
-  }, []);
+  }, [api]);
 
   useEffect(() => {
     const first = setTimeout(() => void load(firstCallId, wants), 0);
@@ -57,7 +59,7 @@ export function useLive(firstCallId: Id | null, wants: Wants) {
       if (latest.current !== state) return;
       const shown = state.view === "incoming" ? "ringing" : state.view === "ended" && state.how === "elsewhere" ? "in_call" : null;
       if (shown && "call" in state && (call?.id !== state.call.id || call.state !== shown)) {
-        const gone = await find(state.call.id);
+        const gone = await find(api, state.call.id);
         if (latest.current !== state) return;
         if (gone) dispatch({ type: "gone", call: gone });
       }
@@ -97,7 +99,7 @@ export function useLive(firstCallId: Id | null, wants: Wants) {
 }
 
 /** Null for a call that is unknown. */
-async function find(callId: Id): Promise<CallCard | null> {
+async function find(api: Api, callId: Id): Promise<CallCard | null> {
   try {
     return (await api.getCall(callId)).call;
   } catch (error) {

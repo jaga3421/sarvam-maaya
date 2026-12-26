@@ -1,5 +1,5 @@
 import type { DocumentDraft, DocumentKind, DocumentReply } from "@/contracts/documents";
-import { ApiError, api } from "../api";
+import { type Api, ApiError } from "../api";
 
 const GIVE_UP_MS = 60_000;
 /** A phone can lose its connection for a moment while the page is already being read. */
@@ -21,7 +21,7 @@ const wait = (ms: number, signal: AbortSignal): Promise<void> =>
   });
 
 /** Sends the page and asks until there is an answer. The ticket is only here, so it is gone when `signal` ends this. */
-export async function readPage(kind: DocumentKind, page: Blob, signal: AbortSignal): Promise<Outcome> {
+export async function readPage(api: Api, kind: DocumentKind, page: Blob, signal: AbortSignal): Promise<Outcome> {
   const { ticket, waitMs } = await api.sendPage(kind, page, signal);
   const startedAt = Date.now();
   let [pause, misses] = [waitMs, 0];

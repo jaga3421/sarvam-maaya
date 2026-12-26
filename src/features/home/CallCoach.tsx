@@ -8,11 +8,12 @@ import { Sheet } from "@/components/ui/Sheet";
 import type { CreateCall, HomeView } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
 import { unlockSound } from "@/live/sound";
-import { api, ApiError } from "../api";
+import { type Api, ApiError } from "../api";
 import { CallsConsent } from "../consent/CallsConsent";
 import { Notifications } from "../push/Notifications";
 import styles from "./home.module.css";
 import { type Problem, problemOf } from "./useHome";
+import { useApi } from "../useApi";
 
 type Delay = CreateCall["delaySeconds"];
 const LATER: { delay: Delay; text: string }[] = [
@@ -27,6 +28,7 @@ const NOT_RINGING = "The coach is not ringing now. You can call again.";
 const CALLED_OFF = "Your plan changed, so the coach will not ring now.";
 
 export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => void }) {
+  const api = useApi();
   // Then it is about the workout that is done, and there is time to put the phone down.
   const isShort = home.shortCall !== undefined;
   const [asking, setAsking] = useState(false);
@@ -127,7 +129,7 @@ export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => 
 interface CountdownProps { callId: Id; ringsAt: number; canLock: boolean; onRing: () => void; onLost: (message: string) => void }
 
 /** Whether the call will not ring any more. Without an answer from the server it may still do so. */
-async function isCalledOff(callId: Id): Promise<boolean> {
+async function isCalledOff(api: Api, callId: Id): Promise<boolean> {
   try {
     return !["scheduled", "ringing", "in_call"].includes((await api.getCall(callId)).call.state);
   } catch (error) {
@@ -136,6 +138,7 @@ async function isCalledOff(callId: Id): Promise<boolean> {
 }
 
 function Countdown({ callId, ringsAt, canLock, onRing, onLost }: CountdownProps) {
+  const api = useApi();
   const [left, setLeft] = useState(() => Math.ceil((ringsAt - Date.now()) / 1000));
   const [total] = useState(left);
 
@@ -146,7 +149,7 @@ function Countdown({ callId, ringsAt, canLock, onRing, onLost }: CountdownProps)
     const reply = await api.getActiveCall().catch(() => null);
     if (!isShown()) return;
     if (reply?.call) return onRing();
-    const isOff = await isCalledOff(callId);
+    const isOff = await isCalledOff(api, callId);
     if (!isShown()) return;
     if (isOff) onLost(CALLED_OFF);
     else if (seconds < -GIVE_UP_AFTER_SECONDS) onLost(NOT_RINGING);

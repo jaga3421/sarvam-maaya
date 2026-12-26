@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { api } from "@/features/api";
+import { type Api, apiFor } from "@/features/api";
 import { forget } from "@/features/push/subscription";
-import { isOtherPerson, onOtherPerson, request, setPerson } from "@/features/request";
+import { isOtherPerson, onOtherPerson, requestFor, setPerson } from "@/features/request";
 
 let leave = () => {};
 let sent: { path: string; method: string; owner: string | null }[] = [];
@@ -25,9 +25,10 @@ afterEach(() => {
 /** Only the address and the header matter here, so every request gets arguments that are good enough to be sent. */
 const signal = new AbortController().signal;
 const sound = new Blob(["x"]);
-const CALLS: { [Name in keyof typeof api]: () => unknown } = {
+const api = apiFor("me");
+const CALLS: { [Name in Exclude<keyof Api, "owner">]: () => unknown } = {
   endSession: () => api.endSession(),
-  deleteMe: () => api.deleteMe("me"),
+  deleteMe: () => api.deleteMe(),
   getHome: () => api.getHome(),
   getLive: () => api.getLive(),
   getProfile: () => api.getProfile(),
@@ -37,11 +38,11 @@ const CALLS: { [Name in keyof typeof api]: () => unknown } = {
   dropPlan: () => api.dropPlan(),
   getWorkout: () => api.getWorkout("w"),
   decide: () => api.decide("w", { action: "skip" }),
-  stop: () => api.stop("w", "me"),
+  stop: () => api.stop("w"),
   changeType: () => api.changeType("w", {} as never),
   startWorkout: () => api.startWorkout("w", {} as never),
   sendSet: () => api.sendSet("w", {} as never),
-  removeSet: () => api.removeSet("w", "s", "me"),
+  removeSet: () => api.removeSet("w", "s"),
   sendLog: () => api.sendLog("w", {} as never),
   sendPiece: () => api.sendPiece("w", sound, signal),
   parseNote: () => api.parseNote("w", sound, signal),
@@ -59,19 +60,20 @@ const CALLS: { [Name in keyof typeof api]: () => unknown } = {
   connected: () => api.connected("c", {} as never),
   finish: () => api.finish("c", {} as never),
   speak: () => api.speak("c", { speech: "x", lang: "en-IN", sig: "s" } as never),
-  reportPain: () => api.reportPain({} as never, "me"),
+  reportPain: () => api.reportPain({} as never),
 };
 
-it.each(Object.keys(api) as (keyof typeof api)[])("%s names the person of the page", async (name) => {
+it.each(Object.keys(api).filter((name) => name !== "owner") as (keyof typeof CALLS)[])("%s names the person of its page, also once the next one has the page", async (name) => {
   await CALLS[name]();
-  expect(sent.map(({ owner }) => owner)).toEqual(["me"]);
+  leave = setPerson("next");
+  await CALLS[name]();
+  expect(sent.map(({ owner }) => owner)).toEqual(["me", "me"]);
 });
 
-it("names nobody before somebody is signed in, and the next person after a change in the same tab", async () => {
+it("names nobody before somebody is signed in, and whoever the API was made for after that", async () => {
   leave();
-  await request("POST", "/session", {});
-  leave = setPerson("next");
-  await api.getHome();
+  await requestFor(null)("POST", "/session", {});
+  await apiFor("next").getHome();
   expect(sent.map(({ owner }) => owner)).toEqual([null, "next"]);
 });
 
@@ -88,13 +90,13 @@ it("tells the page once when somebody else is signed in, until another person ha
 
 it("does not tell the page about something late from the person before, or about another refusal", async () => {
   answer = REFUSED;
-  await expect(api.finish("c", {} as never, "before")).rejects.toMatchObject({ code: "OTHER_PERSON" });
+  await expect(apiFor("before").finish("c", {} as never)).rejects.toMatchObject({ code: "OTHER_PERSON" });
   expect(sent[0]!.owner).toBe("before");
   const late = api.getHome();
   leave = setPerson("next");
   await expect(late).rejects.toMatchObject({ code: "OTHER_PERSON" });
   answer = () => Response.json({ error: { code: "FORBIDDEN", message: "No.", retryable: false } }, { status: 403 });
-  await expect(api.getHome()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(apiFor("next").getHome()).rejects.toMatchObject({ code: "FORBIDDEN" });
   expect(isOtherPerson()).toBe(false);
 });
 
@@ -104,10 +106,10 @@ it("leaves the push address alone when it belongs to somebody else by now", asyn
     getNotifications: async () => [], pushManager: { getSubscription: async () => ({ endpoint: "https://push.test/1", unsubscribe }) },
   }) } });
   answer = REFUSED;
-  await forget();
+  await forget("me");
   expect(sent).toEqual([{ path: "/api/v1/devices", method: "DELETE", owner: "me" }]);
   expect(unsubscribe).not.toHaveBeenCalled();
   answer = () => Response.json({ error: { code: "INTERNAL", message: "Broken.", retryable: true } }, { status: 500 });
-  await forget();
+  await forget("me");
   expect(unsubscribe).toHaveBeenCalledOnce();
 });

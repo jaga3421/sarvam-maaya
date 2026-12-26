@@ -7,7 +7,6 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import { useKeepSheetOpen } from "@/components/ui/Sheet";
 import type { ProfileSaved } from "@/contracts/profile";
 import type { Measurement, Profile } from "@/domain/types";
-import { api } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { checkStep, type Draft, type Problems } from "../onboarding/draft";
 import { Food, Goals, HowMuch, NameAndLanguage, WhatYouHave, When } from "../onboarding/steps";
@@ -16,6 +15,7 @@ import { sayDate } from "../home/words";
 import { draftOf, type Part, replacedBy, STEP_OF, withPart } from "./edit";
 import { sayNumbers } from "./words";
 import styles from "./settings.module.css";
+import { useApi } from "../useApi";
 
 const VIEWS = { name: NameAndLanguage, body: YourBody, food: Food, experience: HowMuch, equipment: WhatYouHave, times: When, goals: Goals };
 
@@ -23,6 +23,7 @@ interface Props { part: Part; profile: Profile; onSaved: (saved: ProfileSaved, b
 
 /** The form of one part, for a sheet. */
 export function EditPart({ part, profile, onSaved }: Props) {
+  const api = useApi();
   const [draft, setDraft] = useState(() => draftOf(profile));
   const [problems, setProblems] = useState<Problems>({});
   const [isBusy, setBusy] = useState(false);

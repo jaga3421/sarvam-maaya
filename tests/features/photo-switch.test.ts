@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { api } from "@/features/api";
+import { apiFor } from "@/features/api";
 import { PhotoSwitch } from "@/features/documents/PhotoSwitch";
 import { onPermission, savePermission } from "@/features/documents/permission";
 
@@ -25,6 +25,9 @@ vi.mock("react", async (original) => {
     useEffect: (run: () => void) => void page.effects.push(run),
   };
 });
+
+const api = apiFor("me");
+vi.mock("@/features/useApi", () => ({ useApi: () => api }));
 
 interface Shown { props: { children?: Shown[]; checked?: boolean; onChange?: (granted: boolean) => void } }
 function mount() {
@@ -80,13 +83,13 @@ it("a switch that comes back while off is being saved shows off, and ends on wha
 });
 
 it("the words about a stopped page go when the consent is given again beside the switch", async () => {
-  const endPart = onPermission((granted) => !granted);   // a part with a page on its way
+  const endPart = onPermission(api, (granted) => !granted);   // a part with a page on its way
   const shown = mount();
   await vi.advanceTimersByTimeAsync(300);
   shown.tap(false);
   expect(shown.saysStopped()).toBe(true);
   await vi.advanceTimersByTimeAsync(3_000);
-  void savePermission(true);
+  void savePermission(api, true);
   await vi.advanceTimersByTimeAsync(3_000);
   expect([shown.isOn(), shown.saysStopped()]).toEqual([true, false]);
   shown.end();
