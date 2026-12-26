@@ -18,6 +18,17 @@ export const REPORTS = "maaya.reports";
 /** The last call whose urgent advice was read here. See pain/seen.ts. */
 export const SEEN = "maaya.seen";
 
+/**
+ * Set for a new person, when a page of the one before can have left something behind. The page that signs in has no other
+ * part in it, because its script also reaches strangers. See workout/storage.ts.
+ */
+export const LEFTOVERS = "maaya.leftovers";
+export function markLeftovers(): void {
+  try {
+    localStorage.setItem(LEFTOVERS, "1");
+  } catch { /* then PersonCards.tsx clears them without the mark */ }
+}
+
 /** Call it when a person leaves and when the next one has signed in. */
 export function forgetPerson(): void {
   try {

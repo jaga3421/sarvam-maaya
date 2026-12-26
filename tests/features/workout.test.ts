@@ -3,7 +3,8 @@ import { SetRequest } from "@/contracts/workouts";
 import type { MoveView } from "@/contracts/calls";
 import { simulatedSet } from "@/features/lab/simulated-set";
 import { advance, currentMove, hasBegun, holdAt, lastSet, lastSkipped, type Progress, setsOf, START } from "@/features/workout/progress";
-import { clearProgress, hasKeptSets, readProgress, writeProgress } from "@/features/workout/storage";
+import { markLeftovers } from "@/features/person";
+import { clearProgress, dropLeftovers, hasKeptSets, readProgress, writeProgress } from "@/features/workout/storage";
 
 const move = (exerciseId: string, more: Partial<MoveView> = {}): MoveView =>
   ({ exerciseId, name: exerciseId, sets: 2, reps: 10, eachSide: false, steps: [], cue: "", formCheck: "not_yet", ...more }) as MoveView;
@@ -111,6 +112,21 @@ it("keeps another workout until it is too old to confirm, clears what is over, a
   writeProgress("mine", START);
   clearProgress();
   expect([...kept.keys()]).toEqual(["something.else"]);
+});
+
+it("a new person never gets what the one before left, whichever comes first: reading, asking or writing", () => {
+  for (const use of [() => readProgress("w1"), () => hasKeptSets("w1"), () => writeProgress("w2", START)]) {
+    kept.clear();
+    writeProgress("w1", done(START, PUSH));
+    markLeftovers();
+    use();
+    expect(readProgress("w1")).toEqual(START);
+    expect([...kept.keys()].filter((key) => key !== "maaya.workout.w2")).toEqual([]);
+  }
+  // Only once: what the new person does stays, also when the sign-in page gets to it late.
+  writeProgress("w1", done(START, PUSH));
+  dropLeftovers();
+  expect(hasKeptSets("w1")).toBe(true);
 });
 
 it("reads back numbers and IDs only", () => {

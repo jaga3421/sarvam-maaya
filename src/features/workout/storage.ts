@@ -1,4 +1,5 @@
 import type { Id, PushUpVariant } from "@/domain/types";
+import { LEFTOVERS } from "../person";
 import { type DoneSet, type Progress, START } from "./progress";
 
 // In localStorage, because an iPhone may close an installed app while it lies on the floor. It holds numbers and IDs
@@ -31,8 +32,16 @@ function attempt<T>(work: () => T, otherwise: T): T {
   }
 }
 
+/** What the person before left here goes before anything is read or written for the new one, and only then. */
+export const dropLeftovers = (): void => attempt(() => {
+  if (localStorage.getItem(LEFTOVERS) === null) return;
+  keys().forEach((key) => localStorage.removeItem(key));
+  localStorage.removeItem(LEFTOVERS);
+}, undefined);
+
 /** The progress in this workout before a reload. Anything that is damaged counts as not there. */
 export const readProgress = (workoutId: Id): Progress => attempt(() => {
+  dropLeftovers();
   const saved: unknown = JSON.parse(localStorage.getItem(PREFIX + workoutId) ?? "null");
   if (!isRecord(saved) || !isRecord(saved.done) || !Array.isArray(saved.skipped)) return START;
   const done = Object.entries(saved.done);
@@ -58,6 +67,7 @@ const isOld = (key: string): boolean => attempt(() => {
 
 /** Drops the ones that are too old to confirm. The others stay, because home still asks about them. */
 export const writeProgress = (workoutId: Id, progress: Progress): void => attempt(() => {
+  dropLeftovers();
   keys().filter((key) => key !== PREFIX + workoutId && isOld(key)).forEach((key) => localStorage.removeItem(key));
   localStorage.setItem(PREFIX + workoutId, JSON.stringify({ ...progress, savedAt: Date.now() }));
 }, undefined);
@@ -66,5 +76,5 @@ export const hasKeptSets = (workoutId: Id): boolean => Object.values(readProgres
 
 /** For a workout that is logged or given up, and without an ID for a person who leaves. */
 export const clearProgress = (workoutId?: Id): void => attempt(() => {
-  (workoutId ? [PREFIX + workoutId] : keys()).forEach((key) => localStorage.removeItem(key));
+  (workoutId ? [PREFIX + workoutId] : [...keys(), LEFTOVERS]).forEach((key) => localStorage.removeItem(key));
 }, undefined);
