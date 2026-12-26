@@ -10,6 +10,9 @@ export const saveDevice = (deps: Deps, actor: Actor, input: DeviceRequest): Prom
 export const removeDevice = (deps: Deps, actor: Actor, { endpoint }: DeviceRemoval): Promise<void> =>
   change(deps, actor, (doc) => ({ doc: remove(doc, endpoint), result: undefined }));
 
+export const removeAllDevices = (deps: Deps, actor: Actor): Promise<void> =>
+  change(deps, actor, (doc) => ({ doc: doc.devices.length > 0 ? { ...doc, devices: [] } : doc, result: undefined }));
+
 export const getDevices = (deps: Deps, actor: Actor): Promise<Pick<DeviceStates, "devices">> =>
   change(deps, actor, (doc) => ({
     doc, result: { devices: doc.devices.map(({ platform, lastStatus, lastOkAt, failures }) => ({ platform, lastStatus, lastOkAt, failures })) },

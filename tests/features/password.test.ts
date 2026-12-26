@@ -10,7 +10,7 @@ beforeEach(() => {
   [answers, sent] = [[], []];
   vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
     const headers = init.headers as Record<string, string>;
-    sent.push({ url: url.href, method: init.method!, body: JSON.parse(String(init.body)), token: headers.Authorization!.slice("Bearer ".length) });
+    sent.push({ url: url.href, method: init.method!, body: init.body ? JSON.parse(String(init.body)) : {}, token: headers.Authorization!.slice("Bearer ".length) });
     const answer = answers.shift() ?? "lost";
     if (answer === "lost") throw new TypeError("fetch failed");
     return new Response(JSON.stringify(answer[1]), { status: answer[0] });
@@ -32,10 +32,10 @@ it("sends an address and a password to Supabase and nowhere else", async () => {
 });
 
 it("says that a mail comes first when Supabase gives no session yet", async () => {
-  answers = [[200, { id: "somebody", identities: [] }], [200, { is_anonymous: true }]];
+  answers = [[200, { id: "somebody", identities: [] }], [200, { is_anonymous: true }], [200, { is_anonymous: true }]];
   expect(await signUp(ways, "a@mail.com", "test-password")).toBeNull();
-  expect(await keepGuest(ways, "guest", "a@mail.com", "test-password")).toBe(false);
-  expect(sent[1]).toMatchObject({ method: "PUT", token: "guest", url: "https://project.example/auth/v1/user" });
+  expect(await keepGuest(ways, "guest", "a@mail.com", "test-password")).toEqual({ state: "mail" });
+  expect(sent[2]).toMatchObject({ method: "PUT", token: "guest", url: "https://project.example/auth/v1/user" });
 });
 
 it.each<[string, Answer, RegExp]>([
@@ -59,9 +59,10 @@ it("does not say that an address has an account", async () => {
   expect(new Set(all).size).toBe(1);
 });
 
-it("a guest whose account was made already goes on, and another refusal is told", async () => {
-  answers = [[422, { code: "same_password" }], [422, { code: "email_exists" }]];
-  expect(await keepGuest(ways, "guest", "a@mail.com", "test-password")).toBe(true);
+it("a guest whose account was made already hears its address, and another refusal is told", async () => {
+  answers = [[200, { is_anonymous: false, email: "first@mail.com" }], [200, { is_anonymous: true }], [422, { code: "email_exists" }]];
+  expect(await keepGuest(ways, "guest", "a@mail.com", "test-password")).toEqual({ state: "earlier", email: "first@mail.com" });
+  expect(sent).toHaveLength(1);
   expect(await told(keepGuest(ways, "guest", "a@mail.com", "test-password"))).toMatch(/could not make an account/);
 });
 

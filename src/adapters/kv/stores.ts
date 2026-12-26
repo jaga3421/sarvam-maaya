@@ -1,6 +1,7 @@
 import { DomainError } from "@/domain/errors";
 import { nextTimerAt } from "@/domain/timer";
 import type { Id, UserDoc } from "@/domain/types";
+import type { MarkStore } from "@/ports/marks";
 import type { RateStore } from "@/ports/rate";
 import type { Actor, DueStore, ReserveResult, UsageStore, UserStore } from "@/ports/store";
 import { encodeDoc, liveUntil, wholeMinutes } from "../document";
@@ -137,5 +138,13 @@ export function kvRateStore(kv: Kv, prefix = KEY_PREFIX): RateStore {
     hit: async (name, who, windowSeconds) => Number(await kv.eval(HIT, [key(name, who)], [String(windowSeconds)])),
     undo: async (name, who) => void (await kv.eval(UNDO, [key(name, who)], [])),
     count: async (name, who) => Number((await kv.get(key(name, who))) ?? 0),
+  };
+}
+
+export function kvMarkStore(kv: Kv, prefix = KEY_PREFIX): MarkStore {
+  const key = (name: string) => `${prefix}mark:${name}`;
+  return {
+    read: (names) => kv.mget(names.map(key)),
+    write: (name, value, seconds) => kv.set(key(name), value, seconds),
   };
 }

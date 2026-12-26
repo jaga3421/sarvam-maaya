@@ -89,3 +89,5 @@
   .sheet[open], .status p, .echo { animation: none; }
   .skeleton { animation: appear 0.01s 0.2s both; }
 }
+
+.inView:focus { outline: none; }

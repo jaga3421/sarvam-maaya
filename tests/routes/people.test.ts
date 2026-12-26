@@ -6,7 +6,7 @@ import { GET as live } from "@/app/api/v1/live/route";
 import { POST as pain } from "@/app/api/v1/pain/route";
 import { GET as readProfile, PUT as saveProfile } from "@/app/api/v1/profile/route";
 import { POST as askToken, PUT as keep } from "@/app/api/v1/session/guest/route";
-import { DELETE as leave, POST as enter } from "@/app/api/v1/session/route";
+import { DELETE as leave, POST as enter, PUT as replace } from "@/app/api/v1/session/route";
 import { POST as decision } from "@/app/api/v1/workouts/[id]/decision/route";
 import { POST as log } from "@/app/api/v1/workouts/[id]/log/route";
 import { GET as workout } from "@/app/api/v1/workouts/[id]/route";
@@ -373,6 +373,7 @@ describe("without accounts", () => {
     expect(outcome(await call(enter, invited(), { body: tokens }))).toEqual([403, "FORBIDDEN"]);
     const guest = await signIn();
     expect(outcome(await call(enter, guest, { body: tokens }))).toEqual([403, "FORBIDDEN"]);
+    expect(outcome(await call(replace, guest, { body: tokens, method: "PUT" }))).toEqual([403, "FORBIDDEN"]);
     expect((await homeOf(guest)).displayName).toBe("Asha");
     expect(JSON.stringify(lines())).not.toContain(tokens.accessToken);
   });

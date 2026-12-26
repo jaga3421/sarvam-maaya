@@ -147,6 +147,8 @@ export async function startBridge(socket: string, keys: { publishable: string; s
       if (!session) return refused("session_not_found", 403);
       const { person } = session;
       if (method === "GET") return { status: 200, body: userOf(person) };
+      // With an account only a mail to the new address changes it, and there is no mail here.
+      if (person.email && body.email && body.email.toLowerCase() !== person.email) return refused("email_address_not_authorized");
       const problem = problemWith(body, person);
       if (problem) return problem;
       if (person.password !== undefined && body.password !== undefined) {

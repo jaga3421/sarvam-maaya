@@ -15,7 +15,7 @@ const keySet = (...kids: string[]) => json({ keys: kids.map((kid) => ({ ...publi
 const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const now = () => Math.floor(Date.now() / 1000);
 function tokenOf(kid: string, life = 3_600, alg = "ES256"): string {
-  const text = `${part({ alg, kid, typ: "JWT" })}.${part({ sub: "somebody", role: "authenticated", is_anonymous: true, exp: now() + life })}`;
+  const text = `${part({ alg, kid, typ: "JWT" })}.${part({ sub: "somebody", role: "authenticated", is_anonymous: true, session_id: "first", iat: now(), exp: now() + life })}`;
   return `${text}.${sign("sha256", Buffer.from(text), { key: privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
 }
 /** A project of its own for each test, because the keys stay in the module. */
@@ -48,7 +48,7 @@ afterEach(() => {
 
 it("reads the keys once for several requests at once, and again after ten minutes", async () => {
   steps = [keySet("a"), keySet("a")];
-  const visitor = { userId: "somebody", isAnonymous: true, email: null };
+  const visitor = { userId: "somebody", isAnonymous: true, email: null, session: { id: "first", seconds: 3_600 } };
   expect(await Promise.all([1, 2, 3, 4].map(() => visitorOf(tokenOf("a")).who()))).toEqual([visitor, visitor, visitor, visitor]);
   vi.advanceTimersByTime(9 * 60_000);
   await visitorOf(tokenOf("a")).who();

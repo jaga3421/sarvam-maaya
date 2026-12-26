@@ -5,10 +5,12 @@ import { type FormEvent, useContext, useEffect, useRef, useState, useSyncExterna
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { FocusHeading } from "@/components/ui/FocusHeading";
+import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { ApiError } from "../api";
 import { leave } from "../leave";
+import { DeleteEverything } from "../settings/DeleteEverything";
 import { HasAccount, useApi } from "../useApi";
 import { checkStep, type Draft, emptyDraft, PLAN, type Problems } from "./draft";
 import { PlanView } from "./PlanView";
@@ -40,7 +42,7 @@ const Waiting = () => (
 );
 
 /** The way back for someone who tapped the wrong card, or logged in to the wrong account. */
-function OtherPerson() {
+function OtherPerson({ onDelete }: { onDelete: () => void }) {
   const api = useApi();
   const hasAccount = useContext(HasAccount);
   const [leaving, setLeaving] = useState(false);
@@ -60,6 +62,7 @@ function OtherPerson() {
     <div className={styles.other}>
       {error && <ErrorNote error={error} />}
       <Button tone="quiet" busy={leaving} busyText="Leaving…" onClick={goBack}>{hasAccount ? "Log out" : "Choose another person"}</Button>
+      {hasAccount && <Button tone="quiet" disabled={leaving} onClick={onDelete}>Delete my account</Button>}
     </div>
   );
 }
@@ -81,6 +84,8 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
   const [draft, setDraft] = useState(initial.draft);
   const [step, setStep] = useState<number>(() => window.history.state?.setup ?? initial.step);
   const [problems, setProblems] = useState<Problems>({});
+  const [isDeleting, setDeleting] = useState(false);
+  const api = useApi();
 
   useEffect(() => writeSaved(userId, { step, draft }), [userId, step, draft]);
   useEffect(() => {
@@ -148,20 +153,25 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
 
   const { title, View } = STEP_VIEWS[step - 1]!;
   return (
-    <form ref={form} className={styles.step} method="post" onSubmit={submit} noValidate>
-      <div className={styles.top}>
-        <p>Step {step} of {STEP_VIEWS.length}</p>
-        <div className={styles.track} aria-hidden="true">
-          {STEP_VIEWS.map((view, index) => <span key={view.title} className={index < step ? styles.reached : undefined} />)}
+    <>
+      <form ref={form} className={styles.step} method="post" onSubmit={submit} noValidate>
+        <div className={styles.top}>
+          <p>Step {step} of {STEP_VIEWS.length}</p>
+          <div className={styles.track} aria-hidden="true">
+            {STEP_VIEWS.map((view, index) => <span key={view.title} className={index < step ? styles.reached : undefined} />)}
+          </div>
+          <FocusHeading key={step}>{title}</FocusHeading>
         </div>
-        <FocusHeading key={step}>{title}</FocusHeading>
-      </div>
-      <View draft={draft} problems={problems} change={change} />
-      {step === 1 && <OtherPerson />}
-      <div className={styles.actions}>
-        {step > 1 && <Button tone="plain" onClick={back}>Back</Button>}
-        <Button type="submit">{step === STEP_VIEWS.length ? "See my plan" : "Next"}</Button>
-      </div>
-    </form>
+        <View draft={draft} problems={problems} change={change} />
+        {step === 1 && <OtherPerson onDelete={() => setDeleting(true)} />}
+        <div className={styles.actions}>
+          {step > 1 && <Button tone="plain" onClick={back}>Back</Button>}
+          <Button type="submit">{step === STEP_VIEWS.length ? "See my plan" : "Next"}</Button>
+        </div>
+      </form>
+      <Sheet open={isDeleting} title="Delete everything?" onClose={() => setDeleting(false)}>
+        {isDeleting && api.owner && <DeleteEverything owner={api.owner} onKeep={() => setDeleting(false)} />}
+      </Sheet>
+    </>
   );
 }

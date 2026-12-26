@@ -1,13 +1,15 @@
 import { z } from "zod";
 import { AccountRequest, SessionRequest, type SessionStarted } from "@/contracts/session";
 import { DomainError } from "@/domain/errors";
-import { adoptSession, endSession, forgetSession, protectSession, supabaseVisitor } from "@/server/auth";
+import { adoptSession, endSession, forgetSession, openAccount, protectSession, supabaseVisitor } from "@/server/auth";
 import { getConfig } from "@/server/config";
-import { getDeps } from "@/server/container";
+import { getDeps, getDepsFor } from "@/server/container";
 import { seal, setCookie } from "@/server/cookies";
 import { checkPerson, empty, json, route } from "@/server/http";
+import { endOthers } from "@/server/ended";
 import { countForAddress, countNewPerson } from "@/server/limits";
 import { getActor, isInvited } from "@/server/session";
+import { removeAllDevices } from "@/services/devices";
 import { openPerson, startSession } from "@/services/session";
 
 const name = "/api/v1/session";
@@ -28,18 +30,12 @@ export const POST = route({ name, signedIn: false, body: z.union([SessionRequest
   const { supabase } = getConfig();
   if ("accessToken" in body) {
     if (!supabase) throw new DomainError("FORBIDDEN");
-    // A page in Settings is about one person. It must not sign out another one who came meanwhile.
-    const here = await getActor(request).catch(() => null);
-    if (here) checkPerson(request, here);
-    const visitor = await adoptSession(supabase, body);
-    if (!visitor) throw new DomainError("NOT_SIGNED_IN");
-    try {
-      const { next, isNew } = await openPerson(getDeps(), { kind: "user", userId: visitor.userId }, { kind: "real" }, () => countNew(request));
-      return json({ next } satisfies SessionStarted, isNew ? 201 : 200);
-    } catch (error) {
-      await forgetSession();
-      throw error;
-    }
+    const opened = await openAccount(supabase, body);
+    if (!opened) throw new DomainError("NOT_SIGNED_IN");
+    const { next, isNew } = await openPerson(getDepsFor(opened.jar), { kind: "user", userId: opened.visitor.userId }, { kind: "real" }, () => countNew(request));
+    // Only now, so that a refused try leaves whoever is here alone.
+    await adoptSession(supabase, opened);
+    return json({ next } satisfies SessionStarted, isNew ? 201 : 200);
   }
   if (!supabase) {
     await countNew(request);
@@ -61,6 +57,27 @@ export const POST = route({ name, signedIn: false, body: z.union([SessionRequest
     if (error instanceof DomainError && error.code === "NOT_SIGNED_IN") await forgetSession();
     throw error;
   }
+});
+
+/**
+ * After a new password, with the session that made it. Every other session of this person is over, and every device leaves
+ * the list of those that ring. The page then saves its own device again, because only that one still can.
+ */
+export const PUT = route({ name, signedIn: false, body: AccountRequest }, async ({ request, body }) => {
+  const { supabase } = getConfig();
+  if (!supabase) throw new DomainError("FORBIDDEN");
+  // The page is about one person. It must not sign out another one who came meanwhile.
+  const here = await getActor(request).catch(() => null);
+  if (here) checkPerson(request, here);
+  const opened = await openAccount(supabase, body);
+  if (!opened) throw new DomainError("NOT_SIGNED_IN");
+  const actor = { kind: "user" as const, userId: opened.visitor.userId };
+  checkPerson(request, actor);
+  // This device stays signed in whatever happens to the others. The page can send all of it again.
+  await adoptSession(supabase, opened);
+  await endOthers(actor.userId, opened.visitor.session);
+  await removeAllDevices(getDepsFor(opened.jar), actor);
+  return empty();
 });
 
 /**

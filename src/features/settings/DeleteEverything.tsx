@@ -4,6 +4,7 @@ import { type FormEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Field } from "@/components/ui/Field";
+import { InView } from "@/components/ui/InView";
 import { useKeepSheetOpen } from "@/components/ui/Sheet";
 import { DELETE_WORD } from "@/contracts/me";
 import { ApiError } from "../api";
@@ -62,7 +63,7 @@ export function DeleteEverything({ owner, onKeep }: { owner: string; onKeep: () 
         ref={input} label={`Type ${DELETE_WORD} to confirm`} name="confirm" error={wrong} maxLength={20}
         autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="done"
       />
-      {problem && <ErrorNote error={problem} />}
+      {problem && <InView on={problem}><ErrorNote error={problem} /></InView>}
       <Button type="submit" tone="danger" busy={isBusy} busyText="Deleting…">Delete everything</Button>
       <Button tone="plain" disabled={isBusy} onClick={onKeep}>Keep my data</Button>
     </form>

@@ -14,8 +14,8 @@ afterEach(() => vi.restoreAllMocks());
 
 type Handler = (request: Request, context: { params: Promise<Record<string, string>> }) => Promise<Response>;
 
-// Nobody is signed in yet for these two.
-const OPEN = ["POST session", "POST invite"];
+// Nobody is signed in yet for the first two. The third exists only with accounts: tests/contract/sign-in.test.ts checks it.
+const OPEN = ["POST session", "POST invite", "PUT session"];
 const ROOT = resolve(import.meta.dirname, "../../src/app/api/v1");
 /** Every route there is, so that a new one is checked too. */
 const ROUTES = (await Promise.all(globSync("**/route.ts", { cwd: ROOT }).sort().map(async (file) => {
