@@ -133,11 +133,26 @@ export function updateByVoice(doc: UserDoc, ctx: Ctx, call: Call, decision: Deci
     && !call.events.slice(call.events.indexOf(event)).some(({ action }) => action === 'report_pain'));
 }
 
-/** An unknown place becomes "other". Words such as "chest" are urgent whatever the agent thought. */
+/** Other words and spellings for our places, on top of those that a note may use. */
+const SPELLINGS: [RegExp, BodyArea][] = [
+  [/\b(?:lumbar|spine|backbone|backs)\b/, 'back'], [/\bsh(?:o|u|ou)l?d[ea]rs?\b/, 'shoulder'], [/\bnees?\b/, 'knee'],
+  [/\ban(?:kel|cle)s?\b/, 'ankle'], [/\brists?\b/, 'wrist'], [/\belbos?\b/, 'elbow'],
+];
+
+/**
+ * "Lower back" and "shoulders" are places we have, and an unknown place becomes "other". Words such as "chest" and
+ * "breathing" are urgent whatever the agent thought.
+ */
 export function readPain(input: { area?: unknown; urgent?: unknown }): { area: BodyArea; urgent: boolean } {
   const place = clean(input.area);
-  const urgent = ['yes', 'true', '1', 'urgent'].includes(clean(input.urgent)) || painWords(`${place} pain`)?.urgent === true;
-  return { area: isArea(place) ? place : 'other', urgent };
+  const words = painWords(`${place} pain`);
+  const isDenied = /^(?:no|not|nothing)\b/.test(place);
+  const urgent = ['yes', 'true', '1', 'urgent'].includes(clean(input.urgent)) || words?.urgent === true || (!isDenied && /\bbreath/.test(place));
+  if (isArea(place)) return { area: place, urgent };
+  // The back of the leg is not the back.
+  const where = place.replace(/[_-]+/g, ' ').replace(/\bback of\b/g, ' ');
+  const area = isDenied ? undefined : painWords(`${where} pain`)?.area ?? SPELLINGS.find(([spelling]) => spelling.test(where))?.[1];
+  return { area: area ?? 'other', urgent };
 }
 
 export function painByVoice(
@@ -187,7 +202,7 @@ export function endedByVoice(
   const place = clean(input.pain_area);
   // "chest" is no place on the list, but it must not get lost. Other words that are not on it say too little.
   const read = readPain({ area: place, urgent: input.urgent });
-  const pain = read.urgent || isArea(place) ? read : undefined;
+  const pain = read.urgent || read.area !== 'other' || place === 'other' ? read : undefined;
   const interactionId = typeof input.interaction_id === 'string' ? input.interaction_id.trim() : '';
 
   return once(doc, ctx, call, 'call_ended', JSON.stringify([decision, note, pain, felt]), () => {
