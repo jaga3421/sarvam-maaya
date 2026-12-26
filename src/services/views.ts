@@ -153,5 +153,5 @@ export function liveView(doc: UserDoc, now: Instant): LiveView {
 }
 
 export const profileView = ({ profile, consents, kind, devices, ownPlan }: UserDoc): ProfileView => ({
-  profile, consents, kind, ...(ownPlan && { ownPlan }), devices: devices.map(({ id, platform, createdAt }) => ({ id, platform, createdAt })),
+  profile, consents, kind, ...(ownPlan && { ownPlan: { days: ownPlan.days, since: ownPlan.since } }), devices: devices.map(({ id, platform, createdAt }) => ({ id, platform, createdAt })),
 });

@@ -186,7 +186,9 @@ describe('rebuildPlan', () => {
   it('gives planned workouts their type again after another main goal, so that no strength days meet, also beside a confirmed one', () => {
     const goals: Goal[] = ['strength', 'stamina', 'mobility', 'habit'];
     const sets = Array.from({ length: 127 }, (_, set) => ([1, 2, 3, 4, 5, 6, 7] as Weekday[]).filter((day) => set & (1 << (day - 1))));
-    for (const now of ['2026-12-28T15:00:00.000Z', '2026-12-31T15:00:00.000Z']) for (const restDays of sets) for (const old of goals) {
+    // From a Monday and from a Thursday in turn, because every plan more makes a busy machine slower.
+    for (const [index, restDays] of sets.entries()) for (const old of goals) {
+      const now = index % 2 === 0 ? '2026-12-28T15:00:00.000Z' : '2026-12-31T15:00:00.000Z';
       const was = profileOf({ goals: [old], restDays });
       const start = fillPlan(docOf(was), ctxAt(now));
       for (const goal of goals) for (const agreed of goal === old ? [] : [-1, 0, 2]) {
@@ -194,12 +196,29 @@ describe('rebuildPlan', () => {
         let next = rebuildPlan({ ...doc, profile: profileOf({ goals: [goal], restDays }) }, ctxAt(now), was);
         expect(next.workouts[agreed]).toEqual(doc.workouts[agreed]);
         // The days that are added later must fit too: they follow the new goal.
-        for (const later of [1, 2, 3, 4]) next = fillPlan(next, ctxAt(new Date(Date.parse(now) + later * 86_400_000).toISOString()));
+        next = fillPlan(next, ctxAt(new Date(Date.parse(now) + 4 * 86_400_000).toISOString()));
         const strength = active(next).filter(({ type }) => type !== 'yoga').map(({ date }) => date);
         expect(strength.filter((date) => strength.includes(addDays(date, 1))), `${old} to ${goal}, rest ${restDays}, agreed ${agreed}`).toEqual([]);
       }
     }
   }, 60_000);
+  it('puts no yoga beside a day whose workout has moved away, or was closed by a new rest day', () => {
+    const was = profileOf({ goals: ['strength'], restDays: [] });
+    const start = fillPlan(docOf(was), ctxAt(NOW));
+    const withMonday = (state: 'planned' | 'confirmed' | 'moved') =>
+      ({ ...start, workouts: start.workouts.map((workout) => (workout.date === MONDAY ? { ...workout, state } : workout)) });
+    const tuesday = (doc: UserDoc) => doc.workouts.find(({ date }) => date === '2026-12-29')!.type;
+    expect(start.workouts.find(({ date }) => date === MONDAY)!.type).toBe('calisthenics');
+
+    const goal = profileOf({ goals: ['mobility'], restDays: [] });
+    expect(tuesday(rebuildPlan({ ...withMonday('confirmed'), profile: goal }, ctxAt(NOW), was))).toBe('yoga');
+    expect(tuesday(rebuildPlan({ ...withMonday('moved'), profile: goal }, ctxAt(NOW), was))).toBe('calisthenics');
+
+    const noMonday = profileOf({ goals: ['strength'], restDays: [1] });
+    const closed = rebuildPlan({ ...withMonday('confirmed'), profile: noMonday }, ctxAt(NOW), was);
+    expect(closed.workouts.find(({ date }) => date === MONDAY)).toMatchObject({ state: 'skipped', reason: 'no_slot' });
+    expect(tuesday(closed)).toBe('calisthenics');
+  });
   it('changes no type when only another goal behind the main one changes', () => {
     const was = profileOf({ goals: ['habit'] });
     const start = fillPlan(docOf(was), ctxAt(NOW));

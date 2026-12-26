@@ -147,6 +147,51 @@ describe('what is safe', () => {
   });
 });
 
+describe('a day that an injury empties', () => {
+  // A wrist takes the push-ups, so every second day is empty.
+  const days: PlanDay[] = [{ items: [{ exerciseId: 'push_up', sets: 3, reps: 8 }] }, { items: [{ exerciseId: 'squat', sets: 3, reps: 12 }] }];
+  // Without a rest day, and with a goal whose own strength days fall on the empty ones.
+  const start = fillPlan(docOf(profileOf({ goals: ['strength'], restDays: [] })), ctxAt());
+  const doc = own(start, days);
+  const hurt = withProfile(doc, { injuries: [injury('wrist')] });
+  const heal = (from: UserDoc) => withProfile(from, { injuries: [injury('wrist', true)] });
+  const emptied = [0, 2, 4, 6];
+
+  it('is yoga beside a strength day of the own plan, also when that one is added later', () => {
+    expect(turns(hurt).map(([, day]) => day)).toEqual([undefined, 1, undefined, 1, undefined, 1, undefined]);
+    expect(start.workouts.map(({ type }) => type)).toEqual(['yoga', 'yoga', 'calisthenics', 'yoga', 'resistance', 'yoga', 'calisthenics']);
+    expect(emptied.map((index) => hurt.workouts[index]!.type)).toEqual(['yoga', 'yoga', 'yoga', 'yoga']);
+    let later = hurt;
+    for (let day = 27; day <= 31; day++) later = fillPlan(later, ctxAt(`2026-12-${day}T03:30:00.000Z`));
+    const strength = later.workouts.filter(({ type, ownDay }) => type !== 'yoga' && ownDay === undefined).map(({ date }) => date);
+    const besides = later.workouts.filter(({ type, ownDay, date }) => type !== 'yoga' && ownDay !== undefined
+      && strength.some((other) => Math.abs(Date.parse(other) - Date.parse(date)) === 86_400_000));
+    expect(besides).toEqual([]);
+    expect(later.workouts.length).toBeGreaterThan(hurt.workouts.length);
+  });
+  it('comes back when the injury ends', () => {
+    expect(heal(hurt).workouts).toEqual(doc.workouts);
+    expect(heal(hurt).ownPlan).toEqual(doc.ownPlan);
+  });
+  it.each<[string, (doc: UserDoc, index: number) => UserDoc]>([
+    ['agreed to', (from, index) => inState(from, index, 'confirmed')],
+    ['began', (from, index) => inState(from, index, 'in_progress')],
+    ['changed', (from, index) => changeType(from, { workoutId: from.workouts[index]!.id, type: 'resistance' })],
+  ])('stays as it is when the person %s it meanwhile', (_, act) => {
+    for (const index of emptied) {
+      const chosen = act(hurt, index);
+      const healed = heal(chosen);
+      expect(healed.workouts[index]).toMatchObject({ type: chosen.workouts[index]!.type, state: chosen.workouts[index]!.state });
+      expect(healed.workouts[index]).not.toHaveProperty('ownDay');
+      const others = emptied.filter((other) => other !== index);
+      expect(others.map((other) => healed.workouts[other]!.ownDay)).toEqual([0, 0, 0]);
+    }
+  });
+  it('goes with the own plan', () => {
+    expect(setOwnPlan(hurt, ctxAt(), null).workouts).toEqual(withProfile(start, { injuries: [injury('wrist')] }).workouts);
+  });
+});
+
 describe('a confirmed workout', () => {
   const confirm = (doc: UserDoc) =>
     applyDecision(doc, ctxAt(), { workoutId: doc.workouts[0]!.id, decision: { action: 'confirm' } }).doc;
