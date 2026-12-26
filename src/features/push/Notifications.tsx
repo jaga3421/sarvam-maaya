@@ -43,7 +43,8 @@ export function Notifications({ onReady }: { onReady: () => void }) {
 
   // Already allowed, for example by the person before: then there is nothing to ask.
   const connect = useEffectEvent(() => {
-    if (permission() === "granted") subscribe(owner).then(onReady, () => setFailed(true));
+    // Not while the button does the same.
+    if (!busy && permission() === "granted") subscribe(owner).then(onReady, () => setFailed(true));
   });
   useEffect(() => connect(), [state]);
 

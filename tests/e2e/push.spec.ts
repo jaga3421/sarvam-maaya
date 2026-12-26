@@ -77,8 +77,9 @@ test("the app can be installed", async ({ page, context, request }) => {
   expect(await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.scriptURL)).toBe(`${origin()}/sw.js`);
   const manifest = await (await request.get("/app.webmanifest")).json();
   expect(manifest).toMatchObject({ id: "/app/home", start_url: "/app/home", scope: "/", display: "standalone" });
-  expect(manifest).not.toHaveProperty("description");
-  for (const path of [...manifest.icons.map(({ src }: { src: string }) => src), "/icons/apple-touch-icon.png", "/icons/badge-96.png"]) {
+  // Anyone can read this file, so it names what everybody may know.
+  expect(JSON.stringify(manifest)).not.toMatch(/call|voice|camera|sarvam/i);
+  for (const path of [...[...manifest.icons, ...manifest.screenshots].map(({ src }: { src: string }) => src), "/icons/apple-touch-icon.png", "/icons/badge-96.png"]) {
     expect((await request.get(path)).headers()["content-type"]).toBe("image/png");
   }
   const worker = await request.get("/sw.js");

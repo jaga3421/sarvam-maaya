@@ -17,3 +17,15 @@ Started on 25 December 2026 for the Sarvam hackathon. The design is in progress 
 ## Secrets
 
 Keys stay in a local `.env` file or the host's secret store. They are never committed.
+
+## Android app
+
+`android/` is a small app around the live site. The coach can ring it like a phone call, also while the phone is locked. To build it you need Java 21 and the Android SDK with platform 35:
+
+```
+pnpm install
+pnpm exec cap sync android
+cd android && ./gradlew assembleDebug
+```
+
+Without `android/app/google-services.json` and the setting `FCM_SERVICE_ACCOUNT` it works too, but rings only while it is open.

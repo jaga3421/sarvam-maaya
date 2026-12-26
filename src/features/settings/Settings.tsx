@@ -262,7 +262,7 @@ export function Settings({ owner }: { owner: string }) {
 
       <Section title="Notifications">
         <Ringing isReady={view.devices.length > 0} onReady={() => void load()} />
-        <PhoneSteps />
+        <PhoneSteps hasTip />
         <InstallNote />
       </Section>
 

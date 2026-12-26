@@ -1,10 +1,15 @@
 {
-  "id": "/app/home", "name": "Maaya", "short_name": "Maaya",
+  "id": "/app/home", "name": "Maaya", "short_name": "Maaya", "lang": "en",
+  "description": "A workout coach for people who are just getting started.",
+  "categories": ["fitness", "health"],
   "start_url": "/app/home", "scope": "/", "display": "standalone", "orientation": "portrait",
   "background_color": "#fff8f3", "theme_color": "#fff8f3",
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "/screenshots/today.png", "sizes": "824x1244", "type": "image/png", "form_factor": "narrow", "label": "The workout of today" }
   ]
 }
