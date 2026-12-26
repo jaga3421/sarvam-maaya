@@ -14,7 +14,7 @@ const upstream = vi.fn<typeof fetch>();
 beforeEach(() => {
   setUpServer();
   for (const [name, value] of Object.entries({
-    SARVAM_FAKE: "0", SARVAM_API_KEY: KEY, LAB_ENABLED: "1", SARVAM_ORG_ID: "our org", SARVAM_WORKSPACE_ID: "our-workspace",
+    SARVAM_FAKE: "0", SARVAM_API_KEY: "test-normal-key", SARVAM_VOICE_API_KEY: KEY, LAB_ENABLED: "1", SARVAM_ORG_ID: "our org", SARVAM_WORKSPACE_ID: "our-workspace",
     SARVAM_PRE_AGENT_ID: "our-agent", SARVAM_PRE_AGENT_VERSION: "7",
   })) vi.stubEnv(name, value);
   delete (globalThis as { maayaStores?: unknown }).maayaStores;

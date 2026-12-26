@@ -2,17 +2,17 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { fakeVoiceLinks } from "@/adapters/sarvam/fake";
 import { sarvamVoiceLinks } from "@/adapters/sarvam/voice-link";
 import { DomainError } from "@/domain/errors";
-import type { VoiceLinks } from "@/ports/voice";
+import type { VoiceLink } from "@/ports/voice";
 import type { VoiceDeps } from "@/services/voice";
 import type { HookBody } from "@/services/voice-hooks";
 import { ConfigError, getConfig, getVoiceConfig, getVoiceHookSecret } from "./config";
 import { getDeps, getStores } from "./container";
 import { empty, json, readBody, route } from "./http";
 
-/** The fake when there is no key to use. */
-export function getVoiceLinks(): VoiceLinks {
-  const { sarvamApiKey } = getConfig();
-  return sarvamApiKey === null ? fakeVoiceLinks : sarvamVoiceLinks(sarvamApiKey);
+/** A new link to the agent of this slot. From the fake when the fakes are in use. Throws ConfigError when a setting is missing. */
+export function openVoiceLink(slot: "pre" | "post"): Promise<VoiceLink> {
+  const { apiKey, ...agent } = getVoiceConfig(slot);
+  return (apiKey === null ? fakeVoiceLinks : sarvamVoiceLinks(apiKey)).open(agent);
 }
 
 /** Null when a setting is missing or wrong. The test page says which one. */

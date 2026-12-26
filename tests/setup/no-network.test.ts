@@ -13,5 +13,5 @@ it("blocks packages that open their own connection", () => {
 });
 
 it("has no Sarvam key", () => {
-  expect(process.env.SARVAM_API_KEY ?? process.env.sarvam_key).toBeUndefined();
+  expect(process.env.SARVAM_API_KEY ?? process.env.sarvam_key ?? process.env.SARVAM_VOICE_API_KEY ?? process.env.sarvam_voice_key).toBeUndefined();
 });

@@ -6,7 +6,7 @@ This folder is the original. The dashboard holds a copy. When something changes,
 - `tools.json`: the three tools, with cURL commands to paste.
 - This file: every other setting, in the order to do it.
 
-Names were checked against [Sarvam's docs](https://docs.sarvam.ai/voice-agents/quickstart) on 26 December 2026, without opening the dashboard. **[check]** marks what the docs do not say. If a label differs, trust the screen and correct this file.
+The key and variable settings marked **[seen]** were found in the dashboard. The other names were checked against [Sarvam's docs](https://docs.sarvam.ai/voice-agents/quickstart) on 26 December 2026, without opening the dashboard. **[check]** marks what the docs do not say. If a label differs, trust the screen and correct this file.
 
 ## 1. Before the first call
 
@@ -46,7 +46,7 @@ Do this before the instructions, so that the names exist when you paste the text
 | `stretch_tip` | none |
 | `call_token` | none |
 
-For `call_token` only, turn **off** the switch that sends the variable to the LLM. Tools can still use it. Never write it in the instructions: a variable named there is always sent.
+Each variable has a switch, **Include in context**. It is **off** for a new variable **[seen]**. Turn it **on** for every variable except `call_token`, or the agent does not know the values. Tools can use `call_token` with the switch off. Never write it in the instructions: a variable named there is always sent.
 
 ### Output variables
 
@@ -65,7 +65,7 @@ Open the **Instruction** tab.
 1. **Greeting:** `Hi {{user_name}}, this is Maaya, your AI workout coach. Is this a good time?`
    The app sends its own greeting for each call. Whether that replaces this one is not documented **[check in the first test]**: the test page sends a Tamil greeting, so an English one means it was not replaced.
    Then press **Translations** beside the greeting and add one for each other language the agent may speak, Tamil and Hindi. Have a speaker read them.
-2. **Instructions:** paste all of `instructions.md`.
+2. **Instructions:** paste all of `instructions.md`. The box refuses to commit while the text names a tool that does not exist **[seen]**, so add the tools of section 6 before you commit in section 7.
 3. Check that each `{{name}}` became a variable chip. If one stayed plain text, delete it, type `@` and pick the variable **[check: the docs show `@`, and do not say that pasted names are converted]**.
 4. Do not accept Genie's suggestions. They would make the dashboard differ from this folder.
 
@@ -129,7 +129,8 @@ If you change a field name here, the app no longer understands it. The fields an
 | `SARVAM_WORKSPACE_ID` | **Settings → Workspace → General**, or the dashboard address |
 | `SARVAM_PRE_AGENT_ID` | The agent's **···** menu, **Copy agent ID** |
 | `SARVAM_PRE_AGENT_VERSION` | The number of the version you committed: 4 for `v4` |
-| `SARVAM_API_KEY` | **Settings → API Key**. Make it in the same workspace as the agent |
+| `SARVAM_VOICE_API_KEY` | The key list of **Voice Agents** in the dashboard, which is not **Settings → API Key** **[seen]**. Make it in the same workspace as the agent. In `.env` the name `sarvam_voice_key` works too |
+| `SARVAM_API_KEY` | **Settings → API Key**. For speech, voice notes and pain in notes. Voice Agents refuse it with "Invalid API key format" **[seen]** |
 | `VOICE_HOOK_SECRET` | The value you made in section 6, step 1. Exactly the same in both places |
 
 3. Put them in the site's environment settings on Vercel, and in `.env.local` for a local run. Set `LAB_ENABLED=1` too, and leave `SARVAM_FAKE` empty. Then deploy again, or restart the local server.

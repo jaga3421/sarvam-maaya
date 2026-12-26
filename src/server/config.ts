@@ -116,6 +116,8 @@ export function readVoiceConfig(env: Env, slot: "pre" | "post") {
   const r = new Reader(env);
   const prefix = slot === "pre" ? "SARVAM_PRE_AGENT" : "SARVAM_POST_AGENT";
   return r.done({
+    /** Voice Agents refuse the key of the other products, so that one is never used here. null when the fakes are in use. */
+    apiKey: r.raw("SARVAM_FAKE") === "1" ? null : r.read("SARVAM_VOICE_API_KEY", text, r.raw("sarvam_voice_key")),
     orgId: r.read("SARVAM_ORG_ID", text),
     workspaceId: r.read("SARVAM_WORKSPACE_ID", text),
     agentId: r.read(`${prefix}_ID`, text),

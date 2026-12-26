@@ -4,7 +4,7 @@ import { getDeps, getStores } from "@/server/container";
 import { json, route } from "@/server/http";
 import { countForAddress } from "@/server/limits";
 import { canOpenLab, getActor } from "@/server/session";
-import { getVoiceLinks } from "@/server/voice";
+import { openVoiceLink } from "@/server/voice";
 import { claimVoiceLink, unclaimVoiceLink } from "@/services/voice-link";
 
 // The voice SDK builds this address itself. Only the slot is read from it: our own settings name the agent.
@@ -21,12 +21,13 @@ export const GET = route(
     if (slot !== "pre" && slot !== "post") throw new DomainError("NOT_FOUND");
 
     if (actor) {
-      const agent = getVoiceConfig(slot);
+      // A missing setting must not use up the one link of the call.
+      getVoiceConfig(slot);
       const counted = await countForAddress(request, "voiceLinks");
       try {
         const callId = await claimVoiceLink(getDeps(), actor, slot);
         try {
-          return json(await getVoiceLinks().open(agent));
+          return json(await openVoiceLink(slot));
         } catch (error) {
           await unclaimVoiceLink(getDeps(), actor, callId);
           throw error;
@@ -37,11 +38,11 @@ export const GET = route(
       }
     }
 
-    const agent = getVoiceConfig(slot);
+    getVoiceConfig(slot);
     const { rate } = getStores();
     if ((await rate.hit("lab-voice", "app", DAY_SECONDS)) > LAB_LINKS) throw new DomainError("RATE_LIMITED");
     try {
-      return json(await getVoiceLinks().open(agent));
+      return json(await openVoiceLink(slot));
     } catch (error) {
       // No link was given, so a wrong setting does not use up the day.
       await rate.undo("lab-voice", "app");

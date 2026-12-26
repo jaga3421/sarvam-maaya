@@ -25,6 +25,8 @@ const env = {
   VOICE_HOOK_SECRET: "",
   SARVAM_API_KEY: "",
   sarvam_key: "",
+  SARVAM_VOICE_API_KEY: "",
+  sarvam_voice_key: "",
   ENGINE_PRE: "scripted",
   ENGINE_POST: "scripted",
   VOICE_ENABLED: "0",

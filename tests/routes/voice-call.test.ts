@@ -219,6 +219,7 @@ describe("caps and settings", () => {
     [{ ENGINE_PRE: "scripted" }, undefined],
     [{ ENGINE_PRE: "" }, undefined],
     [{ SARVAM_PRE_AGENT_ID: "" }, undefined],
+    [{ SARVAM_FAKE: "0", SARVAM_API_KEY: "test-normal-key" }, undefined],
     [{ SARVAM_PRE_AGENT_VERSION: "latest" }, undefined],
     [{ VOICE_HOOK_SECRET: "" }, undefined],
     [{ VOICE_HOOK_SECRET: "too-short" }, undefined],

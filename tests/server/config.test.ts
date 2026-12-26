@@ -105,9 +105,18 @@ it("checks push and voice only when they are used", () => {
     "NEXT_PUBLIC_VAPID_PUBLIC_KEY is missing",
     "VAPID_PRIVATE_KEY is missing",
   ]);
-  const voice = { SARVAM_ORG_ID: "org", SARVAM_WORKSPACE_ID: "work", SARVAM_PRE_AGENT_ID: "agent" };
+  const voice = { SARVAM_ORG_ID: "org", SARVAM_WORKSPACE_ID: "work", SARVAM_PRE_AGENT_ID: "agent", SARVAM_VOICE_API_KEY: "test-voice" };
   expect(problems(() => readVoiceConfig({ ...voice, SARVAM_PRE_AGENT_VERSION: "latest" }, "pre"))).toEqual([
     "SARVAM_PRE_AGENT_VERSION must be a whole number",
   ]);
   expect(readVoiceConfig({ ...voice, SARVAM_PRE_AGENT_VERSION: "3" }, "pre").agentVersion).toBe(3);
+});
+
+it("takes only the voice key for voice, and none with the fakes", () => {
+  const voice = { SARVAM_ORG_ID: "org", SARVAM_WORKSPACE_ID: "work", SARVAM_PRE_AGENT_ID: "agent", SARVAM_PRE_AGENT_VERSION: "3" };
+  const keyOf = (env: Record<string, string>) => readVoiceConfig({ ...voice, ...env }, "pre").apiKey;
+  expect(keyOf({ SARVAM_VOICE_API_KEY: "test-new", sarvam_voice_key: "test-old" })).toBe("test-new");
+  expect(keyOf({ SARVAM_VOICE_API_KEY: "", sarvam_voice_key: "test-old" })).toBe("test-old");
+  expect(problems(() => keyOf({ SARVAM_API_KEY: "test-normal", sarvam_key: "test-normal" }))).toEqual(["SARVAM_VOICE_API_KEY is missing"]);
+  expect(keyOf({ SARVAM_FAKE: "1", SARVAM_VOICE_API_KEY: "test-new" })).toBeNull();
 });

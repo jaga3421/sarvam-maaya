@@ -1,7 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { sarvamDictate } from "@/adapters/sarvam/dictate";
 import { sarvamPainSense } from "@/adapters/sarvam/pain-sense";
 import { sarvamSpeech } from "@/adapters/sarvam/speech";
 import { sarvamVoiceLinks } from "@/adapters/sarvam/voice-link";
+import { OUTPUT_RULES } from "@/domain/voice-note";
 import { ConfigError, readVoiceConfig } from "@/server/config";
 
 type Env = Record<string, string | undefined>;
@@ -43,16 +45,25 @@ function agentOf(env: Env) {
   }
 }
 
+/** Our own voice, so that no person is recorded for this. */
+async function hears(key: string, audio: Uint8Array): Promise<boolean> {
+  const { transcript, output } = await sarvamDictate(key).listen({
+    audio: new Uint8Array(audio), type: "audio/mpeg", language: "en-IN", vocabulary: ["Squat"], rules: OUTPUT_RULES,
+  });
+  return /squat/i.test(transcript) && !!output?.text;
+}
+
 /** Our pages may connect to this host alone, so a link to another one would fail in the browser. See src/server/policy.ts. */
 const isAllowed = (link: string) => /^wss:$/.test(new URL(link).protocol) && new URL(link).hostname.endsWith(".sarvam.ai");
 
 export function casesFor(env: Env): Case[] {
   const key = env.SARVAM_API_KEY?.trim() || env.sarvam_key?.trim();
-  const agent = agentOf(env);
+  const voice = agentOf(env);
   const speak = () => sarvamSpeech(key!).speak({ text: LINE, lang: "en-IN" });
   return [
     { product: "Text to Speech", run: key ? async () => (await speak()).length > 1_000 : null },
-    { product: "Voice agent link", run: key && agent ? async () => isAllowed((await sarvamVoiceLinks(key).open(agent)).url) : null },
+    { product: "Dictate", ...(key ? { prepare: speak, run: (sound: unknown) => hears(key, sound as Uint8Array) } : { run: null }) },
+    { product: "Voice agent link", run: voice?.apiKey ? async () => isAllowed((await sarvamVoiceLinks(voice.apiKey!).open(voice)).url) : null },
     { product: "Prism (pain)", run: key ? async () => (await sarvamPainSense(key).likely("Something pulled behind my leg and I had to sit down")) > 0.5 : null },
   ];
 }
