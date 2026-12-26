@@ -403,9 +403,13 @@ async function tapTwice(page: Page, name: string, gap: number) {
   await expect(button(page, name)).toBeEnabled();
   const box = (await button(page, name).boundingBox())!;
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-  await page.mouse.click(x, y);
-  await page.waitForTimeout(gap);
-  await page.mouse.click(x, y);
+  // Timed in the page: from out here a busy machine made 919 ms of 300, and the app rightly took that for a new tap.
+  await page.evaluate(async ([left, top, wait]) => {
+    const tap = () => (document.elementFromPoint(left!, top!) as HTMLElement | null)?.click();
+    tap();
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    tap();
+  }, [x, y, gap]);
 }
 
 for (const gap of [0, 80, 150, 300]) test(`the second of two taps ${gap} ms apart does nothing`, async ({ page }) => {
