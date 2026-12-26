@@ -9,6 +9,7 @@ import { ApiError, api } from "../api";
 import { problemOf } from "../home/useHome";
 import styles from "./documents.module.css";
 import { PhotoConsent } from "./PhotoConsent";
+import { isPermitted, savePermission } from "./permission";
 import { prepare } from "./prepare";
 import { type Outcome, readPage } from "./read";
 
@@ -87,11 +88,12 @@ export function FromPhoto({ kind, onDraft }: Props) {
     else setAsking(true);
   };
   const agree = () => {
-    const saving = api.setConsent({ kind: "documents", granted: true });
+    const saving = savePermission(true);
     saving.catch(() => {});   // told when the page is about to be sent
     consent.current = saving;
     setAllowed(true);
-    pick();   // before anything is awaited
+    if (chosen) void send();
+    else pick();   // before anything is awaited
     setAsking(false);
   };
   const stop = () => {
@@ -131,7 +133,14 @@ export function FromPhoto({ kind, onDraft }: Props) {
     try {
       await consent.current;
       consent.current = null;
+      const isStillAllowed = await isPermitted();
       signal.throwIfAborted();
+      if (!isStillAllowed) {
+        // Taken back since. The photo stays here, and goes nowhere before the answer.
+        setAllowed(false);
+        setAsking(true);
+        return setStep("preview");
+      }
       const outcome = await readPage(kind, chosen.page, signal);
       if (signal.aborted) return;
       if (outcome.state === "done") {
@@ -165,7 +174,7 @@ export function FromPhoto({ kind, onDraft }: Props) {
       <p role="status">{step === "reading" ? "Reading your page. This can take up to a minute." : step === "opening" ? "Opening your photo…" : message}</p>
       {step === "reading" && <Button tone="plain" busy={!isSettled} onClick={stop}>Stop</Button>}
       {(step === "ready" || step === "opening") && <Button tone="plain" busy={step === "opening"} onClick={start}>{NAME[kind]}</Button>}
-      <PhotoConsent kind={kind} open={isAsking} onClose={() => setAsking(false)} onAgree={agree} />
+      <PhotoConsent kind={kind} chosen={chosen && (chosen.address ? "photo" : "PDF")} open={isAsking} onClose={() => setAsking(false)} onAgree={agree} />
     </section>
   );
 }

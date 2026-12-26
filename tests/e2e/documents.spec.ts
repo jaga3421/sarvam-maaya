@@ -118,11 +118,60 @@ test("the consent is asked once, and the switch takes it back", async ({ page })
 
   await toggle.click();
   await expect.poll(async () => ((await (await page.request.get("/api/v1/profile")).json()) as ProfileView).consents.documents?.granted).toBe(false);
-  await choose(page, { name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") });
-  await button(page, "Use this PDF").click();
-  await expect(said(page)).toHaveText("Allow reading from photos first.");
   await button(page, "Fill in from a photo").click();
   await expect(page.getByRole("dialog", { name: "Read it from a photo?" })).toBeVisible();
+});
+
+/** How many pages have left the phone. */
+const sentCount = (page: Page) => page.evaluate(() => (window as unknown as { sent: Blob[] }).sent.length);
+const PDF = { name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") };
+
+test("with the switch turned off beside it, a chosen photo stays on the phone until the answer", async ({ page }) => {
+  await allow(page);
+  await open(page);
+  await choose(page, { name: "a.jpg", mimeType: "image/jpeg", buffer: await phonePhoto(page) });
+  await expect(button(page, "Use this photo")).toBeEnabled();
+  // The change is still on its way when the photo is tapped.
+  await page.route("**/api/v1/consents", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await route.continue();
+  }, { times: 1 });
+  await page.getByLabel(/Read numbers and plans from my photos/).click();
+  await button(page, "Use this photo").click();
+  const sheet = page.getByRole("dialog", { name: "Read it from a photo?" });
+  await expect(sheet).toBeVisible();
+  expect(await sentCount(page)).toBe(0);
+  await sheet.getByRole("button", { name: "I will type it" }).click();
+  await expect(page.getByAltText("The photo you chose")).toBeVisible();
+  expect(await sentCount(page)).toBe(0);
+
+  await button(page, "Use this photo").click();
+  await sheet.getByRole("button", { name: "Use this photo" }).click();
+  await expect(said(page)).toHaveText("Done. Please check what we filled in.");
+  expect(await sentCount(page)).toBe(1);
+});
+
+test("taken back in another tab, or without an answer from the server, nothing is sent", async ({ page, context }) => {
+  await allow(page);
+  await open(page);
+  await choose(page, PDF);
+  const other = await context.newPage();
+  await open(other);
+  const toggle = other.getByLabel(/Read numbers and plans from my photos/);
+  await expect(toggle).toBeChecked();
+  const saved = other.waitForResponse("**/api/v1/consents");
+  await toggle.click();
+  await saved;
+  await button(page, "Use this PDF").click();
+  await expect(page.getByRole("dialog", { name: "Read it from a photo?" })).toBeVisible();
+  expect(await sentCount(page)).toBe(0);
+  await page.keyboard.press("Escape");
+
+  await allow(page);
+  await page.route("**/api/v1/profile", (route) => route.abort());
+  await button(page, "Use this PDF").click();
+  await expect(said(page)).toContainText("We could not connect.");
+  expect(await sentCount(page)).toBe(0);
 });
 
 test("a consent taken back while a page is being read ends the reading, and the next tap asks again", async ({ page }) => {
