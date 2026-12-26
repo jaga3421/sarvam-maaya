@@ -11,6 +11,7 @@ import { seal } from "@/server/cookies";
 import { getStores } from "@/server/container";
 import { inviteMark } from "@/server/invite";
 import { getActor } from "@/server/session";
+import { inToday } from "@/services/daily";
 import { lines, ORIGIN, post, setUpServer } from "./setup";
 
 const later: (() => Promise<void>)[] = [];
@@ -70,7 +71,7 @@ it("lets a person ask for 40 calls a day, counts no refusal, and still rings the
   const cookie = await signIn();
   const { userId } = await getActor(new Request(ORIGIN, { headers: { cookie } }));
   const { rate } = getStores();
-  for (let i = 0; i < 39; i++) await rate.hit("ring", userId, 86_400);
+  for (let i = 0; i < 39; i++) await rate.hit("ring", inToday(userId), 86_400);
   // There is nothing to talk about yet, so this one is refused and does not count.
   expect((await call(ask, cookie, { kind: "post_workout", delaySeconds: 0 })).body.error.code).toBe("NOT_FOUND");
   expect((await call(ask, cookie, { kind: "pre_workout", delaySeconds: 120 })).status).toBe(202);

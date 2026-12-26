@@ -39,13 +39,12 @@ export const GET = route(
     }
 
     getVoiceConfig(slot);
-    const { rate } = getStores();
-    await countToday(rate, "lab-voice", "app", LAB_LINKS);
+    const counted = await countToday(getStores().rate, "lab-voice", "app", LAB_LINKS);
     try {
       return json(await openVoiceLink(slot));
     } catch (error) {
       // No link was given, so a wrong setting does not use up the day.
-      await rate.undo("lab-voice", "app");
+      await counted.undo();
       throw error;
     }
   },

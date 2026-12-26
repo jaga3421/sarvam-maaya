@@ -1,4 +1,4 @@
-import { countToday } from "@/services/daily";
+import { type Counted, countToday } from "@/services/daily";
 import { addressMark } from "./address";
 import { getStores } from "./container";
 
@@ -9,13 +9,7 @@ const NEW_PEOPLE_A_DAY = 1_000;
 /** Calls that one person may ask for in a day. Planned calls are not counted. [TUNE] */
 const RINGS_A_DAY = 40;
 
-interface Counted { /** Takes it back, if nothing was used. */ undo: () => Promise<void> }
-
-async function count(name: string, who: string, most: number): Promise<Counted> {
-  const { rate } = getStores();
-  await countToday(rate, name, who, most);
-  return { undo: () => rate.undo(name, who) };
-}
+const count = (name: string, who: string, most: number): Promise<Counted> => countToday(getStores().rate, name, who, most);
 
 /** Counts one use for the address of this request. Throws RATE_LIMITED over the limit. */
 export const countForAddress = (request: Request, what: keyof typeof A_DAY): Promise<Counted> =>
