@@ -34,23 +34,34 @@ const secret = z
   .regex(/^[A-Za-z0-9_-]+={0,2}$/, "must be base64url")
   .refine((value) => Buffer.from(value, "base64url").length >= 32, "must be at least 32 random bytes");
 
+/** How it stands with one name, for `pnpm ready`. `rule` says what is wrong, and never the value. */
+export interface Check { name: string; state: "set" | "default" | "missing" | "malformed"; rule?: string }
+
 /** Reads names one by one and collects every problem, so one error lists them all. */
 class Reader {
   private readonly problems: string[] = [];
-  constructor(private readonly env: Env) {}
+  constructor(private readonly env: Env, private readonly checks: Check[] = []) {}
 
   /** An empty value counts as not set. */
   raw(name: string): string | undefined {
     return this.env[name]?.trim() || undefined;
   }
 
-  read<T>(name: string, schema: z.ZodType<T, string>, fallback?: string): T {
-    const value = this.raw(name) ?? fallback;
+  /** `older` is another name that also works. */
+  read<T>(name: string, schema: z.ZodType<T, string>, { fallback, older }: { fallback?: string; older?: string } = {}): T {
+    const given = this.raw(name) ?? (older && this.raw(older));
+    const value = given ?? fallback;
     if (value !== undefined) {
       const result = schema.safeParse(value);
-      if (result.success) return result.data;
-      this.problem(`${name} ${result.error.issues[0]?.message ?? "is not valid"}`);
+      if (result.success) {
+        this.checks.push({ name, state: given === undefined ? "default" : "set" });
+        return result.data;
+      }
+      const rule = result.error.issues[0]?.message ?? "is not valid";
+      this.checks.push({ name, state: "malformed", rule });
+      this.problem(`${name} ${rule}`);
     } else {
+      this.checks.push({ name, state: "missing" });
       this.problem(`${name} is missing`);
     }
     // This placeholder never gets out: done() throws when there is any problem.
@@ -67,15 +78,15 @@ class Reader {
   }
 }
 
-/** What every product request needs. */
-export function readConfig(env: Env) {
-  const r = new Reader(env);
+/** What every product request needs. Each reader also notes how it stands with every name, if it gets a list for that. */
+export function readConfig(env: Env, checks?: Check[]) {
+  const r = new Reader(env, checks);
 
-  const store = r.read("STORE", z.enum(["memory", "kv", "supabase"], "must be memory, kv or supabase"), "memory");
+  const store = r.read("STORE", z.enum(["memory", "kv", "supabase"], "must be memory, kv or supabase"), { fallback: "memory" });
   if (store === "memory" && r.raw("VERCEL")) r.problem("STORE must not be memory on Vercel");
-  const ring = r.read("RING", z.enum(["after", "cron"], "must be after or cron"), "after");
+  const ring = r.read("RING", z.enum(["after", "cron"], "must be after or cron"), { fallback: "after" });
   const inviteRequired = r.read("INVITE_REQUIRED", flag);
-  const sarvamFake = r.read("SARVAM_FAKE", flag, "0");
+  const sarvamFake = r.read("SARVAM_FAKE", flag, { fallback: "0" });
 
   return r.done({
     store,
@@ -87,12 +98,12 @@ export function readConfig(env: Env) {
     /** Supabase keeps the people, and Redis the counters of tries. */
     kv: store === "kv" || store === "supabase" ? { url: r.read("KV_REST_API_URL", httpsUrl), token: r.read("KV_REST_API_TOKEN", text) } : null,
     /** null when the fakes are in use, so a real call cannot be made by mistake. */
-    sarvamApiKey: sarvamFake ? null : r.read("SARVAM_API_KEY", text, r.raw("sarvam_key")),
-    enginePre: r.read("ENGINE_PRE", engine, "scripted"),
-    enginePost: r.read("ENGINE_POST", engine, "scripted"),
-    voiceEnabled: r.read("VOICE_ENABLED", flag, "0"),
-    voiceBuildLimitMinutes: r.read("VOICE_BUILD_LIMIT_MINUTES", count, "190"),
-    labEnabled: r.read("LAB_ENABLED", flag, "0"),
+    sarvamApiKey: sarvamFake ? null : r.read("SARVAM_API_KEY", text, { older: "sarvam_key" }),
+    enginePre: r.read("ENGINE_PRE", engine, { fallback: "scripted" }),
+    enginePost: r.read("ENGINE_POST", engine, { fallback: "scripted" }),
+    voiceEnabled: r.read("VOICE_ENABLED", flag, { fallback: "0" }),
+    voiceBuildLimitMinutes: r.read("VOICE_BUILD_LIMIT_MINUTES", count, { fallback: "190" }),
+    labEnabled: r.read("LAB_ENABLED", flag, { fallback: "0" }),
     supabase:
       store === "supabase"
         ? {
@@ -100,7 +111,7 @@ export function readConfig(env: Env) {
             publishableKey: r.read("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", text),
             secretKey: r.read("SUPABASE_SECRET_KEY", text),
             /** Whether the project has Google's sign-in. Without it the button is not there. */
-            hasGoogle: r.read("GOOGLE_SIGN_IN", flag, "0"),
+            hasGoogle: r.read("GOOGLE_SIGN_IN", flag, { fallback: "0" }),
           }
         : null,
     cronSecret: ring === "cron" ? r.read("CRON_SECRET", text) : null,
@@ -108,8 +119,8 @@ export function readConfig(env: Env) {
 }
 
 /** Needed only to send a push. */
-export function readPushConfig(env: Env) {
-  const r = new Reader(env);
+export function readPushConfig(env: Env, checks?: Check[]) {
+  const r = new Reader(env, checks);
   return r.done({
     publicKey: r.read("NEXT_PUBLIC_VAPID_PUBLIC_KEY", text),
     privateKey: r.read("VAPID_PRIVATE_KEY", text),
@@ -117,12 +128,12 @@ export function readPushConfig(env: Env) {
 }
 
 /** Needed only for a live voice call in that slot. */
-export function readVoiceConfig(env: Env, slot: "pre" | "post") {
-  const r = new Reader(env);
+export function readVoiceConfig(env: Env, slot: "pre" | "post", checks?: Check[]) {
+  const r = new Reader(env, checks);
   const prefix = slot === "pre" ? "SARVAM_PRE_AGENT" : "SARVAM_POST_AGENT";
   return r.done({
     /** Voice Agents refuse the key of the other products, so that one is never used here. null when the fakes are in use. */
-    apiKey: r.raw("SARVAM_FAKE") === "1" ? null : r.read("SARVAM_VOICE_API_KEY", text, r.raw("sarvam_voice_key")),
+    apiKey: r.raw("SARVAM_FAKE") === "1" ? null : r.read("SARVAM_VOICE_API_KEY", text, { older: "sarvam_voice_key" }),
     orgId: r.read("SARVAM_ORG_ID", text),
     workspaceId: r.read("SARVAM_WORKSPACE_ID", text),
     agentId: r.read(`${prefix}_ID`, text),
@@ -131,8 +142,8 @@ export function readVoiceConfig(env: Env, slot: "pre" | "post") {
 }
 
 /** Needed only by the routes that the voice agent calls. */
-export function readVoiceHookSecret(env: Env): string {
-  const r = new Reader(env);
+export function readVoiceHookSecret(env: Env, checks?: Check[]): string {
+  const r = new Reader(env, checks);
   return r.done(r.read("VOICE_HOOK_SECRET", secret));
 }
 

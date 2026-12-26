@@ -16,6 +16,7 @@
     "test:db": "node tests/contract/local-postgres.mts",
     "db:bundle": "node scripts/db-bundle.mts",
     "test:e2e": "node scripts/browser-tests.mts",
+    "ready": "node scripts/run.mjs /scripts/ready.ts",
     "sarvam:check": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/run.mjs /scripts/sarvam-check.ts",
     "sarvam:notes": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/run.mjs /scripts/pain-notes.ts",
     "sarvam:llm": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/run.mjs /scripts/sarvam-llm.ts",
