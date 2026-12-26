@@ -1,4 +1,5 @@
 import type { Ctx } from '@/domain/ctx';
+import { changeType, fillPlan } from '@/domain/plan';
 import type { BodyArea, FaultCode, Injury, Profile, SetResult, UserDoc, Workout } from '@/domain/types';
 
 export const NOW = '2026-12-26T02:35:00.000Z';   // Saturday, 8:05 AM in India
@@ -28,6 +29,12 @@ export function docOf(profile: Profile | null = profileOf(), changes: Partial<Us
     consents: { calls: { granted: true, at: NOW } },
     workouts: [], sets: [], mistakes: [], calls: [], devices: [], ...changes,
   };
+}
+
+/** A filled plan whose first workout, today's, has push-ups. The week alone would give yoga on this Saturday. */
+export function planWithPushUps(): UserDoc {
+  const doc = fillPlan(docOf(), ctxAt());
+  return changeType(doc, { workoutId: doc.workouts[0].id, type: 'calisthenics' });
 }
 
 /** A push-up workout on a day, planned as 2x10 and 2x15 s of plank. */

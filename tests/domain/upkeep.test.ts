@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { fillPlan } from '@/domain/plan';
 import { applyDecision } from '@/domain/schedule';
 import { addMinutes, addSeconds, toInstant } from '@/domain/time';
 import type { Call, SetResult, UserDoc, WorkoutState } from '@/domain/types';
 import { normalise } from '@/domain/upkeep';
-import { ctxAt, docOf, NOW } from './build';
+import { ctxAt, docOf, NOW, planWithPushUps } from './build';
 
-const plan = fillPlan(docOf(), ctxAt());
+const plan = planWithPushUps();
 const [first] = plan.workouts;
 const call = (changes: Partial<Call>): Call => ({
   id: 'call', workoutId: first.id, kind: 'pre_workout', dueAt: NOW, state: 'scheduled', attempt: 1, origin: 'plan', events: [], ...changes });

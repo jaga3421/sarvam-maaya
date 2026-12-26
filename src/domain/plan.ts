@@ -29,7 +29,7 @@ export const SLOTS: Record<WorkoutType, string[][]> = {
 export const FILL = ['glute_bridge', 'cat_cow', 'squat', 'tree_pose', 'childs_pose', 'plank', 'downward_dog'];
 
 const SEQUENCES: Record<Goal, WorkoutType[]> = {
-  strength: ['calisthenics', 'resistance', 'calisthenics', 'resistance', 'yoga'],
+  strength: ['calisthenics', 'resistance'],
   stamina: ['calisthenics', 'yoga', 'calisthenics', 'resistance'],
   mobility: ['yoga', 'calisthenics', 'yoga', 'resistance'],
   habit: ['calisthenics', 'yoga', 'resistance'],
@@ -110,14 +110,29 @@ function usableType(type: WorkoutType, profile: Profile): WorkoutType {
   return type === 'resistance' && !equipped ? 'calisthenics' : type;
 }
 
+/**
+ * The type for a day. Walks through the training days of the week from Monday, with the next type of the goal for each.
+ * Two strength days are never neighbours: the second one becomes yoga, and its type waits for the next training day.
+ */
 export function typeFor(profile: Profile, date: LocalDate): WorkoutType {
-  const day = weekday(date);
-  let earlier = 0;
-  for (let other = 1; other < day; other++) {
-    if (!profile.restDays.some((rest) => rest === other)) earlier++;
-  }
+  const isRest = (day: number) => profile.restDays.some((rest) => rest === day);
   const sequence = SEQUENCES[profile.goals[0]];
-  return usableType(sequence[earlier % sequence.length], profile);
+  let used = 0;
+  let isAfterStrength = false;
+  let type: WorkoutType = 'yoga';
+  for (let day = 1; day <= weekday(date); day++) {
+    if (isRest(day)) {
+      isAfterStrength = false;
+      continue;
+    }
+    const wanted = sequence[used % sequence.length];
+    // Each week starts afresh, so a Sunday also looks at the Monday after it.
+    const isBeforeMonday = day === 7 && !isRest(1);
+    type = wanted !== 'yoga' && (isAfterStrength || isBeforeMonday) ? 'yoga' : wanted;
+    if (type === wanted) used++;
+    isAfterStrength = type !== 'yoga';
+  }
+  return usableType(type, profile);
 }
 
 const startsWithPt = (profile: Profile, items: PlannedMove[]): boolean =>

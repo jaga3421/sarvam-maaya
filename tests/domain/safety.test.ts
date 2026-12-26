@@ -7,9 +7,9 @@ import { reportPain, type PainReport } from '@/domain/safety';
 import { addMinutes } from '@/domain/time';
 import type { Call, UserDoc } from '@/domain/types';
 import { normalise } from '@/domain/upkeep';
-import { ctxAt, docOf, NOW, profileOf } from './build';
+import { ctxAt, docOf, NOW, planWithPushUps, profileOf } from './build';
 
-const plan = fillPlan(docOf(), ctxAt());
+const plan = planWithPushUps();
 const report = (doc: UserDoc, changes: Partial<PainReport>) =>
   reportPain(doc, ctxAt(), { area: 'knee', urgent: false, source: 'call', ...changes });
 const withFirst = (state: 'in_progress' | 'done'): UserDoc =>

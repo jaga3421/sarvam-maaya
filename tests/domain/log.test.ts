@@ -6,10 +6,10 @@ import { streak } from '@/domain/progress';
 import { toInstant } from '@/domain/time';
 import type { Call, UserDoc } from '@/domain/types';
 import { normalise } from '@/domain/upkeep';
-import { ctxAt, docOf, profileOf, pushUps, workoutOn } from './build';
+import { ctxAt, docOf, planWithPushUps, profileOf, pushUps, workoutOn } from './build';
 
 const at = (date: string, time: string) => toInstant(date, time, 'Asia/Kolkata');
-const plan = fillPlan(docOf(), ctxAt());
+const plan = planWithPushUps();
 const { id } = plan.workouts[0];
 const log = {
   entries: [{ exerciseId: 'push_up', variant: 'knee' as const, sets: [{ reps: 6 }, { reps: 6 }] }],

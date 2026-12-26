@@ -1,7 +1,7 @@
 import type { Ctx } from '@/domain/ctx';
 import { confirmLog } from '@/domain/log';
 import { recordSet } from '@/domain/mistakes';
-import { fillPlan, pickMoves } from '@/domain/plan';
+import { changeType, fillPlan, pickMoves } from '@/domain/plan';
 import { addDays, addMinutes, localDate, localTime, roundUp, toInstant, weekday } from '@/domain/time';
 import type {
   Instant, LocalDate, LogEntry, PersonaId, PlannedMove, Profile, SetResult, UserDoc, Workout, WorkoutType,
@@ -75,7 +75,10 @@ export function buildPersona(id: PersonaId, ctx: Ctx): UserDoc {
   // In the evening it starts an hour from now, so that "today at …" can still be tried.
   const isEvening = base === today && clock >= '18:00';
   const startAt = isEvening ? roundUp(addMinutes(ctx.now, 60), 5) : undefined;
-  return fillPlan(add(doc, newWorkout(ctx, doc, profile, base, 'calisthenics', startAt)), ctx);
+  const planned = fillPlan(add(doc, newWorkout(ctx, doc, profile, base, 'calisthenics', startAt)), ctx);
+  // Today always has push-ups, whatever the week says, so tomorrow must not be a second strength day beside it.
+  const tomorrow = planned.workouts.find(({ date }) => date === addDays(base, 1));
+  return tomorrow ? changeType(planned, { workoutId: tomorrow.id, type: 'yoga' }) : planned;
 }
 
 const add = (doc: UserDoc, workout: Workout): UserDoc => ({ ...doc, workouts: [...doc.workouts, workout] });
