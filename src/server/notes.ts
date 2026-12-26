@@ -7,10 +7,14 @@ import { type NoteDeps, parseVoiceNote } from "@/services/logs";
 import { getConfig } from "./config";
 import { getDeps, getStores } from "./container";
 import { readBody } from "./http";
+import { countForAddress } from "./limits";
 
-function getNoteDeps(): NoteDeps {
+function getNoteDeps(request: Request): NoteDeps {
   const { sarvamApiKey } = getConfig();
-  return { ...getDeps(), rate: getStores().rate, dictate: sarvamApiKey === null ? fakeDictate : sarvamDictate(sarvamApiKey) };
+  return {
+    ...getDeps(), rate: getStores().rate, countForAddress: () => countForAddress(request, "voiceNotes"),
+    dictate: sarvamApiKey === null ? fakeDictate : sarvamDictate(sarvamApiKey),
+  };
 }
 
 /** The recording is in the body as it is, and exists only until the answer. */
@@ -20,5 +24,5 @@ export async function readVoiceNote(request: Request, actor: Actor & { kind: "us
   if (!type) throw new DomainError("UNSUPPORTED_MEDIA");
   const workoutId = new URL(request.url).searchParams.get("workout") ?? "";
   const audio = new Uint8Array(await readBody(request, NOTE_BYTES));
-  return parseVoiceNote(getNoteDeps(), actor, { workoutId, audio, type });
+  return parseVoiceNote(getNoteDeps(request), actor, { workoutId, audio, type });
 }

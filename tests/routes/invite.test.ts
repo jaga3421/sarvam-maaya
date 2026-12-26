@@ -27,7 +27,8 @@ it("sets a signed cookie for the right code", async () => {
   const visit = (sent: string) => isInvited(new Request(ORIGIN, { headers: { cookie: sent } }));
   expect(await visit(value)).toBe(true);
   expect(await visit(value.replace("maaya_invite=", "maaya_invite=e"))).toBe(false);
-  expect(await visit(`${value.slice(0, -2)}AA`)).toBe(false);
+  // Always another letter, whatever the signature is.
+  expect(await visit(value.replace(/\.(.)/, (_, first) => (first === "A" ? ".B" : ".A")))).toBe(false);
   expect(await visit("")).toBe(false);
 });
 

@@ -11,6 +11,7 @@ import type { ErrorBody } from "@/contracts/errors";
 import { type DictateTest, type LogDraft, NOTE_BYTES } from "@/contracts/logs";
 import { fakeDictate } from "@/adapters/sarvam/fake";
 import { seal } from "@/server/cookies";
+import { inviteMark } from "@/server/invite";
 import { lines, ORIGIN, post, setUpServer } from "./setup";
 
 beforeEach(() => {
@@ -24,15 +25,15 @@ afterEach(() => {
 
 const params = (id = "") => ({ params: Promise.resolve({ id }) });
 async function person() {
-  const invite = `maaya_invite=${seal({ inv: 1 })}`;
+  const invite = `maaya_invite=${seal({ inv: inviteMark() })}`;
   const response = await enter(post("/api/v1/session", { persona: "sample_beginner" }, { cookie: invite }), params());
   const session = response.headers.get("set-cookie")!.split(";")[0]!;
   const get = (handler: typeof home, id = "") => handler(new Request(`${ORIGIN}/api/v1/x`, { headers: { cookie: session } }), params(id));
   const { next } = (await (await get(home)).json()) as HomeView;
   return { session, invite, id: next!.id, view: async () => (await (await get(workout, next!.id)).json()) as WorkoutView };
 }
-const note = (id: string, cookie: string | null, { type = "audio/webm;codecs=opus", body = new Uint8Array([1, 2]) as BodyInit } = {}) =>
-  new Request(`${ORIGIN}/api/v1/logs/parse?workout=${id}`, { method: "POST", headers: { origin: ORIGIN, "content-type": type, ...(cookie && { cookie }) }, body });
+const note = (id: string, cookie: string | null, { type = "audio/webm;codecs=opus", body = new Uint8Array([1, 2]) as BodyInit, address = "203.0.113.1" } = {}) =>
+  new Request(`${ORIGIN}/api/v1/logs/parse?workout=${id}`, { method: "POST", headers: { origin: ORIGIN, "content-type": type, "x-real-ip": address, ...(cookie && { cookie }) }, body });
 const code = async (response: Response) => ((await response.json()) as ErrorBody).error.code;
 
 it("gives a draft and saves nothing, not even in the log of the server", async () => {
@@ -77,6 +78,17 @@ it("stops one person after 30 notes a day, and not the others", async () => {
   for (let i = 0; i < 30; i++) expect((await parse(note(one.id, one.session), params())).status).toBe(200);
   expect(await code(await parse(note(one.id, one.session), params()))).toBe("RATE_LIMITED");
   expect((await parse(note(two.id, two.session), params())).status).toBe(200);
+});
+
+it("stops one address after 150 notes a day, and not the others", async () => {
+  const address = "203.0.113.20";
+  for (let i = 0; i < 5; i++) {
+    const { id, session } = await person();
+    for (let j = 0; j < 30; j++) expect((await parse(note(id, session, { address }), params())).status).toBe(200);
+  }
+  const { id, session } = await person();
+  expect(await code(await parse(note(id, session, { address }), params()))).toBe("RATE_LIMITED");
+  expect((await parse(note(id, session, { address: "203.0.113.21" }), params())).status).toBe(200);
 });
 
 it("the test page gets what was heard too, but only with the lab open and an invite", async () => {
