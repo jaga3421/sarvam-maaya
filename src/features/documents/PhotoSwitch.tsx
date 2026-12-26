@@ -2,15 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CheckField } from "@/components/ui/CheckField";
-import { api } from "../api";
 import { problemOf } from "../home/useHome";
-import { onPermission, savePermission, STOPPED } from "./permission";
+import { answerOnItsWay, isPermitted, lastSaved, onPermission, savePermission, STOPPED } from "./permission";
 
 /** Turns the permission for reading from photos on and off. For Settings. */
 export function PhotoSwitch() {
-  const [isOn, setOn] = useState<boolean | null>(null);
-  /** What the server has, as far as this page knows. */
-  const saved = useRef(false);
+  const [isOn, setOn] = useState(answerOnItsWay);
   /** The answer that is being saved. A tap that gives another one always counts, above all one that takes it back. */
   const wanted = useRef<boolean | null>(null);
   const latest = useRef(0);
@@ -19,12 +16,8 @@ export function PhotoSwitch() {
 
   useEffect(() => {
     let isShown = true;
-    api.getProfile().then(
-      ({ consents }) => {
-        if (!isShown) return;
-        saved.current = consents.documents?.granted ?? false;
-        setOn(saved.current);
-      },
+    isPermitted().then(
+      (granted) => isShown && setOn(granted),
       (reason) => isShown && setError(problemOf(reason).message),
     );
     return () => void (isShown = false);
@@ -32,8 +25,8 @@ export function PhotoSwitch() {
 
   // The consent can be given beside it, with the first photo.
   useEffect(() => onPermission((granted) => {
-    if (granted) saved.current = true;   // told when it is saved, but taking it back is told at the tap
     setOn(granted);
+    if (granted) setStopped(false);
   }), []);
 
   const save = async (granted: boolean) => {
@@ -45,10 +38,9 @@ export function PhotoSwitch() {
     setStopped(false);
     try {
       await savePermission(granted, () => setStopped(true));
-      saved.current = granted;
     } catch (reason) {
       if (number === latest.current) {
-        setOn(saved.current);
+        setOn(lastSaved());
         setError(problemOf(reason).message);
       }
     }
