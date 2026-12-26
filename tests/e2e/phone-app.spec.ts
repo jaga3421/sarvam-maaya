@@ -157,6 +157,43 @@ test("so does a page that cannot load the call", async ({ page, context }) => {
   await expect.poll(() => asked(page)).toContainEqual(["hasNoCall", { call: id }]);
 });
 
+const aboutTheEnd = async (page: Page) =>
+  (await asked(page)).filter(([method]) => ["callOff", "showsAdvice"].includes(method));
+
+for (const [kind, isUrgent, title, close] of [["urgent", "Yes", "Get help now", "Close"], ["mild", "No", "Take care of it", "Stop for today"]] as const) {
+  test(`${kind} advice stays above the lock when the call ends, until it is closed`, async ({ page, context }) => {
+    await signIn(context);
+    await fakePhone(context, { ...ALL }, true);
+    await page.goto(`/app/live?call=${await ring(context)}`);
+    await expect(page.getByRole("log")).toBeVisible();
+    await page.getByRole("button", { name: "Something hurts", exact: true }).click();
+    const sheet = page.getByRole("dialog");
+    if (kind === "mild") await sheet.getByRole("radio", { name: "Knee" }).check();
+    await sheet.getByRole("radio", { name: isUrgent, exact: true }).check();
+    await sheet.getByRole("button", { name: "Continue" }).click();
+    const heading = page.getByRole("heading", { level: 1, name: title });
+    await expect(heading).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event("phone:hangup")));
+    // The end of the call lets go of the microphone. The advice does not close with it.
+    await expect.poll(() => aboutTheEnd(page)).toEqual([["showsAdvice", { isOn: true }], ["callOff", {}]]);
+    await expect(heading).toBeVisible();
+
+    // The phone covers the page before anything else of it shows.
+    await page.evaluate(() => {
+      const { Capacitor } = window as unknown as { Capacitor: { nativePromise: (...all: unknown[]) => Promise<unknown> } };
+      const ask = Capacitor.nativePromise;
+      Capacitor.nativePromise = async (...all) => {
+        if (all[1] === "showsAdvice") Object.assign(window, { shownThen: (window as { shownThen?: string }).shownThen ?? document.querySelector("h1")?.textContent });
+        return ask(...all);
+      };
+    });
+    await page.getByRole("button", { name: close, exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Call ended" })).toBeVisible();
+    expect((await aboutTheEnd(page))[2]).toEqual(["showsAdvice", { isOn: false }]);
+    expect(await page.evaluate(() => (window as { shownThen?: string }).shownThen)).toBe(title);
+  });
+}
+
 const INSTAGRAM = "Mozilla/5.0 (Linux; Android 15; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile Safari/537.36 Instagram 350.0";
 test("inside another app, home shows the way to Chrome and can be told not now", async ({ browser }) => {
   const context = await browser.newContext({ ...test.info().project.use, userAgent: INSTAGRAM, extraHTTPHeaders: { "x-real-ip": randomUUID() } });

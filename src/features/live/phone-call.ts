@@ -35,8 +35,24 @@ export function useNoCall(callId: Id | null, isSettled: boolean): void {
 }
 
 /**
+ * Keeps what to do about pain above the lock screen after a call, also when it comes a moment after the end. `close` does
+ * its work once the phone has covered this page: then nothing else of it shows there.
+ */
+export function useAdvice(isOn: boolean): { close: (work: () => void) => void } {
+  useEffect(() => {
+    if (!isOn || !isPhoneApp()) return;
+    askPhone("showsAdvice", { isOn: true }).catch(() => {});
+    return () => void askPhone("showsAdvice", { isOn: false }).catch(() => {});
+  }, [isOn]);
+  const close = (work: () => void) =>
+    isPhoneApp() ? void askPhone("showsAdvice", { isOn: false }).then(work, work) : work();
+  return { close };
+}
+
+/**
  * From the answer to the end. The phone keeps the screen on, the call goes on when the screen is turned off, and its
- * notification has a button to hang up. After the end a locked phone asks for its PIN.
+ * notification has a button to hang up. After the end a locked phone waits a little for a late report
+ * about pain, and then asks for its PIN.
  */
 export function usePhoneCall(isOn: boolean, usesMic: boolean, onHangUp: () => void): void {
   useEffect(() => {

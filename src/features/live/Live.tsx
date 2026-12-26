@@ -28,7 +28,7 @@ import { Incoming } from "./Incoming";
 import styles from "./live.module.css";
 import { canTrain, type Wants } from "./state";
 import { PickTime } from "./PickTime";
-import { useAnswered, useNoCall } from "./phone-call";
+import { useAdvice, useAnswered, useNoCall } from "./phone-call";
 import { decisionWord, useCall } from "./useCall";
 import { useLive } from "./useLive";
 
@@ -64,6 +64,8 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
   const [seenCall, setSeenCall] = useState<Id | null>(null);
   const byVoice = call?.pain?.urgent && call.id !== stoppedCall && call.id !== seenCall ? call.pain : null;
   const shown = pain?.urgent ? pain : byVoice ?? (urgentCall ? URGENT : pain);
+  // The questions too: they stay when the call ends, and lead to the advice.
+  const advice = useAdvice(shown !== null || talk.asking === "pain");
   const stopped = useStopped(owner, "call" in state ? state.call.workout.id : "workout" in state ? state.workout?.id : undefined);
   const isStoppedHere = !!call && (stoppedCall === call.id || call.pain?.urgent === true);
 
@@ -108,7 +110,7 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
       if (call) setSeenCall(call.id);
       closeUrgent(call?.id);
     };
-    return <PainAdvice key={shown.urgent ? "urgent" : "mild"} pain={shown} onClose={close} onStop={canStop ? stop : null} />;
+    return <PainAdvice key={shown.urgent ? "urgent" : "mild"} pain={shown} onClose={() => advice.close(close)} onStop={canStop ? stop : null} />;
   }
 
   // Beside the views and not in one of them: the call can end while someone answers these questions.

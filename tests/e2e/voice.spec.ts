@@ -455,6 +455,27 @@ test("losing the connection while answering says so, lets the microphone go, and
   expect(await openMicrophones(page)).toBe(0);
 });
 
+test("in the Android app the microphone ends with the call, and advice that comes just after it is told to the phone", async ({ page }) => {
+  await page.addInitScript(() => {
+    const asked: [string, object][] = [];
+    Object.assign(window, { asked, Capacitor: { getPlatform: () => "android", nativePromise: async (_: string, method: string, options: object) => {
+      asked.push([method, options]);
+      return method === "showsCall" ? { isAnswered: false } : { canRing: false, notifications: "denied", microphone: "granted", fullScreen: true };
+    } } });
+  });
+  const { sarvam, microphones } = await talking(page);
+  const end = () => page.evaluate(() =>
+    (window as unknown as { asked: [string, object][] }).asked.filter(([method]) => ["callOn", "callOff", "showsAdvice"].includes(method)));
+  // The coach hangs up, and only then its report is saved.
+  sarvam.send({ type: "server.action.interaction_end" });
+  await expect(heading(page, "Call ended")).toBeVisible();
+  await tool(page, sarvam, "report-pain", { area: "chest", urgent: "yes" });
+  await expect(heading(page, "Get help now")).toBeVisible({ timeout: 5_000 });
+  expect(await microphones.on()).toBe(0);
+  expect(await end()).toEqual([["callOn", { usesMic: false }], ["callOn", { usesMic: true }], ["callOff", {}], ["showsAdvice", { isOn: true }]]);
+  await button(page, "Close").click();
+  await expect.poll(async () => (await end())[4]).toEqual(["showsAdvice", { isOn: false }]);
+});
 for (const place of ["home", "a started workout"]) test(`an urgent report that comes after the call shows the advice once on ${place}`, async ({ page }) => {
   const { sarvam } = await talking(page);
   await todaysWorkout(page);

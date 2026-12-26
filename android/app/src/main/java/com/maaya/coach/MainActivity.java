@@ -2,8 +2,10 @@ package com.maaya.coach;
 
 import android.app.Activity;
 import android.app.KeyguardManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
@@ -15,6 +17,7 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.WebView;
 import android.widget.TextView;
+import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
@@ -24,6 +27,9 @@ import com.getcapacitor.BridgeWebViewClient;
  * The window with the live site in it. It shows above the lock screen only from the answer to the end of a call. Until
  * the page says that the call is on, a cover hides it: what is under it can be any page, also an old one, an error or
  * the sign-in.
+ *
+ * What to do about pain is the one exception. Somebody may be in trouble, so it stays above the lock screen after the
+ * call until it is closed. It can also come a moment after the end, so the window waits for it, covered again.
  */
 public class MainActivity extends BridgeActivity {
 
@@ -31,15 +37,30 @@ public class MainActivity extends BridgeActivity {
     private static final String START_PAGE = "/app/home";
     private static final String CALL_PAGE = "/app/live";
 
+    /** The page looks for a late report for 30 seconds. */
+    private static final long LATE_MS = 35_000;
+    private static final long ADVICE_MS = 30 * 60_000;
+
     private static volatile MainActivity current;
 
     private final Handler timer = new Handler(Looper.getMainLooper());
     private volatile boolean isInFront;
-    /** Then the cover is on, or a call. */
+    /** Then the cover is on, or a call, or the advice about pain. */
     private boolean isOverLock;
+    /** The call is over, and the window is still above the lock screen. */
+    private boolean isAfterCall;
+    /** The page shows what to do about pain, or asks about it. */
+    private boolean isAdviceOn;
     /** The page says so, from the answer to the end. */
     private boolean isCallOn;
     private TextView cover;
+    private final BroadcastReceiver unlocked = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            // Nothing to wait for any more.
+            if (isAfterCall) leaveLock();
+        }
+    };
 
     static Intent at(Context context, String path) {
         return new Intent(context, MainActivity.class).putExtra(PATH, path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -75,8 +96,9 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
+                isAdviceOn = false;
                 // A call ends with its page, also when that is only loaded again.
-                setCallOn(false);
+                if (!isWaiting()) leaveCall();
             }
 
             /** Our pages change the address without a new load, and only this hears of it. */
@@ -85,21 +107,22 @@ public class MainActivity extends BridgeActivity {
                 super.doUpdateVisitedHistory(view, url, isReload);
                 String path = Uri.parse(url).getPath();
                 // A fresh start can begin with the start page before it gets to the call.
-                if (CALL_PAGE.equals(path) || (!isCallOn && START_PAGE.equals(path))) return;
-                setCallOn(false);
-                leaveLock();
+                if (CALL_PAGE.equals(path) || (isWaiting() && START_PAGE.equals(path))) return;
+                leaveCall();
             }
         });
         cover = new TextView(this);
-        cover.setText(R.string.connecting);
         cover.setTextColor(getColor(R.color.call_ink));
         cover.setTextSize(24);
         cover.setGravity(Gravity.CENTER);
         cover.setBackgroundColor(getColor(R.color.call));
-        // Nothing under it can be touched.
-        cover.setClickable(true);
+        // It takes every touch, so nothing under it can be used.
+        cover.setOnClickListener(view -> {
+            if (isAfterCall) leaveLock();
+        });
         addContentView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setCovered(false);
+        ContextCompat.registerReceiver(this, unlocked, new IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED);
         if (Ringing.isAnswered()) waitForCall();
     }
 
@@ -116,8 +139,10 @@ public class MainActivity extends BridgeActivity {
 
     private void waitForCall() {
         if (isCallOn || cover == null) return;
+        cover.setText(R.string.connecting);
         setCovered(true);
         isOverLock = true;
+        isAfterCall = false;
         setShowWhenLocked(true);
         setTurnScreenOn(true);
         // When the page says nothing at all.
@@ -125,18 +150,51 @@ public class MainActivity extends BridgeActivity {
         timer.postDelayed(this::leaveLock, Ringing.ANSWER_MS);
     }
 
-    /** Everything but a call needs an unlocked phone, so Android asks for the PIN now. */
+    /** Answered, and the page has not started the call yet. */
+    private boolean isWaiting() {
+        return isOverLock && !isCallOn && !isAfterCall;
+    }
+
+    /** The page opens or closes what to do about pain. */
+    void setAdviceOn(boolean isOn) {
+        isAdviceOn = isOn;
+        if (!isAfterCall) return;
+        if (isOn) stayAfterCall();
+        else leaveLock();
+    }
+
+    private void stayAfterCall() {
+        isAfterCall = true;
+        // The screen may turn off now. Turned on again by the person, it still shows this.
+        setTurnScreenOn(false);
+        cover.setText(R.string.call_over);
+        setCovered(!isAdviceOn);
+        timer.removeCallbacksAndMessages(null);
+        timer.postDelayed(this::leaveLock, isAdviceOn ? ADVICE_MS : LATE_MS);
+    }
+
+    private void leaveCall() {
+        setCallOn(false);
+        leaveLock();
+    }
+
+    private boolean isLocked() {
+        KeyguardManager keyguard = getSystemService(KeyguardManager.class);
+        return keyguard.isKeyguardLocked() || keyguard.isDeviceLocked();
+    }
+
+    /** Everything else needs an unlocked phone, so Android asks for the PIN now. */
     private void leaveLock() {
         if (!isOverLock) return;
         isOverLock = false;
+        isAfterCall = false;
         timer.removeCallbacksAndMessages(null);
         Ringing.answerIsUsed();
-        KeyguardManager keyguard = getSystemService(KeyguardManager.class);
-        boolean isLocked = keyguard.isKeyguardLocked() || keyguard.isDeviceLocked();
+        boolean isLocked = isLocked();
         // First the cover, so that the page is not seen while the lock screen comes back.
         setCovered(isLocked);
         if (isLocked) {
-            keyguard.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
+            getSystemService(KeyguardManager.class).requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
                 @Override
                 public void onDismissSucceeded() {
                     if (!isOverLock) setCovered(false);
@@ -172,7 +230,9 @@ public class MainActivity extends BridgeActivity {
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         bars.setAppearanceLightStatusBars(!isOn);
         bars.setAppearanceLightNavigationBars(!isOn);
-        if (!isOn) leaveLock();
+        if (isOn || !isOverLock) return;
+        if (isLocked()) stayAfterCall();
+        else leaveLock();
     }
 
     @Override
@@ -198,6 +258,7 @@ public class MainActivity extends BridgeActivity {
     public void onDestroy() {
         timer.removeCallbacksAndMessages(null);
         if (current == this) current = null;
+        if (cover != null) unregisterReceiver(unlocked);
         CallService.stop(this);
         super.onDestroy();
     }

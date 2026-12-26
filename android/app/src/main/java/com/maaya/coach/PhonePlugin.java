@@ -1,6 +1,7 @@
 package com.maaya.coach;
 
 import android.Manifest;
+import android.app.KeyguardManager;
 import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -146,6 +147,28 @@ public class PhonePlugin extends Plugin {
             if (usesMic) CallService.start(getContext());
             call.resolve();
         });
+    }
+
+    /** What to do about pain stays above the lock screen after a call, until the page closes it. */
+    @PluginMethod
+    public void showsAdvice(PluginCall call) {
+        boolean isOn = Boolean.TRUE.equals(call.getBoolean("isOn", false));
+        getActivity().runOnUiThread(() -> {
+            ((MainActivity) getActivity()).setAdviceOn(isOn);
+            call.resolve();
+        });
+    }
+
+    /** "Call 112" on a locked phone. The normal dialler would stay behind the lock, and this one of Android does not. */
+    @Override
+    public Boolean shouldOverrideLoad(Uri url) {
+        if (!"tel".equals(url.getScheme()) || !getContext().getSystemService(KeyguardManager.class).isKeyguardLocked()) return null;
+        try {
+            getActivity().startActivity(new Intent("android.intent.action.DIAL_EMERGENCY", url));
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            return null;
+        }
     }
 
     @PluginMethod

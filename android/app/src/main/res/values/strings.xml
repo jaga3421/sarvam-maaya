@@ -6,6 +6,7 @@
     <string name="answer">Answer</string>
     <string name="decline">Decline</string>
     <string name="connecting">Connecting to your coach…</string>
+    <string name="call_over">The call has ended.\nTap to unlock.</string>
     <string name="in_call">You are talking to your coach</string>
     <string name="channel_calls">Calls from the coach</string>
     <string name="channel_in_call">While you are in a call</string>
