@@ -578,11 +578,11 @@ Each text below was made by the code that sends it in the app, for an invented p
 | Before a workout | English | Hello Asha, it is Maaya, your AI coach. How is your day going? |
 | Before a workout | Tamil | Hi Asha, நான் Maaya, உங்க AI workout coach. இப்போ பேசலாமா? |
 | Before a workout | Hindi | Hi Asha, मैं Maaya, आपकी AI workout coach. अभी बात कर सकते हैं? |
-| After a workout that is done | English | Hi Asha, this is Maaya. How are you after the workout? |
-| After a workout that is done | English | Hi Asha, Maaya here. How did it go today? |
-| After a workout that is done | English | Hello Asha, it is Maaya. How are you feeling now? |
-| After a workout that is done | Tamil | Hi Asha, நான் Maaya. Workout முடிஞ்சு எப்படி இருக்கீங்க? |
-| After a workout that is done | Hindi | Hi Asha, मैं Maaya. Workout के बाद कैसा लग रहा है? |
+| After a workout that is done | English | Hi Asha, this is Maaya, your AI coach. How are you after the workout? |
+| After a workout that is done | English | Hi Asha, Maaya here, your AI coach. How did it go today? |
+| After a workout that is done | English | Hello Asha, it is Maaya, your AI coach. How are you feeling now? |
+| After a workout that is done | Tamil | Hi Asha, நான் Maaya, உங்க AI coach. Workout முடிஞ்சு எப்படி இருக்கீங்க? |
+| After a workout that is done | Hindi | Hi Asha, मैं Maaya, आपकी AI coach. Workout के बाद कैसा लग रहा है? |
 | On a day without a workout | English | Hi Asha, this is Maaya, your AI coach. How was your day? |
 | On a day without a workout | English | Hello Asha, Maaya here, your AI coach. How are things today? |
 | On a day without a workout | Tamil | Hi Asha, நான் Maaya, உங்க AI workout coach. இப்போ பேசலாமா? |
@@ -590,9 +590,9 @@ Each text below was made by the code that sends it in the app, for an invented p
 | After a workout that pain ended | English | Hi Asha, this is Maaya, your AI coach. Is it okay to talk for a minute? |
 | After a workout that pain ended | Tamil | Hi Asha, நான் Maaya, உங்க AI workout coach. இப்போ பேசலாமா? |
 | After a workout that pain ended | Hindi | Hi Asha, मैं Maaya, आपकी AI workout coach. अभी बात कर सकते हैं? |
-| The short call | English | Hi Asha, this is Maaya. How was your day, and which sets and reps did you do on abs day? |
-| The short call | Tamil | Hi Asha, this is Maaya. How was your day, and which sets and reps did you do on abs day? |
-| The short call | Hindi | Hi Asha, this is Maaya. How was your day, and which sets and reps did you do on abs day? |
+| The short call | English | Hi Asha, this is Maaya, your AI coach. How was your day, and which sets and reps did you do on abs day? |
+| The short call | Tamil | Hi Asha, this is Maaya, your AI coach. How was your day, and which sets and reps did you do on abs day? |
+| The short call | Hindi | Hi Asha, this is Maaya, your AI coach. How was your day, and which sets and reps did you do on abs day? |
 
 **`language_style`**
 

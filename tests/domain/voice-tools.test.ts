@@ -84,6 +84,15 @@ it("asks how they are after a done workout, in every language of the agent", () 
   for (const code of ["ta", "hi"] as const) expect(greeting(code, "skipped")).not.toContain("Workout ");
 });
 
+it("says once in every greeting that Maaya is an AI", () => {
+  for (const status of [null, "done", "skipped", "not_logged", "stopped early"]) for (const call_style of ["normal", "short"]) {
+    for (const code of ["en", "ta", "hi", "bn"] as const) for (const turn of [0, 1, 2]) {
+      const facts = { user_name: "Asha", ...(status && { workout_status: status, call_style, day_name: "abs day" }) } as FirstCallFacts | SecondCallFacts;
+      expect(voiceWords(facts, code, turn).greeting.match(/\bAI\b/g), `${status} ${call_style} ${code} ${turn}`).toHaveLength(1);
+    }
+  }
+});
+
 it("begins differently from call to call, and never praises or asks why after pain", () => {
   const greetings = (status: string | null) => [0, 1, 2, 3].map((turn) =>
     voiceWords({ user_name: "Asha", ...(status && { workout_status: status, call_style: "normal" }) } as FirstCallFacts | SecondCallFacts, "en", turn).greeting);
