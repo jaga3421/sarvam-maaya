@@ -3,6 +3,7 @@ import { Redis } from "@upstash/redis";
 /** The few commands the stores need. */
 export interface Kv {
   get(key: string): Promise<string | null>;
+  mget(keys: string[]): Promise<(string | null)[]>;
   hget(key: string, field: string): Promise<string | null>;
   set(key: string, value: string, seconds: number): Promise<void>;
   del(keys: string[]): Promise<void>;
@@ -33,6 +34,7 @@ export function connectKv({ url, token }: { url: string; token: string }): Kv {
 
   return {
     get: (key) => run("GET", redis.get<string>(key)),
+    mget: (keys) => run("MGET", redis.mget<(string | null)[]>(...keys)),
     hget: (key, field) => run("HGET", redis.hget<string>(key, field)),
     set: async (key, value, seconds) => void (await run("SET", redis.set(key, value, { ex: seconds }))),
     del: async (keys) => void (await run("DEL", redis.del(...keys))),

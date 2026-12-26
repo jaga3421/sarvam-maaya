@@ -5,10 +5,11 @@ import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest } from "next/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as remember } from "@/app/api/v1/devices/route";
 import { GET as home } from "@/app/api/v1/home/route";
 import { DELETE as deleteMe } from "@/app/api/v1/me/route";
 import { POST as askToken, PUT as keep } from "@/app/api/v1/session/guest/route";
-import { DELETE as leave, POST as enter } from "@/app/api/v1/session/route";
+import { DELETE as leave, POST as enter, PUT as replace } from "@/app/api/v1/session/route";
 import type { HomeView } from "@/contracts/calls";
 import type { AccountRequest } from "@/contracts/session";
 import { changePassword, keepGuest, logIn, signUp } from "@/features/login/password";
@@ -71,6 +72,7 @@ const enterWith = (browser: Browser, tokens: AccountRequest, headers?: Record<st
 const token = async (browser: Browser): Promise<string> => ((await (await send(browser, askToken, "/api/v1/session/guest", {})).json()) as { accessToken: string }).accessToken;
 const ways = { url: url!, publishableKey: key!, cookie: "maaya_auth" };
 const PASSWORD = "test-first-password";
+const deviceOf = () => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${randomUUID()}`, platform: "desktop", keys: { p256dh: "B".repeat(87), auth: "A".repeat(22) } });
 const newEmail = () => `${randomUUID()}@example.com`;
 const actorOf = (browser: Browser) => as(browser, () => getActor());
 const setTimes = (times: { seconds?: number; reuse?: number }) => fetch(`${url}/auth/v1/test/life`, { method: "POST", headers: { apikey: key! }, body: JSON.stringify(times) });
@@ -240,23 +242,100 @@ describe.skipIf(!url || !kv)("the sign-in with Supabase", () => {
     expect((await send(fresh, askToken, "/api/v1/session/guest", {}, { "x-maaya-owner": ownerOf({ kind: "user", userId: randomUUID() }) })).status).toBe(403);
   });
 
-  it("a new password logs out every other device and goes on here", async () => {
+  /** An account that is open in two browsers, both of which ring. */
+  async function twoDevices() {
     const { browser, email } = await makeAccount();
     const other = newBrowser();
     await enterWith(other, await logIn(ways, email, PASSWORD));
-    const [mine, theirs] = [await actorOf(browser), await actorOf(other)];
+    for (const one of [browser, other]) expect((await send(one, remember, "/api/v1/devices", deviceOf())).status).toBe(200);
+    return { browser, other, email, actor: await actorOf(browser) };
+  }
+  const devicesOf = async (browser: Browser, actor: { kind: "user"; userId: string }) => (await as(browser, () => getStores().store.read(actor)))!.devices;
+  const isIn = (browser: Browser) => actorOf(browser).then(() => true, () => false);
+  const erase = (browser: Browser) => as(browser, () => deleteMe(new Request(`${ORIGIN}/api/v1/me`, {
+    method: "DELETE", headers: { origin: ORIGIN, cookie: browser.header(), "content-type": "application/json" }, body: JSON.stringify({ confirm: "DELETE" }),
+  }), none));
+
+  it("a new password logs out every other device, stops their rings, and goes on here", async () => {
+    const { browser, other, email, actor } = await twoDevices();
     await expect(changePassword(ways, email, "test-wrong-password", "test-second-password")).rejects.toThrow("That is not your password now.");
     await expect(changePassword(ways, email, PASSWORD, PASSWORD)).rejects.toThrow("This is your password already.");
     const tokens = await changePassword(ways, email, PASSWORD, "test-second-password");
 
     // Somebody else has signed in on this device since the page was opened.
     const somebody = (await makeAccount()).browser;
-    expect((await enterWith(somebody, tokens, { "x-maaya-owner": ownerOf(mine) })).status).toBe(403);
-    expect((await enterWith(browser, tokens, { "x-maaya-owner": ownerOf(mine) })).status).toBe(200);
-    expect((await actorOf(browser)).userId).toBe(theirs.userId);
-    expect((await copyForScripts(other).client().auth.refreshSession()).error).not.toBeNull();
+    expect((await send(somebody, replace, "/api/v1/session", tokens, { "x-maaya-owner": ownerOf(actor) })).status).toBe(403);
+    expect([await isIn(somebody), await isIn(other)]).toEqual([true, true]);
+    expect((await send(browser, replace, "/api/v1/session", tokens, { "x-maaya-owner": ownerOf(actor) })).status).toBe(204);
+    expect((await actorOf(browser)).userId).toBe(actor.userId);
+    expect(await devicesOf(browser, actor)).toEqual([]);
+
+    // Its short token is good for an hour, and still opens nothing.
+    expect((await homeOf(other)).status).toBe(401);
+    expect(await as(other, placeOfVisitor)).toBeNull();
+    expect((await send(other, remember, "/api/v1/devices", deviceOf())).status).toBe(401);
+    expect((await erase(other)).status).toBe(401);
     await expect(logIn(ways, email, PASSWORD)).rejects.toThrow("do not work together");
-    await logIn(ways, email, "test-second-password");
+
+    // The new password works at once, also on that device, and a second change ends all of that again.
+    expect((await enterWith(other, await logIn(ways, email, "test-second-password"))).status).toBe(200);
+    expect([await isIn(other), await isIn(browser)]).toEqual([true, true]);
+    const next = await changePassword(ways, email, "test-second-password", PASSWORD);
+    expect((await send(other, replace, "/api/v1/session", next)).status).toBe(204);
+    expect([await isIn(other), await isIn(browser)]).toEqual([true, false]);
+  });
+
+  it("without the store of marks reading goes on, and deleting asks Supabase", async () => {
+    const { browser, other, email, actor } = await twoDevices();
+    const down = [vi.spyOn(getStores().marks!, "read").mockRejectedValue(new Error("down")), vi.spyOn(getStores().marks!, "write").mockRejectedValue(new Error("down"))];
+    const tokens = await changePassword(ways, email, PASSWORD, "test-second-password");
+    // The page hears that not everything was done, and can send it again. This device is safe already.
+    expect((await send(browser, replace, "/api/v1/session", tokens)).status).toBe(500);
+    expect([await isIn(browser), await isIn(other)]).toEqual([true, true]);
+    expect((await erase(other)).status).toBe(401);
+    expect(await devicesOf(browser, actor)).toHaveLength(2);
+    down.forEach((one) => one.mockRestore());
+    expect((await send(browser, replace, "/api/v1/session", tokens)).status).toBe(204);
+    expect([await isIn(browser), await isIn(other)]).toEqual([true, false]);
+    expect(await devicesOf(browser, actor)).toEqual([]);
+    expect((await erase(browser)).status).toBe(204);
+  });
+
+  it("an answer that comes after logging out brings nobody back, whoever is here by then", async () => {
+    for (const next of ["nobody", "somebody else"]) {
+      await setLife(1);
+      const { browser } = await makeAccount().finally(() => setLife(3_600));
+      const slow = copyOf(browser);
+      const before = slow.header();
+      expect((await homeOf(slow)).status).not.toBe(401);   // renews the session, and its answer is still on the way
+      expect(slow.header()).not.toBe(before);
+      expect((await as(browser, () => leave(new Request(`${ORIGIN}/api/v1/session`, { method: "DELETE", headers: { origin: ORIGIN } }), none))).status).toBe(204);
+      if (next !== "nobody") await makeAccount(browser);
+      for (const { name, value, options } of slow.session()) browser.set(name, value, options);
+      expect(await isIn(browser), next).toBe(false);
+      expect(await as(browser, placeOfVisitor)).toBeNull();
+      // And from there everybody can start again.
+      await makeAccount(browser);
+      expect(await isIn(browser)).toBe(true);
+    }
+  });
+
+  it("a refused try leaves the guest who is there alone", async () => {
+    const browser = await trySample(newBrowser(), "fresh_start");
+    const { userId } = await actorOf(browser);
+    const before = browser.header();
+    const tokens = (await signUp(ways, newEmail(), PASSWORD))!;
+    const limit = vi.spyOn(getStores().rate, "hit").mockResolvedValue(100_000);
+    expect((await enterWith(browser, tokens)).status).toBe(429);
+    limit.mockRestore();
+    const store = vi.spyOn(getStores().store, "create").mockRejectedValue(new Error("down"));
+    expect((await enterWith(browser, tokens)).status).toBe(500);
+    store.mockRestore();
+    expect(browser.header()).toBe(before);
+    expect((await actorOf(browser)).userId).toBe(userId);
+    // The same tokens work once the trouble is over.
+    expect((await enterWith(browser, tokens)).status).toBe(201);
+    expect((await actorOf(browser)).userId).not.toBe(userId);
   });
 
   it("two people in two browsers get only what is theirs", async () => {

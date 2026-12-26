@@ -1,42 +1,55 @@
 import type { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import {
-  accessTokenOf, type AuthConfig, AUTH_COOKIE, connectVisitor, type CookieStore, dropSession, hideSession, openSession, renewedVisitor, type Tokens, verifiedVisitor, type Visitor,
+  accessTokenOf, askWhetherSignedIn, type AuthConfig, AUTH_COOKIE, connectVisitor, type CookieStore, dropSession, hideSession, openSession, renewedVisitor, sessionIn,
+  type Tokens, verifiedVisitor, type Visitor,
 } from "@/adapters/auth/session";
 import { ConfigError, getConfig } from "./config";
+import { endOne, isOver, keepAfter, lastChange } from "./ended";
 
 // The sign-in of STORE=supabase. With the other stores none of this is used, and session.ts has a cookie of our own.
 
 const isSecure = (): boolean => getConfig().appOrigin.startsWith("https:");
 
-/** The verified person of this request, for routes and pages. */
+/** The verified person of this request, for routes and pages. Null too when somebody ended the session: see ended.ts. */
 export async function supabaseVisitor(auth: AuthConfig): Promise<Visitor | null> {
-  return verifiedVisitor(connectVisitor(auth, await cookies(), isSecure()), auth);
+  const visitor = await verifiedVisitor(connectVisitor(auth, await cookies(), isSecure()), auth);
+  return visitor && !(await isOver(visitor.userId, visitor.session.id)) ? visitor : null;
 }
 
+/** For what cannot be taken back. Asks Supabase, so it does not rely on our own marks of ended sessions. */
+export async function isStillSignedIn(): Promise<boolean> {
+  const { supabase } = getConfig();
+  return !supabase || askWhetherSignedIn(connectVisitor(supabase, await cookies(), isSecure()));
+}
+
+/** The session that somebody has just got from Supabase with their password. Null when the tokens are no good or a guest's. */
+export const openAccount = (auth: AuthConfig, tokens: Tokens) => openSession(auth, isSecure(), tokens, lastChange);
+
 /**
- * Takes over the session that somebody has just got from Supabase with their password. The one that was here before ends,
- * unless it is the same person's. Null when the tokens are no good or belong to a guest.
+ * Puts an opened session into this browser, as the last step of a log-in: whatever can be refused was asked before. The
+ * session that was here ends, unless it is the same person's.
  */
-export async function adoptSession(auth: AuthConfig, tokens: Tokens): Promise<Visitor | null> {
-  const opened = await openSession(auth, isSecure(), tokens);
-  if (!opened) return null;
-  const before = await supabaseVisitor(auth).catch(() => null);
-  if (before && before.userId !== opened.visitor.userId) await endSession(auth);
+export async function adoptSession(auth: AuthConfig, { visitor, before: change, write }: NonNullable<Awaited<ReturnType<typeof openAccount>>>): Promise<void> {
+  if (change !== null) await keepAfter(change, visitor.session);
+  const here = await supabaseVisitor(auth).catch(() => null);
+  if (here && here.userId !== visitor.userId) await endSession(auth);
   else await forgetSession();
-  const store = await cookies();
-  for (const { name, value, options } of opened.cookies) store.set(name, value, options);
-  return opened.visitor;
+  write(await cookies());
 }
 
 /** The short token of a guest's session, never the one that renews it. */
 export const guestToken = async (auth: AuthConfig): Promise<string | null> => accessTokenOf(connectVisitor(auth, await cookies(), isSecure()));
 export const renewVisitor = async (auth: AuthConfig): Promise<Visitor | null> => renewedVisitor(connectVisitor(auth, await cookies(), isSecure()), auth);
 
-/** Ends the session here and at Supabase. The cookies go even when Supabase does not answer. */
+/** Ends the session here, at Supabase and for tokens that are still on their way. The cookies go even when nobody answers. */
 export async function endSession(auth: AuthConfig): Promise<void> {
   const store = await cookies();
-  await connectVisitor(auth, store, isSecure()).auth.signOut({ scope: "local" }).catch(() => {});
+  const session = await sessionIn(auth, store, isSecure()).catch(() => null);
+  await Promise.all([
+    session && endOne(session).catch((error: Error) => console.error(JSON.stringify({ sessions: "not marked", cause: error.message }))),
+    connectVisitor(auth, store, isSecure()).auth.signOut({ scope: "local" }).catch(() => {}),
+  ]);
   await forgetSession();
 }
 

@@ -11,6 +11,7 @@ const actor = actorOf(doc.userId);
 function setUp(replies: number[]) {
   const evalScript = vi.fn(async () => replies.shift());
   const kv: Kv = {
+    mget: async () => [],
     get: async () => null,
     hget: async () => JSON.stringify(doc),
     set: async () => {},

@@ -8,10 +8,11 @@ import { CheckField } from "@/components/ui/CheckField";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Field } from "@/components/ui/Field";
 import { useKeepSheetOpen } from "@/components/ui/Sheet";
-import type { AccountView } from "@/contracts/session";
+import type { AccountRequest, AccountView } from "@/contracts/session";
 import { type Problem, problemOf } from "../home/useHome";
 import { AccountFields, type AccountErrors, readAccount } from "../login/AccountFields";
 import { changePassword, checkNew, keepGuest } from "../login/password";
+import { repair } from "../push/subscription";
 import { useApi } from "../useApi";
 import styles from "./settings.module.css";
 
@@ -74,8 +75,8 @@ export function ChangePassword({ account, onDone }: { account: AccountView; onDo
   const api = useApi();
   const { form, errors, problem, isBusy, send } = useForm<PasswordErrors>({});
   const [isShown, setShown] = useState(false);
-  /** The new password counts, but this browser did not hear from our server. */
-  const [isLoose, setLoose] = useState(false);
+  /** The new password counts, but our server did not say that the other devices are out. */
+  const [loose, setLoose] = useState<AccountRequest | null>(null);
   const type = isShown ? "text" : "password";
 
   const save = (event: FormEvent) => {
@@ -85,15 +86,28 @@ export function ChangePassword({ account, onDone }: { account: AccountView; onDo
     const [now, next] = [field("now"), field("next")];
     void send({ now: now ? null : "Enter your password.", next: checkNew(next) }, async () => {
       const tokens = await changePassword(account.ways, account.email!, now, next);
-      try {
-        await api.replaceSession(tokens);
-      } catch {
-        return setLoose(true);
-      }
-      onDone();
+      setLoose(tokens);
+      await endOthers(tokens);
     });
   };
-  if (isLoose) return <Banner tone="warn"><p>Your password is changed. This device may ask you to log in again soon. Use the new password then.</p></Banner>;
+  const endOthers = async (tokens: AccountRequest) => {
+    await api.replaceSession(tokens);
+    // The server has forgotten all devices, this one too. If this fails, the next page does it.
+    void repair(api.owner).catch(() => {});
+    onDone();
+  };
+  if (loose && !isBusy) {
+    return (
+      <form ref={form} className={styles.form} method="post" onSubmit={(event) => {
+        event.preventDefault();
+        void send({}, () => endOthers(loose));
+      }}>
+        <Banner tone="warn"><p>Your password is changed, but your other devices may still be logged in for up to an hour, and may ring. Use the new password if this device asks you to log in again.</p></Banner>
+        {problem && <ErrorNote error={problem} />}
+        <Button type="submit">Log out the other devices</Button>
+      </form>
+    );
+  }
   return (
     <form ref={form} className={styles.form} method="post" onSubmit={save} noValidate>
       <p>Your other devices are logged out when you do this.</p>
