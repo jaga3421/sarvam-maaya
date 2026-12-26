@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "instructions_sha256": "247e0435135f5ef3f6f13d23ead4404f74c5d68a61735c41486e48b886982b1e",
+  "checked": "2026-12-27",
+  "settings": {
+    "Voice": "Simran - AI Companion",
+    "Model temperature": "0.5",
+    "Eagerness to respond": "Relaxed",
+    "Languages allowed": "English, Tamil, Hindi",
+    "Nudge quiet callers": "After 12 seconds, and after 12 more",
+    "Max call length": "3 minutes"
+  }
+}

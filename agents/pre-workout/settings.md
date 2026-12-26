@@ -1,9 +1,10 @@
 # maaya-pre-workout: set it up in the Sarvam dashboard
 
-This folder is the original. The dashboard holds a copy. When something changes, change it here first, then there, then commit a new version there.
+This folder is the original. The dashboard holds a copy. When something changes, change it here first, then there, then commit a new version there. The steps, with the command that records the version, are in [`PROMPTS.md`](../../PROMPTS.md).
 
 - `instructions.md`: the text for the Instructions box.
 - `tools.json`: the three tools, with cURL commands to paste.
+- `dashboard.json`: which version is live and which text it was made from. `pnpm prompts pre-workout 3` writes it after version 3 was committed there.
 - An agent that already works on the test page only needs section 8 to go live.
 - This file: every other setting, in the order to do it.
 

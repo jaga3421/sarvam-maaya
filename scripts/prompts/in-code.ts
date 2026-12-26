@@ -1,0 +1,329 @@
+import { sarvamDictate } from "@/adapters/sarvam/dictate";
+import { sarvamDocuments } from "@/adapters/sarvam/documents";
+import { sarvamHearing } from "@/adapters/sarvam/hearing";
+import { sarvamLanguageModel } from "@/adapters/sarvam/language-model";
+import { sarvamPainSense } from "@/adapters/sarvam/pain-sense";
+import { sarvamSpeech } from "@/adapters/sarvam/speech";
+import { sarvamTranslate } from "@/adapters/sarvam/translate";
+import { ASK_ABOUT_PAIN } from "@/domain/advice";
+import { lineFacts, type LineStyle } from "@/domain/coach-line";
+import { toWav } from "@/domain/commands";
+import { dayName, shortAnswer } from "@/domain/demo";
+import type { DocumentKind } from "@/domain/documents";
+import { DomainError } from "@/domain/errors";
+import { buildFacts, type FirstCallFacts, nextAfter, type SecondCallFacts, STOPPED } from "@/domain/facts";
+import { LANGUAGE_NAMES } from "@/domain/library/names";
+import { AREAS, painText } from "@/domain/safety";
+import type { Decision, DecisionResult } from "@/domain/schedule";
+import { LINES } from "@/domain/script/lines";
+import { KITCHENS, type TipFacts, tipFacts, tipInput } from "@/domain/tips";
+import type { FoodPreference, LanguageCode, Profile } from "@/domain/types";
+import { readUpdate, sayDecided, sayRefused, type UpdateInput } from "@/domain/voice-tools";
+import { voiceWords } from "@/domain/voice-ticket";
+import { askForAdvice } from "@/services/advice";
+import { collectResults, type ResultDeps } from "@/services/call-results";
+import { hearCommand } from "@/services/commands";
+import { startReading } from "@/services/documents";
+import { readAgain, writeLine, writeTips } from "@/services/language";
+import { parseVoiceNote } from "@/services/logs";
+import { soundsLikePain } from "@/services/pain-sense";
+import { depsFor, type Sample, sample } from "./sample";
+import { table } from "./text";
+
+// Everything that our code sends to a model at Sarvam. The words here are written by hand. The prompts are not: each one is
+// made by the code that sends it in the app, for an invented person.
+
+export interface Shown {
+  title: string;
+  /** Sends the prompt the way the app does. */
+  work: () => Promise<unknown>;
+  /** Shown in full too, instead of only the lines that differ from the first. */
+  isWhole?: true;
+}
+
+export interface Prompt {
+  name: string;
+  why: string;
+  when: string;
+  fills: string;
+  back: string;
+  /** Where its text comes from. */
+  files: string[];
+  /** Every place that sends it. A test finds these in the code and compares. */
+  places: string[];
+  shown: Shown[];
+  more?: () => string;
+}
+
+const KEY = "no-key";
+const model = sarvamLanguageModel(KEY);
+const user = { kind: "user", userId: "sample" } as const;
+const before = sample("pre_workout");
+const after = sample("post_workout");
+const short = sample("post_workout", "after_abs_day");
+
+const lineFor = (style: LineStyle) => () => writeLine(model, lineFacts(before.doc, before.ctx, before.call)!.facts, style);
+const factsOf = ({ doc, ctx, call }: Sample): TipFacts => tipFacts(doc, ctx, call)!.facts;
+const tipsFor = (facts: TipFacts, changes: Partial<TipFacts> = {}) => () => writeTips(model, { ...facts, ...changes });
+const HEARD_BEFORE = { food: ["roasted chana"], stretches: ["shoulder circles"] };
+
+const wordsFor = (one: Sample) => () => {
+  const deps = { ...depsFor(one), model, results: () => null, usage: {} } as unknown as ResultDeps;
+  const words = [{ who: "coach", text: "How are you after the workout?" }, { who: "you", text: "Tired. It was hard today." }] as const;
+  return collectResults(deps, { userId: one.doc.userId, callId: one.call.id, words });
+};
+
+const PDF = new TextEncoder().encode("%PDF-1.4");
+const pageFor = (kind: DocumentKind) => () => startReading(
+  { ...depsFor(before), reader: sarvamDocuments(KEY) }, user, { bytes: PDF, type: "application/pdf", kind }, { name: "sample", most: 1 },
+);
+
+type Fact = keyof FirstCallFacts | keyof SecondCallFacts;
+const FACTS: Record<Fact, string> = {
+  user_name: "The first name, cleaned: only letters, at most three words",
+  local_now: "The day and the time where the person lives",
+  language_style: "How to speak. All wordings are below",
+  last_status: "How the workout before this one ended",
+  last_summary: "What was done in it. When Sarvam 105B wrote a sentence about it that passed our check, that sentence follows after \"Say:\"",
+  today_plan: "The moves of the workout, with sets and reps",
+  today_start: "When it starts",
+  form_point: "The one mistake to work on",
+  form_cue: "How to fix it",
+  form_trend: "new, same, improving or fixed",
+  meal_tip: "How the person eats, then up to three food ideas from Sarvam 105B",
+  stretch_tip: "Up to three warm-up ideas from Sarvam 105B",
+  workout_status: "done, skipped, not_logged or stopped early",
+  workout_summary: "What was logged today",
+  next_plan: "The moves of the next workout",
+  next_start: "When the next workout starts",
+  recovery_tip: "Up to three ideas for stretching and rest from Sarvam 105B",
+  call_style: "short for the sample person of the short call, normal for everybody else",
+  day_name: "The name of today in the person's own plan",
+  short_answer: "What the coach says in a short call when the tool does not answer",
+};
+const TIPS = { eats: "<how the person eats>", food: ["<a food idea>"], stretches: ["<a stretching idea>"] };
+
+function factTable(one: Sample): string {
+  const facts = buildFacts(one.doc, one.ctx, one.call, one.call.kind === "pre_workout" ? "<the sentence of Sarvam 105B>" : "", TIPS);
+  return table(["Variable", "What it is", "Example"], Object.entries(facts).map(([name, value]) => [`\`${name}\``, FACTS[name as Fact], value]));
+}
+
+/** Every greeting there is, by going through all moments, languages and turns. */
+function greetings(): string {
+  const pre = buildFacts(before.doc, before.ctx, before.call) as FirstCallFacts;
+  const post = buildFacts(after.doc, after.ctx, after.call) as SecondCallFacts;
+  const moments: [string, FirstCallFacts | SecondCallFacts][] = [
+    ["Before a workout", pre], ["After a workout that is done", { ...post, workout_status: "done" }],
+    ["On a day without a workout", { ...post, workout_status: "not_logged" }], ["After a workout that pain ended", { ...post, workout_status: STOPPED }],
+    ["The short call", { ...post, call_style: "short", day_name: "abs day" }],
+  ];
+  const rows = moments.flatMap(([moment, facts]) => (["en", "ta", "hi"] as LanguageCode[]).flatMap((code) =>
+    [...new Set(Array.from({ length: 12 }, (_, turn) => voiceWords(facts, code, turn).greeting))].map((greeting) => [moment, LANGUAGE_NAMES[code], greeting])));
+  return table(["Moment", "Language", "Greeting"], rows);
+}
+
+function languageStyles(): string {
+  const styleOf = (language: Profile["language"]) => buildFacts({ ...before.doc, profile: { ...before.doc.profile!, language } }, before.ctx, before.call).language_style;
+  const codes = Object.keys(LANGUAGE_NAMES) as LanguageCode[];
+  return table(["Language", "Not mixed", "Mixed with English"], codes.map((code) => [LANGUAGE_NAMES[code], styleOf({ code, mix: false }), styleOf({ code, mix: true })]));
+}
+
+const asked = (input: UpdateInput): string => {
+  const read = readUpdate(input);
+  return "ask" in read ? read.ask : "";
+};
+const refused = (code: DomainError["code"], details?: Record<string, unknown>, inMinutes = 5): string =>
+  sayRefused(new DomainError(code, details), { action: "move", to: { inMinutes } })?.say ?? "";
+
+function toolAnswers(): string {
+  const to = "tomorrow at 7:00 PM";
+  const other = { when: "Friday at 7:00 PM" } as NonNullable<DecisionResult["shifted"]>;
+  const decided = (action: Decision["action"], more: Partial<DecisionResult> = {}) => sayDecided(action, { when: to, ...more } as DecisionResult).say;
+  const { doc, ctx, workout } = short;
+  return table(["Tool", "When", "What we answer"], [
+    ["update_workout", "The time stays", decided("confirm")], ["update_workout", "Moved", decided("move")],
+    ["update_workout", "Moved, and another workout moves too", decided("move", { shifted: other })],
+    ["update_workout", "Moved, and another workout has no free day", decided("move", { dropped: other })],
+    ["update_workout", "No workout", decided("skip")], ["update_workout", "The time is not clear", asked({ action: "move" })],
+    ["update_workout", "Today, but no time", asked({ action: "move", day: "today" })],
+    ["update_workout", "The time is over", refused("TIME_PAST")], ["update_workout", "The time is over, and another one fits", refused("TIME_PAST", { suggestion: to })],
+    ["update_workout", "Too soon", refused("TIME_RANGE", undefined, 1)], ["update_workout", "Too far away", refused("TIME_RANGE", undefined, 10_000)],
+    ["update_workout", "After an urgent pain report", refused("RESTING", { until: to })], ["update_workout", "The workout is over", refused("WORKOUT_CLOSED")],
+    ["update_workout, save_and_advise", "It could not be saved", refused("CONFLICT")],
+    ["report_pain", "Urgent", painText("other", true)], ["report_pain", "A part of the body that we know", painText(AREAS.find((area) => area === "knee")!, false)],
+    ["report_pain", "Another part", painText("other", false)], ["save_and_advise", "Something may hurt", ASK_ABOUT_PAIN],
+    ["save_and_advise", "Saved. The first sentence is from Sarvam 105B when it passes our check", shortAnswer(doc, nextAfter(doc, ctx, workout), ctx)],
+  ]);
+}
+
+/** The words in the input that our code chooses from a list. */
+function tipWords(): string {
+  const facts = factsOf(before);
+  const input = (changes: Partial<TipFacts>) => JSON.parse(tipInput({ ...facts, ...changes })) as Record<string, unknown>;
+  const foods: FoodPreference[] = ["none", "veg", "egg", "vegan", "non_veg"];
+  return table(["Field", "For", "Words"], [
+    ...foods.map((food) => ["`food_preference`", food, String(input({ food }).food_preference)]),
+    ...[30, 90, 180].map((minutes) => ["`time_to_eat`", `${minutes} minutes before`, String(input({ minutes }).time_to_eat)]),
+    ["`time_to_eat`", "after the workout", String(input({ when: "after" }).time_to_eat)],
+    ["`parts_used`", AREAS.join(", "), (input({ uses: [...AREAS] }).parts_used as string[]).join(", ")],
+    ["`one_from`", "in turn", KITCHENS.join("; ")],
+  ]);
+}
+
+const CHECKED_JSON = "JSON. A reply in another shape, or one that comes too late, is thrown away.";
+
+export const PROMPTS: Prompt[] = [
+  {
+    name: "What the voice agent knows at the start of a call",
+    why: "The instructions at Sarvam are the same for everybody. This is what makes the call about one person: the greeting, and the values that Sarvam puts in the place of the `{{names}}`.",
+    when: "Each time somebody answers a live call. The browser sends it as the line opens.",
+    fills: "All of it is made from the saved plan and log. Weight, height, waist, injuries, notes and the user ID are never sent. The call starts in Tamil or Hindi for those who chose it, and in English for everybody else. `call_token` goes along too: a one-time key that lets the agent's tools save something for this call only.",
+    back: "The conversation. Sarvam sends the words of every sentence except the greeting, so the app shows the greeting by itself.",
+    files: ["src/domain/facts.ts", "src/domain/voice-ticket.ts", "src/domain/demo.ts"],
+    places: ["src/live/engines/voice-agent.ts new ConversationAgent"],
+    shown: [],
+    more: () => [
+      "**The greeting.** In English there are several, and they take turns.", greetings(),
+      "**`language_style`**", languageStyles(),
+      "**Before a workout**", factTable(before), "**After a workout**", factTable(after), "**The short call after a workout**", factTable(short),
+    ].join("\n\n"),
+  },
+  {
+    name: "What our tools answer the voice agent",
+    why: "When the agent uses a tool, our answer tells it what was saved and what to say. So these sentences steer the call like a prompt.",
+    when: "During a live call, each time the agent uses a tool.",
+    fills: "Days, times and parts of the body.",
+    back: "The agent says it. The words about pain are fixed, and the agent must say them exactly.",
+    files: ["src/domain/voice-tools.ts", "src/domain/safety.ts", "src/domain/advice.ts", "src/domain/demo.ts"],
+    places: [],
+    shown: [],
+    more: toolAnswers,
+  },
+  {
+    name: "The sentence about the last workout",
+    why: "One warm sentence about the last workout, so that the coach does not begin every call with the same words.",
+    when: "While the phone rings, before a workout. People who do not use English get it twice: in their language for the live coach, and in English for the short call.",
+    fills: "The day, the moves, the numbers of the first move and how it felt. No name and nothing that a person typed.",
+    back: `${CHECKED_JSON} Then our own check: only the day, moves and numbers of the facts, no health words, no advice, the right script. If anything is wrong, the coach says fixed words instead.`,
+    files: ["src/domain/coach-line.ts", "src/services/language.ts"],
+    places: ["src/services/language.ts ask \"coach-line\""],
+    shown: [
+      { title: "English", work: lineFor("en") }, { title: "Tamil", work: lineFor("ta") }, { title: "Tamil mixed with English", work: lineFor("ta_mix") },
+      { title: "Hindi", work: lineFor("hi") }, { title: "Hindi mixed with English", work: lineFor("hi_mix") },
+    ],
+  },
+  {
+    name: "Ideas for food and stretching",
+    why: "A few ideas that fit this workout, this hour and how the person eats.",
+    when: "While the phone rings, before and after a workout. Asked a second time when a topic is missing.",
+    fills: "The clock, the moves, the food preference, and what the person has heard in the last calls. Injuries are not sent: our code takes out the stretches that do not fit them.",
+    back: "JSON in a shape that only the rules ask for. Each idea is checked: the food preference, no health claims, no amounts, no risky moves. One idea with a serious problem removes its whole topic, and the coach then leaves it out.",
+    files: ["src/domain/tips.ts", "src/services/language.ts"],
+    places: ["src/services/language.ts ask \"tips\""],
+    shown: [
+      { title: "Less than an hour before a workout", work: tipsFor(factsOf(before), { startsAt: "8:00 PM", minutes: 30 }) }, { title: "Longer before a workout", work: tipsFor(factsOf(before), { startsAt: "9:00 PM", minutes: 90 }) },
+      { title: "After a workout", work: tipsFor(factsOf(after)) }, { title: "When the person has heard some ideas before", work: tipsFor(factsOf(before), { startsAt: "8:00 PM", minutes: 30, recent: HEARD_BEFORE }) },
+    ],
+    more: () => ["**Words that the input can have**", tipWords()].join("\n\n"),
+  },
+  {
+    name: "The short call: the log and how to rest",
+    why: "Turns what the person told on the phone into sets and reps, and writes one sentence on how to rest tonight.",
+    when: "In the short call after a workout, when the agent uses the tool `save_and_advise`.",
+    fills: "The day, the planned moves, and the person's own words about the sets and the feeling.",
+    back: `${CHECKED_JSON} Only numbers that were really said are kept. The sentence must be about rest alone. Otherwise the coach says a fixed one. When something may hurt, nothing is saved and the coach asks about it.`,
+    files: ["src/domain/advice.ts", "src/domain/second-reading.ts", "src/services/advice.ts"],
+    places: ["src/services/advice.ts ask \"advice\""],
+    shown: [{ title: "After abs day", work: () => askForAdvice(model, { sets: "three sets of 15 crunches and three planks of 30 seconds", feeling: "tired but good" }, short.workout, dayName(short.doc, short.workout)) }],
+  },
+  {
+    name: "Reading the words of a call",
+    why: "Finds how the workout felt, or whether something hurts, when the voice agent's own notes did not come.",
+    when: "After a live call, and only when both other ways gave nothing: the agent's tool, and asking Sarvam for its notes.",
+    fills: "The words of the call. They are never saved.",
+    back: `${CHECKED_JSON} It only fills gaps, and never moves a workout.`,
+    files: ["src/domain/call-words.ts", "src/services/call-results.ts"],
+    places: ["src/services/call-results.ts ask \"call-words\""],
+    shown: [{ title: "After a workout", work: wordsFor(after) }, { title: "Before a workout", work: wordsFor(before) }],
+  },
+  {
+    name: "Reading a workout note again",
+    why: "A second, careful reading of a note, to find what the first one missed.",
+    when: "After somebody spoke or typed a note about a workout, behind the page.",
+    fills: "Only the note itself.",
+    back: "JSON in a shape that only the rules ask for. Numbers and moves that are not in the note are removed. What is left is compared with the first reading or shown as a question. It never fills the log by itself.",
+    files: ["src/domain/second-reading.ts", "src/services/language.ts"],
+    places: ["src/services/language.ts ask \"note\""],
+    shown: [{ title: "A note", work: () => readAgain(model, "Three sets of squats, 12 each. It was hard.", []) }],
+  },
+  {
+    name: "Writing down a spoken note",
+    why: "Turns a recording into words, and the words into a draft of the log.",
+    when: "When somebody speaks a note after a workout.",
+    fills: "The recording, the language of the person (`auto` for those who mix), and the names of today's moves as `vocabulary`.",
+    back: "The words, and one text made by the rules. That text must be JSON. Everything lands in a form that the person checks before it is saved.",
+    files: ["src/domain/voice-note.ts", "src/adapters/sarvam/dictate.ts"],
+    places: ["src/services/logs.ts listen"],
+    shown: [{ title: "A recording", work: () => parseVoiceNote({ ...depsFor(before), dictate: sarvamDictate(KEY) }, user, { workoutId: before.workout.id, audio: new Uint8Array(1), type: "audio/webm" }) }],
+  },
+  {
+    name: "Hearing commands in a workout",
+    why: "Lets people say \"done\" or \"stop\" while the phone lies on the floor.",
+    when: "In a workout with the microphone switched on, for each short piece of speech.",
+    fills: "The sound. The words to listen for, `keyterms`, are always the same.",
+    back: "The words. Only a known command counts, and any word for pain leads to a question. The words are not saved.",
+    files: ["src/domain/commands.ts", "src/adapters/sarvam/hearing.ts"],
+    places: ["src/services/commands.ts hear"],
+    shown: [{ title: "A piece of speech", work: () => hearCommand({ ...depsFor(before), hearing: sarvamHearing(KEY) }, user, { workoutId: before.workout.id, audio: toWav(new Float32Array(160)) }) }],
+  },
+  {
+    name: "Reading a page",
+    why: "Copies body measurements or a workout plan from a photo or a PDF.",
+    when: "When somebody uploads a page and has allowed it.",
+    fills: "The file and the language of the person. The descriptions in the `schema` are the prompt: they name the only fields that are asked for.",
+    back: "The copied fields, with how sure the service is of each. Our code reads units and dates, refuses what is out of range, and fills a form that the person checks.",
+    files: ["src/domain/documents.ts", "src/adapters/sarvam/documents.ts"],
+    places: ["src/services/documents.ts start"],
+    shown: [{ title: "Body measurements", work: pageFor("measurements") }, { title: "A workout plan", work: pageFor("plan"), isWhole: true }],
+  },
+  {
+    name: "Noticing pain in a note",
+    why: "Notices pain or nearly fainting in words that our own list does not know.",
+    when: "When a note has none of the words on our list.",
+    fills: "The note, as `state`.",
+    back: "Two numbers from 0 to 1 and no words. Above our limits, or without an answer in time, the app asks \"Did something hurt?\". It never says that nothing hurts.",
+    files: ["src/adapters/sarvam/pain-sense.ts", "src/services/pain-sense.ts"],
+    places: ["src/services/pain-sense.ts signsIn"],
+    shown: [{ title: "A note", work: () => soundsLikePain({ ...depsFor(before), painSense: sarvamPainSense(KEY) }, user, "Woke up on the mat") }],
+  },
+  {
+    name: "Speaking a line",
+    why: "Gives the coach a voice in the short scripted call, when no live call is possible.",
+    when: "For each line of a scripted call.",
+    fills: "The line. There is no instruction beside it: the model says the text as it is. The lines are in `src/domain/script/lines.ts`.",
+    back: "A sound file. Without one, the page shows the words.",
+    files: ["src/adapters/sarvam/speech.ts", "src/adapters/sarvam/voices.ts"],
+    places: ["src/services/calls.ts speak"],
+    shown: [{ title: "A line", work: () => sarvamSpeech(KEY).speak({ text: LINES.hello("Asha"), lang: "en-IN" }) }],
+  },
+  {
+    name: "Translating how to do a move",
+    why: "Our own texts about the moves in the languages of India.",
+    when: "Never in the app. Somebody runs `pnpm translate:moves`, reads the result and commits it.",
+    fills: "One of our fixed texts. Names of moves are hidden before and put back after. When a reply is not polite enough, the script asks again with \"Please\" in front and takes that word out again.",
+    back: "The translation. Our check looks at the script, the names and the numbers. What does not pass stays in English.",
+    files: ["scripts/translate-moves.ts", "scripts/plain-english.ts", "src/adapters/sarvam/translate.ts"],
+    places: ["scripts/translate-moves.ts sarvamTranslate"],
+    shown: [{ title: "A text", work: () => sarvamTranslate(KEY)("Keep your back straight.", "ta") }],
+  },
+];
+
+/** Scripts that send the prompts above, or a made-up sentence, to try the real services. Somebody runs them by hand. */
+export const BY_HAND: { command: string; what: string; places: string[] }[] = [
+  { command: "pnpm sarvam:check", what: "One small request to each service. It speaks \"Hi, this is a short test. Three sets of ten squats.\" and listens to it again.",
+    places: ["speak", "listen", "hear", "start", "signsIn"].map((method) => `scripts/sarvam-check.ts ${method}`) },
+  { command: "pnpm sarvam:llm", what: "Invented notes and facts, with the prompts for the last workout and for reading a note again.", places: ["scripts/sarvam-llm.ts ask", "scripts/sarvam-llm.ts ask"] },
+  { command: "pnpm sarvam:tips", what: "Invented workouts, with the prompt for ideas.", places: ["scripts/coach-tips.ts ask"] },
+  { command: "pnpm sarvam:notes", what: "Invented notes, with the questions about pain.", places: ["scripts/pain-notes.ts signsIn"] },
+  { command: "pnpm voice:calls", what: "Speaks a few invented sentences into a real call.", places: ["scripts/live-calls.ts speak"] },
+];
