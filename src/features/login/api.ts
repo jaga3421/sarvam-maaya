@@ -1,7 +1,7 @@
 import type { InviteRequest } from "@/contracts/invite";
-import type { SessionRequest, SessionStarted } from "@/contracts/session";
+import type { AccountRequest, SessionRequest, SessionStarted, SignInWays } from "@/contracts/session";
 import { ApiError, requestFor } from "../request";
-import { signInWithoutName, type SignInWays } from "./supabase";
+import { signInWithoutName } from "./supabase";
 
 // Apart from ../api.ts, because the scripts of the sign-in page reach strangers, and the addresses in there tell
 // what the product does.
@@ -22,4 +22,6 @@ export const signIn = {
     await signInWithoutName(ways);
     return start(body);
   },
+  /** After Supabase has taken the password. */
+  enter: (body: AccountRequest) => request<SessionStarted>("POST", "/session", body, { staysHere: true }),
 };

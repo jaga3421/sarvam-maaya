@@ -110,8 +110,6 @@ export function readConfig(env: Env, checks?: Check[]) {
             url: r.read("NEXT_PUBLIC_SUPABASE_URL", httpsUrl),
             publishableKey: r.read("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", text),
             secretKey: r.read("SUPABASE_SECRET_KEY", text),
-            /** Whether the project has Google's sign-in. Without it the button is not there. */
-            hasGoogle: r.read("GOOGLE_SIGN_IN", flag, { fallback: "0" }),
           }
         : null,
     cronSecret: ring === "cron" ? r.read("CRON_SECRET", text) : null,

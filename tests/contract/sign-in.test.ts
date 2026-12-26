@@ -1,19 +1,22 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import { globSync, readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest } from "next/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { GET as callback } from "@/app/auth/callback/route";
 import { GET as home } from "@/app/api/v1/home/route";
 import { DELETE as deleteMe } from "@/app/api/v1/me/route";
+import { POST as askToken, PUT as keep } from "@/app/api/v1/session/guest/route";
 import { DELETE as leave, POST as enter } from "@/app/api/v1/session/route";
 import type { HomeView } from "@/contracts/calls";
+import type { AccountRequest } from "@/contracts/session";
+import { changePassword, keepGuest, logIn, signUp } from "@/features/login/password";
 import { proxy } from "@/proxy";
 import { seal } from "@/server/cookies";
 import { getDeps, getStores } from "@/server/container";
 import { inviteMark } from "@/server/invite";
-import { getActor, ownerOfVisitor, placeOfVisitor } from "@/server/session";
+import { accountOfVisitor, getActor, ownerOf, ownerOfVisitor, placeOfVisitor } from "@/server/session";
 import { createCall, ringAfter } from "@/services/ring";
 import { lines, ORIGIN, post, setUpServer } from "../routes/setup";
 import { allowNetworkTo } from "../setup/no-network";
@@ -61,8 +64,14 @@ const newBrowser = (): Browser => {
 const start = (browser: Browser, persona = "sample_beginner") =>
   as(browser, () => enter(post("/api/v1/session", { persona }, { cookie: browser.header() }), none));
 const homeOf = (browser: Browser) => as(browser, () => home(new Request(`${ORIGIN}/api/v1/home`, { headers: { cookie: browser.header() } }), none));
-const comeBack = (browser: Browser, query: string) =>
-  as(browser, () => callback(new Request(`${ORIGIN}/auth/callback${query}`, { headers: { cookie: browser.header() } }), none));
+const send = (browser: Browser, handler: typeof enter, path: string, body: unknown, headers: Record<string, string> = {}) =>
+  as(browser, () => handler(post(path, body, { cookie: browser.header(), ...headers }), none));
+/** What the page sends after Supabase has taken a password. */
+const enterWith = (browser: Browser, tokens: AccountRequest, headers?: Record<string, string>) => send(browser, enter, "/api/v1/session", tokens, headers);
+const token = async (browser: Browser): Promise<string> => ((await (await send(browser, askToken, "/api/v1/session/guest", {})).json()) as { accessToken: string }).accessToken;
+const ways = { url: url!, publishableKey: key!, cookie: "maaya_auth" };
+const PASSWORD = "test-first-password";
+const newEmail = () => `${randomUUID()}@example.com`;
 const actorOf = (browser: Browser) => as(browser, () => getActor());
 const setTimes = (times: { seconds?: number; reuse?: number }) => fetch(`${url}/auth/v1/test/life`, { method: "POST", headers: { apikey: key! }, body: JSON.stringify(times) });
 const setLife = (seconds: number) => setTimes({ seconds });
@@ -79,6 +88,13 @@ function copyOf(browser: Browser): Browser {
   return copy;
 }
 
+/** The library in these tests plays a script, which sees no hidden cookies. This shows it all of them. */
+function copyForScripts(browser: Browser): Browser {
+  const copy = new Browser();
+  for (const { name, value } of browser.getAll()) copy.set(name, value);
+  return copy;
+}
+
 /** "Try with a sample person" as the page does it. */
 async function trySample(browser = newBrowser(), persona?: string): Promise<Browser> {
   expect((await start(browser, persona)).status).toBe(401);
@@ -86,11 +102,10 @@ async function trySample(browser = newBrowser(), persona?: string): Promise<Brow
   expect((await start(browser, persona)).status).toBe(201);
   return browser;
 }
-/** "Continue with Google" up to the way back. */
-async function askGoogle(browser: Browser): Promise<string> {
-  const { data } = await browser.client().auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${ORIGIN}/auth/callback`, skipBrowserRedirect: true } });
-  const answer = await fetch(data.url!, { redirect: "manual" });
-  return new URL(answer.headers.get("location")!).search;
+/** "Sign up" as the page does it. */
+async function makeAccount(browser = newBrowser(), email = newEmail()): Promise<{ browser: Browser; email: string }> {
+  expect((await enterWith(browser, (await signUp(ways, email, PASSWORD))!)).status).toBe(201);
+  return { browser, email };
 }
 
 describe.skipIf(!url || !kv)("the sign-in with Supabase", () => {
@@ -101,7 +116,7 @@ describe.skipIf(!url || !kv)("the sign-in with Supabase", () => {
   beforeEach(() => {
     setUpServer();
     for (const [name, value] of Object.entries({
-      STORE: "supabase", NEXT_PUBLIC_SUPABASE_URL: url!, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key!, SUPABASE_SECRET_KEY: secret!, GOOGLE_SIGN_IN: "1",
+      STORE: "supabase", NEXT_PUBLIC_SUPABASE_URL: url!, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key!, SUPABASE_SECRET_KEY: secret!,
       KV_REST_API_URL: kv!, KV_REST_API_TOKEN: kvToken!,
     })) vi.stubEnv(name, value);
   });
@@ -137,40 +152,111 @@ describe.skipIf(!url || !kv)("the sign-in with Supabase", () => {
     const browser = new Browser();
     await browser.client().auth.signInAnonymously();
     expect((await start(browser)).status).toBe(403);
-    const back = await comeBack(browser, await askGoogle(browser));
-    expect([back.status, back.headers.get("location")]).toEqual([303, "/login"]);
-    const { userId } = await actorOf(browser);
-    expect(await as(browser, () => getStores().store.read({ kind: "user", userId }))).toBeNull();
+    const other = new Browser();
+    expect((await enterWith(other, (await signUp(ways, newEmail(), PASSWORD))!)).status).toBe(403);
+    expect(other.session()).toEqual([]);
   });
 
-  it("signs in with Google: an empty document at first, and the same one later", async () => {
-    const browser = newBrowser();
-    const back = await comeBack(browser, await askGoogle(browser));
-    expect([back.status, back.headers.get("location")]).toEqual([303, "/app/onboarding"]);
+  it("signs up with an empty document, and logs in to the same one in another browser", async () => {
+    const { browser, email } = await makeAccount();
     const { userId } = await actorOf(browser);
     const doc = (await as(browser, () => getStores().store.read({ kind: "user", userId })))!;
-    expect(doc).toMatchObject({ kind: "real", profile: null, workouts: [] });
+    expect(doc).toMatchObject({ kind: "real", profile: null, workouts: [], sets: [], mistakes: [], calls: [], devices: [] });
     expect(doc).not.toHaveProperty("persona");
+    expect(browser.session().length).toBeGreaterThan(0);
     expect(browser.session().every(({ options }) => options?.httpOnly)).toBe(true);
-    expect(browser.getAll().filter(({ name }) => name.startsWith("maaya_auth-"))).toEqual([]);
+    expect(await as(browser, accountOfVisitor)).toMatchObject({ email, isGuest: false });
+
+    const second = newBrowser();
+    const reply = await enterWith(second, await logIn(ways, email.toUpperCase(), PASSWORD));
+    expect([reply.status, await reply.json()]).toEqual([200, { next: "/app/onboarding" }]);
+    expect((await actorOf(second)).userId).toBe(userId);
     // An account of a real person never becomes a sample.
     expect((await start(browser)).status).toBe(401);
     expect(browser.session()).toEqual([]);
   });
 
-  it("the way back never leaves our site, and a bad code signs nobody in", async () => {
-    for (const next of ["https://evil.test", "//evil.test", "/\\evil.test", "/app/lab"]) {
-      const browser = newBrowser();
-      const back = await comeBack(browser, `${await askGoogle(browser)}&next=${encodeURIComponent(next)}`);
-      expect(back.headers.get("location"), next).toBe("/app/onboarding");
+  it("says the same for a wrong password and for an address without an account, and nothing is signed in", async () => {
+    const { email } = await makeAccount();
+    const refusal = (work: Promise<unknown>) => work.then(() => "no refusal", (error: Error) => error.message);
+    const wrong = await refusal(logIn(ways, email, "test-wrong-password"));
+    expect(wrong).toBe("This email address and password do not work together. Check both and try again.");
+    expect(await refusal(logIn(ways, newEmail(), PASSWORD))).toBe(wrong);
+    expect(await refusal(signUp(ways, email, PASSWORD))).toBe(await refusal(signUp(ways, "no address", PASSWORD)));
+    expect(await refusal(signUp(ways, newEmail(), "short"))).toBe("Your password is too short. Make it longer.");
+  });
+
+  it("refuses tokens that are changed, over, or a guest's, and keeps the session that is there", async () => {
+    const { browser, email } = await makeAccount();
+    const before = browser.header();
+    const good = await logIn(ways, email, PASSWORD);
+    const { data } = await newBrowser().client().auth.signInAnonymously();
+    const guest = { accessToken: data.session!.access_token, refreshToken: data.session!.refresh_token };
+    const ended = await logIn(ways, email, PASSWORD);
+    await fetch(`${url}/auth/v1/logout?scope=local`, { method: "POST", headers: { apikey: key!, authorization: `Bearer ${ended.accessToken}` } });
+    const [head, body] = good.accessToken.split(".");
+    for (const [name, tokens] of Object.entries({ unsigned: { ...good, accessToken: `${head}.${body}.` }, junk: { accessToken: "x", refreshToken: "x" }, guest, ended })) {
+      expect((await enterWith(browser, tokens)).status, name).toBe(401);
+      expect(browser.header(), name).toBe(before);
     }
-    const browser = newBrowser();
-    const stolen = await askGoogle(newBrowser());
-    for (const query of ["", "?code=", "?error=access_denied&error_description=private", "?code=made-up", stolen]) {
-      expect((await comeBack(browser, query)).headers.get("location"), query).toBe("/login?problem=sign-in");
-      expect(browser.session()).toEqual([]);
-    }
-    expect(JSON.stringify(lines())).not.toMatch(/private|evil|made-up/);
+    expect(JSON.stringify(lines())).not.toContain(good.accessToken);
+  });
+
+  it("an account takes the place of a guest in the same browser, and gets nothing of theirs", async () => {
+    const browser = await trySample();
+    const guest = copyOf(browser);
+    const { userId } = await actorOf(browser);
+    await makeAccount(browser);
+    expect((await actorOf(browser)).userId).not.toBe(userId);
+    expect(await as(browser, placeOfVisitor)).toBe("/app/onboarding");
+    expect((await copyForScripts(guest).client().auth.refreshSession()).error).not.toBeNull();
+  });
+
+  it("a guest who started fresh makes an account and stays the same person", async () => {
+    const browser = await trySample(newBrowser(), "fresh_start");
+    const { userId } = await actorOf(browser);
+    const email = newEmail();
+    expect(await as(browser, accountOfVisitor)).toMatchObject({ email: null, isGuest: true });
+    expect(await keepGuest(ways, await token(browser), email, PASSWORD)).toBe(true);
+    // The answer got lost, so the page does it once more.
+    expect(await keepGuest(ways, await token(browser), email, PASSWORD)).toBe(true);
+    const kept = await send(browser, keep, "/api/v1/session/guest", {});
+    expect([kept.status, await kept.json()]).toEqual([200, { isAccount: true }]);
+    expect(await as(browser, accountOfVisitor)).toMatchObject({ email, isGuest: false });
+    expect((await actorOf(browser)).userId).toBe(userId);
+    expect(browser.session().every(({ options }) => options?.httpOnly)).toBe(true);
+
+    const second = newBrowser();
+    expect((await enterWith(second, await logIn(ways, email, PASSWORD))).status).toBe(200);
+    expect((await actorOf(second)).userId).toBe(userId);
+    // From now on no page gets a token.
+    expect((await send(browser, askToken, "/api/v1/session/guest", {})).status).toBe(403);
+  });
+
+  it("gives no token to a made-up person, an account or a page about somebody else", async () => {
+    expect((await send(await trySample(), askToken, "/api/v1/session/guest", {})).status).toBe(403);
+    expect((await send((await makeAccount()).browser, askToken, "/api/v1/session/guest", {})).status).toBe(403);
+    const fresh = await trySample(newBrowser(), "fresh_start");
+    expect((await send(fresh, askToken, "/api/v1/session/guest", {}, { "x-maaya-owner": ownerOf({ kind: "user", userId: randomUUID() }) })).status).toBe(403);
+  });
+
+  it("a new password logs out every other device and goes on here", async () => {
+    const { browser, email } = await makeAccount();
+    const other = newBrowser();
+    await enterWith(other, await logIn(ways, email, PASSWORD));
+    const [mine, theirs] = [await actorOf(browser), await actorOf(other)];
+    await expect(changePassword(ways, email, "test-wrong-password", "test-second-password")).rejects.toThrow("That is not your password now.");
+    await expect(changePassword(ways, email, PASSWORD, PASSWORD)).rejects.toThrow("This is your password already.");
+    const tokens = await changePassword(ways, email, PASSWORD, "test-second-password");
+
+    // Somebody else has signed in on this device since the page was opened.
+    const somebody = (await makeAccount()).browser;
+    expect((await enterWith(somebody, tokens, { "x-maaya-owner": ownerOf(mine) })).status).toBe(403);
+    expect((await enterWith(browser, tokens, { "x-maaya-owner": ownerOf(mine) })).status).toBe(200);
+    expect((await actorOf(browser)).userId).toBe(theirs.userId);
+    expect((await copyForScripts(other).client().auth.refreshSession()).error).not.toBeNull();
+    await expect(logIn(ways, email, PASSWORD)).rejects.toThrow("do not work together");
+    await logIn(ways, email, "test-second-password");
   });
 
   it("two people in two browsers get only what is theirs", async () => {
@@ -384,8 +470,9 @@ describe.skipIf(!url || !kv)("the sign-in with Supabase", () => {
     const other = newBrowser();
     await other.client().auth.signInAnonymously();
     expect((await as(other, () => enter(post("/api/v1/session", { persona: "sample_beginner" }, { ...address, cookie: other.header() }), none))).status).toBe(429);
-    const google = newBrowser();
-    expect((await comeBack(google, await askGoogle(google))).headers.get("location")).toBe("/login?problem=limit");
+    const account = newBrowser();
+    expect((await enterWith(account, (await signUp(ways, newEmail(), PASSWORD))!, address)).status).toBe(429);
+    expect(account.session()).toEqual([]);
     expect((await start(browser)).status).toBe(200);
     hit.mockRestore();
   });

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { AUTH_COOKIE } from "@/adapters/auth/session";
-import type { SessionStarted } from "@/contracts/session";
+import type { AccountView, SessionStarted, SignInWays } from "@/contracts/session";
 import { DomainError } from "@/domain/errors";
 import type { Actor } from "@/ports/store";
 import { supabaseVisitor } from "./auth";
@@ -62,7 +62,7 @@ async function visitorId(request?: Request): Promise<string | null> {
   return typeof uid === "string" ? uid : null;
 }
 
-/** The only place that makes a user actor, apart from the two routes that sign somebody in. */
+/** The only place that makes a user actor, apart from the route that signs somebody in. */
 export async function getActor(request?: Request): Promise<Actor & { kind: "user" }> {
   const userId = await visitorId(request);
   if (userId === null) throw new DomainError("NOT_SIGNED_IN");
@@ -70,9 +70,16 @@ export async function getActor(request?: Request): Promise<Actor & { kind: "user
 }
 
 /** What the sign-in page needs to sign somebody in at Supabase. All of it may be public. Null with the other stores. */
-export function signInWays(): { url: string; publishableKey: string; cookie: string; hasGoogle: boolean } | null {
+export function signInWays(): SignInWays | null {
   const { supabase } = getConfig();
-  return supabase && { url: supabase.url, publishableKey: supabase.publishableKey, cookie: AUTH_COOKIE, hasGoogle: supabase.hasGoogle };
+  return supabase && { url: supabase.url, publishableKey: supabase.publishableKey, cookie: AUTH_COOKIE };
+}
+
+/** How this visitor is signed in. Null with the other stores, which have no accounts, and without a session. */
+export async function accountOfVisitor(): Promise<AccountView | null> {
+  const { supabase } = getConfig();
+  const visitor = supabase && (await supabaseVisitor(supabase));
+  return visitor && { ways: signInWays()!, email: visitor.isAnonymous ? null : visitor.email, isGuest: visitor.isAnonymous };
 }
 
 /** A mark that a browser may keep to recognise the same person. It cannot be turned back into the ID. */

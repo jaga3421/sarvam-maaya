@@ -70,8 +70,8 @@ export const REPORT_MS = 48 * 60 * 60 * 1000;
 const isOld = (item: { at?: unknown } | null) => !(Date.now() - Date.parse(String(item?.at)) < REPORT_MS);
 
 /**
- * Every page of a signed-in person does this first. Somebody who comes back from Google has not been on a page that could
- * clean up, so what the person before left without a mark goes now. The rest names its person. See unsent.ts.
+ * Every page of a signed-in person does this first. Somebody who logs in to an account can be the one from before, so the
+ * sign-in page removes nothing. What the person before left without a mark goes now. The rest names its person. See unsent.ts.
  */
 export function rememberPerson(owner: string): void {
   try {

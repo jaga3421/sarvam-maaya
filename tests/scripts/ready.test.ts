@@ -57,7 +57,7 @@ it("takes the older names of the two keys", async () => {
 });
 
 it("never prints a value", async () => {
-  const names = [...Object.keys(GOOD), "SARVAM_FAKE", "LAB_ENABLED", "GOOGLE_SIGN_IN", "VOICE_BUILD_LIMIT_MINUTES"];
+  const names = [...Object.keys(GOOD), "SARVAM_FAKE", "LAB_ENABLED", "VOICE_BUILD_LIMIT_MINUTES"];
   const { lines } = await run(Object.fromEntries(names.map((name) => [name, "LEAKED value"])));
   expect(lines.join()).not.toContain("LEAKED");
   const good = (await run(GOOD)).lines.join();

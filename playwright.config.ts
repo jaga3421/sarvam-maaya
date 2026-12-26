@@ -16,10 +16,10 @@ else pushKeys.generateKeys();
 const { SUPABASE_TEST_URL, SUPABASE_TEST_PUBLISHABLE_KEY, SUPABASE_TEST_SECRET_KEY, KV_TEST_URL, KV_TEST_TOKEN } = process.env;
 const store: Record<string, string> = SUPABASE_TEST_URL
   ? {
-      STORE: "supabase", GOOGLE_SIGN_IN: "1", NEXT_PUBLIC_SUPABASE_URL: SUPABASE_TEST_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: SUPABASE_TEST_PUBLISHABLE_KEY!,
+      STORE: "supabase", NEXT_PUBLIC_SUPABASE_URL: SUPABASE_TEST_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: SUPABASE_TEST_PUBLISHABLE_KEY!,
       SUPABASE_SECRET_KEY: SUPABASE_TEST_SECRET_KEY!, KV_REST_API_URL: KV_TEST_URL!, KV_REST_API_TOKEN: KV_TEST_TOKEN!,
     }
-  : { STORE: "memory", GOOGLE_SIGN_IN: "", NEXT_PUBLIC_SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "", SUPABASE_SECRET_KEY: "" };
+  : { STORE: "memory", NEXT_PUBLIC_SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "", SUPABASE_SECRET_KEY: "" };
 
 // Next.js also loads the local env files, but a name set here wins, even when it is empty.
 // So a run never has the real key and never depends on local settings.
@@ -52,7 +52,7 @@ export const env = {
 const voicePort = port + 1;
 export const VOICE = { origin: `http://localhost:${voicePort}`, hookSecret: "test-only-hook-secret-that-is-long-enough-00000" };
 const voiceEnv = {
-  ...env, GOOGLE_SIGN_IN: "", APP_ORIGIN: VOICE.origin, ENGINE_PRE: "voice_agent", VOICE_ENABLED: "1", VOICE_BUILD_LIMIT_MINUTES: "5000",
+  ...env, APP_ORIGIN: VOICE.origin, ENGINE_PRE: "voice_agent", VOICE_ENABLED: "1", VOICE_BUILD_LIMIT_MINUTES: "5000",
   VOICE_HOOK_SECRET: VOICE.hookSecret, SARVAM_ORG_ID: "test-org", SARVAM_WORKSPACE_ID: "test-workspace",
   SARVAM_PRE_AGENT_ID: "test-agent", SARVAM_PRE_AGENT_VERSION: "1",
   ENGINE_POST: "voice_agent", SARVAM_POST_AGENT_ID: "test-second-agent", SARVAM_POST_AGENT_VERSION: "1",

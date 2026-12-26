@@ -11,12 +11,13 @@ export interface CookieStore {
   getAll(): { name: string; value: string }[];
   set(name: string, value: string, options?: object): unknown;
 }
-export interface Visitor { userId: Id; /** Started from one of the cards, without an account anywhere. */ isAnonymous: boolean }
+export interface Visitor { userId: Id; /** Started from one of the cards, without an account anywhere. */ isAnonymous: boolean; email: string | null }
+/** What the browser gets when somebody logs in. */
+export interface Tokens { accessToken: string; refreshToken: string }
+type Written = { name: string; value: string; options?: object };
 
 /** Our own name, so that the browser and the server agree on it whatever the project's address is. */
 export const AUTH_COOKIE = "maaya_auth";
-/** What the browser proves with that it started a sign-in with Google. Each is good once. */
-const isProof = ({ name }: { name: string }): boolean => name.startsWith(`${AUTH_COOKIE}-`);
 /** A session can be too long for one cookie, and then has .0, .1 and so on. */
 const isSessionCookie = ({ name }: { name: string }): boolean => /^maaya_auth(\.\d+)?$/.test(name);
 
@@ -54,38 +55,53 @@ function headOf(token: string): { kid?: unknown; alg?: unknown } | null {
 export async function verifiedVisitor(client: SupabaseClient, auth: AuthConfig): Promise<Visitor | null> {
   const { data: { session }, error: lost } = await client.auth.getSession();
   if (isNoAnswer(lost)) throw new Error("The session cannot be checked");
-  const head = session && headOf(session.access_token);
+  return session && readToken(client, auth, session.access_token);
+}
+
+/** Whom a token is for. Null when it is over or not from our project. */
+async function readToken(client: SupabaseClient, auth: AuthConfig, token: string): Promise<Visitor | null> {
+  const head = headOf(token);
   if (!head) return null;
   // For a key that it does not have, the library would ask Supabase twice each time.
   const key = await keyOf(auth, head.kid);
   if (!key || (key !== "none" && key.alg !== head.alg)) return null;
   // Checks the signature. getSession believes whatever the cookie says.
-  const { data, error } = await client.auth.getClaims(session.access_token, key === "none" ? undefined : { jwks: { keys: [key] } });
+  const { data, error } = await client.auth.getClaims(token, key === "none" ? undefined : { jwks: { keys: [key] } });
   if (isNoAnswer(error)) throw new Error("The session cannot be checked");
   const claims = data?.claims;
-  return typeof claims?.sub === "string" && claims.sub ? { userId: claims.sub, isAnonymous: claims.is_anonymous === true } : null;
-}
-
-function remove(cookies: CookieStore, isSecure: boolean, which: (cookie: { name: string }) => boolean): void {
-  for (const { name } of cookies.getAll().filter(which)) cookies.set(name, "", { path: "/", maxAge: 0, httpOnly: true, sameSite: "lax", secure: isSecure });
+  if (typeof claims?.sub !== "string" || !claims.sub) return null;
+  return { userId: claims.sub, isAnonymous: claims.is_anonymous === true, email: typeof claims.email === "string" && claims.email ? claims.email : null };
 }
 
 /** Takes the cookies of the session away, whatever is in them. */
 export function dropSession(cookies: CookieStore, isSecure: boolean): void {
-  remove(cookies, isSecure, (cookie) => isSessionCookie(cookie) || isProof(cookie));
+  for (const { name } of cookies.getAll().filter(isSessionCookie)) cookies.set(name, "", { path: "/", maxAge: 0, httpOnly: true, sameSite: "lax", secure: isSecure });
 }
 
 /**
- * Makes a session from the code that Google's sign-in came back with. Null when that does not work. `flowId` tells which
- * proof belongs to it, when more than one sign-in was started.
+ * The session of an account whose owner has just logged in, and the cookies for it. Nothing is written yet, so tokens that
+ * are no good leave the session of this browser alone. Null for those, and for a guest.
  */
-export async function exchangeCode(client: SupabaseClient, auth: AuthConfig, cookies: CookieStore, isSecure: boolean, code: string, flowId: string | null): Promise<Visitor | null> {
-  const { error } = await client.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined);
-  if (error) return null;
-  // The library leaves some behind.
-  remove(cookies, isSecure, isProof);
-  return verifiedVisitor(client, auth);
+export async function openSession(auth: AuthConfig, isSecure: boolean, { accessToken, refreshToken }: Tokens): Promise<{ visitor: Visitor; cookies: Written[] } | null> {
+  const written = new Map<string, Written>();
+  const client = connectVisitor(auth, { getAll: () => [], set: (name, value, options) => written.set(name, { name, value, options }) }, isSecure);
+  // The signature first: anybody can send something here, and only a good token is worth a question to Supabase.
+  const visitor = await readToken(client, auth, accessToken);
+  if (!visitor || visitor.isAnonymous) return null;
+  const { error } = await client.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+  if (isNoAnswer(error)) throw new Error("The session cannot be checked");
+  return error ? null : { visitor, cookies: [...written.values()] };
 }
+
+/** For a guest who has made an account: the old token still says "guest". Null when the session is over. */
+export async function renewedVisitor(client: SupabaseClient, auth: AuthConfig): Promise<Visitor | null> {
+  const { data: { session }, error } = await client.auth.refreshSession();
+  if (isNoAnswer(error)) throw new Error("The session cannot be checked");
+  return session && readToken(client, auth, session.access_token);
+}
+
+/** The token of this request, for the one step that a guest's browser does at Supabase itself. */
+export const accessTokenOf = async (client: SupabaseClient): Promise<string | null> => (await client.auth.getSession()).data.session?.access_token ?? null;
 
 /** The browser wrote these cookies itself when it signed in. From here on no script can read them. */
 export function hideSession(cookies: CookieStore, isSecure: boolean): void {

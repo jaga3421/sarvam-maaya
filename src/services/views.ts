@@ -137,7 +137,7 @@ export function homeView(doc: UserDoc, now: Instant): HomeView {
   const short = doc.workouts.findLast((workout) => workout.date === today && isShortCall(doc, workout));
   const past = unconfirmed(doc, now);
   return {
-    serverNow: now, timeZone: profile.timeZone, displayName: profile.displayName, demo: doc.kind !== "real",
+    serverNow: now, timeZone: profile.timeZone, displayName: profile.displayName, demo: doc.kind === "sample",
     next: next ?? null, upcoming: later.slice(0, UPCOMING),
     ...(short && { shortCall: { name: dayName(doc, short) ?? "Your workout", logged: saidMoves(short).map(({ name, amounts }) => ({ name: capitalise(name), amounts })) } }),
     streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now, (workout) => endedForPain(doc, workout)), insight: insight(doc),

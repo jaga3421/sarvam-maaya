@@ -73,7 +73,8 @@ describe.skipIf(!config.url || !config.publishableKey || !config.secretKey)("sup
       // Somebody who never signed up has no session. The server asks for them.
       session: async (id) => (people.has(id) ? sessionDb(await signIn(id)) : db),
     });
-    return { ...store, create: async (doc) => (await signUp(doc.userId), store.create(doc)) };
+    // Signed in before anything else, because nobody can log in to an account that a test has deleted.
+    return { ...store, create: async (doc) => (await signUp(doc.userId), await signIn(doc.userId), store.create(doc)) };
   };
   /** Every set of stores counts from zero, on one database, so earlier minutes are removed first. */
   const usageStore = async (): Promise<UsageStore> => {
