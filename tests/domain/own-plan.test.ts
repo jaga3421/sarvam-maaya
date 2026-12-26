@@ -194,6 +194,11 @@ describe('another main goal', () => {
     expect(allIds(withProfile(doc, { goals: ['mobility'] }))).toEqual(allIds(doc));
     expect(turns(withProfile(doc, { goals: ['mobility'] }))).toEqual(turns(doc));
   });
+  it('leaves the type that the person chose for a day', () => {
+    const doc = own();
+    const chosen = changeType(doc, { workoutId: doc.workouts[3]!.id, type: 'yoga' });
+    expect(withProfile(chosen, { goals: ['mobility'] }).workouts[3]).toEqual(chosen.workouts[3]);
+  });
 });
 
 describe('going back', () => {
@@ -205,6 +210,11 @@ describe('going back', () => {
     expect(agreed.type).toBe('calisthenics');
     expect(beside.length).toBeGreaterThan(0);
     expect(beside.map(({ type }) => type)).toEqual(beside.map(() => 'yoga'));
+  });
+  it('puts no strength day beside one whose type the person chose', () => {
+    const doc = own();
+    const back = setOwnPlan(changeType(doc, { workoutId: doc.workouts[2]!.id, type: 'resistance' }), ctxAt(), null);
+    expect(back.workouts.slice(1, 4).map(({ type }) => type)).toEqual(['yoga', 'resistance', 'yoga']);
   });
   it('gives every planned workout Maaya’s moves again', () => {
     const doc = setOwnPlan(own(), ctxAt(), null);

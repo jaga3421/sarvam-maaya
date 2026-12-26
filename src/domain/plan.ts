@@ -194,8 +194,9 @@ export function setOwnPlan(doc: UserDoc, ctx: Ctx, days: PlanDay[] | null): User
 
   // Going back leaves alone what was Maaya's already, such as a workout whose type the person chose.
   const changes = (workout: Workout) => isOpen(workout) && (!!days || workout.ownDay !== undefined);
-  // Those that change are no neighbours to go by.
-  const kept: UserDoc = { ...base, workouts: base.workouts.filter((workout) => !changes(workout)) };
+  // Those that change are no neighbours to go by. All others stay, so they count like agreed ones.
+  const kept: UserDoc = { ...base, workouts: base.workouts.filter((workout) => !changes(workout))
+    .map((workout): Workout => (workout.state === 'planned' ? { ...workout, state: 'confirmed' } : workout)) };
 
   let { calls } = doc;
   const workouts = doc.workouts.map((workout): Workout => {
@@ -361,9 +362,9 @@ export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): Use
     if ((workout.state !== 'planned' && workout.state !== 'confirmed') || workout.date < today) return workout;
     if (newRestDays.includes(weekday(workout.date))) return close(workout, 'no_slot');
     // Other rest days, and the order of another goal, make other neighbours. What the person agreed to, and today's workout, stay as they are.
-    const isOpen = (hasNewWeek || hasNewGoal) && workout.state === 'planned' && workout.date > today;
+    const isOpen = (hasNewWeek || (hasNewGoal && !doc.ownPlan)) && workout.state === 'planned' && workout.date > today;
     const keepsTurn = workout.state === 'planned' && workout.ownDay !== undefined && !!doc.ownPlan;
-    // Only other rest days move the days of the own plan. A goal does not.
+    // Only other rest days move the days of the own plan. A goal is for Maaya's plan, and undoes no choice here.
     const content = isOpen || keepsTurn
       ? contentFor(doc, profile, workout.date, today, isOpen && hasNewWeek ? undefined : workout.ownDay) : agreedContent(doc, profile, workout);
     if (content.items.length === 0) return close(workout, 'pain');   // only injuries can block every move
