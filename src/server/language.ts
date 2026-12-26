@@ -18,3 +18,7 @@ export function getLanguageDeps(request: Request): LanguageDeps {
     model: getLanguageModel(),
   };
 }
+
+/** For the timer, which serves everybody from one address. */
+export const getTimerLanguageDeps = (): LanguageDeps =>
+  ({ ...getDeps(), rate: getStores().rate, countForAddress: async () => undefined, model: getLanguageModel() });

@@ -16,8 +16,9 @@ const facts: FirstCallFacts = {
   form_point: "3 of 10 push-ups were not deep enough",
   form_cue: "Lower your chest until your elbows are well bent",
   form_trend: "new",
-  meal_tip: "Poha or idli a couple of hours before works well.",
-  stretch_tip: "Roll your shoulders slowly before you start.",
+  // Written for each real call. This ticket belongs to none.
+  meal_tip: "none",
+  stretch_tip: "none",
 };
 
 export const SAMPLE_TICKET: VoiceTicket = {

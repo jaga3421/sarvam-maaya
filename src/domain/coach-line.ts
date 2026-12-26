@@ -281,7 +281,7 @@ export function lineFacts(doc: UserDoc, ctx: Ctx, call: Pick<Call, 'kind' | 'wor
 export function keepLine(doc: UserDoc, ctx: Ctx, callId: Id, line: CoachLine): { doc: UserDoc; result: boolean } {
   const call = doc.calls.find((item) => item.id === callId);
   if (!call || (call.state !== 'scheduled' && call.state !== 'ringing') || lineFacts(doc, ctx, call)?.key !== line.madeFrom) return { doc, result: false };
-  return { doc: { ...doc, calls: doc.calls.map((item) => (item === call ? { ...call, coachLine: line } : item)) }, result: true };
+  return { doc: { ...doc, calls: doc.calls.map((item) => (item === call ? { ...call, coachLine: { ...line, ...(call.coachLine?.tips && { tips: call.coachLine.tips }) } } : item)) }, result: true };
 }
 
 /** The line to say now, or an empty one: then the coach says what it always said. */

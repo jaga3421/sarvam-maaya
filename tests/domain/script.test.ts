@@ -2,21 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { buildFacts, type FirstCallFacts, type SecondCallFacts } from '@/domain/facts';
 import { buildScript } from '@/domain/script/build';
 import type { PlainLine, ScriptOf } from '@/domain/script/types';
+import { NO_TIPS, type ReadyTips } from '@/domain/tips';
 import type { CallKind, WorkoutState } from '@/domain/types';
 import { ctxAt, docOf, workoutOn } from './build';
 
 const FIRST: FirstCallFacts = {
   user_name: 'Asha', local_now: 'x', language_style: 'x', last_status: 'done', last_summary: 'x', today_plan: 'x',
   today_start: 'today at 7:00 PM', form_point: '3 of 10 push-ups were not deep enough', form_cue: 'Lower your chest', form_trend: 'new',
-  meal_tip: 'Drink some water.', stretch_tip: 'x',
+  meal_tip: 'x', stretch_tip: 'x',
 };
 const SECOND: SecondCallFacts = {
   user_name: 'Asha', local_now: 'x', language_style: 'x', workout_status: 'done', workout_summary: 'x', next_plan: 'x',
   next_start: 'tomorrow at 7:00 PM', form_point: FIRST.form_point, form_cue: FIRST.form_cue, form_trend: 'same',
-  meal_tip: 'Dal and rice.', recovery_tip: 'Sleep well.',
+  meal_tip: 'x', recovery_tip: 'x',
 };
-const first = (changes: Partial<FirstCallFacts> = {}) => buildScript({ kind: 'pre_workout' }, { ...FIRST, ...changes }, 'push-up depth');
-const second = (changes: Partial<SecondCallFacts> = {}) => buildScript({ kind: 'post_workout' }, { ...SECOND, ...changes }, 'push-up depth');
+const TIPS: ReadyTips = { eats: 'Eats vegetarian.', food: ['Drink some water.', 'Not said.'], stretches: ['Roll your ankles.', 'Not said.'] };
+const first = (changes: Partial<FirstCallFacts> = {}, tips = TIPS) => buildScript({ kind: 'pre_workout' }, { ...FIRST, ...changes }, 'push-up depth', '', tips);
+const second = (changes: Partial<SecondCallFacts> = {}, tips = TIPS) => buildScript({ kind: 'post_workout' }, { ...SECOND, ...changes }, 'push-up depth', '', tips);
 type Script = ScriptOf<PlainLine>;
 
 /** Everything said until the end, taking the choice with the given label at each question. */
@@ -37,12 +39,16 @@ describe('first call', () => {
   it('says hello, the last workout, the form point and the plan, then saves', () => {
     expect(play(first(), 'Yes, that works')).toEqual([
       'Hi Asha, this is Maaya, your AI coach.', 'Last time you finished your workout. Nice.', 'One thing to work on: Lower your chest.',
-      'Your workout is today at 7:00 PM. Does that still work?', 'Done, it is saved. Drink some water. See you then!']);
+      'Your workout is today at 7:00 PM. Does that still work?', 'Done, it is saved. Drink some water. Roll your ankles. See you then!']);
     expect(play(first({ last_status: 'skipped' }), 'Not today').slice(-1)).toEqual(['Okay, no workout today. See you at the next one.']);
     expect(labels(first(), 'plan')).toEqual(['Yes, that works', 'Later today', 'Tomorrow', 'Not today', 'Something hurts']);
   });
+  it('gives no idea without one, and none after a new time', () => {
+    expect(play(first({}, NO_TIPS), 'Yes, that works').at(-1)).toBe('Done, it is saved. See you then!');
+    expect(play(first(), 'Later today').at(-1)).toBe('Done, it is saved. See you then!');
+  });
   it('leaves out what there is nothing to say about', () => {
-    expect(play(first({ last_status: 'none', form_point: 'none', form_cue: 'none', form_trend: 'none', meal_tip: 'none' }), 'Tomorrow')).toEqual([
+    expect(play(first({ last_status: 'none', form_point: 'none', form_cue: 'none', form_trend: 'none' }), 'Tomorrow')).toEqual([
       'Hi Asha, this is Maaya, your AI coach.', 'This is our first workout together.', 'Your workout is today at 7:00 PM. Does that still work?',
       'Done, it is saved. See you then!']);
   });
@@ -57,7 +63,7 @@ describe('second call', () => {
   it('praises, brings up the form, asks how it felt, and looks ahead', () => {
     expect(play(second(), 'Hard')).toEqual([
       'Well done, Asha. Workout finished.', '3 of 10 push-ups were not deep enough. Next time: Lower your chest.', 'How did it feel?',
-      'Next one is tomorrow at 7:00 PM. Sleep well. Dal and rice.', 'Okay. Talk to you soon!']);
+      'Next one is tomorrow at 7:00 PM. Roll your ankles. Drink some water.', 'Okay. Talk to you soon!']);
     expect(labels(second(), 'felt')).toEqual(['Easy', 'Just right', 'Hard', 'Something hurts']);
   });
   it.each([
@@ -65,7 +71,7 @@ describe('second call', () => {
   ])('says %s as good news', (form_trend, text) => expect(play(second({ form_trend }), 'Easy')[1]).toBe(text));
   it('has no form line and no next line without them', () => {
     expect(play(second({ form_trend: 'none', next_start: 'none' }), 'Easy')).toEqual([
-      'Well done, Asha. Workout finished.', 'How did it feel?', 'Sleep well. Dal and rice.', 'Okay. Talk to you soon!']);
+      'Well done, Asha. Workout finished.', 'How did it feel?', 'Roll your ankles. Drink some water.', 'Okay. Talk to you soon!']);
   });
   it('asks what happened when nothing was logged', () => {
     const script = second({ workout_status: 'not_logged' });

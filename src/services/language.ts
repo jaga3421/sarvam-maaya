@@ -2,6 +2,7 @@ import { z } from "zod";
 import { checkLine, keepLine, type LastTime, lineFacts, lineInput, lineRules, type LineStyle, madeFrom } from "@/domain/coach-line";
 import { DomainError } from "@/domain/errors";
 import { checkReading, READING_RULES, type SecondReading } from "@/domain/second-reading";
+import { areTipsReady, checkTips, ideasIn, keepTips, type RawTips, type TipFacts, tipFacts, tipInput, tipRules } from "@/domain/tips";
 import { assertDayHasCome, assertWorkoutTransition } from "@/domain/transitions";
 import type { CoachLine, Id } from "@/domain/types";
 import type { LanguageModel } from "@/ports/language-model";
@@ -13,16 +14,24 @@ import { needProfile } from "./views";
 
 /** [TUNE] */
 const LINES_A_DAY = { person: 40, app: 2_000 };
+const TIPS_A_DAY = { person: 40, app: 2_000 };
 const READINGS_A_DAY = { person: 40, app: 1_000 };
 
+/** `countForAddress` does nothing for work that no request asked for, such as that of the timer. */
 export type LanguageDeps = Deps & { model: LanguageModel; rate: RateStore; countForAddress: () => Promise<unknown> };
 
 /** The coach's line is made while the phone rings. */
 const LINE_WAIT_MS = 4_000;
+/** So are the ideas, which are longer. */
+const TIPS_WAIT_MS = 6_000;
 /** Runs behind the page that the person already uses. */
 const READING_WAIT_MS = 18_000;
 
 const Line = z.object({ line: z.string() });
+/** Any shape. What is in it is read one idea at a time. */
+const Tips = z.union([z.record(z.string(), z.unknown()), z.array(z.unknown())]);
+/** So that two people, or two days, do not get the same. [TUNE] */
+const TIPS_FREEDOM = 0.7;
 const amount = z.number().nullish().transform((value) => value ?? null);
 const word = z.string().nullish().transform((value) => value ?? null);
 const Reading = z.object({
@@ -75,6 +84,47 @@ export async function prepareLine(deps: LanguageDeps, userId: Id, callId: Id): P
   }
   const line = await writeLines(deps.model, facts, style);
   return { ready: line !== null && await change(deps, actor, (doc, ctx) => keepLine(doc, ctx, callId, line)) };
+}
+
+/** The checked ideas for a call. A topic that does not hold is empty. */
+export async function writeTips(model: LanguageModel, facts: TipFacts): Promise<RawTips> {
+  const raw = await model.ask({ job: "tips", rules: tipRules(facts), input: tipInput(facts), reply: Tips, effort: "loose", freedom: TIPS_FREEDOM, waitMs: TIPS_WAIT_MS });
+  return checkTips(ideasIn(raw), facts);
+}
+
+/** Asks once more when a topic is missing. The phone still rings then, and nobody waits. */
+async function writeTwice(model: LanguageModel, facts: TipFacts): Promise<RawTips> {
+  const write = () => writeTips(model, facts).catch((): RawTips => ({ food: [], stretches: [] }));
+  const first = await write();
+  if (first.food.length > 0 && first.stretches.length > 0) return first;
+  const second = await write();
+  return { food: first.food.length > 0 ? first.food : second.food, stretches: first.stretches.length > 0 ? first.stretches : second.stretches };
+}
+
+/**
+ * Has ideas about food and stretching ready before the call is answered. Runs beside the ring like the line. Without
+ * ideas the coach leaves the topic out.
+ */
+export async function prepareTips(deps: LanguageDeps, userId: Id, callId: Id): Promise<{ food: number; stretches: number }> {
+  const none = { food: 0, stretches: 0 };
+  const actor: Actor = { kind: "system", userId, reason: "ring" };
+  const wanted = await change(deps, actor, (doc, ctx) => {
+    const call = doc.calls.find((item) => item.id === callId);
+    return { doc, result: call && !areTipsReady(doc, ctx, call) ? tipFacts(doc, ctx, call) : null };
+  });
+  if (!wanted) return none;
+  try {
+    await countToday(deps.rate, "tips-person", userId, TIPS_A_DAY.person);
+    await deps.countForAddress();
+    await countToday(deps.rate, "tips", "app", TIPS_A_DAY.app);
+  } catch {
+    return none;
+  }
+  const at = deps.clock();
+  const { food, stretches } = await writeTwice(deps.model, wanted.facts);
+  if (food.length + stretches.length === 0) return none;
+  const isKept = await change(deps, actor, (doc, ctx) => keepTips(doc, ctx, callId, { madeFrom: wanted.key, at, food, stretches }));
+  return isKept ? { food: food.length, stretches: stretches.length } : none;
 }
 
 /** Reads the words of a note once more, for the log on the screen. Saves nothing, and keeps neither the words nor the reply. */

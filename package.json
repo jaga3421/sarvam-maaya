@@ -21,6 +21,7 @@
     "sarvam:notes": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/run.mjs /scripts/pain-notes.ts",
     "translate:moves": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/run.mjs /scripts/translate-moves.ts",
     "sarvam:llm": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/run.mjs /scripts/sarvam-llm.ts",
+    "sarvam:tips": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/run.mjs /scripts/coach-tips.ts",
     "voice:calls": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/run.mjs /scripts/live-calls.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
   },

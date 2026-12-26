@@ -30,7 +30,7 @@ describe('the first call', () => {
       last_status: 'done', last_summary: 'Yesterday: knee push-ups 2 sets of 10, squats 2 sets of 8',
       today_plan: 'Knee push-ups 2 sets of 10, squats 2 sets of 8, glute bridges 2 sets of 10, plank 2 holds of 15 seconds',
       today_start: 'today at 7:00 PM', form_point: 'none', form_cue: 'none', form_trend: 'none',
-      meal_tip: 'Poha or idli a couple of hours before works well.', stretch_tip: 'Roll your shoulders slowly before you start.',
+      meal_tip: 'none', stretch_tip: 'none',
     });
   });
   it('speaks about the workout of the call, also when it is tomorrow\u2019s', () => {
@@ -103,7 +103,7 @@ describe('the second call', () => {
     expect(facts(docWith([done, next]), 'post_workout', evening)).toMatchObject({
       workout_status: 'done', workout_summary: 'Push-ups 3 sets: 10, 8 and 6 reps, Warrior II 1 hold of 20 seconds each side',
       next_plan: 'Warrior II 1 hold of 20 seconds each side', next_start: 'Monday 28 December at 7:00 PM',
-      meal_tip: 'Curd with fruit is an easy snack after training.', recovery_tip: 'Stretch your chest in a doorway for a few slow breaths.' });
+      meal_tip: 'none', recovery_tip: 'none' });
   });
   it('knows when nothing was logged and nothing is next', () => {
     expect(facts(docWith([today]), 'post_workout', evening)).toMatchObject({

@@ -4,7 +4,7 @@ import { getDeps } from "@/server/container";
 import { json, route } from "@/server/http";
 import { countRing } from "@/server/limits";
 import { getLanguageDeps } from "@/server/language";
-import { prepareLine } from "@/services/language";
+import { prepareLine, prepareTips } from "@/services/language";
 import { createCall, ringAfter } from "@/services/ring";
 
 /** Long enough for the longest delay and the pushes after it. */
@@ -21,5 +21,6 @@ export const POST = route({ name: "/api/v1/calls", signedIn: true, body: CreateC
   runAfter("ring", () => ringAfter(deps, actor.userId, created.call.id, body.delaySeconds));
   // Beside the ring, which never waits for it.
   runAfter("coach-line", () => prepareLine(getLanguageDeps(request), actor.userId, created.call.id));
+  runAfter("tips", () => prepareTips(getLanguageDeps(request), actor.userId, created.call.id));
   return json(created, 202);
 });

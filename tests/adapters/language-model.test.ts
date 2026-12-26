@@ -22,6 +22,24 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+it("asks the model that never thinks for loose words, without a shape", async () => {
+  reply([said('{"line":"Hi","reps":1}')]);
+  expect(await ask("loose")).toEqual({ line: "Hi", reps: 1 });
+  const body = JSON.parse((vi.mocked(fetch).mock.calls[0]![1] as RequestInit).body as string);
+  expect(body.model).toBe("sarvam-105b-conversations");
+  expect(body).not.toHaveProperty("response_format");
+  expect(body).not.toHaveProperty("reasoning_effort");
+});
+
+it.each<[string, string, unknown]>([
+  ["a fence", '```json\n{"a":{"b":"c"}}\n```', { a: { b: "c" } }], ["words around it", 'Here you go: {"a":{"b":"c"}} Enjoy!', { a: { b: "c" } }],
+  ["a comma too many", '{"a":{"b":"c",},}', { a: { b: "c" } }], ["other quote marks", "{\u201ca\u201d:{\u201cb\u201d:\u201cc\u201d}}", { a: { b: "c" } }],
+  ["one broken part", '{"a":{"b":"c"},"d":{"b":"say "x" now"},"e":{"b":"f"}}', { a: { b: "c" }, e: { b: "f" } }],
+])("reads loose words with %s", async (_, content, wanted) => {
+  reply([said(content)]);
+  expect(await sarvamLanguageModel(KEY).ask({ job: "test", rules: "R", input: "I", reply: z.record(z.string(), z.unknown()), effort: "loose", waitMs: 5_000 })).toEqual(wanted);
+});
+
 it("sends the shape for a fast answer, and lets a careful one think", async () => {
   reply([said('{"line":"Hi","reps":null}')], [said('```json\n{"line":"Hi","reps":8}\n```')]);
   expect(await ask()).toEqual({ line: "Hi", reps: null });

@@ -16,7 +16,7 @@ export const LINES = {
   },
   workOn: (cue: string) => `One thing to work on: ${cue}.`,
   plan: (start: string) => `Your workout is ${start}. Does that still work?`,
-  ok: (mealTip: string) => joined('Done, it is saved.', mealTip, 'See you then!'),
+  ok: (food = '', stretch = '') => joined('Done, it is saved.', food, stretch, 'See you then!'),
   skip: 'Okay, no workout today. See you at the next one.',
 
   wellDone: (name: string) => `Well done, ${name}. Workout finished.`,
@@ -24,7 +24,7 @@ export const LINES = {
   improving: (topic: string) => `Your ${topic} is improving. Keep going.`,
   fixed: (topic: string) => `Your ${topic} looks good now.`,
   felt: 'How did it feel?',
-  next: (start: string, recoveryTip: string, mealTip: string) => joined(start && `Next one is ${start}.`, recoveryTip, mealTip),
+  next: (start: string, stretch = '', food = '') => joined(start && `Next one is ${start}.`, stretch, food),
   // Said to someone who may feel guilty already, so it lets them off before it asks.
   notLogged: (name: string) => `Hi ${name}. There is no workout saved for today, and that is okay. What happened?`,
   skipped: (name: string) => `Hi ${name}. No workout today, and that is okay. What happened?`,
