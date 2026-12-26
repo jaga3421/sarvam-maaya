@@ -164,10 +164,15 @@ export const subscribe = (person: string | null): Promise<void> => alone(async (
   throw new Error("another person");
 });
 
-/** Sends the address again if there is one. That repairs one that got lost, or that belongs to somebody else. */
+/**
+ * Sends the address again if there is one. That repairs one that got lost, or that belongs to somebody else. When
+ * notifications are turned off in the settings of the phone, the Android app takes its address off the server instead:
+ * Firebase would go on taking the rings, and the browser of that phone would stay quiet for an app that shows nothing.
+ */
 export async function repair(person: string | null): Promise<void> {
-  if (isPhoneApp()) await readPhone();
-  if (permission() !== "granted") return;
+  const state = permission();
+  if (isPhoneApp() && (state === "denied" || state === "default")) return forget(person);
+  if (state !== "granted") return;
   if (!isPhoneApp()) await registration();
   if (await findAddress()) await subscribe(person);
 }

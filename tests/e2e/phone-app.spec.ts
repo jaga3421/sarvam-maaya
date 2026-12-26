@@ -46,7 +46,9 @@ const methods = async (page: Page) => (await asked(page)).map(([method]) => meth
 async function fakeDevices(page: Page, canRingApp: boolean) {
   const saved: unknown[] = [];
   await page.route("**/api/v1/devices", (route) => {
-    if (route.request().method() === "POST") saved.push(route.request().postDataJSON());
+    const method = route.request().method();
+    if (method === "POST") saved.push(route.request().postDataJSON());
+    if (method === "DELETE") saved.push("removed");
     return route.fulfill({ json: { devices: [], owner: "o".repeat(43), canRingApp, pushReady: true } });
   });
   return saved;
@@ -63,6 +65,24 @@ test("one tap allows notifications and the microphone, and saves the address of 
   // The app needs neither our worker nor a way to be installed.
   expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
   await expect(page.getByRole("region", { name: "Install Maaya" })).toBeHidden();
+});
+
+/** The person changes something in the settings of the phone, and comes back. */
+const comeBack = (page: Page, change: Partial<State>) => page.evaluate((change) => {
+  Object.assign((window as unknown as { phone: object }).phone, change);
+  document.dispatchEvent(new Event("visibilitychange"));
+}, change);
+
+test("turned off in the phone's settings the address leaves the server, and it comes back with them", async ({ page, context }) => {
+  await signIn(context);
+  await fakePhone(context, { ...ALL });
+  const saved = await fakeDevices(page, true);
+  await page.goto("/app/home");
+  await expect.poll(() => saved.length).toBeGreaterThan(0);
+  await comeBack(page, { notifications: "denied" });
+  await expect.poll(() => saved.at(-1)).toBe("removed");
+  await comeBack(page, { notifications: "granted" });
+  await expect.poll(() => saved.at(-1)).toEqual({ endpoint: `fcm:${DEVICE}`, platform: "android" });
 });
 
 test("without the settings of the server the app says that it rings only while it is open", async ({ page, context }) => {
@@ -88,10 +108,7 @@ for (const [what, state, button] of [
     await page.goto("/app/settings");
     await page.getByRole("button", { name: button }).click();
     expect(await asked(page)).toContainEqual(["openSettings", { what }]);
-    await page.evaluate((all) => {
-      Object.assign((window as unknown as { phone: object }).phone, all);
-      document.dispatchEvent(new Event("visibilitychange"));
-    }, ALL);
+    await comeBack(page, ALL);
     await expect(page.getByRole("button", { name: button })).toBeHidden();
   });
 }
@@ -104,6 +121,7 @@ test("an answer on the phone's own screen starts the call without a second tap",
   await expect(page.getByRole("log")).toBeVisible();
   expect(await asked(page)).toContainEqual(["showsCall", { call: id }]);
   expect(await methods(page)).toContain("callOn");
+  expect(await methods(page)).not.toContain("hasNoCall");
 
   // The button in the notification of the phone.
   await page.evaluate(() => window.dispatchEvent(new Event("phone:hangup")));
@@ -117,6 +135,26 @@ test("a ring that nobody answered on the phone waits for a tap here", async ({ p
   await page.goto(`/app/live?call=${await ring(context)}`);
   await expect(page.getByRole("button", { name: "Answer", exact: true })).toBeVisible();
   expect(await methods(page)).not.toContain("callOn");
+});
+
+test("an answer that comes too late sends the phone back behind its lock", async ({ page, context }) => {
+  await signIn(context);
+  await fakePhone(context, { ...ALL }, true);
+  const id = await ring(context);
+  // Taken on another device while this phone still rang.
+  expect((await context.request.post(`/api/v1/calls/${id}/answer`, { data: { mic: "not_asked" }, headers: headers() })).ok()).toBe(true);
+  await page.goto(`/app/live?call=${id}`);
+  await expect.poll(() => asked(page)).toContainEqual(["hasNoCall", { call: id }]);
+  expect(await methods(page)).not.toContain("callOn");
+});
+
+test("so does a page that cannot load the call", async ({ page, context }) => {
+  await signIn(context);
+  await fakePhone(context, { ...ALL }, true);
+  const id = await ring(context);
+  await page.route("**/api/v1/live**", (route) => route.fulfill({ status: 500, json: { error: { code: "INTERNAL", message: "Broken.", retryable: true } } }));
+  await page.goto(`/app/live?call=${id}`);
+  await expect.poll(() => asked(page)).toContainEqual(["hasNoCall", { call: id }]);
 });
 
 const INSTAGRAM = "Mozilla/5.0 (Linux; Android 15; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile Safari/537.36 Instagram 350.0";

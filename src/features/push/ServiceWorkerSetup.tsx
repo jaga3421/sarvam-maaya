@@ -1,11 +1,11 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { ApiError, currentPerson } from "../request";
 import { listenForInstall } from "./install";
 import { isPhoneApp, watchPhone } from "./phone";
-import { repair } from "./subscription";
+import { onPermission, permission, repair } from "./subscription";
 
 const AGAIN_MS = 10_000;
 
@@ -18,6 +18,8 @@ export function ServiceWorkerSetup() {
   const path = usePathname();
   const isInside = path.startsWith("/app/");
   const isLive = path === "/app/live";
+  // Null in a browser, which does not say when it changes.
+  const onPhone = useSyncExternalStore(onPermission, () => (isPhoneApp() ? permission() : null), () => null);
 
   useEffect(() => {
     // Without a worker the app still works, only without notifications. Our Android app has its own way for those.
@@ -29,7 +31,7 @@ export function ServiceWorkerSetup() {
 
   // Only signed-in pages have somebody to save it for.
   useEffect(() => {
-    if (!isInside) return;
+    if (!isInside || onPhone === "asking") return;
     let timer: ReturnType<typeof setTimeout>;
     let isOver = false;
     // Tried until it works, because until then a ring for the person before could still arrive.
@@ -41,7 +43,7 @@ export function ServiceWorkerSetup() {
       isOver = true;
       clearTimeout(timer);
     };
-  }, [isInside]);
+  }, [isInside, onPhone]);
 
   useEffect(() => {
     if (!isInside || isLive) return;   // that page handles the message itself, because its address must not change
