@@ -13,6 +13,8 @@
     "lint": "oxlint --deny-warnings",
     "test": "vitest run",
     "test:kv": "node tests/contract/local-redis.mts",
+    "test:db": "node tests/contract/local-postgres.mts",
+    "db:bundle": "node scripts/db-bundle.mts",
     "test:e2e": "node scripts/browser-tests.mts",
     "sarvam:check": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/run.mjs /scripts/sarvam-check.ts",
     "sarvam:notes": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/run.mjs /scripts/pain-notes.ts",
