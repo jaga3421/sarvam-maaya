@@ -1,26 +1,17 @@
-import { createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { DomainError } from "@/domain/errors";
 import type { Id } from "@/domain/types";
+import { type AuthConfig, connectVisitor, type CookieStore, timedFetch } from "../auth/session";
 
 /** All that the stores need: our functions in the database. */
 export interface Db { call(name: string, args: Record<string, unknown>): Promise<unknown> }
 /** With the secret key. It passes every rule of the database, so it never leaves the server. */
 export interface ServerDb extends Db { removeUser(userId: Id): Promise<void> }
 
-export interface SupabaseConfig { url: string; publishableKey: string; secretKey: string }
-/** The cookies of the current request, as Next.js gives them. */
-export interface CookieStore {
-  getAll(): { name: string; value: string }[];
-  set(name: string, value: string, options?: object): unknown;
-}
+export interface SupabaseConfig extends AuthConfig { secretKey: string }
 
 const REFUSED = ["42501", "PGRST301", "PGRST302", "PGRST303"];   // no right, or a session that is missing, wrong or over
 
-const timedFetch: typeof fetch = (input, init) => {
-  const limit = AbortSignal.timeout(8_000);
-  return fetch(input, { ...init, cache: "no-store", signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit });
-};
 const options = { global: { fetch: timedFetch } };
 
 /** Only the name and the code: the message and the details can hold a person's data. */
@@ -63,17 +54,4 @@ export function sessionDb(client: SupabaseClient): Db {
   };
 }
 
-export const connectSession = ({ url, publishableKey }: SupabaseConfig, cookies: CookieStore): Db =>
-  sessionDb(createServerClient(url, publishableKey, {
-    ...options,
-    cookies: {
-      getAll: () => cookies.getAll(),
-      setAll: (all) => {
-        try {
-          for (const { name, value, options: how } of all) cookies.set(name, value, how);
-        } catch {
-          // A page may not set cookies. Then the session is renewed again on the next request.
-        }
-      },
-    },
-  }));
+export const connectSession = (config: AuthConfig, cookies: CookieStore, isSecure: boolean): Db => sessionDb(connectVisitor(config, cookies, isSecure));

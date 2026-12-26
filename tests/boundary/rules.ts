@@ -155,7 +155,8 @@ export function inspect(path: string, source: string): Found {
 
 /** The folder in the table that a path under src/ belongs to, or null for a folder the table does not know. */
 function folderOf(path: string): string | null {
-  if (path === "app/api" || path.startsWith("app/api/")) return "app/api";
+  // Google's sign-in comes back to a route handler outside of api.
+  if (path === "app/api" || path.startsWith("app/api/") || path === "app/auth/callback/route.ts") return "app/api";
   const top = path.split("/")[0]!;
   return top in MAY_IMPORT ? top : null;
 }

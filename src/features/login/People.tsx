@@ -1,22 +1,48 @@
+import { ErrorNote } from "@/components/ui/ErrorNote";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import { PERSON_CARDS } from "@/contracts/session";
 import { InstallGate } from "../push/InstallGate";
+import { GoogleButton } from "./GoogleButton";
 import { InstallCard } from "./InstallCard";
 import { PersonCards } from "./PersonCards";
+import type { SignInWays } from "./supabase";
 import styles from "./login.module.css";
+
+/** Why somebody is back from Google without a session. */
+const PROBLEMS: Record<string, string> = {
+  "sign-in": "Sign-in did not finish. Try again.",
+  limit: "Too many tries. Try again tomorrow.",
+};
+
+interface Props {
+  mayNeedInstall: boolean;
+  /** Null when our own server makes the sessions, without Supabase. */
+  ways: (SignInWays & { hasGoogle: boolean }) | null;
+  problem: string | null;
+}
 
 /**
  * The choice of a person, for invited visitors.
  * Keep this a server component. The scripts of a page go to every visitor, also before the code is right, so text
  * for invited people must stay on the server and be passed down to client parts as props.
  */
-export function People({ mayNeedInstall }: { mayNeedInstall: boolean }) {
+export function People({ mayNeedInstall, ways, problem }: Props) {
+  const message = problem !== null && Object.hasOwn(PROBLEMS, problem) ? PROBLEMS[problem]! : null;
   return (
     <div className={styles.form}>
       <InstallGate mayNeedInstall={mayNeedInstall} card={<InstallCard />} continueText="Continue in the browser">
         <FocusHeading>Who is training today?</FocusHeading>
-        <PersonCards cards={PERSON_CARDS} busyText="Setting up…" />
-        <p>These people are made up. Nothing here is real health data.</p>
+        {message && <ErrorNote error={{ message, retryable: false }} />}
+        {ways?.hasGoogle && <h2>Try it without an account</h2>}
+        <PersonCards cards={PERSON_CARDS} busyText="Setting up…" ways={ways} />
+        <p>Asha and Ravi are made up. If you start fresh, please make up your numbers too.</p>
+        {ways?.hasGoogle && (
+          <>
+            <h2>Use your own account</h2>
+            <p>Set up your own plan. Only for adults.</p>
+            <GoogleButton ways={ways} text="Continue with Google" busyText="Opening Google…" />
+          </>
+        )}
       </InstallGate>
     </div>
   );

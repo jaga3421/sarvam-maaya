@@ -7,8 +7,8 @@ import { afterEach } from "vitest";
 
 interface Block {
   attempts: string[];
-  /** The one address that may be reached. Null means none. */
-  allowed: { host: string; hostname: string; port: string } | null;
+  /** The addresses that may be reached. */
+  allowed: { host: string; hostname: string; port: string }[];
   fetch: typeof fetch;
   connect: Socket["connect"];
 }
@@ -17,7 +17,7 @@ interface Block {
 const shared = globalThis as typeof globalThis & { networkBlock?: Block };
 const block = (shared.networkBlock ??= {
   attempts: [],
-  allowed: null,
+  allowed: [],
   fetch: globalThis.fetch,
   connect: Socket.prototype.connect,
 });
@@ -29,22 +29,21 @@ function refuse(how: string): Error {
 
 globalThis.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input);
-  if (url.host !== block.allowed?.host) throw refuse("fetch");
+  if (!block.allowed.some(({ host }) => host === url.host)) throw refuse("fetch");
   return block.fetch(input, init);
 };
 
 Socket.prototype.connect = function (this: Socket, ...args: unknown[]) {
   // Node passes its own calls as one list: [options, callback].
   const options = (Array.isArray(args[0]) ? args[0][0] : args[0]) as Partial<NetConnectOpts & { host: string; port: number }>;
-  const { allowed } = block;
-  if (!allowed || options?.host !== allowed.hostname || String(options.port) !== allowed.port) throw refuse("socket");
+  if (!block.allowed.some(({ hostname, port }) => options?.host === hostname && String(options.port) === port)) throw refuse("socket");
   return Reflect.apply(block.connect, this, args) as Socket;
 } as Socket["connect"];
 
 /** Only for the opt-in run of the store tests against a test database. It lasts for one test file. */
 export function allowNetworkTo(address: string): void {
   const { host, hostname, port, protocol } = new URL(address);
-  block.allowed = { host, hostname, port: port || (protocol === "https:" ? "443" : "80") };
+  block.allowed.push({ host, hostname, port: port || (protocol === "https:" ? "443" : "80") });
 }
 
 /** For the tests of this block only: returns the attempts so far and forgets them. */

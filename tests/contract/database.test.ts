@@ -1,31 +1,17 @@
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { Call, Device, Id, Mistake, SetResult, UserDoc, Workout } from "@/domain/types";
 import type { UsageStore } from "@/ports/store";
+import { psql, rowsOf, socket } from "./psql";
 import { AT, actorOf, fullDoc, sparseDoc } from "./sample";
 
 // Runs the first three migrations on a real PostgreSQL. `pnpm test:db` starts one, loads them and sets the variable.
 // The fourth needs extensions that only Supabase has.
-const socket = process.env.DB_TEST_SOCKET;
 
 /** A signed-in person cannot read the last two at all. */
 const TABLES = ["profiles", "workouts", "set_results", "mistakes", "calls", "push_devices", "call_tokens", "voice_usage"];
 
-/** Runs SQL on its own connection, so parallel calls really race. Gives the last line of the answer. */
-function run(sql: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const options = ["-h", socket!, "-U", "postgres", "-d", "sql", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1"];
-    const psql = spawn("psql", options);
-    let out = "";
-    let error = "";
-    psql.stdout.setEncoding("utf8").on("data", (text: string) => (out += text));
-    psql.stderr.setEncoding("utf8").on("data", (text: string) => (error += text));
-    psql.on("error", reject);
-    psql.on("close", (code) => (code === 0 ? resolve(out.trimEnd().split("\n").at(-1)!) : reject(new Error(error))));
-    psql.stdin.end(sql);
-  });
-}
+const run = (sql: string) => psql("sql", sql);
 const text = (value: string | null) => (value === null ? "null" : `'${value.replaceAll("'", "''")}'`);
 const json = (value: unknown) => `${text(JSON.stringify(value))}::jsonb`;
 
@@ -298,6 +284,20 @@ describe.skipIf(!socket)("database", () => {
     await first;
     expect(await second).toBe("daily");
     expect(await usage.totalMinutes()).toBe(6);
+  });
+
+  it("an account that is deleted leaves no row with its ID in any table, and its minutes without a name", async () => {
+    const doc = await saved(everyField());
+    const callId = randomUUID();
+    await server(`select public.link_token(${text(randomUUID())}, ${text(doc.userId)}, ${text(doc.calls[0]!.id)}, 60)`);
+    const caps = { daily: 1_000, appDay: 1_000_000, build: 1_000_000, live: 1_000 };
+    await usage.reserve({ userId: doc.userId, callId, minutes: 3, date: "2026-12-26", now: AT, caps });
+    const before = await rowsOf("sql", doc.userId);
+    expect(Object.keys(before).toSorted()).toEqual(TABLES.toSorted());
+    expect(Object.values(before).every((rows) => rows > 0)).toBe(true);
+    await run(`delete from auth.users where id = ${text(doc.userId)}`);
+    expect(Object.values(await rowsOf("sql", doc.userId)).every((rows) => rows === 0)).toBe(true);
+    expect(await run(`select reserved_minutes from public.voice_usage where call_id = ${text(callId)} and user_id is null`)).toBe("3");
   });
 
   it("names the people the timer has something to do for, the longest waiting first", async () => {
