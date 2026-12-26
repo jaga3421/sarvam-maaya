@@ -1,13 +1,14 @@
 import { DomainError } from "@/domain/errors";
+import { nextTimerAt } from "@/domain/timer";
 import type { Id, UserDoc } from "@/domain/types";
 import type { RateStore } from "@/ports/rate";
-import type { ReserveResult, UsageStore, UserStore } from "@/ports/store";
+import type { DueStore, ReserveResult, UsageStore, UserStore } from "@/ports/store";
 import { encodeDoc, liveUntil, wholeMinutes } from "../document";
 
 // For tests and local work. Each step runs without a pause, so nothing can save in between.
 
 /** Documents are kept as JSON, so callers cannot share objects. */
-export function memoryUserStore(): UserStore {
+export function memoryUserStore(): UserStore & DueStore {
   const docs = new Map<Id, string>();
   const tokens = new Map<string, { userId: Id; callId: Id; endsAt: number }>();
 
@@ -47,6 +48,13 @@ export function memoryUserStore(): UserStore {
         return null;
       }
       return { userId: token.userId, callId: token.callId };
+    },
+    async dueUsers(now, limit) {
+      const waiting = [...docs.keys()].flatMap((userId) => {
+        const at = nextTimerAt(load(userId)!);
+        return at !== null && at <= now ? [{ userId, at }] : [];
+      });
+      return waiting.sort((a, b) => a.at.localeCompare(b.at)).slice(0, limit).map(({ userId }) => userId);
     },
   };
 }

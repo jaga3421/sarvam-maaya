@@ -172,6 +172,18 @@ test("later today changes the time on home, and a past time makes an offer", asy
   await expect(heading(page, "12:00")).toBeVisible();
 });
 
+test("later says when the coach rings again, if a timer does that", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/app/live?call=${await ring(page)}`);
+  await page.route("**/respond", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), ringsAt: "8:35 AM" } });
+  });
+  await button(page, "Later").click();
+  await expect(page.getByText("Okay. I will call again at 8:35 AM.")).toBeVisible();
+  await shot(page, "later-timer");
+});
+
 test("later and tomorrow on the ringing screen", async ({ page }) => {
   await signIn(page);
   await page.goto(`/app/live?call=${await ring(page)}`);

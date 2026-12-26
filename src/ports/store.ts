@@ -36,5 +36,7 @@ export interface UsageStore {
   totalMinutes(): Promise<number>;
 }
 
-/** H2 only. */
-export interface DueStore { dueUsers(now: Instant, limit: number): Promise<Id[]> }
+export interface DueStore {
+  /** People for whom the timer has something to do now, by `nextTimerAt`, the longest waiting first. */
+  dueUsers(now: Instant, limit: number): Promise<Id[]>;
+}

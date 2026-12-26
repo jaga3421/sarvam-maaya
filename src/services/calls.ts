@@ -10,7 +10,7 @@ import { LIMITS } from "@/domain/limits";
 import { mistakeTopic } from "@/domain/progress";
 import { buildScript } from "@/domain/script/build";
 import type { PlainLine } from "@/domain/script/types";
-import { sayWhen } from "@/domain/time";
+import { sayClock, sayWhen } from "@/domain/time";
 import { voiceWords } from "@/domain/voice-ticket";
 import type { Call, Id, Instant, UserDoc } from "@/domain/types";
 import type { RateStore } from "@/ports/rate";
@@ -51,7 +51,7 @@ export const respond = (deps: Deps, actor: Actor, { callId, choice }: { callId: 
     const { timeZone } = needProfile(doc);
     const { doc: next, result: { moved, laterAt } } = putOff(doc, ctx, { callId, choice });
     const when = moved?.when ?? (laterAt && sayWhen(laterAt, ctx.now, timeZone));
-    return { doc: next, result: { when, moved, home: homeView(next, ctx.now) } };
+    return { doc: next, result: { when, ringsAt: deps.hasTimer && laterAt ? sayClock(laterAt, timeZone) : null, moved, home: homeView(next, ctx.now) } };
   });
 
 /**
