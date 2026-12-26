@@ -210,8 +210,8 @@ export function fillPlan(doc: UserDoc, ctx: Ctx): UserDoc {
 /**
  * Fits the workouts from today on to a changed profile, then fills the plan. `doc` holds the new profile and
  * `before` is the old one. New rest days also give `planned` workouts from tomorrow on their type again. Rest days
- * and times are only applied where they differ from `before`, so a pain
- * report does not undo a day or time the user chose. It is null when there was no profile before.
+ * and times are only applied where they differ from `before`, so a pain report does not undo a day or time the user
+ * chose. It is null when there was no profile before.
  */
 export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): UserDoc {
   const { profile } = doc;

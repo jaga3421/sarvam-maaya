@@ -4,7 +4,7 @@ import { askForCall, claimCall, claimLostCall } from '@/domain/calls';
 import type { DomainError } from '@/domain/errors';
 import { confirmLog } from '@/domain/log';
 import { recordSet } from '@/domain/mistakes';
-import { fillPlan, startWorkout } from '@/domain/plan';
+import { fillPlan, rebuildPlan, startWorkout } from '@/domain/plan';
 import { streak } from '@/domain/progress';
 import { reportedAt } from '@/domain/rest';
 import { type PainReport, reportPain } from '@/domain/safety';
@@ -12,7 +12,7 @@ import { applyDecision, type Decision, type Stop } from '@/domain/schedule';
 import { addMinutes } from '@/domain/time';
 import type { UserDoc, Workout } from '@/domain/types';
 import { normalise } from '@/domain/upkeep';
-import { ctxAt, docOf, injury, NOW, profileOf, pushUps, workoutOn } from './build';
+import { ctxAt, docOf, injury, NOW, planWithPushUps, profileOf, pushUps, workoutOn } from './build';
 
 const HOUR = 60;
 const hours = (count: number) => addMinutes(NOW, count * HOUR);
@@ -52,6 +52,32 @@ describe('the time of a report', () => {
     expect(doc.workouts.map(({ state }) => state)).toEqual(late.workouts.map(({ state }) => state));
     const resting = report(plan, { urgent: true });
     expect(report(resting, { urgent: true, at: hours(-20) }).restUntil).toBe(hours(24));
+  });
+});
+
+describe('a knee report for a workout with knee push-ups', () => {
+  const full = planWithPushUps();
+  const under = startWorkout(full, ctxAt(), { workoutId: full.workouts[0]!.id, virtualPt: true });
+  const kneeOnes = (doc: UserDoc) => doc.workouts.filter(({ state }) => ['planned', 'confirmed', 'in_progress'].includes(state))
+    .flatMap(({ items }) => items).filter(({ variant }) => variant === 'knee' || variant === 'full');
+  it('that arrives late takes them out of the started workout and the plan, and dates the injury', () => {
+    expect(kneeOnes(under).length).toBeGreaterThan(1);
+    const doc = report(under, { at: NOW }, hours(2));
+    expect(doc.workouts[0]).toMatchObject({ state: 'in_progress', virtualPt: false });
+    expect(doc.workouts[0]!.items.length).toBeGreaterThan(0);
+    expect(kneeOnes(doc)).toEqual([]);
+    expect(doc.profile!.injuries.at(-1)).toMatchObject({ area: 'knee', since: '2026-12-26' });
+    expect(doc.restUntil).toBeUndefined();
+  });
+  it('that is urgent closes it and holds the rest, also when the rest days change in that time', () => {
+    const doc = report(under, { urgent: true });
+    expect(doc.workouts[0]).toMatchObject({ state: 'skipped', reason: 'pain' });
+    expect([doc.restUntil, kneeOnes(doc)]).toEqual([hours(24), []]);
+    const moved = rebuildPlan({ ...doc, profile: { ...doc.profile!, restDays: [3] } }, ctxAt(hours(1)), doc.profile);
+    const open = moved.workouts.filter(({ state }) => state === 'planned');
+    expect(open.length).toBeGreaterThan(3);
+    expect(open.filter(({ startAt }) => startAt < moved.restUntil!)).toEqual([]);
+    expect([moved.restUntil, kneeOnes(moved)]).toEqual([hours(24), []]);
   });
 });
 
