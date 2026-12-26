@@ -15,6 +15,7 @@ import { POST as type } from "@/app/api/v1/workouts/[id]/type/route";
 import type { HomeView, WorkoutView } from "@/contracts/calls";
 import type { Profile } from "@/domain/types";
 import { seal } from "@/server/cookies";
+import { inviteMark } from "@/server/invite";
 import { profileOf } from "../domain/build";
 import { lines, ORIGIN, post, setUpServer } from "./setup";
 
@@ -44,7 +45,7 @@ async function call(handler: Handler, cookie: string, { id = "", body, method }:
   const text = await response.text();
   return { status: response.status, body: text ? JSON.parse(text) : null, cookie: response.headers.get("set-cookie") };
 }
-const invited = () => `maaya_invite=${seal({ inv: 1 })}`;
+const invited = () => `maaya_invite=${seal({ inv: inviteMark() })}`;
 const signIn = async (persona = "sample_beginner"): Promise<string> =>
   (await call(enter, invited(), { body: { persona } })).cookie!.split(";")[0]!;
 const homeOf = async (cookie: string): Promise<HomeView> => (await call(home, cookie)).body;
@@ -64,6 +65,13 @@ describe("session", () => {
   it("needs the invite", async () => {
     expect(outcome(await call(enter, "", { body: { persona: "fresh_start" } }))).toEqual([403, "FORBIDDEN"]);
     expect(outcome(await call(enter, invited(), { body: { persona: "somebody" } }))).toEqual([400, "INVALID_INPUT"]);
+  });
+  it("makes at most 200 new people a day for one address", async () => {
+    const start = (address: string) => enter(
+      new Request(post("/api/v1/session", { persona: "fresh_start" }, { cookie: invited(), "x-real-ip": address })), { params: Promise.resolve({}) });
+    for (let i = 0; i < 200; i++) expect((await start("203.0.113.50")).status).toBe(201);
+    expect((await start("203.0.113.50")).status).toBe(429);
+    expect((await start("203.0.113.51")).status).toBe(201);
   });
   it("sets a cookie and says where to go", async () => {
     const reply = await call(enter, invited(), { body: { persona: "fresh_start" } });

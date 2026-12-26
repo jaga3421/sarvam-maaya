@@ -5,6 +5,7 @@ import type { Actor } from "@/ports/store";
 import { ConfigError, getConfig, getVoiceConfig, getVoiceHookSecret } from "./config";
 import { getStores } from "./container";
 import { readCookie, unseal } from "./cookies";
+import { inviteMark } from "./invite";
 
 // Routes pass their request. Pages call these without one.
 // Read the cookie before the config: it tells Next.js that the page depends on the visitor,
@@ -13,7 +14,8 @@ import { readCookie, unseal } from "./cookies";
 /** Whether this visitor has given the invite code, or none is needed. */
 export async function isInvited(request?: Request): Promise<boolean> {
   const cookie = await readCookie("maaya_invite", request);
-  return getConfig().inviteCode === null || unseal(cookie)?.inv === 1;
+  const mark = inviteMark();
+  return mark === null || unseal(cookie)?.inv === mark;
 }
 
 /** Whether this visitor may use the test pages. */

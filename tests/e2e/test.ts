@@ -1,4 +1,4 @@
-import { type CDPSession, type Page, test as base } from "@playwright/test";
+import { type CDPSession, expect, type Page, test as base } from "@playwright/test";
 
 export * from "@playwright/test";
 
@@ -31,6 +31,10 @@ export const test = base.extend({
       // Going back online takes the override away.
       if (!offline) await Promise.all(context.pages().map(countAsOnline));
     };
+    // Whatever a test is about: no page may do something that its own policy forbids.
+    const refused: string[] = [];
+    context.on("console", (message) => void (/Content.Security.Policy|Permissions.policy/i.test(message.text()) && refused.push(message.text())));
     await run(context);
+    expect(refused, "refused by the policy of the page").toEqual([]);
   },
 });

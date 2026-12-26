@@ -203,6 +203,20 @@ export function storeContract(name: string, makeStores: () => Promise<{ store: U
       expect(await usage.totalMinutes()).toBe(3);
     });
 
+    it("C15 a released call frees its live place and keeps its minutes until it is settled", async () => {
+      const { usage } = await makeStores();
+      const one = request({ minutes: 3, caps: { ...caps, live: 1 } });
+      const two = { ...one, callId: randomUUID() };
+      expect(await usage.reserve(one)).toBe("ok");
+      expect(await usage.reserve(two)).toBe("live");
+      await usage.release(one.callId);
+      await usage.release(one.callId);
+      expect(await usage.reserve(two)).toBe("ok");
+      expect(await usage.totalMinutes()).toBe(6);
+      await usage.settle(one.callId, 1);
+      expect(await usage.totalMinutes()).toBe(4);
+    });
+
     it("C15 settle lowers the totals once", async () => {
       const { usage } = await makeStores();
       const one = request({ minutes: 10, caps: { ...caps, live: 1 } });

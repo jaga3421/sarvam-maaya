@@ -3,7 +3,7 @@ import type {
   SpeechRequest,
 } from "@/contracts/calls";
 import type { Script } from "@/contracts/script";
-import { answerCall, connectCall, finishCall, minutesUsed, putOff } from "@/domain/answered";
+import { answerCall, connectCall, finishCall, hasLink, mayHaveTalked, putOff } from "@/domain/answered";
 import { DomainError } from "@/domain/errors";
 import { buildFacts, raisedMistake } from "@/domain/facts";
 import { LIMITS } from "@/domain/limits";
@@ -27,6 +27,9 @@ export interface LineSigner {
 
 const MAX_SPEECH = 20;
 const SPEECH_WINDOW_SECONDS = 600;
+/** For the whole app. A call has about 6 lines. Over it, calls go on with the words alone. [TUNE] */
+const MAX_SPEECH_A_DAY = 6_000;
+const DAY_SECONDS = 86_400;
 
 function cardOf(doc: UserDoc, call: Call, now: Instant): CallCard {
   const card = callCard(doc, call, now);
@@ -60,17 +63,22 @@ export async function answer(
 ): Promise<CallTicket> {
   const before = await change(deps, actor, (doc, ctx) => {
     const { timeZone } = needProfile(doc);
-    const was = doc.calls.find((item) => item.id === callId)?.engine;
+    const saved = doc.calls.find((item) => item.id === callId);
     // Refuses here what can no longer be answered, so nothing is reserved for it. This is not saved.
     const { result: call } = answerCall(doc, ctx, { callId, engine: "scripted", fallbackFrom });
-    return { doc, result: { kind: call.kind, timeZone, was } };
+    return { doc, result: { kind: call.kind, timeZone, was: saved?.engine, isLinked: !!saved && hasLink(saved) } };
   });
-  const { version, reason } = await chooseEngine(deps, actor, { ...before, callId, mic, fallbackFrom });
+  // A call gets one link to the voice service. Without a second one, a second answer can only be the script.
+  const { version, reason } = before.isLinked && !fallbackFrom ? { version: undefined, reason: "failed" as const }
+    : await chooseEngine(deps, actor, { ...before, callId, mic, fallbackFrom });
   const token = version === undefined ? null : deps.tokens.make();
   try {
     // Linked first: a token without its call opens nothing, but a call whose token is unknown could save nothing.
     if (token) await deps.store.linkToken(token.hash, { userId: actor.userId, callId }, LIMITS.callTokenMinutes * 60);
+    let isUsed = false;
     const ticket = await change<CallTicket>(deps, actor, (doc, ctx) => {
+      // Looked at again, because a link can have been given in the meantime.
+      isUsed = doc.calls.some((item) => item.id === callId && mayHaveTalked(item));
       const { doc: next, result: call } = answerCall(doc, ctx, {
         callId, engine: token ? "voice_agent" : "scripted", fallbackFrom, ...(token && { tokenHash: token.hash }),
       });
@@ -90,7 +98,8 @@ export async function answer(
       const ready: Script = { ...script, steps: script.steps.map((step) => ({ ...step, say: step.say.map(signed) })) };
       return { doc: next, result: { ...shared, ...(reason && { fallbackReason: reason }), engine: "scripted" as const, script: ready } };
     });
-    if (ticket.engine === "scripted" && (token || before.was === "voice_agent")) await deps.usage.settle(callId, 0);
+    if (ticket.engine === "scripted" && isUsed) await deps.usage.release(callId);
+    else if (ticket.engine === "scripted" && (token || before.was === "voice_agent")) await deps.usage.settle(callId, 0);
     return ticket;
   } catch (error) {
     // Another answer may have won in the meantime. Its live call keeps the minutes.
@@ -107,18 +116,19 @@ export const connected = (deps: Deps, actor: Actor, input: { callId: Id } & Conn
 
 /** The transcript is not read or kept yet. */
 export async function finish(
-  deps: Deps & VoiceDeps, actor: Actor, { callId, by, seconds, outcome }: { callId: Id } & FinishRequest,
+  deps: Deps & VoiceDeps, actor: Actor, { callId, by, outcome }: { callId: Id } & FinishRequest,
 ): Promise<FinishSaved> {
-  const { minutes, ...saved } = await change(deps, actor, (doc, ctx) => {
+  const { isLive, isUnused, ...saved } = await change(deps, actor, (doc, ctx) => {
     needProfile(doc);
     const { doc: next, result: call } = finishCall(doc, ctx, { callId, by, outcome });
     return { doc: next, result: {
       call: cardOf(next, call, ctx.now), home: homeView(next, ctx.now),
-      minutes: call.engine === "voice_agent" ? minutesUsed(call, seconds) : null,
+      isLive: call.engine === "voice_agent" && call.state !== "in_call", isUnused: call.engine === "voice_agent" && !mayHaveTalked(call),
     } };
   });
-  // Only the first settling counts, so a repeat is harmless.
-  if (minutes !== null) await deps.usage.settle(callId, minutes);
+  // The minutes stay counted until the voice service says how many they were.
+  if (isUnused) await deps.usage.settle(callId, 0);
+  else if (isLive) await deps.usage.release(callId);
   return saved;
 }
 
@@ -134,5 +144,6 @@ export async function speech(
   });
   if (!deps.lines.isOurs(line)) throw new DomainError("FORBIDDEN");
   if ((await deps.rate.hit("speech", callId, SPEECH_WINDOW_SECONDS)) > MAX_SPEECH) throw new DomainError("RATE_LIMITED");
+  if ((await deps.rate.hit("speeches", "app", DAY_SECONDS)) > MAX_SPEECH_A_DAY) throw new DomainError("RATE_LIMITED");
   return deps.speech.speak({ text: line.speech, lang: line.lang });
 }

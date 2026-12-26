@@ -21,16 +21,16 @@ async function load(settings: Record<string, string> = {}) {
   for (const [name, value] of Object.entries({ ...VOICE, ...settings })) vi.stubEnv(name, value);
   vi.resetModules();
   delete (globalThis as { maayaStores?: unknown }).maayaStores;
-  const [enter, consents, live, active, answer, connected, finish, status, update, pain, ended, home, container, cookies, session, ring] = await Promise.all([
+  const [enter, consents, live, active, answer, connected, finish, status, update, pain, ended, home, container, cookies, session, ring, invite, link] = await Promise.all([
     import("@/app/api/v1/session/route"), import("@/app/api/v1/consents/route"), import("@/app/api/v1/live/route"),
     import("@/app/api/v1/calls/active/route"), import("@/app/api/v1/calls/[id]/answer/route"), import("@/app/api/v1/calls/[id]/connected/route"),
     import("@/app/api/v1/calls/[id]/finish/route"), import("@/app/api/v1/calls/[id]/route"), import("@/app/api/hooks/voice/update-workout/route"),
     import("@/app/api/hooks/voice/report-pain/route"), import("@/app/api/hooks/voice/call-ended/route"), import("@/app/api/v1/home/route"),
-    import("@/server/container"), import("@/server/cookies"), import("@/server/session"), import("@/services/ring"),
+    import("@/server/container"), import("@/server/cookies"), import("@/server/session"), import("@/services/ring"), import("@/server/invite"), import("@/services/voice-link"),
   ]);
   return {
     enter: enter.POST, consents: consents.POST, live: live.GET, active: active.GET, answer: answer.POST, connected: connected.POST, finish: finish.POST,
-    status: status.GET, update: update.POST, pain: pain.POST, ended: ended.POST, home: home.GET, ...container, ...cookies, ...session, ...ring,
+    status: status.GET, update: update.POST, pain: pain.POST, ended: ended.POST, home: home.GET, ...container, ...cookies, ...session, ...ring, ...invite, ...link,
   };
 }
 
@@ -70,7 +70,7 @@ async function ringAgain(person: Pick<Person, "cookie" | "userId">): Promise<Per
   return { ...person, id: made.id };
 }
 async function ringing(): Promise<Person> {
-  const invite = `maaya_invite=${app.seal({ inv: 1 })}`;
+  const invite = `maaya_invite=${app.seal({ inv: app.inviteMark() })}`;
   const response = await app.enter(post("/api/v1/session", { persona: "sample_beginner" }, { cookie: invite }), { params: Promise.resolve({}) });
   const cookie = response.headers.get("set-cookie")!.split(";")[0]!;
   expect((await call(app.consents, cookie, "", { kind: "calls", granted: true })).status).toBe(200);
@@ -219,6 +219,7 @@ describe("caps and settings", () => {
     [{ ENGINE_PRE: "scripted" }, undefined],
     [{ ENGINE_PRE: "" }, undefined],
     [{ SARVAM_PRE_AGENT_ID: "" }, undefined],
+    [{ SARVAM_FAKE: "0", SARVAM_API_KEY: "test-normal-key" }, undefined],
     [{ SARVAM_PRE_AGENT_VERSION: "latest" }, undefined],
     [{ VOICE_HOOK_SECRET: "" }, undefined],
     [{ VOICE_HOOK_SECRET: "too-short" }, undefined],
@@ -232,25 +233,72 @@ describe("caps and settings", () => {
 });
 
 describe("minutes", () => {
-  it.each([[1, 1], [60, 1], [61, 2], [175, 3]])("a call of %i seconds counts %i", async (seconds, used) => {
+  const claim = ({ userId }: Person) => app.claimVoiceLink(app.getDeps(), { kind: "user", userId }, "pre");
+  const end = (person: Person, seconds: number) => call(app.finish, person.cookie, person.id, { by: "user", seconds });
+
+  it.each([["0", 1], ["1", 1], ["60", 1], [61, 2], ["175", 3], ["9000", 3]])("the voice service says %s seconds, and that counts %i", async (seconds, used) => {
     const person = await talking();
-    later(seconds);
-    const end = { by: "network", seconds };
-    expect((await call(app.finish, person.cookie, person.id, end)).body.call.state).toBe("failed");
+    await end(person, 0);
+    expect(await minutes()).toBe(3);
+    await hook(app.ended, { call_token: person.token, seconds });
     expect(await minutes()).toBe(used);
-    later(100);
-    await call(app.finish, person.cookie, person.id, end);
+    await hook(app.ended, { call_token: person.token, seconds: "1" });
     expect(await minutes()).toBe(used);
   });
-  it("a call that never connected counts nothing, unless the page talked and only that message got lost", async () => {
+  it.each([undefined, "", "soon", "-5", null, {}])("a length of %j lowers nothing", async (seconds) => {
+    const person = await talking();
+    await hook(app.ended, { call_token: person.token, seconds });
+    await end(person, 1);
+    expect(await minutes()).toBe(3);
+  });
+  it("a call that got no link and never connected counts nothing", async () => {
     const person = await ringing();
     await answerIt(person);
-    await call(app.finish, person.cookie, person.id, { by: "error", seconds: 0 });
+    await end(person, 70);
     expect(await minutes()).toBe(0);
-    const again = await ringAgain(person);
-    await answerIt(again);
-    await call(app.finish, again.cookie, again.id, { by: "user", seconds: 70 });
-    expect(await minutes()).toBe(2);
+  });
+  it("whatever the page says, a call with a link keeps its minutes, so the day comes to its end", async () => {
+    let person = await ringing();
+    const engines: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const { engine } = await answerIt(person);
+      engines.push(engine);
+      if (engine === "voice_agent") await claim(person);
+      await end(person, 0);
+      person = await ringAgain(person);
+    }
+    expect(engines).toEqual(["voice_agent", "voice_agent", "voice_agent", "scripted", "scripted"]);
+    expect(await minutes()).toBe(9);
+  });
+  it("a call that is over does not hold up others, also when the voice service never says so", async () => {
+    for (let i = 0; i < 6; i++) {
+      const person = await talking();
+      await end(person, 5);
+    }
+    expect(await minutes()).toBe(18);
+  });
+  it("stepping down to the script after a link keeps the minutes too", async () => {
+    const person = await ringing();
+    await answerIt(person);
+    await claim(person);
+    expect((await answerIt(person, { mic: "granted", fallbackFrom: "voice_agent" })).engine).toBe("scripted");
+    expect(await minutes()).toBe(3);
+    // Its live place is free again, so others are not held up.
+    const release = vi.spyOn(app.getStores().usage, "release");
+    const other = await ringing();
+    await answerIt(other);
+    await claim(other);
+    await answerIt(other, { mic: "granted", fallbackFrom: "voice_agent" });
+    expect(release).toHaveBeenCalledWith(other.id);
+  });
+  it("answering again gives no second link, only the script", async () => {
+    const person = await ringing();
+    await answerIt(person);
+    await claim(person);
+    later(1);
+    expect(await answerIt(person)).toMatchObject({ engine: "scripted", fallbackReason: "failed" });
+    await expect(claim(person)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await minutes()).toBe(3);
   });
   it("an end that arrives very late counts no more than one whole call", async () => {
     const person = await talking();

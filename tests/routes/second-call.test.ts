@@ -14,6 +14,7 @@ import type { CallTicket, HomeView, WorkoutView } from "@/contracts/calls";
 import type { Step } from "@/contracts/script";
 import { getDeps } from "@/server/container";
 import { seal } from "@/server/cookies";
+import { inviteMark } from "@/server/invite";
 import { getActor } from "@/server/session";
 import { createCall, ringNow } from "@/services/ring";
 import { ORIGIN, post, setUpServer } from "./setup";
@@ -33,7 +34,7 @@ afterEach(() => {
 type Handler = (request: Request, context: { params: Promise<Record<string, string>> }) => Promise<Response>;
 
 async function person({ calls = true, persona = "sample_beginner" } = {}) {
-  const response = await enter(post("/api/v1/session", { persona }, { cookie: `maaya_invite=${seal({ inv: 1 })}` }), { params: Promise.resolve({}) });
+  const response = await enter(post("/api/v1/session", { persona }, { cookie: `maaya_invite=${seal({ inv: inviteMark() })}` }), { params: Promise.resolve({}) });
   const cookie = response.headers.get("set-cookie")!.split(";")[0]!;
   const call = async <T>(handler: Handler, id = "", body?: unknown): Promise<T> => {
     const request = body === undefined ? new Request(`${ORIGIN}/api/v1/x`, { headers: { cookie } }) : post("/api/v1/x", body, { cookie });

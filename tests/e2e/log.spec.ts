@@ -168,6 +168,86 @@ test("a note that only sounds like pain can be cleared up", async ({ page }) => 
   expect((await read<ProfileView>(page, "/profile")).profile!.injuries).toEqual([]);
 });
 
+/** Plays the service that looks for pain in other words. `answer` null: it never answers. */
+async function senses(page: Page, answer: boolean | null | "error"): Promise<string[]> {
+  const asked: string[] = [];
+  await page.route("**/notes/pain", async (route) => {
+    asked.push((route.request().postDataJSON() as { note: string }).note);
+    if (answer === null) return;
+    await (answer === "error" ? route.fulfill({ status: 500, body: "no" }) : route.fulfill({ json: { ask: answer } }));
+  });
+  return asked;
+}
+
+test("pain in other words asks once before anything is saved, and the answer counts", async ({ page }) => {
+  const workout = await today(page);
+  const sent = countLogs(page);
+  const asked = await senses(page, true);
+  await didTrain(page);
+  await expect(box(page, "Note (optional)")).toHaveAccessibleDescription("When you save, your note goes to Sarvam to check for pain.");
+  await box(page, "Squat, set 1, reps").fill("8");
+  await box(page, "Note (optional)").fill("Something pulled behind my leg");
+  await button(page, "Confirm and save").click();
+  const sheet = page.getByRole("dialog", { name: "Did something hurt?" });
+  await expect(sheet).toBeVisible();
+  expect(sent).toEqual([]);
+  // Closed without an answer: the next Confirm asks again.
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await button(page, "Confirm and save").click();
+  await sheet.getByRole("button", { name: "No, nothing hurts" }).click();
+  await expect(heading(page, "Saved.")).toBeVisible();
+  expect(asked).toEqual(["Something pulled behind my leg"]);
+  expect(await stateOf(page, workout)).toBe("done");
+});
+
+test("a note with a word for pain is not sent on, and a log without a note asks nobody", async ({ page }) => {
+  await today(page);
+  const asked = await senses(page, true);
+  await didTrain(page);
+  await box(page, "Squat, set 1, reps").fill("8");
+  await box(page, "Note (optional)").fill("My knee hurts a bit");
+  await button(page, "Confirm and save").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await box(page, "Note (optional)").fill("");
+  await button(page, "Confirm and save").click();
+  await expect(heading(page, "Saved.")).toBeVisible();
+  expect(asked).toEqual([]);
+});
+
+for (const answer of [null, "error"] as const) test(`the log is saved when the check gives ${answer ?? "no answer"}, with the numbers that are there by then`, async ({ page }) => {
+  await today(page);
+  const sent = countLogs(page);
+  await senses(page, answer);
+  await didTrain(page);
+  await box(page, "Squat, set 1, reps").fill("8");
+  await box(page, "Note (optional)").fill("Good day");
+  const from = Date.now();
+  await button(page, "Confirm and save").click();
+  if (answer === null) await box(page, "Squat, set 1, reps").fill("9");
+  await expect.poll(() => sent.length, { timeout: 10_000 }).toBe(1);
+  // 2 seconds for the check, and some for a slow machine.
+  expect(Date.now() - from).toBeLessThan(5_000);
+  expect(sent[0]).toContain(answer === null ? '"reps":9' : '"reps":8');
+  await expect(heading(page, "Saved.")).toBeVisible();
+});
+
+test("leaving while the note is checked saves nothing", async ({ page }) => {
+  const workout = await today(page);
+  const sent = countLogs(page);
+  await senses(page, null);
+  await didTrain(page);
+  await box(page, "Squat, set 1, reps").fill("8");
+  await box(page, "Note (optional)").fill("Good day");
+  await button(page, "Confirm and save").click();
+  await page.getByRole("link", { name: "Home" }).click();
+  await expect(page).toHaveURL(/\/app\/home/);
+  await page.waitForTimeout(2_500);
+  expect(sent).toEqual([]);
+  expect(await stateOf(page, workout)).not.toBe("done");
+});
+
 for (const typed of ["8", "many"]) test(`an urgent answer comes before anything else is saved, with "${typed}" typed`, async ({ page }) => {
   const workout = await today(page);
   const sent = countLogs(page);

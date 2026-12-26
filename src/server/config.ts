@@ -15,6 +15,8 @@ export class ConfigError extends Error {
 
 const flag = z.enum(["0", "1"], "must be 0 or 1").transform((value) => value === "1");
 const text = z.string();
+/** Shorter ones can be guessed. */
+const inviteCode = z.string().min(8, "must have at least 8 characters");
 const count = z.string().regex(/^\d{1,6}$/, "must be a whole number").transform(Number);
 const engine = z.enum(["voice_agent", "press_to_talk", "scripted"], "must be voice_agent, press_to_talk or scripted");
 const origin = z
@@ -79,7 +81,7 @@ export function readConfig(env: Env) {
     appOrigin: r.read("APP_ORIGIN", origin),
     sessionSecret: r.read("SESSION_SECRET", secret),
     /** null when no invite code is needed. */
-    inviteCode: inviteRequired ? r.read("INVITE_CODE", text) : null,
+    inviteCode: inviteRequired ? r.read("INVITE_CODE", inviteCode) : null,
     kv: store === "kv" ? { url: r.read("KV_REST_API_URL", httpsUrl), token: r.read("KV_REST_API_TOKEN", text) } : null,
     /** null when the fakes are in use, so a real call cannot be made by mistake. */
     sarvamApiKey: sarvamFake ? null : r.read("SARVAM_API_KEY", text, r.raw("sarvam_key")),
@@ -114,6 +116,8 @@ export function readVoiceConfig(env: Env, slot: "pre" | "post") {
   const r = new Reader(env);
   const prefix = slot === "pre" ? "SARVAM_PRE_AGENT" : "SARVAM_POST_AGENT";
   return r.done({
+    /** Voice Agents refuse the key of the other products, so that one is never used here. null when the fakes are in use. */
+    apiKey: r.raw("SARVAM_FAKE") === "1" ? null : r.read("SARVAM_VOICE_API_KEY", text, r.raw("sarvam_voice_key")),
     orgId: r.read("SARVAM_ORG_ID", text),
     workspaceId: r.read("SARVAM_WORKSPACE_ID", text),
     agentId: r.read(`${prefix}_ID`, text),
@@ -142,6 +146,7 @@ const voice = {
   post: once(() => readVoiceConfig(process.env, "post")),
 };
 
+export const isDevelopment = (): boolean => process.env.NODE_ENV === "development";
 export const getConfig = once(() => readConfig(process.env));
 export const getPushConfig = once(() => readPushConfig(process.env));
 export const getVoiceConfig = (slot: "pre" | "post"): VoiceConfig => voice[slot]();

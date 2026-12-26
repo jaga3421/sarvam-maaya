@@ -181,6 +181,31 @@ for (const urgent of [false, true]) {
   });
 }
 
+test("spoken pain in other words asks by itself, and holds up nothing", async ({ page }) => {
+  await openLog(page);
+  const asked: string[] = [];
+  let answer = () => {};
+  const gate = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/notes/pain", async (route) => {
+    asked.push((route.request().postDataJSON() as { note: string }).note);
+    await gate;
+    await route.fulfill({ json: { ask: true } }).catch(() => {});
+  });
+  await answerWith(page, { heard: "ten push-ups and then my leg went", entries: [reps("push_up", [10])] });
+  await record(page);
+  // The numbers are there before the answer is.
+  await expect(box(page, PUSH_1)).toHaveValue("10");
+  const sheet = page.getByRole("dialog", { name: "Did something hurt?" });
+  await expect(sheet).toBeHidden();
+  answer();
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "No, nothing hurts" }).click();
+  await expect(sheet).toBeHidden();
+  await button(page, "Confirm and save").click();
+  await expect(page.getByRole("heading", { name: "Saved." })).toBeVisible();
+  expect(asked).toEqual(["ten push-ups and then my leg went"]);
+});
+
 test("Confirm waits for what was said, and saves only what was seen", async ({ page }) => {
   await openLog(page);
   const sent: string[] = [];

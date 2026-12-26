@@ -248,7 +248,7 @@ test("both pages fit the screen at twice the text size", async ({ page }) => {
 test("no script holds the name of a secret or the text of the test pages", () => {
   const files = readdirSync(".next/static", { recursive: true, encoding: "utf8" }).filter((path) => /\.(?:js|css|map|json)$/.test(path));
   expect(files.length).toBeGreaterThan(0);
-  const names = /SARVAM_|sarvam_key|SESSION_SECRET|INVITE_CODE|VOICE_HOOK_SECRET|VAPID_PRIVATE_KEY|KV_REST_API|SUPABASE_SECRET_KEY|CRON_SECRET/;
+  const names = /SARVAM_|sarvam_key|sarvam_voice_key|SESSION_SECRET|INVITE_CODE|VOICE_HOOK_SECRET|VAPID_PRIVATE_KEY|KV_REST_API|SUPABASE_SECRET_KEY|CRON_SECRET/;
   for (const path of files) {
     const text = readFileSync(`.next/static/${path}`, "utf8");
     expect(text.match(names)?.[0], path).toBeUndefined();

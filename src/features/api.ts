@@ -3,6 +3,7 @@ import type {
   FinishSaved, HomeView, Line, LiveView, RespondRequest, RespondSaved, WorkoutView,
 } from "@/contracts/calls";
 import type { DictateTest, LogDraft } from "@/contracts/logs";
+import type { PainNoteReply } from "@/contracts/notes";
 import type { ConsentRequest, ConsentSaved, ProfileInput, ProfileSaved, ProfileView } from "@/contracts/profile";
 import type {
   DecisionSaved, LogRequest, LogSaved, PainRequest, PainSaved, SetSaved, StartRequest, TypeRequest,
@@ -18,6 +19,8 @@ export { ApiError } from "./request";
 const SPEECH_LIMIT_MS = 12_000;
 /** The service has 15 seconds, and the recording has to get there first. */
 const NOTE_LIMIT_MS = 25_000;
+/** Somebody waits for this with a finished log. */
+const PAIN_NOTE_LIMIT_MS = 2_000;
 
 const call = (id: Id, part = "") => `/calls/${encodeURIComponent(id)}${part}`;
 const workout = (id: Id, part = "") => `/workouts/${encodeURIComponent(id)}${part}`;
@@ -39,6 +42,9 @@ export const api = {
   sendLog: (id: Id, body: LogRequest) => request<LogSaved>("POST", workout(id, "/log"), body),
   parseNote: (id: Id, recording: Blob, signal: AbortSignal) =>
     request<LogDraft>("POST", `/logs/parse?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
+  /** Whether these words sound like pain. False without an answer: the log must not wait for it. */
+  soundsLikePain: (note: string): Promise<boolean> =>
+    request<PainNoteReply>("POST", "/notes/pain", { note: note.slice(0, 2_000) }, { limitMs: PAIN_NOTE_LIMIT_MS }).then(({ ask }) => ask, () => false),
   testNote: (id: Id, recording: Blob, signal: AbortSignal) =>
     request<DictateTest>("POST", `/lab/dictate?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
   createCall: (body: CreateCall) => request<CallCreated>("POST", "/calls", body),

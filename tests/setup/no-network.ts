@@ -60,4 +60,6 @@ afterEach(() => {
 // A key in the shell must not reach a test either.
 delete process.env.SARVAM_API_KEY;
 delete process.env.sarvam_key;
+delete process.env.SARVAM_VOICE_API_KEY;
+delete process.env.sarvam_voice_key;
 process.env.SARVAM_FAKE = "1";

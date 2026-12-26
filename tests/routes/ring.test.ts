@@ -8,6 +8,7 @@ import { GET as home } from "@/app/api/v1/home/route";
 import { DELETE as end, POST as enter } from "@/app/api/v1/session/route";
 import { POST as log } from "@/app/api/v1/workouts/[id]/log/route";
 import { seal } from "@/server/cookies";
+import { inviteMark } from "@/server/invite";
 import { lines, ORIGIN, post, setUpServer } from "./setup";
 
 const later: (() => Promise<void>)[] = [];
@@ -37,7 +38,7 @@ async function call(handler: Handler, cookie: string, body?: unknown, { id = "",
   return { status: response.status, body: text ? JSON.parse(text) : null, cookie: response.headers.get("set-cookie") };
 }
 async function signIn(): Promise<string> {
-  const cookie = (await call(enter, `maaya_invite=${seal({ inv: 1 })}`, { persona: "sample_beginner" })).cookie!.split(";")[0]!;
+  const cookie = (await call(enter, `maaya_invite=${seal({ inv: inviteMark() })}`, { persona: "sample_beginner" })).cookie!.split(";")[0]!;
   await call(consents, cookie, { kind: "calls", granted: true });
   return cookie;
 }
