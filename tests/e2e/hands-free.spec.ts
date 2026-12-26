@@ -292,7 +292,8 @@ test("on its side, the top line says Listening only while the microphone is on",
   });
   await toggle(page).click();
   await expect(status(page)).toHaveText("Starting the microphone…");
-  await page.waitForFunction("window.allow");
+  // A function, because the page forbids running text as a script.
+  await page.waitForFunction(() => "allow" in window);
   await expect(sign(page)).toHaveCount(0);
   await page.evaluate("window.allow()");
   await expect(status(page)).toHaveText("Listening.");

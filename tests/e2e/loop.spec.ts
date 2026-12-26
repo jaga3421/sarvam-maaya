@@ -64,7 +64,7 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError"));
   });
 
-  await test.step("1. A wrong code is refused, and the right one shows four people", async () => {
+  await test.step("1. A wrong code is refused, and the right one shows five choices", async () => {
     await page.goto("/login");
     await page.getByLabel("Invite code").fill("nope");
     await button(page, "Continue").click();
@@ -72,7 +72,7 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     await page.getByLabel("Invite code").fill("test-invite");
     await button(page, "Continue").click();
     await expect(page.getByRole("heading", { name: "Who is training today?" })).toBeVisible();
-    await expect(page.getByRole("listitem").getByRole("button")).toHaveCount(4);
+    await expect(page.getByRole("listitem").getByRole("button")).toHaveCount(5);
     await shot(page, "1-people");
   });
 

@@ -128,7 +128,7 @@ test("choosing a person starts a session, and a visitor with one is sent on", as
   await context.request.post("/api/v1/invite", { data: { code: "test-invite" }, headers });
   await page.goto("/login");
   const cards = page.getByRole("listitem").getByRole("button");
-  await expect(cards).toHaveCount(4);
+  await expect(cards).toHaveCount(5);
   await expect(page.getByText("Asha and Ravi are made up. If you start fresh, please make up your numbers too.")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 

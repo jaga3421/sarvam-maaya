@@ -278,6 +278,7 @@ test("every step fits, also at twice the text size, and targets are large", asyn
   await tap(page, "I am 18 or older");
   for (const choice of ["", "", "I am new to this", "Dumbbells", "", "Get stronger", "Knee"]) {
     if (choice) await tap(page, choice);
+    if (await heading(page).textContent() === "Your body") await fillBody(page);
     await check();
     await page.locator("button[type=submit]").click();
   }

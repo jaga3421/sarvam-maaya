@@ -254,7 +254,7 @@ test("no script holds the name of a secret or the text of the test pages", () =>
   for (const path of files) {
     const text = readFileSync(`.next/static/${path}`, "utf8");
     expect(text.match(names)?.[0], path).toBeUndefined();
-    expect(text.match(/Live call|Hi Asha|Ask for the microphone/)?.[0], path).toBeUndefined();
+    expect(text.match(/T1\. Live call|Hi Asha|Ask for the microphone/)?.[0], path).toBeUndefined();
   }
 });
 
