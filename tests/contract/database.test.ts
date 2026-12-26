@@ -127,7 +127,7 @@ describe.skipIf(!socket)("database", () => {
     const changed = {
       workouts: {
         id: workout.id, date: "2026-12-27", startAt: later, state: "skipped", type: "yoga", items: [], virtualPt: false, movedFrom: id,
-        reason: "pain", log: { ...workout.log!, felt: "hard" }, createdAt: later, doneAt: later,
+        reason: "pain", log: { ...workout.log!, felt: "hard" }, createdAt: later, doneAt: later, ownDay: 0,
       } satisfies Required<Workout>,
       mistakes: {
         id: mistake.id, exerciseId: "curl", fault: "curl.half_rep", state: "fixed", firstSeenAt: later, lastSeenAt: later, timesRaised: 4,

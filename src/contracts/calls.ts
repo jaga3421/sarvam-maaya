@@ -14,6 +14,8 @@ export interface MoveView {
 }
 export interface WorkoutCard {
   id: Id; date: LocalDate; startAt: Instant; when: string; state: WorkoutState; type: WorkoutType;
+  /** From the person's own plan, not Maaya's. */
+  isOwn?: true;
   moves: { name: string; target: string }[];      // target: "2 × 10", "2 × 15 s each side"
 }
 export interface WorkoutView extends WorkoutCard {

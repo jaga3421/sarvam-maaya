@@ -4,15 +4,18 @@ import type { Felt, Id, LoggedSet, PlannedMove, PushUpVariant, UserDoc, Workout 
 
 type Step = Pick<Exercise, 'step' | 'min' | 'max'>;
 
-/** The next reps or seconds per set. `achieved` has one amount for each set done. */
+/**
+ * The next reps or seconds per set. `achieved` has one amount for each set done. The person's own plan can ask for more
+ * or less than our limits. Then "easy" never makes it less, and "hard" never more.
+ */
 export function nextAmount(
   move: Step, planned: { sets: number; amount: number }, achieved: number[], felt?: Felt,
 ): number {
   const { sets, amount } = planned;
   const total = achieved.reduce((sum, value) => sum + value, 0);
-  if (felt === 'hard' || total * 5 < sets * amount * 4) return Math.max(move.min, amount - move.step);
+  if (felt === 'hard' || total * 5 < sets * amount * 4) return Math.min(amount, Math.max(move.min, amount - move.step));
   const reachedAll = achieved.length >= sets && achieved.slice(0, sets).every((value) => value >= amount);
-  if (reachedAll && felt === 'easy') return Math.min(move.max, amount + move.step);
+  if (reachedAll && felt === 'easy') return Math.max(amount, Math.min(move.max, amount + move.step));
   return amount;
 }
 

@@ -65,6 +65,11 @@ export interface PlannedMove {
   reps?: number; holdSeconds?: number;   // exactly one of the two
   eachSide: boolean; weightKg?: number;
 }
+/** A move of the person's own plan. Which push-up it is, and which side, is for our rules to say. */
+export interface OwnMove { exerciseId: string; sets: number; reps?: number; holdSeconds?: number; weightKg?: number }
+export interface PlanDay { items: OwnMove[] }
+/** A plan from paper. Its days come in turn on the training days, the first one on the first training day from `since`. */
+export interface OwnPlan { days: PlanDay[]; since: LocalDate }
 export interface LoggedSet { reps?: number; holdSeconds?: number; weightKg?: number }
 export interface LogEntry { exerciseId: string; variant?: PushUpVariant; sets: LoggedSet[] }
 export interface WorkoutLog {
@@ -76,6 +81,7 @@ export interface Workout {
   items: PlannedMove[]; virtualPt: boolean; movedFrom?: Id;
   reason?: 'user_moved' | 'shifted' | 'user_skipped' | 'day_passed' | 'no_slot' | 'pain';
   log?: WorkoutLog; createdAt: Instant; doneAt?: Instant;
+  ownDay?: number;                       // made from this day of the person's own plan, counted from 0
 }
 
 export interface RepResult { index: number; angles: Record<string, number>; faults: FaultCode[] }
@@ -122,6 +128,7 @@ export interface UserDoc {
   kind: 'sample' | 'fresh' | 'real'; persona?: PersonaId; createdAt: Instant;
   profile: Profile | null;               // null until onboarding is finished
   consents: Consents;
+  ownPlan?: OwnPlan;                     // instead of Maaya's plan, 02d section 9
   restUntil?: Instant;                   // after an urgent pain report, section 7.10
   workouts: Workout[]; sets: SetResult[]; mistakes: Mistake[]; calls: Call[]; devices: Device[];
 }

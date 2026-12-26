@@ -30,9 +30,9 @@ export type DocumentDraft = MeasurementsDraft | PlanDraft;
 export interface CopiedPage { result: unknown; annotations: unknown }
 
 const SURE = 0.8;
-const MOST = { days: 7, moves: 8, words: 40, value: 60 };
+export const MOST = { days: 7, moves: 8, words: 40, value: 60 };
 const BODY = { height: [120, 230], weight: [30, 250], waist: [40, 200] } as const;
-const PLAN = { sets: [1, 5], reps: [1, 50], seconds: [5, 180], weightKg: [0.5, 200] } as const;
+export const PLAN = { sets: [1, 5], reps: [1, 50], seconds: [5, 180], weightKg: [0.5, 200] } as const;
 
 const isIn = (value: number, [least, most]: readonly [number, number]): boolean => value >= least && value <= most;
 const oneDecimal = (value: number): number => Math.round(value * 10) / 10;

@@ -8,7 +8,7 @@ import { howTo } from "@/domain/library/how-to";
 import { LIMITS } from "@/domain/limits";
 import { waitsForConfirm } from "@/domain/log";
 import { currentMistake, sessionOf } from "@/domain/mistakes";
-import { leftOut } from "@/domain/plan";
+import { leftOut, leftOutOfOwn } from "@/domain/plan";
 import { insight, streak, weekOf } from "@/domain/progress";
 import { capitalise } from "@/domain/text";
 import { addSeconds, localDate, sayWhen } from "@/domain/time";
@@ -32,9 +32,10 @@ const targetOf = ({ sets, reps, holdSeconds, eachSide }: PlannedMove): string =>
   `${sets} × ${reps ?? `${holdSeconds} s`}${eachSide ? " each side" : ""}`;
 
 function workoutCard(workout: Workout, profile: Profile, now: Instant): WorkoutCard {
-  const { id, date, startAt, state, type, items } = workout;
+  const { id, date, startAt, state, type, items, ownDay } = workout;
   return {
     id, date, startAt, when: sayWhen(startAt, now, profile.timeZone), state, type,
+    ...(ownDay !== undefined && { isOwn: true }),
     moves: items.map((item) => ({ name: nameOf(item), target: targetOf(item) })),
   };
 }
@@ -68,7 +69,7 @@ export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutV
     ...(workout.reason && { reason: workout.reason }),
     sets: doc.sets.filter((set) => set.workoutId === workoutId)
       .map(({ id, exerciseId, source, reps, holdSeconds, weightKg, faultyReps }) => ({ id, exerciseId, source, reps, holdSeconds, weightKg, faultyReps })),
-    leftOut: leftOut(profile, workout.type),
+    leftOut: leftOutOfOwn(doc, profile, workout) ?? leftOut(profile, workout.type),
   };
 }
 
@@ -150,6 +151,6 @@ export function liveView(doc: UserDoc, now: Instant): LiveView {
   return { call: null, workout: workout ? workoutView(doc, workout.id, now) : null, show: workout ? "workout" : "idle", restUntil, toConfirm };
 }
 
-export const profileView = ({ profile, consents, kind, devices }: UserDoc): ProfileView => ({
-  profile, consents, kind, devices: devices.map(({ id, platform, createdAt }) => ({ id, platform, createdAt })),
+export const profileView = ({ profile, consents, kind, devices, ownPlan }: UserDoc): ProfileView => ({
+  profile, consents, kind, ...(ownPlan && { ownPlan }), devices: devices.map(({ id, platform, createdAt }) => ({ id, platform, createdAt })),
 });
