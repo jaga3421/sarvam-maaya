@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ADVICE_RULES, adviceInput, ASK_ABOUT_PAIN, checkAdvice, checkHeard, painTold, readTold, type Told, urgentTold } from "@/domain/advice";
+import { ADVICE_RULES, adviceInput, ASK_ABOUT_PAIN, checkAdvice, checkHeard, painTold, readTold, type Told } from "@/domain/advice";
 import { dayName, REST_TONIGHT, shortAnswer } from "@/domain/demo";
 import { DomainError } from "@/domain/errors";
 import { nextAfter } from "@/domain/facts";
@@ -37,7 +37,8 @@ export async function askForAdvice(model: LanguageModel, told: Told, workout: Pi
 export async function saveAndAdvise(deps: AdviceDeps, body: HookBody): Promise<SaidReply> {
   const told = readTold(body);
   const key = deps.tokens.hash(JSON.stringify([body.call_token, told])).slice(0, 32);
-  if (urgentTold(told)) {
+  const pain = painTold(told);
+  if (pain === "urgent") {
     return onCall(deps, body, (doc, ctx, call) => painByVoice(doc, ctx, call, readPain({ area: `${told.sets} ${told.feeling}`.trim(), urgent: "yes" })));
   }
   const found = await onCall(deps, body, (doc, _, call) => {
@@ -45,7 +46,7 @@ export async function saveAndAdvise(deps: AdviceDeps, body: HookBody): Promise<S
     return { doc, result: { userId: doc.userId, workout, day: workout ? dayName(doc, workout) : undefined, before: saidBefore(call, key) } };
   });
   if (!found.workout) return { ok: false, say: "I could not save that. You can change it in the app." };
-  if (painTold(told)) return { ok: false, say: ASK_ABOUT_PAIN };
+  if (pain === "ask") return { ok: false, say: ASK_ABOUT_PAIN };
   if (found.before) return found.before;
 
   const heard = await ask(deps, found.userId, told, found.workout, found.day);
