@@ -13,6 +13,8 @@ const isName = (name: string | undefined): name is string => !!name && /^[a-z_]+
 
 interface Answer { status: number; body: unknown }
 interface Session { userId: string; isAnonymous: boolean }
+/** One sign-in and all its refresh tokens in order. The last one is the current one. */
+interface Renewals { session: Session; tokens: string[]; renewedAt: number }
 
 // Sessions as Supabase makes them: a token signed with ES256, whose public key anybody may read.
 const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
@@ -50,17 +52,45 @@ export async function startBridge(socket: string, keys: { publishable: string; s
   });
 
   /** What each refresh token and each code from Google stands for. */
-  const refresh = new Map<string, Session>();
+  const refresh = new Map<string, Renewals>();
   const codes = new Map<string, { challenge: string; session: Session }>();
   /** Seconds that a new token is good for. A test makes it short to see a session being renewed. */
   let life = 3_600;
+  /** Seconds in which an older refresh token still works. Supabase's own default. */
+  let reuse = 10;
   const start = (session: Session): Answer => {
+    const renewals = { session, tokens: [], renewedAt: Date.now() };
+    addToken(renewals);
+    return give(renewals);
+  };
+  const addToken = (renewals: Renewals): void => {
+    const token = randomUUID();
+    renewals.tokens.push(token);
+    refresh.set(token, renewals);
+  };
+  const give = ({ session, tokens }: Renewals): Answer => {
     const user = {
       id: session.userId, aud: "authenticated", role: "authenticated", is_anonymous: session.isAnonymous, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString(),
     };
-    const refresh_token = randomUUID();
-    refresh.set(refresh_token, session);
-    return { status: 200, body: { access_token: makeToken(session, life), refresh_token, token_type: "bearer", expires_in: life, expires_at: Math.floor(Date.now() / 1000) + life, user } };
+    return { status: 200, body: { access_token: makeToken(session, life), refresh_token: tokens.at(-1), token_type: "bearer", expires_in: life, expires_at: Math.floor(Date.now() / 1000) + life, user } };
+  };
+  /**
+   * As Supabase's auth server does it (internal/tokens/service.go): a used token gets the current one again, for a short
+   * time after the last renewal. The one just before the current one always does, because the answer may have been lost.
+   * Any other is taken for stolen, and ends the whole sign-in.
+   */
+  const renew = (token: string): Answer => {
+    const renewals = refresh.get(token);
+    if (!renewals) return refused("refresh_token_not_found");
+    const { tokens } = renewals;
+    const behind = tokens.length - 1 - tokens.indexOf(token);
+    if (behind > 1 && Date.now() - renewals.renewedAt >= reuse * 1000) {
+      tokens.forEach((one) => refresh.delete(one));
+      return refused("refresh_token_already_used");
+    }
+    if (behind === 0) addToken(renewals);
+    renewals.renewedAt = Date.now();
+    return give(renewals);
   };
   const refused = (code: string, status = 400): Answer => ({ status, body: { code, error_code: code, message: "refused" } });
   const addUser = (id: string) => run(`insert into auth.users values (${text(id)})`);
@@ -69,7 +99,8 @@ export async function startBridge(socket: string, keys: { publishable: string; s
   const auth = async (path: string, method: string, query: URLSearchParams, body: Record<string, string>, token: string, isServer: boolean): Promise<Answer> => {
     if (path === "/.well-known/jwks.json") return { status: 200, body: JWKS };
     if (path === "/test/life") {
-      life = Number(body.seconds);
+      life = Number(body.seconds ?? life);
+      reuse = Number(body.reuse ?? reuse);
       return { status: 200, body: {} };
     }
     if (path === "/signup") {
@@ -80,11 +111,7 @@ export async function startBridge(socket: string, keys: { publishable: string; s
     if (path === "/token") {
       switch (query.get("grant_type")) {
         case "password": return start({ userId: body.email!.split("@")[0]!, isAnonymous: false });
-        case "refresh_token": {
-          const session = refresh.get(body.refresh_token!);
-          refresh.delete(body.refresh_token!);
-          return session ? start(session) : refused("refresh_token_not_found");
-        }
+        case "refresh_token": return renew(body.refresh_token!);
         case "pkce": {
           const code = codes.get(body.auth_code!);
           codes.delete(body.auth_code!);
@@ -96,7 +123,7 @@ export async function startBridge(socket: string, keys: { publishable: string; s
     }
     if (path === "/logout") {
       const userId = personOf(token);
-      for (const [key, session] of refresh) if (session.userId === userId) refresh.delete(key);
+      for (const [key, { session }] of refresh) if (session.userId === userId) refresh.delete(key);
       return { status: 204, body: null };
     }
     if (!isServer) return { status: 403, body: { code: "not_admin", message: "not allowed" } };

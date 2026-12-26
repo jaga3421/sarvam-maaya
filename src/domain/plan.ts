@@ -137,18 +137,47 @@ function turnOf({ days, since }: OwnPlan, profile: Profile, date: LocalDate): nu
   return turn % days.length;
 }
 
-type Content = Pick<Workout, 'type' | 'items' | 'ownDay'>;
+/** `standsFor`: Maaya's workout for a day of the own plan that has no allowed move now. */
+type Content = Pick<Workout, 'type' | 'items' | 'ownDay'> & { standsFor?: number };
 
 /** What to train on a date. The own plan comes first. A day of it without any allowed move is Maaya's. */
 function contentFor(doc: UserDoc, profile: Profile, date: LocalDate, today: LocalDate, turn?: number): Content {
   const { ownPlan, workouts } = doc;
-  if (ownPlan) {
-    const ownDay = turn ?? turnOf(ownPlan, profile, date);
+  const ownDay = ownPlan && (turn ?? turnOf(ownPlan, profile, date));
+  if (ownPlan && ownDay !== undefined) {
     const items = ownMoves(ownPlan.days[ownDay] ?? { items: [] }, profile, ofOwnPlan(doc));
     if (items.length > 0) return { type: ownType(items), items, ownDay };
   }
   const type = typeBeside(profile, date, workouts, today);
-  return { type, items: pickMoves(profile, type, workouts) };
+  return { type, items: pickMoves(profile, type, workouts), ...(ownDay !== undefined && { standsFor: ownDay }) };
+}
+
+/**
+ * Remembers which workouts stand in for a day of the own plan, so that the day can come back. One that the person agreed
+ * to, began or changed is no longer among them. Beside a strength day a stand-in is yoga.
+ */
+function withStandIns(doc: UserDoc, profile: Profile, found: Record<Id, number>): UserDoc {
+  const { ownPlan } = doc;
+  if (!ownPlan) return doc;
+  const { standIns: before = {}, ...plan } = ownPlan;
+  const isStandIn = ({ id, state }: Workout) => state === 'planned' && found[id] !== undefined;
+  const standIns = Object.fromEntries(doc.workouts.filter(isStandIn).map(({ id }) => [id, found[id]!]));
+  const isStrength = (workout: Workout) => workout.type !== 'yoga' && isOnItsDay(workout) && !isStandIn(workout);
+  const strength = new Set(doc.workouts.filter(isStrength).map(({ date }) => date));
+
+  let isChanged = false;
+  const workouts = doc.workouts.map((workout): Workout => {
+    if (!isStandIn(workout) || workout.type === 'yoga') return workout;
+    if (!strength.has(addDays(workout.date, 1)) && !strength.has(addDays(workout.date, -1))) return workout;
+    const items = pickMoves(profile, 'yoga', doc.workouts);
+    if (items.length === 0) return workout;
+    isChanged = true;
+    return withContent(workout, profile, { type: 'yoga', items });
+  });
+  const ids = Object.keys(standIns);
+  const isSame = ids.length === Object.keys(before).length && ids.every((id) => before[id] === standIns[id]);
+  if (isSame && !isChanged) return doc;
+  return { ...doc, workouts, ownPlan: { ...plan, ...(ids.length > 0 && { standIns }) } };
 }
 
 const VARIANTS: PushUpVariant[] = ['wall', 'knee', 'full'];
@@ -193,19 +222,24 @@ export function setOwnPlan(doc: UserDoc, ctx: Ctx, days: PlanDay[] | null): User
   const base: UserDoc = days ? { ...rest, ownPlan: { days, since } } : rest;
 
   // Going back leaves alone what was Maaya's already, such as a workout whose type the person chose.
-  const changes = (workout: Workout) => isOpen(workout) && (!!days || workout.ownDay !== undefined);
-  // Those that change are no neighbours to go by.
-  const kept: UserDoc = { ...base, workouts: base.workouts.filter((workout) => !changes(workout)) };
+  const wasOwn = ({ id, ownDay }: Workout) => ownDay !== undefined || before?.standIns?.[id] !== undefined;
+  const changes = (workout: Workout) => isOpen(workout) && (!!days || wasOwn(workout));
+  // Those that change are no neighbours to go by. All others stay, so they count like agreed ones.
+  const kept: UserDoc = { ...base, workouts: base.workouts.filter((workout) => !changes(workout))
+    .map((workout): Workout => (workout.state === 'planned' ? { ...workout, state: 'confirmed' } : workout)) };
 
   let { calls } = doc;
+  const standIns: Record<Id, number> = {};
   const workouts = doc.workouts.map((workout): Workout => {
     if (!changes(workout)) return workout;
-    const next = withContent(workout, profile, contentFor(kept, profile, workout.date, today));
+    const content = contentFor(kept, profile, workout.date, today);
+    if (content.standsFor !== undefined) standIns[workout.id] = content.standsFor;
+    const next = withContent(workout, profile, content);
     if (next.items.length > 0) return next;
     calls = cancelCalls(calls, workout.id);
     return { ...workout, state: 'skipped', reason: 'pain' };
   });
-  return fillPlan({ ...base, workouts, calls }, ctx);
+  return fillPlan(withStandIns({ ...base, workouts, calls }, profile, standIns), ctx);
 }
 
 /** The moves of the own plan that this workout leaves out, with the reason, or null if it is not from the own plan. */
@@ -253,7 +287,12 @@ export function typeFor(profile: Profile, date: LocalDate): WorkoutType {
 
 /** Workouts that keep their type whatever changes in the profile: today's, and what was agreed to or trained. */
 const keepsType = (workout: Workout, today: LocalDate): boolean =>
-  workout.state === 'planned' ? workout.date === today : workout.state !== 'skipped';
+  workout.state === 'planned' ? workout.date === today : isOnItsDay(workout);
+
+/** False for one that was closed, and for one that has moved to another day, where its copy counts. */
+function isOnItsDay({ state }: Workout): boolean {
+  return state !== 'skipped' && state !== 'moved';
+}
 
 /** The type for a day beside the workouts that keep theirs. Next to a strength day of those it is yoga. */
 function typeBeside(profile: Profile, date: LocalDate, workouts: readonly Workout[], today: LocalDate): WorkoutType {
@@ -291,7 +330,8 @@ export function changeType(doc: UserDoc, { workoutId, type }: { workoutId: Id; t
   if (usable === workout.type) return doc;
   const items = pickMoves(profile, usable, doc.workouts);
   const changed = withContent(workout, profile, { type: usable, items });
-  return { ...doc, workouts: doc.workouts.map((item) => item === workout ? changed : item) };
+  const { [workoutId]: _, ...standIns } = doc.ownPlan?.standIns ?? {};   // now it is the person's choice
+  return withStandIns({ ...doc, workouts: doc.workouts.map((item) => item === workout ? changed : item) }, profile, standIns);
 }
 
 /** Opens a workout for training. Opening it again changes nothing. */
@@ -313,6 +353,7 @@ export function fillPlan(doc: UserDoc, ctx: Ctx): UserDoc {
   const today = localDate(ctx.now, profile.timeZone);
   const workouts: Workout[] = [];
   const calls: Call[] = [];
+  const standIns = { ...doc.ownPlan?.standIns };
 
   for (let ahead = 0; ahead < LIMITS.planDays; ahead++) {
     const date = addDays(today, ahead);
@@ -320,24 +361,25 @@ export function fillPlan(doc: UserDoc, ctx: Ctx): UserDoc {
     if (doc.workouts.some((workout) => workout.date === date && takesDay(workout, today))) continue;
     const startAt = toInstant(date, profile.workoutTime, profile.timeZone);
     if (startAt <= ctx.now || (doc.restUntil && startAt < doc.restUntil)) continue;
-    const content = contentFor(doc, profile, date, today);
+    const { standsFor, ...content } = contentFor(doc, profile, date, today);
     if (content.items.length === 0) continue;
     const workout: Workout = {
       id: ctx.newId(), date, startAt, state: 'planned', ...content,
       virtualPt: startsWithPt(profile, content.items), createdAt: ctx.now,
     };
     workouts.push(workout);
+    if (standsFor !== undefined) standIns[workout.id] = standsFor;
     if (doc.consents.calls?.granted) calls.push(...callsFor(workout, profile, ctx, doc.restUntil));
   }
-  if (workouts.length === 0) return doc;
-  return { ...doc, workouts: [...doc.workouts, ...workouts], calls: [...doc.calls, ...calls] };
+  const next = workouts.length === 0 ? doc : { ...doc, workouts: [...doc.workouts, ...workouts], calls: [...doc.calls, ...calls] };
+  return withStandIns(next, profile, standIns);
 }
 
 /**
  * Fits the workouts from today on to a changed profile, then fills the plan. `doc` holds the new profile and
- * `before` is the old one. New rest days or another main goal also give `planned` workouts from tomorrow on their type again. Rest days
- * and times are only applied where they differ from `before`, so a pain report does not undo a day or time the user
- * chose. It is null when there was no profile before.
+ * `before` is the old one. New rest days or another main goal also give `planned` workouts from tomorrow on their type
+ * again. Rest days and times are only applied where they differ from `before`, so a pain report does not undo a day or
+ * time the user chose. It is null when there was no profile before.
  */
 export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): UserDoc {
   const { profile } = doc;
@@ -357,15 +399,24 @@ export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): Use
     return { ...workout, state: 'skipped', reason };
   };
 
+  const isLeft = ({ state, date }: Workout) => (state === 'planned' || state === 'confirmed') && date >= today;
+  const isOnNewRestDay = (workout: Workout) => isLeft(workout) && newRestDays.includes(weekday(workout.date));
+  // What a new rest day closes is no neighbour to go by.
+  const kept: UserDoc = { ...doc, workouts: doc.workouts.filter((workout) => !isOnNewRestDay(workout)) };
+  const standIns: Record<Id, number> = {};
+
   const workouts = doc.workouts.map((workout): Workout => {
-    if ((workout.state !== 'planned' && workout.state !== 'confirmed') || workout.date < today) return workout;
-    if (newRestDays.includes(weekday(workout.date))) return close(workout, 'no_slot');
-    // Other rest days, and the order of another goal, make other neighbours. What the person agreed to, and today's workout, stay as they are.
-    const isOpen = (hasNewWeek || hasNewGoal) && workout.state === 'planned' && workout.date > today;
-    const keepsTurn = workout.state === 'planned' && workout.ownDay !== undefined && !!doc.ownPlan;
-    // Only other rest days move the days of the own plan. A goal does not.
+    if (!isLeft(workout)) return workout;
+    if (isOnNewRestDay(workout)) return close(workout, 'no_slot');
+    // Other rest days, and the order of another goal, make other neighbours. What the person agreed to, and today's
+    // workout, stay as they are.
+    const isOpen = (hasNewWeek || (hasNewGoal && !doc.ownPlan)) && workout.state === 'planned' && workout.date > today;
+    const turn = workout.ownDay ?? doc.ownPlan?.standIns?.[workout.id];
+    const keepsTurn = workout.state === 'planned' && turn !== undefined && !!doc.ownPlan;
+    // Only other rest days move the days of the own plan. A goal is for Maaya's plan, and undoes no choice here.
     const content = isOpen || keepsTurn
-      ? contentFor(doc, profile, workout.date, today, isOpen && hasNewWeek ? undefined : workout.ownDay) : agreedContent(doc, profile, workout);
+      ? contentFor(kept, profile, workout.date, today, isOpen && hasNewWeek ? undefined : turn) : agreedContent(doc, profile, workout);
+    if (content.standsFor !== undefined) standIns[workout.id] = content.standsFor;
     if (content.items.length === 0) return close(workout, 'pain');   // only injuries can block every move
 
     let { startAt } = workout;
@@ -378,5 +429,5 @@ export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): Use
     if (newCallTimes && doc.consents.calls?.granted) calls = retimeCalls(calls, next, profile, ctx, doc.restUntil);
     return next;
   });
-  return fillPlan({ ...doc, workouts, calls }, ctx);
+  return fillPlan(withStandIns({ ...doc, workouts, calls }, profile, standIns), ctx);
 }

@@ -98,7 +98,8 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
   let before!: HomeView;
   await test.step("3. As Asha: the coach calls, and the workout moves to later today", async () => {
     await button(page, "Switch person").click();
-    await page.getByRole("button", { name: /^Asha/ }).click();
+    // Asha is there at two moments. This one trained yesterday, so the streak can grow.
+    await page.getByRole("button", { name: /^Asha, just started/ }).click();
     await expect(page.getByText("Hi Asha")).toBeVisible();
     before = await homeOf(page);
     // Late in the evening the sample person's workout is already tomorrow's.

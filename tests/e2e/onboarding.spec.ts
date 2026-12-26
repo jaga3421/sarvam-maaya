@@ -78,7 +78,8 @@ test("without weights there is no resistance day, and refusing calls leads home"
 
 test("Back, reload and a failed save lose nothing", async ({ page }) => {
   let saves = 0;
-  await page.route("**/api/v1/profile", async (route) => (++saves === 1 ? route.abort() : route.continue()));
+  // The step about the body reads the same address.
+  await page.route("**/api/v1/profile", async (route) => (route.request().method() === "PUT" && ++saves === 1 ? route.abort() : route.continue()));
   await answer(page);
   await expect(page.getByText("We could not connect.")).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();
@@ -240,6 +241,13 @@ test("every step fits, also at twice the text size, and targets are large", asyn
         .map((element) => `${element.tagName} "${(element.textContent ?? "").slice(0, 30)}"`));
       expect(wide, `over the edge, ${size} at ${width}`).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${size} at ${width}`).toBe(true);
+      const tight = await page.evaluate(() => [...document.querySelectorAll("main form > :last-child > button")].filter((button) => {
+        const words = document.createRange();
+        words.selectNodeContents(button);
+        const [text, box] = [words.getBoundingClientRect(), button.getBoundingClientRect()];
+        return text.left < box.left + 8 || text.right > box.right - 8;
+      }).map((button) => button.textContent));
+      expect(tight, `words at the edge of their button, ${size} at ${width}`).toEqual([]);
     }
     await page.setViewportSize(window);
     await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
