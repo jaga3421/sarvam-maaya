@@ -363,6 +363,7 @@ for (const size of SMALL) test(`every sheet of settings and home fits with text 
   await page.getByRole("switch", { name: "The coach may call me" }).click();
   await measure(page, "calls");
   await button(page, "Delete my data").click();
+  await shot(page, "large-delete");
   await sheet(page).getByRole("button", { name: "Delete everything" }).click();
   await measure(page, "delete-all");
 

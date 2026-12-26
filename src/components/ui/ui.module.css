@@ -44,7 +44,7 @@
 
 .stepper { display: grid; grid-template-columns: clamp(48px, 3.5rem, 56px) minmax(4rem, 7rem) clamp(48px, 3.5rem, 56px); gap: 0.5rem; }
 .stepper .input { padding-inline: 0.25rem; text-align: center; font-variant-numeric: tabular-nums; }
-.stepper button, .close { display: grid; place-items: center; min-width: 48px; min-height: 48px; border: 0; border-radius: 18px; background: var(--tint); color: var(--ink); cursor: pointer; }
+.stepper button, .close { display: grid; flex: none; place-items: center; min-width: 48px; min-height: 48px; padding: 0; border: 0; border-radius: 18px; background: var(--tint); color: var(--ink); cursor: pointer; }
 .stepper button:disabled, .close:disabled { opacity: 0.4; cursor: default; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
