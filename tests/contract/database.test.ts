@@ -158,6 +158,48 @@ describe.skipIf(!socket)("database", () => {
     expect(await store.read(actorOf(doc.userId))).toStrictEqual({ ...doc, version: 2 });
   });
 
+  it("saves a change of every field of a workout, a mistake, a call and a phone", async () => {
+    const doc = await saved(everyField());
+    const [workout, mistake, call, device] = [doc.workouts[0]!, doc.mistakes[0]!, doc.calls[0]!, doc.devices[0]!];
+    const later = "2026-12-27T02:00:00.002Z";
+    const [id, other] = [randomUUID(), { ...workout, id: randomUUID() }];
+    const changed = {
+      workouts: {
+        id: workout.id, date: "2026-12-27", startAt: later, state: "skipped", type: "yoga", items: [], virtualPt: false, movedFrom: id,
+        reason: "pain", log: { ...workout.log!, felt: "hard" }, createdAt: later, doneAt: later,
+      } satisfies Required<Workout>,
+      mistakes: {
+        id: mistake.id, exerciseId: "curl", fault: "curl.half_rep", state: "fixed", firstSeenAt: later, lastSeenAt: later, timesRaised: 4,
+        baselineRate: 1, latestRate: 0, openedInWorkoutId: id, latestWorkoutId: id,
+      } satisfies Required<Mistake>,
+      calls: {
+        id: call.id, workoutId: other.id, kind: "post_workout", dueAt: later, state: "failed", attempt: 2, origin: "later", engine: "voice_agent",
+        ringingAt: later, answeredAt: later, connectedAt: later, endedAt: later, endedBy: "timeout", endReason: "other", tokenHash: id,
+        tokenExpiresAt: later, interactionId: "other", replacedBy: call.id, mistakeId: id, outcome: { source: "hook" }, events: [],
+      } satisfies Required<Call>,
+      devices: {
+        id, endpoint: device.endpoint, keys: { p256dh: "b", auth: "c" }, platform: "ios", createdAt: later, lastOkAt: later, failures: 3, lastStatus: 500,
+      } satisfies Required<Device>,
+    };
+    // The type gains this field with the language model part.
+    Object.assign(changed.calls, { coachLine: { madeFrom: "n", own: "b", english: "c" } });
+    /** All that a save of an existing item leaves as it is. */
+    const FIXED = { workouts: ["id"], mistakes: ["id"], calls: ["id"], devices: ["endpoint"] };
+    const before = { workouts: workout, mistakes: mistake, calls: call, devices: device };
+    for (const kind of ["workouts", "mistakes", "calls", "devices"] as const) {
+      const [old, now] = [before[kind], changed[kind]] as unknown as Record<string, unknown>[];
+      const same = Object.keys(now!).filter((key) => JSON.stringify(now![key]) === JSON.stringify(old![key]));
+      expect([same, Object.keys(old!).filter((key) => !(key in now!))], kind).toEqual([FIXED[kind], []]);
+    }
+    await commit(doc.userId, 1, {
+      workouts: [other, changed.workouts], mistakes: [changed.mistakes], calls: [changed.calls], devices: [changed.devices],
+    });
+    expect(await store.read(actorOf(doc.userId))).toStrictEqual({
+      ...doc, version: 2, workouts: [changed.workouts, other], mistakes: [changed.mistakes],
+      calls: [changed.calls, ...doc.calls.slice(1)], devices: [changed.devices],
+    });
+  });
+
   it("keeps things in the order they were added, whatever their times are", async () => {
     const doc = fullDoc();
     const [workout] = doc.workouts;
@@ -214,6 +256,22 @@ describe.skipIf(!socket)("database", () => {
     await commit(b.userId, 1, { devices: [phone] });
     expect((await store.read(actorOf(a.userId)))?.devices).toEqual([]);
     expect((await store.read(actorOf(b.userId)))?.devices).toContainEqual(phone);
+    // A save of what `a` had read before does not bring it back.
+    expect(await commit(a.userId, 1, { devices: [{ ...a.devices[0]!, failures: 1 }] })).toBe(0);
+    expect(await commit(a.userId, 2, { consents: {} })).toBe(3);
+  });
+
+  it("two people who save the same phones at once both get through", async () => {
+    const [a, b] = [await saved(), await saved()];
+    const phones = [0, 1, 2, 3].map(() => `https://push.test/${randomUUID()}`);
+    const devices = (order: string[]) => order.map((endpoint) => ({ ...a.devices[0]!, id: randomUUID(), endpoint }));
+    const save = (userId: Id, order: string[]) => server(
+      `do $$ begin for i in 1..60 loop perform public.commit_user_doc(${text(userId)},
+         (select version from public.profiles where user_id = ${text(userId)}), ${json({ devices: devices(order) })}); commit; end loop; end $$`);
+    await Promise.all([save(a.userId, phones), save(b.userId, phones.toReversed()), save(a.userId, phones.toReversed()), save(b.userId, phones)]);
+    const [one, two] = [await store.read(actorOf(a.userId)), await store.read(actorOf(b.userId))];
+    const held = [...one!.devices, ...two!.devices].map(({ endpoint }) => endpoint).filter((endpoint) => phones.includes(endpoint));
+    expect(held.toSorted()).toEqual(phones.toSorted());
   });
 
   it("lets a signed-in person read their own rows only", async () => {
@@ -225,6 +283,12 @@ describe.skipIf(!socket)("database", () => {
       const count = `select count(*) filter (where user_id = ${text(a.userId)}) || '/' || count(*) filter (where user_id = ${text(b.userId)}) from public.${table}`;
       expect(await as("authenticated", count, b.userId), table).toMatch(/^0\/[1-9]/);
     }
+  });
+
+  it("has row security on every table, and gives none of them to visitors", async () => {
+    expect(await run("select string_agg(relname, ',') from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity")).toBe("");
+    expect(await run(`select string_agg(distinct grantee || ' ' || privilege_type, ',') from information_schema.role_table_grants
+      where table_schema = 'public' and grantee in ('PUBLIC', 'anon', 'authenticated')`)).toBe("authenticated SELECT");
   });
 
   it("lets nobody write, or see minutes, with the public key", async () => {
@@ -283,6 +347,14 @@ describe.skipIf(!socket)("database", () => {
        from public.due_users(${text(now)}, '60 seconds', '6 minutes', ${limit})) u`);
     expect((await users(50)).split(",")).toEqual([stuck, rang, due]);
     expect(await users(1)).toBe(stuck);
+
+    // A call that the app no longer sees must not stand in the way. One that is just young enough comes first.
+    const old = await person({ dueAt: "2026-12-12T01:59:59.999Z" });
+    expect(await users(1)).toBe(stuck);
+    const oldest = await person({ dueAt: "2026-12-12T02:00:00.000Z" });
+    expect(await users(1)).toBe(oldest);
+    const seen = async (userId: Id) => (JSON.parse(await server(`select public.load_user_doc(${text(userId)}, ${text(now)})`)) as UserDoc).calls.length;
+    expect([await seen(old), await seen(oldest)]).toEqual([0, 1]);
   });
 
   it("deleting a person removes all their rows and leaves only nameless minutes", async () => {
