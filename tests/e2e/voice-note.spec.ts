@@ -150,7 +150,8 @@ test("Confirm looks different for the moment in which it ignores a tap", async (
   await answerWith(page, { entries: [reps("push_up", [10])] });
   const confirm = button(page, "Confirm and save");
   const looks = () => confirm.evaluate((one) => [one.getAttribute("aria-disabled"), getComputedStyle(one).opacity]);
-  expect(await looks()).toEqual([null, "1"]);
+  // It also ignores taps for a moment after the page has opened.
+  await expect.poll(looks).toEqual([null, "1"]);
   // Looks at every change, because it lasts for 0.6 seconds only.
   await confirm.evaluate((one) => {
     const seen: string[] = [];
