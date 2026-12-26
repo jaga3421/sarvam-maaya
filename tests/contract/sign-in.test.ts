@@ -28,6 +28,8 @@ class Browser {
   readonly jar = new Map<string, Cookie>();
   getAll = () => [...this.jar.values()].map(({ name, value }) => ({ name, value }));
   get = (name: string) => this.jar.get(name);
+  has = (name: string) => this.jar.has(name);
+  delete = (name: string) => void this.jar.delete(name);
   set = (name: string, value: string, options: Cookie["options"] = {}) => void (options.maxAge === 0 ? this.jar.delete(name) : this.jar.set(name, { name, value, options }));
   header = () => this.getAll().map(({ name, value }) => `${name}=${value}`).join("; ");
   session = () => [...this.jar.values()].filter(({ name }) => /^maaya_auth(\.\d)?$/.test(name));
@@ -241,11 +243,13 @@ describe.skipIf(!url || !kv)("the sign-in with Supabase", () => {
 
   it("leaving ends the session, also at Supabase, and works twice and with a broken cookie", async () => {
     const browser = await trySample();
+    browser.set("maaya_session", seal({ uid: "from-before" }));
     const copy = new Browser();
     for (const { name, value } of browser.getAll()) copy.set(name, value);
     const go = (one: Browser) => as(one, () => leave(new Request(`${ORIGIN}/api/v1/session`, { method: "DELETE", headers: { origin: ORIGIN } }), none));
-    expect((await go(browser)).status).toBe(204);
-    expect(browser.session()).toEqual([]);
+    const left = await go(browser);
+    expect([left.status, left.headers.get("set-cookie")]).toEqual([204, null]);
+    expect(browser.getAll().map(({ name }) => name)).toEqual(["maaya_invite"]);
     expect((await go(browser)).status).toBe(204);
     expect((await as(copy, async () => copy.client().auth.refreshSession())).error).not.toBeNull();
     const broken = newBrowser();

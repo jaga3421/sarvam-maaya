@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { HomeView } from "@/contracts/calls";
 import { VOICE } from "../../playwright.config";
-import { expectReachable, largeText, SMALL } from "./layout";
+import { SMALL } from "./layout";
 import { type BrowserContext, expect, type Page, SUPABASE, test } from "./test";
 
 // The sign-in with Supabase, as people do it: `pnpm test:db pnpm test:e2e signin.spec`.
@@ -108,10 +108,18 @@ test("two people in two browsers see only their own page", async ({ page, browse
 
 test("fits small screens and large text", async ({ page }) => {
   await page.goto("/login");
+  // Not `expectReachable`: the letters and the rings of the picture lie on each other on purpose.
+  const check = async (where: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), where).toBe(true);
+    for (const one of [...(await page.getByRole("listitem").getByRole("button").all()), google(page)]) {
+      await one.scrollIntoViewIfNeeded();
+      await expect(one, where).toBeInViewport({ ratio: 1 });
+    }
+  };
   for (const size of SMALL) {
     await page.setViewportSize(size);
-    await expectReachable(page, `sign-in at ${size.width}`);
+    await check(`sign-in at ${size.width} x ${size.height}`);
   }
-  await largeText(page);
-  await expectReachable(page, "large text");
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "large text").toBe(true);
 });

@@ -22,10 +22,15 @@ export async function finishSignIn(auth: AuthConfig, code: string, flowId: strin
 export async function endSession(auth: AuthConfig): Promise<void> {
   const store = await cookies();
   await connectVisitor(auth, store, isSecure()).auth.signOut({ scope: "local" }).catch(() => {});
-  dropSession(store, isSecure());
+  await forgetSession();
 }
 
-export const forgetSession = async (): Promise<void> => dropSession(await cookies(), isSecure());
+/** Also takes away our own cookie from a time with another store. */
+export async function forgetSession(): Promise<void> {
+  const store = await cookies();
+  dropSession(store, isSecure());
+  if (store.has("maaya_session")) store.delete("maaya_session");
+}
 export const protectSession = async (): Promise<void> => hideSession(await cookies(), isSecure());
 
 /** The public address of the project, for the pages that may talk to it. Null too while a setting is missing: the page tells. */

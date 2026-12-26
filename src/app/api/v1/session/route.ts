@@ -49,7 +49,11 @@ export const POST = route({ name, signedIn: false, body: SessionRequest }, async
 /** Needs no session, so that leaving twice, or with an old cookie, works too. */
 export const DELETE = route({ name, signedIn: false }, async ({ request }) => {
   const { supabase } = getConfig();
-  if (supabase) await endSession(supabase);
+  if (supabase) {
+    // No header by hand here: next to cookies that Next.js sets, it would lose its end and stay.
+    await endSession(supabase);
+    return empty();
+  }
   const response = empty();
   response.headers.append("Set-Cookie", setCookie(request, "maaya_session", null));
   return response;

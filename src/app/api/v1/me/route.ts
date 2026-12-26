@@ -12,7 +12,10 @@ const messages = { CALL_BUSY: "You are in a call. End it first." };
 export const DELETE = route({ name: "/api/v1/me", signedIn: true, body: DeleteRequest, messages }, async ({ request, actor }) => {
   await deleteMe(getDeps(), actor);
   // Not endSession: there is no account any more that could be signed out.
-  if (getConfig().supabase) await forgetSession();
+  if (getConfig().supabase) {
+    await forgetSession();
+    return empty();
+  }
   const response = empty();
   response.headers.append("Set-Cookie", setCookie(request, "maaya_session", null));
   return response;
