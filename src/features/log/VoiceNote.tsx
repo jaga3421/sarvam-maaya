@@ -11,6 +11,8 @@ import { unlockSound } from "@/live/sound";
 import styles from "./log.module.css";
 
 type Step = "ready" | "asking" | "recording" | "writing";
+/** The words of the person are on their way: they still speak, or it is being written down. */
+export type Listening = "recording" | "writing" | null;
 /** Why there is no button any more. */
 type Off = "refused" | "noRecorder";
 
@@ -21,6 +23,7 @@ const OFF: Record<Off, string> = {
 const TROUBLE = {
   empty: "I did not catch that. Try again, or type it.",
   failed: "Voice logging is not available right now. Type your numbers.",
+  unused: "We did not use your last recording. Say it again, or type it.",
 };
 
 interface Props<T> {
@@ -29,18 +32,21 @@ interface Props<T> {
   send: (recording: Blob, signal: AbortSignal) => Promise<T>;
   /** True when nothing was heard, so that this part can say so. */
   onHeard: (reply: T) => { isEmpty: boolean };
-  /** While a recording is being written down. */
-  onWriting?: (isWriting: boolean) => void;
+  onListening?: (listening: Listening) => void;
+  /** An earlier recording was dropped before this part was shown again. */
+  wasUnused?: boolean;
+  /** True when a recording was dropped, false when a new one starts. */
+  onUnused?: (isUnused: boolean) => void;
 }
 
 /**
  * Records one spoken note and sends it. The microphone opens only on the tap. It closes on Stop, after 30 seconds, and
  * when the page or this part goes away.
  */
-export function VoiceNote<T>({ isBlocked, send, onHeard, onWriting }: Props<T>) {
+export function VoiceNote<T>({ isBlocked, send, onHeard, onListening, wasUnused = false, onUnused }: Props<T>) {
   const [step, setStep] = useState<Step>("ready");
   const [off, setOff] = useState<Off | null>(null);
-  const [trouble, setTrouble] = useState<keyof typeof TROUBLE | null>(null);
+  const [trouble, setTrouble] = useState<keyof typeof TROUBLE | null>(wasUnused ? "unused" : null);
   const [seconds, setSeconds] = useState(0);
   const isSettled = useSettled(step);
   const bar = useRef<HTMLDivElement>(null);
@@ -50,12 +56,13 @@ export function VoiceNote<T>({ isBlocked, send, onHeard, onWriting }: Props<T>) 
 
   const heard = useRef(onHeard);
   useEffect(() => void (heard.current = onHeard), [onHeard]);
-  const tellWriting = useEffectEvent((isWriting: boolean) => onWriting?.(isWriting));
+  const tellListening = useEffectEvent((listening: Listening) => onListening?.(listening));
   useEffect(() => {
-    if (step !== "writing") return;
-    tellWriting(true);
-    return () => tellWriting(false);
+    if (step !== "recording" && step !== "writing") return;
+    tellListening(step);
+    return () => tellListening(null);
   }, [step]);
+  const tellUnused = useEffectEvent(() => onUnused?.(true));
 
   useEffect(() => {
     if (isBlocked) recording.current?.drop.abort();
@@ -69,6 +76,7 @@ export function VoiceNote<T>({ isBlocked, send, onHeard, onWriting }: Props<T>) 
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("pagehide", drop);
       drop();
+      if (sending.current) tellUnused();
       sending.current?.abort();
     };
   }, []);
@@ -101,7 +109,10 @@ export function VoiceNote<T>({ isBlocked, send, onHeard, onWriting }: Props<T>) 
       setSeconds(0);
       setStep("recording");
       const blob = await recordNote(stream, format, mine.stop.signal, (level) => bar.current?.style.setProperty("--level", level.toFixed(2)));
-      return signal.aborted ? null : blob;
+      if (!signal.aborted) return blob;
+      setTrouble("unused");
+      onUnused?.(true);
+      return null;
     } catch (error) {
       if (!signal.aborted) {
         if (error instanceof Error && error.message === "recorder") setTrouble("failed");
@@ -116,8 +127,9 @@ export function VoiceNote<T>({ isBlocked, send, onHeard, onWriting }: Props<T>) 
   };
 
   const start = async () => {
-    if (recording.current || step !== "ready") return;
+    if (recording.current || step !== "ready" || isBlocked) return;
     setTrouble(null);
+    onUnused?.(false);
     const blob = await record();
     if (!blob) return setStep("ready");
     if (blob.size === 0) {
@@ -134,6 +146,7 @@ export function VoiceNote<T>({ isBlocked, send, onHeard, onWriting }: Props<T>) 
       if (signal.aborted) return;
       setTrouble("failed");
     }
+    sending.current = null;
     setStep("ready");
   };
 

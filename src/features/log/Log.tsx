@@ -26,9 +26,15 @@ import styles from "./log.module.css";
 import { MoveFields } from "./MoveFields";
 import { FEELINGS, hearSets, isSameLog, type MoveRow, readRows, rowsOf, type Wrong } from "./rows";
 import { UnknownMove } from "./UnknownMove";
-import { VoiceNote } from "./VoiceNote";
+import { type Listening, VoiceNote } from "./VoiceNote";
 
 const MOST_NOTE = 500;
+/** Said when Confirm was tapped before the words of the person were in the log. */
+const EARLY = {
+  recording: "We are still listening. Tap Stop first, then check your numbers.",
+  writing: "One moment. We are still writing down what you said.",
+  over: "Check your numbers, then confirm.",
+};
 
 /** `isOther`: the server had a log already, and it is not the one on the screen. */
 export interface Logged { rows: MoveRow[]; saved: LogSaved; isOther: boolean }
@@ -70,9 +76,10 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   const [saved, setSaved] = useState<LogSaved | null>(null);
   /** Counts up when the person must be led to what stopped the log. */
   const [stops, setStops] = useState(0);
-  /** A voice note that was written down while the log was being saved. */
-  const late = useRef<LogDraft | null>(null);
-  const [isWriting, setWriting] = useState(false);
+  const [listening, setListening] = useState<Listening>(null);
+  const [isEarly, setEarly] = useState(false);
+  const isHeardSettled = useSettled(listening ?? "none");
+  const [isUnused, setUnused] = useState(false);
   const [voice, setVoice] = useState<{ heard: string; isUnreadable: boolean } | null>(null);
   const [unknown, setUnknown] = useState<DraftEntry[]>([]);
   const [isUnknownAsked, setUnknownAsked] = useState(false);
@@ -94,11 +101,9 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     onSaved({ rows, saved: kept, isOther: !isSameLog(typed, kept.log) });
   });
   const isAway = asking !== null || pain !== null;
-  // A voice note that is still being written down can tell of something urgent, so it is waited for.
-  const canGo = !isAway && !isWriting;
   useEffect(() => {
-    if (saved && canGo) goOn(saved);
-  }, [saved, canGo]);
+    if (saved && !isAway) goOn(saved);
+  }, [saved, isAway]);
 
   const fill = ({ entries, felt: heardFelt, note: heardNote, heard, problem: trouble }: LogDraft) => {
     if (trouble === "empty") return;
@@ -113,16 +118,8 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   };
   const hear = (draft: LogDraft) => {
     if (draft.painGuess && !asking) setAsking({ guess: draft.painGuess.area, saves: false, isGuess: true });
-    // Not while the log is being saved, or the page would show numbers that were not sent.
-    if (isBusy || saved) late.current = draft;
-    else fill(draft);
+    fill(draft);
     return { isEmpty: draft.problem === "empty" };
-  };
-  /** The form can be changed again. */
-  const release = () => {
-    setBusy(false);
-    if (late.current) fill(late.current);
-    late.current = null;
   };
 
   const canSkip = workout.state === "planned" || workout.state === "confirmed";
@@ -163,7 +160,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     } catch (error) {
       setProblem(problemOf(error));
       if (error instanceof ApiError && error.code === "WORKOUT_CLOSED") clearProgress(workout.id);
-      release();
+      setBusy(false);
     }
   };
 
@@ -172,12 +169,19 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     if (isBusy || saved) return;
     unlockSound();   // so that the second call can be heard
     const read = readRows(rows);
-    setWrong(read.wrong);
-    setUnknownAsked(unknown.length > 0);
-    setEmpty(read.wrong.length === 0 && read.entries.length === 0);
     const hint = answered.current === note ? null : painWords(note);
+    // What was said has to be seen before it is saved. A second tap must not save it just as it arrives.
+    if (listening !== null) setEarly(true);
+    else if (!isHeardSettled) return;
+    else {
+      setEarly(false);
+      setWrong(read.wrong);
+      setUnknownAsked(unknown.length > 0);
+      setEmpty(read.wrong.length === 0 && read.entries.length === 0);
+    }
     // Before anything else: whoever writes about their chest is asked even when a number is missing.
-    if (hint) return setAsking({ guess: hint.area, saves: true, isGuess: true });
+    if (hint) return setAsking({ guess: hint.area, saves: listening === null, isGuess: true });
+    if (listening !== null) return;
     if (read.wrong.length > 0 || unknown.length > 0) setStops((count) => count + 1);
     else if (read.entries.length > 0) void save();
   };
@@ -222,7 +226,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     } catch (error) {
       setProblem(problemOf(error));
     }
-    release();
+    setBusy(false);
   };
 
   if (pain) {
@@ -278,7 +282,12 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
           isBlocked={isAway || isBusy}
           send={(recording, signal) => api.parseNote(workout.id, recording, signal)}
           onHeard={hear}
-          onWriting={setWriting}
+          onListening={(now) => {
+            setListening(now);
+            if (now === "recording") setEarly(false);
+          }}
+          wasUnused={isUnused}
+          onUnused={setUnused}
         />
         <div role="status">
           {voice && <p className={styles.said}>You said: “{voice.heard}”</p>}
@@ -307,6 +316,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
           {(ids) => <textarea {...ids} className={styles.note} rows={3} maxLength={MOST_NOTE} value={note} onChange={(event) => setNote(event.target.value)} />}
         </FieldFrame>
         <div role="alert">{isEmpty && <p className={styles.empty}>Enter at least one set to save your workout.</p>}</div>
+        <div role="status">{isEarly && <p>{EARLY[listening ?? "over"]}</p>}</div>
         {problem && <ErrorNote error={problem} />}
         <Button type="submit" busy={isBusy || saved !== null} busyText="Saving…">Confirm and save</Button>
         <div className={styles.more}>

@@ -181,19 +181,95 @@ for (const urgent of [false, true]) {
   });
 }
 
-test("urgent words that come while the log is being saved are still asked about", async ({ page }) => {
+test("Confirm waits for what was said, and saves only what was seen", async ({ page }) => {
   await openLog(page);
-  const go = await answerWith(page, { painGuess: { area: null, urgent: true } }, { waits: true });
-  await record(page);
-  await box(page, PUSH_1).fill("7");
-  const logged = page.waitForResponse("**/log");
+  const sent: string[] = [];
+  page.on("request", (request) => void (request.url().endsWith("/log") && sent.push(request.postData() ?? "")));
+  const go = await answerWith(page, { entries: [reps("push_up", [12, 9])], painGuess: { area: null, urgent: true } }, { waits: true });
+  await box(page, "Squat, set 1, reps").fill("7");
+  await button(page, "Say what you did").click();
+  await expect(page.getByRole("timer")).toBeVisible();
   await button(page, "Confirm and save").click();
-  await logged;
+  await expect(page.getByText("We are still listening. Tap Stop first, then check your numbers.")).toBeVisible();
+  expect(await microphones(page)).toEqual({ opened: 1, on: 1 });
+  await button(page, "Stop").click();
+  await expect(page.getByText("One moment. We are still writing down what you said.")).toBeVisible();
+  await button(page, "Confirm and save").click();
+  await shot(page, "early");
   go();
   await expect(page.getByRole("dialog", { name: "Did something hurt?" })).toBeVisible();
   await button(page, "No, nothing hurts").click();
+  await expect(page.getByText("Check your numbers, then confirm.")).toBeVisible();
+  await expect(box(page, PUSH_2)).toHaveValue("9");
+  expect(sent).toEqual([]);
+  await page.waitForTimeout(700);
+  await button(page, "Confirm and save").click();
+  await expect(page.getByRole("heading", { name: "Saved." })).toBeVisible();
+  expect((JSON.parse(sent[0]!) as LogRequest).entries.map(({ exerciseId }) => exerciseId)).toEqual(["push_up", "squat"]);
+});
+
+test("a tap in the moment the numbers arrive does not save them unseen", async ({ page }) => {
+  await openLog(page);
+  let logs = 0;
+  page.on("request", (request) => void (request.url().endsWith("/log") && logs++));
+  await answerWith(page, { entries: [reps("push_up", [12])] });
+  await page.evaluate(() => {
+    // Taps as soon as the first number is in the page.
+    new MutationObserver((_, watcher) => {
+      if (!document.body.innerText.includes("You said:")) return;
+      watcher.disconnect();
+      document.querySelector<HTMLButtonElement>("[type=submit]")!.click();
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await record(page);
+  await expect(box(page, PUSH_1)).toHaveValue("12");
+  await page.waitForTimeout(700);
+  expect(logs).toBe(0);
+  await button(page, "Confirm and save").click();
   await expect(page.getByRole("heading", { name: "Saved." })).toBeVisible();
 });
+
+test("after a note that failed, Confirm works again", async ({ page }) => {
+  await openLog(page);
+  await box(page, PUSH_1).fill("7");
+  let fail = () => {};
+  const gate = new Promise<void>((resolve) => (fail = resolve));
+  await page.route("**/logs/parse?*", async (route) => {
+    await gate;
+    await route.abort();
+  });
+  await record(page);
+  await button(page, "Confirm and save").click();
+  await expect(page.getByText("One moment.")).toBeVisible();
+  fail();
+  await expect(page.getByText("Voice logging is not available right now. Type your numbers.")).toBeVisible();
+  await page.waitForTimeout(700);
+  await button(page, "Confirm and save").click();
+  await expect(page.getByRole("heading", { name: "Saved." })).toBeVisible();
+});
+
+for (const when of ["speaking", "writing"]) {
+  test(`pain reported while ${when} drops the note, and the log says so`, async ({ page }) => {
+    await openLog(page);
+    await answerWith(page, { entries: [reps("push_up", [12])] }, { waits: true });
+    await button(page, "Say what you did").click();
+    await expect(page.getByRole("timer")).toBeVisible();
+    if (when === "writing") await button(page, "Stop").click();
+    await button(page, "Something hurts").click();
+    const sheet = page.getByRole("dialog", { name: "Something hurts" });
+    await sheet.getByLabel("Knee", { exact: true }).click();
+    await sheet.getByLabel("No", { exact: true }).click();
+    await sheet.getByRole("button", { name: "Continue" }).click();
+    await button(page, "Okay").click();
+    const unused = page.getByText("We did not use your last recording. Say it again, or type it.");
+    await expect(unused).toBeVisible();
+    await expect(box(page, PUSH_1)).toHaveValue("");
+    await shot(page, `unused-${when}`);
+    await button(page, "Say what you did").click();
+    await expect(page.getByRole("timer")).toBeVisible();
+    await expect(unused).toHaveCount(0);
+  });
+}
 
 test("the microphone goes off after 30 seconds, and the note is sent", async ({ page }) => {
   await openLog(page);
