@@ -28,6 +28,9 @@ const sound = new Blob(["x"]);
 const api = apiFor("me");
 const CALLS: { [Name in Exclude<keyof Api, "owner">]: () => unknown } = {
   endSession: () => api.endSession(),
+  replaceSession: () => api.replaceSession({ accessToken: "a", refreshToken: "r" }),
+  getGuestToken: () => api.getGuestToken(),
+  keepGuest: () => api.keepGuest(),
   deleteMe: () => api.deleteMe(),
   getHome: () => api.getHome(),
   getLive: () => api.getLive(),

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useContext, useRef } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
@@ -7,6 +7,7 @@ import { localDate } from "@/domain/time";
 import type { LocalDate } from "@/domain/types";
 import { FromPhoto } from "../documents/FromPhoto";
 import { sayDate } from "../home/words";
+import { HasAccount } from "../useApi";
 import { type BodyField, fillIn, noteOf, takeFromPhoto, typeIn } from "./body";
 import type { Draft, Problems } from "./draft";
 import styles from "./onboarding.module.css";
@@ -26,6 +27,7 @@ const FIELDS = [
 /** Typed, or read from a photo. The same form is in the setup and in Settings. */
 export function YourBody({ draft, problems, change }: Props) {
   const form = useRef<HTMLDivElement>(null);
+  const hasAccount = useContext(HasAccount);
   const today = () => localDate(new Date().toISOString(), draft.timeZone);
   const type = (field: BodyField, value: Draft[BodyField]) => change(typeIn(draft, field, value));
   const markOf = (field: BodyField) => {
@@ -49,7 +51,7 @@ export function YourBody({ draft, problems, change }: Props) {
 
   return (
     <>
-      <Banner>This is a demo. Please use made-up numbers, not your real health details.</Banner>
+      {!hasAccount && <Banner>This is a demo. Please use made-up numbers, not your real health details.</Banner>}
       <div ref={form} tabIndex={-1} role="group" aria-label="Your numbers" className={styles.numbers}>
         {FIELDS.map(({ field, label, unit, min, max }) => (
           <div key={field}>

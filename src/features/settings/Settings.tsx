@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import type { HomeView } from "@/contracts/calls";
 import type { PlanDraft } from "@/contracts/documents";
 import type { ProfileView } from "@/contracts/profile";
+import type { AccountView } from "@/contracts/session";
 import { CALL_IDEAS_TEXT } from "@/domain/notices";
 import type { Id, Profile } from "@/domain/types";
 import { ApiError } from "../api";
@@ -30,6 +31,7 @@ import { Notifications } from "../push/Notifications";
 import { PhoneSteps } from "../push/PhoneSteps";
 import { isReadyHere, onPermission, permission } from "../push/subscription";
 import { resumeUnsent } from "../unsent";
+import { ChangePassword, KeepGuest } from "./Account";
 import { hasLostResistance, type Part, withCleared } from "./edit";
 import { DeleteEverything } from "./DeleteEverything";
 import { EditPart } from "./EditPart";
@@ -37,7 +39,7 @@ import styles from "./settings.module.css";
 import { sayBodySaved, sayPart, TITLES } from "./words";
 import { useApi } from "../useApi";
 
-type Place = "you" | "training" | "plan" | "injuries" | "calls" | "demo";
+type Place = "account" | "you" | "training" | "plan" | "injuries" | "calls" | "demo";
 interface Data { view: ProfileView; home: HomeView }
 
 const YOU: Part[] = ["name", "body", "food"];
@@ -47,7 +49,7 @@ const TRAINING: Part[] = ["experience", "equipment", "goals", "times"];
 const sayPlan = (home: HomeView): string =>
   `Your plan is updated. ${home.next ? `Next workout: ${home.next.type}, ${home.next.when}.` : aboutNothing(home)}`;
 
-export function Settings({ owner }: { owner: string }) {
+export function Settings({ owner, account }: { owner: string; /** Null when there are no accounts here. */ account: AccountView | null }) {
   const api = useApi();
   const [data, setData] = useState<Data | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -58,7 +60,7 @@ export function Settings({ owner }: { owner: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   /** Beside `busy`, because taking the consent back does not wait for anything else. */
   const [isStopping, setStopping] = useState(false);
-  const [asking, setAsking] = useState<"pain" | "calls" | "delete" | null>(null);
+  const [asking, setAsking] = useState<"pain" | "calls" | "delete" | "keep" | "password" | null>(null);
   const [pain, setPain] = useState<Pain | null>(null);
   const [page, setPage] = useState<PlanDraft | null>(null);
   const [hasReviewed, setReviewed] = useState(false);
@@ -162,7 +164,8 @@ export function Settings({ owner }: { owner: string }) {
     setStopping(false);
   };
   const isBusy = busy !== null || isStopping;
-  const switchPerson = () => act("demo", "demo", async () => {
+  /** Also what "Log out" does. */
+  const signOut = (place: Place) => act(place, place, async () => {
     await leave(api);
     clearSaved();
   });
@@ -204,6 +207,29 @@ export function Settings({ owner }: { owner: string }) {
         <Link href="/app/home">Home</Link>
       </div>
       <ReportNote />
+
+      {account && (
+        <Section title="Account">
+          {note("account")}
+          {account.isGuest ? (
+            <>
+              <p>You are a guest. After you sign out, nobody can open this plan again.</p>
+              {view.kind === "fresh" ? (
+                <>
+                  <p>Make an account to keep it and to use it on another phone.</p>
+                  <Button tone="plain" disabled={isBusy} onClick={() => setAsking("keep")}>Make an account</Button>
+                </>
+              ) : <p>{profile.displayName} is made up, so an account starts without these days. To make one, tap “Switch person” below, then “Log in or sign up instead”.</p>}
+            </>
+          ) : (
+            <>
+              {account.email && <p>You are logged in as <strong>{account.email}</strong>.</p>}
+              {account.email && <Button tone="plain" disabled={isBusy} onClick={() => setAsking("password")}>Change password</Button>}
+              <Button tone="plain" busy={busy === "account"} busyText="Logging out…" disabled={isBusy} onClick={() => void signOut("account")}>Log out</Button>
+            </>
+          )}
+        </Section>
+      )}
 
       <Section title="You">
         {rows(YOU)}
@@ -266,11 +292,11 @@ export function Settings({ owner }: { owner: string }) {
         <InstallNote />
       </Section>
 
-      <Section title="Demo">
+      {account?.isGuest !== false && <Section title="Demo">
         <p>Try Maaya as somebody else. You sign out here first.</p>
         {note("demo")}
-        <Button tone="plain" busy={busy === "demo"} busyText="Leaving…" disabled={isBusy} onClick={() => void switchPerson()}>Switch person</Button>
-      </Section>
+        <Button tone="plain" busy={busy === "demo"} busyText="Leaving…" disabled={isBusy} onClick={() => void signOut("demo")}>Switch person</Button>
+      </Section>}
 
       <Section title="About">
         <p>Powered by Sarvam AI.</p>
@@ -305,6 +331,20 @@ export function Settings({ owner }: { owner: string }) {
       <Sheet open={asking === "delete"} title="Delete everything?" onClose={() => setAsking(null)}>
         {asking === "delete" && <DeleteEverything owner={owner} onKeep={() => setAsking(null)} />}
       </Sheet>
+      {account && (
+        <>
+          <Sheet open={asking === "keep"} title="Make an account" onClose={() => setAsking(null)}>
+            {asking === "keep" && <KeepGuest account={account} name={profile.displayName} />}
+          </Sheet>
+          <Sheet open={asking === "password"} title="Change password" onClose={() => setAsking(null)}>
+            {asking === "password" && <ChangePassword account={account} onDone={() => {
+              setAsking(null);
+              setTrouble(null);
+              setNews({ place: "account", text: "Your password is changed. Every other device is logged out." });
+            }} />}
+          </Sheet>
+        </>
+      )}
       <CallsConsent
         open={asking === "calls"}
         onClose={() => setAsking(null)}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { FocusHeading } from "@/components/ui/FocusHeading";
@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { ApiError } from "../api";
 import { leave } from "../leave";
-import { useApi } from "../useApi";
+import { HasAccount, useApi } from "../useApi";
 import { checkStep, type Draft, emptyDraft, PLAN, type Problems } from "./draft";
 import { PlanView } from "./PlanView";
 import { STEP_VIEWS } from "./steps";
@@ -39,9 +39,10 @@ const Waiting = () => (
   </div>
 );
 
-/** The way back for someone who tapped the wrong card. */
+/** The way back for someone who tapped the wrong card, or logged in to the wrong account. */
 function OtherPerson() {
   const api = useApi();
+  const hasAccount = useContext(HasAccount);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
   const goBack = async () => {
@@ -58,7 +59,7 @@ function OtherPerson() {
   return (
     <div className={styles.other}>
       {error && <ErrorNote error={error} />}
-      <Button tone="quiet" busy={leaving} busyText="Leaving…" onClick={goBack}>Choose another person</Button>
+      <Button tone="quiet" busy={leaving} busyText="Leaving…" onClick={goBack}>{hasAccount ? "Log out" : "Choose another person"}</Button>
     </div>
   );
 }

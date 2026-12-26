@@ -36,3 +36,8 @@ export async function openPerson(
   }
   return { next: placeOf(doc), isNew: true };
 }
+
+/** Only who started fresh has something of their own to keep. A sample person's days are made up, and must never look real. */
+export async function mayKeep(deps: Deps, actor: Actor & { kind: "user" }): Promise<boolean> {
+  return (await deps.store.read(actor))?.kind === "fresh";
+}

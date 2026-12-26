@@ -5,6 +5,7 @@ import { GET as home } from "@/app/api/v1/home/route";
 import { GET as live } from "@/app/api/v1/live/route";
 import { POST as pain } from "@/app/api/v1/pain/route";
 import { GET as readProfile, PUT as saveProfile } from "@/app/api/v1/profile/route";
+import { POST as askToken, PUT as keep } from "@/app/api/v1/session/guest/route";
 import { DELETE as leave, POST as enter } from "@/app/api/v1/session/route";
 import { POST as decision } from "@/app/api/v1/workouts/[id]/decision/route";
 import { POST as log } from "@/app/api/v1/workouts/[id]/log/route";
@@ -362,5 +363,30 @@ describe("a day", () => {
     await call(log, cookie, { id, body: { ...LOG, note: "private words" } });
     expect(lines().at(-1)).toMatchObject({ route: "/api/v1/workouts/{id}/log", status: 200 });
     expect(JSON.stringify(lines())).not.toMatch(new RegExp(`private words|${id}|${cookie.slice(14)}`));
+  });
+});
+
+describe("without accounts", () => {
+  const tokens = { accessToken: "a.b.c", refreshToken: "r" };
+
+  it("nobody gets in with tokens, and the guest who is there stays", async () => {
+    expect(outcome(await call(enter, invited(), { body: tokens }))).toEqual([403, "FORBIDDEN"]);
+    const guest = await signIn();
+    expect(outcome(await call(enter, guest, { body: tokens }))).toEqual([403, "FORBIDDEN"]);
+    expect((await homeOf(guest)).displayName).toBe("Asha");
+    expect(JSON.stringify(lines())).not.toContain(tokens.accessToken);
+  });
+
+  it("a guest cannot turn into an account", async () => {
+    const guest = await signIn("fresh_start");
+    expect(outcome(await call(askToken, guest, { body: {} }))).toEqual([403, "FORBIDDEN"]);
+    expect(outcome(await call(keep, guest, { body: {}, method: "PUT" }))).toEqual([403, "FORBIDDEN"]);
+  });
+
+  it("only a made-up person is marked as demo data", async () => {
+    const fresh = await signIn("fresh_start");
+    expect((await call(saveProfile, fresh, { body: profileOf(), method: "PUT" })).status).toBe(200);
+    expect((await homeOf(fresh)).demo).toBe(false);
+    expect((await homeOf(await signIn())).demo).toBe(true);
   });
 });

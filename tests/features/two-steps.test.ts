@@ -108,7 +108,7 @@ async function changeBetween(work: () => unknown): Promise<void> {
 const allFor = (...steps: string[]) => steps.map((step) => ({ step, owner: asha }));
 
 it("\"It feels fine now\" reads and saves for the same person", async () => {
-  const find = mount(() => Settings({ owner: asha }));
+  const find = mount(() => Settings({ owner: asha, account: null }));
   await vi.waitFor(() => expect(sent).toHaveLength(2));
   await vi.waitFor(() => expect(find((props) => /feels fine/.test(String(props["aria-label"])))).toBeDefined());
   sent = [];

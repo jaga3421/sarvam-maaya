@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign, verify } from "node:crypto";
+import { generateKeyPairSync, randomUUID, sign, verify } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -12,28 +12,28 @@ const literal = (value: unknown) => (value === null ? "null" : text(typeof value
 const isName = (name: string | undefined): name is string => !!name && /^[a-z_]+$/.test(name);
 
 interface Answer { status: number; body: unknown }
-interface Session { userId: string; isAnonymous: boolean }
+interface Person { userId: string; isAnonymous: boolean; email?: string; password?: string }
 /** One sign-in and all its refresh tokens in order. The last one is the current one. */
-interface Renewals { session: Session; tokens: string[]; renewedAt: number }
+interface Renewals { id: string; person: Person; tokens: string[]; renewedAt: number }
 
 // Sessions as Supabase makes them: a token signed with ES256, whose public key anybody may read.
 const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const KEY_ID = randomUUID();
 const JWKS = { keys: [{ ...publicKey.export({ format: "jwk" }), kid: KEY_ID, alg: "ES256", use: "sig", key_ops: ["verify"] }] };
 const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
-const makeToken = ({ userId, isAnonymous }: Session, seconds: number): string => {
+const makeToken = ({ id, person: { userId, isAnonymous, email = "" } }: Renewals, seconds: number): string => {
   const now = Math.floor(Date.now() / 1000);
-  const text = `${part({ alg: "ES256", kid: KEY_ID, typ: "JWT" })}.${part({ sub: userId, role: "authenticated", aud: "authenticated", is_anonymous: isAnonymous, iat: now, exp: now + seconds })}`;
+  const text = `${part({ alg: "ES256", kid: KEY_ID, typ: "JWT" })}.${part({ sub: userId, role: "authenticated", aud: "authenticated", is_anonymous: isAnonymous, email, session_id: id, iat: now, exp: now + seconds })}`;
   return `${text}.${sign("sha256", Buffer.from(text), { key: privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
 };
-/** The person of a token of ours that is still good. */
-function personOf(token: string): string | null {
+/** What a token of ours says, while it is still good. */
+function claimsOf(token: string): { sub: string; session_id: string } | null {
   const [head, body, signature] = token.split(".");
   if (!head || !body || !signature) return null;
   const isOurs = verify("sha256", Buffer.from(`${head}.${body}`), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(signature, "base64url"));
   if (!isOurs) return null;
-  const { sub, exp } = JSON.parse(Buffer.from(body, "base64url").toString()) as { sub: string; exp: number };
-  return exp > Date.now() / 1000 ? sub : null;
+  const claims = JSON.parse(Buffer.from(body, "base64url").toString()) as { sub: string; session_id: string; exp: number };
+  return claims.exp > Date.now() / 1000 ? claims : null;
 }
 
 export async function startBridge(socket: string, keys: { publishable: string; secret: string }): Promise<string> {
@@ -51,15 +51,17 @@ export async function startBridge(socket: string, keys: { publishable: string; s
     psql.stdin.end(sql);
   });
 
-  /** What each refresh token and each code from Google stands for. */
+  /** What each refresh token stands for, every session that has not ended, and everybody with an address. */
   const refresh = new Map<string, Renewals>();
-  const codes = new Map<string, { challenge: string; session: Session }>();
+  const sessions = new Map<string, Renewals>();
+  const accounts = new Map<string, Person>();
   /** Seconds that a new token is good for. A test makes it short to see a session being renewed. */
   let life = 3_600;
   /** Seconds in which an older refresh token still works. Supabase's own default. */
   let reuse = 10;
-  const start = (session: Session): Answer => {
-    const renewals = { session, tokens: [], renewedAt: Date.now() };
+  const start = (person: Person): Answer => {
+    const renewals = { id: randomUUID(), person, tokens: [], renewedAt: Date.now() };
+    sessions.set(renewals.id, renewals);
     addToken(renewals);
     return give(renewals);
   };
@@ -68,11 +70,22 @@ export async function startBridge(socket: string, keys: { publishable: string; s
     renewals.tokens.push(token);
     refresh.set(token, renewals);
   };
-  const give = ({ session, tokens }: Renewals): Answer => {
-    const user = {
-      id: session.userId, aud: "authenticated", role: "authenticated", is_anonymous: session.isAnonymous, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString(),
-    };
-    return { status: 200, body: { access_token: makeToken(session, life), refresh_token: tokens.at(-1), token_type: "bearer", expires_in: life, expires_at: Math.floor(Date.now() / 1000) + life, user } };
+  const userOf = ({ userId, isAnonymous, email = "" }: Person) => ({
+    id: userId, aud: "authenticated", role: "authenticated", email, is_anonymous: isAnonymous, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString(),
+  });
+  const give = (renewals: Renewals): Answer => ({
+    status: 200,
+    body: {
+      access_token: makeToken(renewals, life), refresh_token: renewals.tokens.at(-1), token_type: "bearer", expires_in: life,
+      expires_at: Math.floor(Date.now() / 1000) + life, user: userOf(renewals.person),
+    },
+  });
+  /** Ends sessions, and with them all their refresh tokens. */
+  const end = (which: (renewals: Renewals) => boolean): void => {
+    for (const renewals of [...sessions.values()].filter(which)) {
+      sessions.delete(renewals.id);
+      renewals.tokens.forEach((one) => refresh.delete(one));
+    }
   };
   /**
    * As Supabase's auth server does it (internal/tokens/service.go): a used token gets the current one again, for a short
@@ -85,7 +98,7 @@ export async function startBridge(socket: string, keys: { publishable: string; s
     const { tokens } = renewals;
     const behind = tokens.length - 1 - tokens.indexOf(token);
     if (behind > 1 && Date.now() - renewals.renewedAt >= reuse * 1000) {
-      tokens.forEach((one) => refresh.delete(one));
+      end((one) => one === renewals);
       return refused("refresh_token_already_used");
     }
     if (behind === 0) addToken(renewals);
@@ -95,7 +108,15 @@ export async function startBridge(socket: string, keys: { publishable: string; s
   const refused = (code: string, status = 400): Answer => ({ status, body: { code, error_code: code, message: "refused" } });
   const addUser = (id: string) => run(`insert into auth.users values (${text(id)})`);
 
-  /** The accounts part. It takes any password, so this must never be reachable from outside. */
+  /** Checks an address and a password as Supabase does, with "Confirm email" off. Null when they are fine. */
+  const problemWith = ({ email, password }: Record<string, string>, own?: Person): Answer | null => {
+    const known = accounts.get(email?.toLowerCase() ?? "");
+    if (password !== undefined && password.length < 8) return { status: 422, body: { code: "weak_password", message: "refused", weak_password: { reasons: ["length"] } } };
+    if (email !== undefined && !/^[^@\s]+@[^@\s]+$/.test(email)) return refused("validation_failed");
+    return known && known !== own ? refused(own ? "email_exists" : "user_already_exists", 422) : null;
+  };
+
+  /** The accounts part. It keeps passwords as they are, so this must never be reachable from outside. */
   const auth = async (path: string, method: string, query: URLSearchParams, body: Record<string, string>, token: string, isServer: boolean): Promise<Answer> => {
     if (path === "/.well-known/jwks.json") return { status: 200, body: JWKS };
     if (path === "/test/life") {
@@ -104,47 +125,51 @@ export async function startBridge(socket: string, keys: { publishable: string; s
       return { status: 200, body: {} };
     }
     if (path === "/signup") {
-      const session = { userId: randomUUID(), isAnonymous: true };
-      await addUser(session.userId);
-      return start(session);
+      const problem = body.email === undefined ? null : problemWith(body);
+      if (problem) return problem;
+      const email = body.email?.toLowerCase();
+      const person: Person = { userId: randomUUID(), isAnonymous: !email, email, password: body.password };
+      await addUser(person.userId);
+      if (email) accounts.set(email, person);
+      return start(person);
     }
     if (path === "/token") {
-      switch (query.get("grant_type")) {
-        case "password": return start({ userId: body.email!.split("@")[0]!, isAnonymous: false });
-        case "refresh_token": return renew(body.refresh_token!);
-        case "pkce": {
-          const code = codes.get(body.auth_code!);
-          codes.delete(body.auth_code!);
-          const isSame = code?.challenge === createHash("sha256").update(body.code_verifier ?? "").digest("base64url");
-          return code && isSame ? start(code.session) : refused("bad_code_verifier");
-        }
-        default: return refused("bad_grant");
-      }
+      if (query.get("grant_type") === "refresh_token") return renew(body.refresh_token!);
+      const person = accounts.get(body.email!.toLowerCase());
+      return person && person.password === body.password ? start(person) : refused("invalid_credentials");
     }
+    const session = sessions.get(claimsOf(token)?.session_id ?? "");
     if (path === "/logout") {
-      const userId = personOf(token);
-      for (const [key, { session }] of refresh) if (session.userId === userId) refresh.delete(key);
+      end((one) => (query.get("scope") === "local" ? one === session : one.person === session?.person));
       return { status: 204, body: null };
+    }
+    if (path === "/user") {
+      if (!session) return refused("session_not_found", 403);
+      const { person } = session;
+      if (method === "GET") return { status: 200, body: userOf(person) };
+      const problem = problemWith(body, person);
+      if (problem) return problem;
+      if (person.password !== undefined && body.password !== undefined) {
+        // "Require current password" is on.
+        if (body.current_password !== person.password) return refused(body.current_password ? "current_password_mismatch" : "current_password_required");
+        if (body.password === person.password) return refused("same_password", 422);
+      }
+      if (body.password !== undefined) end((one) => one.person === person && one !== session);
+      Object.assign(person, { password: body.password ?? person.password, ...(body.email && { email: body.email.toLowerCase(), isAnonymous: false }) });
+      if (person.email) accounts.set(person.email, person);
+      return { status: 200, body: userOf(person) };
     }
     if (!isServer) return { status: 403, body: { code: "not_admin", message: "not allowed" } };
     if (method === "POST") {
       const { status, body: failed } = await addUser(body.id!);
+      if (status === 200 && body.email) accounts.set(body.email.toLowerCase(), { userId: body.id!, isAnonymous: false, email: body.email, password: body.password });
       return status === 200 ? { status, body: { id: body.id } } : { status: 422, body: failed };
     }
     const id = path.split("/").at(-1);
+    end(({ person }) => person.userId === id);
+    for (const [email, { userId }] of accounts) if (userId === id) accounts.delete(email);
     const { body: count } = await run(`with gone as (delete from auth.users where id = ${text(id)} returning 1) select count(*) from gone`);
     return count === 1 ? { status: 200, body: {} } : { status: 404, body: { code: "user_not_found", message: "User not found" } };
-  };
-
-  /** Plays Google and Supabase together: everybody who comes here is a new person, and goes back with a code. */
-  const authorize = async (query: URLSearchParams): Promise<string> => {
-    const session = { userId: randomUUID(), isAnonymous: false };
-    await addUser(session.userId);
-    const code = randomBytes(16).toString("hex");
-    codes.set(code, { challenge: query.get("code_challenge") ?? "", session });
-    const back = new URL(query.get("redirect_to")!);
-    back.searchParams.set("code", code);
-    return back.href;
   };
 
   const sqlFor = (path: string, method: string, body: Record<string, unknown>): string | null => {
@@ -170,7 +195,6 @@ export async function startBridge(socket: string, keys: { publishable: string; s
     try {
       const { pathname, searchParams } = new URL(request.url!, "http://localhost");
       if (request.method === "OPTIONS") return reply({ status: 204, body: null });
-      if (pathname === "/auth/v1/authorize") return response.writeHead(302, { location: await authorize(searchParams) }).end();
       const { apikey, authorization = "" } = request.headers;
       if (apikey !== keys.secret && apikey !== keys.publishable) return reply({ status: 401, body: { message: "Invalid API key" } });
       const isServer = apikey === keys.secret;
@@ -178,7 +202,7 @@ export async function startBridge(socket: string, keys: { publishable: string; s
       const body = JSON.parse(Buffer.concat(chunks).toString() || "{}") as Record<string, string>;
       if (pathname.startsWith("/auth/v1/")) return reply(await auth(pathname.slice("/auth/v1".length), request.method!, searchParams, body, token, isServer));
 
-      const person = personOf(token);
+      const person = claimsOf(token)?.sub;
       // PostgREST refuses a token that is over or not ours. The public key itself comes as one too, for a visitor without a session.
       if (!isServer && !person && token !== keys.publishable) return reply({ status: 401, body: { code: "PGRST301", message: "JWT refused" } });
       const role = isServer ? "service_role" : person ? "authenticated" : "anon";

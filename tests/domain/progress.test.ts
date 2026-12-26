@@ -64,7 +64,7 @@ describe('insight', () => {
     expect(say(mistake('fixed', { latestRate: 0 }), mistake('improving', { fault: hips, latestRate: 0.1 }))).toBe('Your push-up hip position is improving.');
   });
   it('has a first text for each level', () => {
-    expect(insight(docOf())).toEqual({ text: 'Do a set with form check and your first form note shows up here.', trend: 'none' });
+    expect(insight(docOf())).toEqual({ text: 'Form check is not ready yet. Your form notes will show up here.', trend: 'none' });
     expect(insight(docOf(profileOf({ experience: 'regular' }))).text).toBe('Log a workout and your progress shows up here.');
   });
 });

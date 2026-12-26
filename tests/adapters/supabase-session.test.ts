@@ -48,7 +48,7 @@ afterEach(() => {
 
 it("reads the keys once for several requests at once, and again after ten minutes", async () => {
   steps = [keySet("a"), keySet("a")];
-  const visitor = { userId: "somebody", isAnonymous: true };
+  const visitor = { userId: "somebody", isAnonymous: true, email: null };
   expect(await Promise.all([1, 2, 3, 4].map(() => visitorOf(tokenOf("a")).who()))).toEqual([visitor, visitor, visitor, visitor]);
   vi.advanceTimersByTime(9 * 60_000);
   await visitorOf(tokenOf("a")).who();

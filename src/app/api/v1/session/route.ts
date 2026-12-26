@@ -1,6 +1,7 @@
-import { SessionRequest, type SessionStarted } from "@/contracts/session";
+import { z } from "zod";
+import { AccountRequest, SessionRequest, type SessionStarted } from "@/contracts/session";
 import { DomainError } from "@/domain/errors";
-import { endSession, forgetSession, protectSession, supabaseVisitor } from "@/server/auth";
+import { adoptSession, endSession, forgetSession, protectSession, supabaseVisitor } from "@/server/auth";
 import { getConfig } from "@/server/config";
 import { getDeps } from "@/server/container";
 import { seal, setCookie } from "@/server/cookies";
@@ -18,12 +19,28 @@ async function countNew(request: Request): Promise<void> {
 }
 
 /**
- * Starts as a sample person. With Supabase the browser signs in there first, without a name. NOT_SIGNED_IN tells it to do
- * so, and takes away what is left of an older session, which a script could not replace.
+ * Starts as a guest, or with an account. With Supabase the browser signs in there first: a guest without a name, and
+ * everybody else with their password, which never comes here. NOT_SIGNED_IN tells a guest's browser to do so, and takes
+ * away what is left of an older session, which a script could not replace.
  */
-export const POST = route({ name, signedIn: false, body: SessionRequest }, async ({ request, body }) => {
+export const POST = route({ name, signedIn: false, body: z.union([SessionRequest, AccountRequest]) }, async ({ request, body }) => {
   if (!(await isInvited(request))) throw new DomainError("FORBIDDEN");
   const { supabase } = getConfig();
+  if ("accessToken" in body) {
+    if (!supabase) throw new DomainError("FORBIDDEN");
+    // A page in Settings is about one person. It must not sign out another one who came meanwhile.
+    const here = await getActor(request).catch(() => null);
+    if (here) checkPerson(request, here);
+    const visitor = await adoptSession(supabase, body);
+    if (!visitor) throw new DomainError("NOT_SIGNED_IN");
+    try {
+      const { next, isNew } = await openPerson(getDeps(), { kind: "user", userId: visitor.userId }, { kind: "real" }, () => countNew(request));
+      return json({ next } satisfies SessionStarted, isNew ? 201 : 200);
+    } catch (error) {
+      await forgetSession();
+      throw error;
+    }
+  }
   if (!supabase) {
     await countNew(request);
     const { userId, next } = await startSession(getDeps(), body.persona);

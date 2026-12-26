@@ -6,14 +6,14 @@ import { LoadAgain } from "@/components/ui/ErrorNote";
 import { apiFor } from "./api";
 import { isOtherPerson, onOtherPerson, setPerson } from "./request";
 import styles from "./signed-in.module.css";
-import { PageApi } from "./useApi";
+import { HasAccount, PageApi } from "./useApi";
 
 /**
  * Around every page that is about a person, with `key={owner}`, so that nothing of one person stays for the next. All
  * its requests name that person. When another tab has changed who is signed in, the server refuses them, and this says
  * so. The page stays as it is until the person loads it again, because something typed can still be on it.
  */
-export function SignedIn({ owner, children }: { owner: string | null; children: ReactNode }) {
+export function SignedIn({ owner, hasAccount = false, children }: { owner: string | null; hasAccount?: boolean; children: ReactNode }) {
   // Not useEffect: the pages inside send their first requests from theirs.
   useLayoutEffect(() => setPerson(owner), [owner]);
   const api = useMemo(() => apiFor(owner), [owner]);
@@ -28,7 +28,7 @@ export function SignedIn({ owner, children }: { owner: string | null; children: 
           </Banner>
         </div>
       )}
-      {children}
+      <HasAccount value={hasAccount}>{children}</HasAccount>
     </PageApi>
   );
 }

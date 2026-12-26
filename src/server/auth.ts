@@ -1,6 +1,8 @@
 import type { NextRequest } from "next/server";
 import { cookies } from "next/headers";
-import { type AuthConfig, AUTH_COOKIE, connectVisitor, type CookieStore, dropSession, exchangeCode, hideSession, verifiedVisitor, type Visitor } from "@/adapters/auth/session";
+import {
+  accessTokenOf, type AuthConfig, AUTH_COOKIE, connectVisitor, type CookieStore, dropSession, hideSession, openSession, renewedVisitor, type Tokens, verifiedVisitor, type Visitor,
+} from "@/adapters/auth/session";
 import { ConfigError, getConfig } from "./config";
 
 // The sign-in of STORE=supabase. With the other stores none of this is used, and session.ts has a cookie of our own.
@@ -12,11 +14,24 @@ export async function supabaseVisitor(auth: AuthConfig): Promise<Visitor | null>
   return verifiedVisitor(connectVisitor(auth, await cookies(), isSecure()), auth);
 }
 
-/** Makes a session from the code that Google's sign-in came back with. Null when that does not work. */
-export async function finishSignIn(auth: AuthConfig, code: string, flowId: string | null): Promise<Visitor | null> {
+/**
+ * Takes over the session that somebody has just got from Supabase with their password. The one that was here before ends,
+ * unless it is the same person's. Null when the tokens are no good or belong to a guest.
+ */
+export async function adoptSession(auth: AuthConfig, tokens: Tokens): Promise<Visitor | null> {
+  const opened = await openSession(auth, isSecure(), tokens);
+  if (!opened) return null;
+  const before = await supabaseVisitor(auth).catch(() => null);
+  if (before && before.userId !== opened.visitor.userId) await endSession(auth);
+  else await forgetSession();
   const store = await cookies();
-  return exchangeCode(connectVisitor(auth, store, isSecure()), auth, store, isSecure(), code, flowId);
+  for (const { name, value, options } of opened.cookies) store.set(name, value, options);
+  return opened.visitor;
 }
+
+/** The short token of a guest's session, never the one that renews it. */
+export const guestToken = async (auth: AuthConfig): Promise<string | null> => accessTokenOf(connectVisitor(auth, await cookies(), isSecure()));
+export const renewVisitor = async (auth: AuthConfig): Promise<Visitor | null> => renewedVisitor(connectVisitor(auth, await cookies(), isSecure()), auth);
 
 /** Ends the session here and at Supabase. The cookies go even when Supabase does not answer. */
 export async function endSession(auth: AuthConfig): Promise<void> {

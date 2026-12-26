@@ -5,11 +5,11 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { announce } from "@/components/ui/Status";
+import type { SignInWays } from "@/contracts/session";
 import type { PersonaId } from "@/domain/types";
 import { forgetPerson, markLeftovers } from "../person";
 import { ApiError } from "../request";
 import { signIn } from "./api";
-import type { SignInWays } from "./supabase";
 import styles from "./login.module.css";
 
 interface Props {

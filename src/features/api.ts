@@ -13,6 +13,7 @@ import type { ConsentRequest, ConsentSaved, ProfileInput, ProfileSaved, ProfileV
 import type {
   DecisionSaved, LogRequest, LogSaved, PainRequest, PainSaved, SetSaved, StartRequest, TypeRequest,
 } from "@/contracts/workouts";
+import type { AccountRequest, GuestKept, GuestToken, SessionStarted } from "@/contracts/session";
 import type { Decision } from "@/domain/schedule";
 import type { Id, Instant, SetResult } from "@/domain/types";
 import { personHeader, requestFor } from "./request";
@@ -46,6 +47,10 @@ export function apiFor(owner: string | null) {
   return {
     owner,
     endSession: () => request<void>("DELETE", "/session"),
+    /** Goes on with the session that a new password has opened. */
+    replaceSession: (body: AccountRequest) => request<SessionStarted>("POST", "/session", body, { staysHere: true }),
+    getGuestToken: () => request<GuestToken>("POST", "/session/guest"),
+    keepGuest: () => request<GuestKept>("PUT", "/session/guest"),
     /** For good. The server refuses it when somebody else has signed in meanwhile, in another tab. */
     deleteMe: () => request<void>("DELETE", "/me", { confirm: DELETE_WORD }, { staysHere: true }),
     getHome: () => request<HomeView>("GET", "/home"),
