@@ -151,15 +151,100 @@ test("in the log, a save that fails does not keep the report from being sent", a
   await expect.poll(async () => (await injuries(page)).map(({ area }) => area), { timeout: 5_000 }).toEqual(["knee"]);
 });
 
-test("a report with an ended session says so and leaves nothing behind", async ({ page }) => {
+const signOut = (page: Page) => page.context().clearCookies({ name: "maaya_session" });
+const SIGNED_OUT = "You are signed out, so your report was not saved. Sign in and report it again.";
+const OUTSIDE = /^A report made on this phone was not saved.* sign in and tell the coach again\. .*call 112\.$/;
+const INSIDE = /^A report made on this phone before was not saved.* tell the coach again\./;
+const people = (page: Page) => page.getByRole("heading", { name: "Who is training today?" });
+
+test("knee pain told offline, and the session ends: the words stay, then the sign-in page says it too", async ({ page, context }) => {
   await today(page);
   await train(page);
-  await page.route("**/api/v1/pain", (route) =>
-    route.fulfill({ status: 401, json: { error: { code: "NOT_SIGNED_IN", message: "Sign in.", retryable: false } } }));
+  await context.setOffline(true);
   await say(page, "No");
-  await expect(page.getByText("You are signed out, so your report was not saved. Sign in and report it again.")).toBeVisible();
+  await expect(page.getByText(WAITING)).toBeVisible({ timeout: 10_000 });
+  await signOut(page);
+  await context.setOffline(false);
+  await expect(page.getByText(SIGNED_OUT)).toBeVisible({ timeout: 20_000 });
+  // Longer than any other request of the page needs to find out.
+  await page.waitForTimeout(6_000);
+  await expect(page.getByText(SIGNED_OUT)).toBeVisible();
   await expect(page.getByText(TAKEN_OUT)).toHaveCount(0);
-  expect(await kept(page)).toBeNull();
+
+  await button(page, "Continue without that move").click();
+  await expect(people(page)).toBeVisible();
+  await expect(page.getByText(OUTSIDE)).toBeVisible();
+  await expect(page.getByText(/knee|pain|Asha,? .*report/i)).toHaveCount(0);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/report-signed-out-${page.viewportSize()!.width}.png`, fullPage: true });
+  await page.reload();
+  await expect(page.getByText(OUTSIDE)).toBeVisible();
+
+  // Somebody else signs in: what was said is gone, and the neutral words stay until they are closed.
+  const sent: string[] = [];
+  page.on("request", (request) => void (/\/(pain|decision)$/.test(request.url()) && sent.push(request.url())));
+  await page.getByRole("button", { name: /^Ravi/ }).click();
+  await expect(page.getByText("Hi Ravi")).toBeVisible();
+  await expect(page.getByText(INSIDE)).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/knee|maaya\.reports/);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/report-next-person-${page.viewportSize()!.width}.png` });
+  await page.reload();
+  await expect(page.getByText(INSIDE)).toBeVisible();
+  await button(page, "Close").click();
+  await expect(page.getByText(INSIDE)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("Hi Ravi")).toBeVisible();
+  await expect(page.getByText(INSIDE)).toHaveCount(0);
+  expect(sent).toEqual([]);
+  expect(await injuries(page)).toEqual([]);
+});
+
+test("a session that ended before an urgent report never takes the advice away, and the same person's rest still starts", async ({ page, context }) => {
+  const id = await today(page);
+  await train(page);
+  const session = (await context.cookies()).filter(({ name }) => name === "maaya_session");
+  await signOut(page);
+  await say(page, "Yes");
+  await expect(heading(page, "Get help now")).toBeVisible();
+  await expect(page.getByText(SIGNED_OUT)).toBeVisible();
+  await page.waitForTimeout(6_000);
+  await expect(heading(page, "Get help now")).toBeVisible();
+  await expect(link(page, "Call 112")).toBeVisible();
+  await expect(page.getByText(SIGNED_OUT)).toBeVisible();
+  await button(page, "Close").click();
+  await expect(people(page)).toBeVisible();
+  await expect(page.getByText(OUTSIDE)).toBeVisible();
+  await expect(page.getByText(/urgent/i)).toHaveCount(0);
+  await button(page, "Close").click();
+  await page.reload();
+  await expect(people(page)).toBeVisible();
+  await expect(page.getByText(OUTSIDE)).toHaveCount(0);
+
+  await context.addCookies(session);
+  await page.goto("/app/home");
+  await expect.poll(() => stateOf(page, id)).toBe("skipped");
+  await expect.poll(() => kept(page, "maaya.stopped")).toBeNull();
+  expect((await read<HomeView>(page, "/home")).restUntil).toMatch(/^tomorrow at /);
+  await expect(page.getByText(INSIDE)).toHaveCount(0);
+});
+
+test("a closed app and an ended session: the sign-in page says it, without the code in other words, and the same person's report is sent", async ({ page, context }) => {
+  await today(page);
+  await cut(page);
+  await train(page);
+  await say(page, "No");
+  await expect(page.getByText(WAITING)).toBeVisible();
+  const cookies = await context.cookies();
+  await context.clearCookies();
+  await page.goto("/app/home");
+  await expect(page.getByLabel("Invite code")).toBeVisible();
+  await expect(page.getByText(/^Something entered on this phone was not saved/)).toBeVisible();
+  await expect(page.getByText(/report|coach|112/)).toHaveCount(0);
+  await context.addCookies(cookies);
+  await page.evaluate(() => sessionStorage.setItem("test.mended", "1"));
+  await page.goto("/app/home");
+  await expect.poll(async () => (await injuries(page)).map(({ area }) => area)).toEqual(["knee"]);
+  await expect.poll(() => kept(page)).toBeNull();
+  await expect(page.getByText(INSIDE)).toHaveCount(0);
 });
 
 test("a report of somebody else, or one older than 48 hours, is never sent", async ({ page }) => {

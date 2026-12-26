@@ -1,5 +1,6 @@
 import type { ErrorBody } from "@/contracts/errors";
 import type { ErrorCode } from "@/domain/errors";
+import { openSignIn } from "./sign-in-page";
 
 // The shared part of the API clients: api.ts for signed-in pages, and login/api.ts.
 
@@ -76,7 +77,7 @@ export async function request<T>(
   if (ok && (reply !== null || status === 204)) return (status === 204 ? undefined : reply) as T;
 
   const error = (reply as Partial<ErrorBody> | null)?.error;
-  if (error?.code === "NOT_SIGNED_IN" && !options.staysHere) window.location.assign("/login");
+  if (error?.code === "NOT_SIGNED_IN" && !options.staysHere) openSignIn();
   const { code = "INTERNAL", message = "Something went wrong on our side.", retryable = true, details } = error ?? {};
   throw new ApiError(status, code, message, retryable, details);
 }

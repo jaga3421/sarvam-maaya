@@ -38,7 +38,11 @@ export const useReportState = (): ReportState => useSyncExternalStore((listener)
   return states.includes("waiting") ? "waiting" : states.length > 0 ? "sending" : last;
 }, () => "none");
 
-interface Ends { onDone: (home: HomeView | undefined) => void; onLost: () => void }
+interface Ends {
+  onDone: (home: HomeView | undefined) => void;
+  /** Not called when the session has ended: then it stays here for the same person. Anybody else drops it unread. */
+  onLost: () => void;
+}
 
 async function deliver(owner: string, report: PainRequest & { at: string }, { onDone, onLost }: Ends): Promise<void> {
   const { at } = report;
@@ -52,8 +56,9 @@ async function deliver(owner: string, report: PainRequest & { at: string }, { on
       tell(at, "saved");
     },
     onLost(error) {
+      if (error?.code === "NOT_SIGNED_IN") return tell(at, "signedOut");
       onLost();
-      tell(at, error?.code === "NOT_SIGNED_IN" ? "signedOut" : "lost");
+      tell(at, "lost");
     },
   }, { isAlone: true });
   if (underWay.has(at)) tell(at, "waiting");

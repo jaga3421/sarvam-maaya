@@ -12,6 +12,8 @@ import { PainAdvice } from "../pain/PainAdvice";
 import { URGENT } from "../pain/seen";
 import { ReportNote } from "../pain/ReportNote";
 import { STILL_SAVING, STOPPED_TITLE, useIsStopping, useStopped } from "../stopped";
+import { UNSAVED_INSIDE } from "../unsaved";
+import { UnsavedNote } from "../UnsavedNote";
 import { resumeUnsent } from "../unsent";
 import { CallCoach } from "./CallCoach";
 import styles from "./home.module.css";
@@ -100,6 +102,7 @@ export function Home({ owner }: { owner: string }) {
       </div>
 
       <ReportNote />
+      <UnsavedNote text={UNSAVED_INSIDE} />
 
       {home.missedCall && !home.activeCall && (
         <Banner>

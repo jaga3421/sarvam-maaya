@@ -20,6 +20,7 @@ import { type Problem, problemOf } from "../home/useHome";
 import { GoHome } from "../live/actions";
 import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
+import { ReportNote } from "../pain/ReportNote";
 import { sendPain, soon } from "../pain/send";
 import { advance, currentMove, type DoneSets, lastSet, lastSkipped, type ProgressEvent } from "../workout/progress";
 import { clearProgress, readProgress, writeProgress } from "../workout/storage";
@@ -351,6 +352,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
         <FocusHeading>How did it go?</FocusHeading>
         {isPast && <p>This is your workout from yesterday.</p>}
         <p>Check your numbers. Leave a set empty if you did not do it.</p>
+        <ReportNote />
         <VoiceNote
           isBlocked={isAway || isBusy || isChecking}
           send={(recording, signal) => api.parseNote(workout.id, recording, signal)}
