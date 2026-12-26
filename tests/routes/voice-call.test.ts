@@ -4,6 +4,9 @@ import type { CallTicket } from "@/contracts/calls";
 import type { UserDoc } from "@/domain/types";
 import { lines, ORIGIN, post, setUpServer } from "./setup";
 
+// Next.js allows after() only inside a real request. tests/services/call-results.test.ts checks what runs in it.
+vi.mock("next/server", () => ({ after: () => {} }));
+
 const SECRET = "test-only-hook-secret-that-is-long-enough-00000";
 const NOW = "2026-12-26T03:30:00.000Z"; // 9:00 AM for the sample person, whose workout is today at 7:00 PM
 const VOICE = {

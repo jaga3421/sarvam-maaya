@@ -14,6 +14,8 @@ export class VoiceStartError extends Error {
 }
 
 const STOP_WAIT_MS = 2_000;
+/** From the open line to the first word. A coach who stays silent is no call, and the script can still take over. [TUNE] */
+const FIRST_WORD_MS = 8_000;
 const REFRESH_AGAIN_MS = 1_500;
 const LONGEST_GOODBYE_MS = 10_000;
 // Speech rarely has a mean level above a quarter of the largest possible one.
@@ -29,7 +31,7 @@ function problemOf(error: unknown): StartProblem {
 
 /**
  * A live call with a Sarvam agent. One engine makes one call. The caller asks for the microphone first, and keeps
- * that stream until `connected`. `lab` uses the test exception of the link route.
+ * that stream until `connected`, which comes with the first sign of the coach. `lab` uses the test exception of the link route.
  */
 export function voiceAgentEngine({ lab = false }: { lab?: boolean } = {}): CallEngine {
   let agent: ConversationAgent | null = null;
@@ -94,7 +96,16 @@ export function voiceAgentEngine({ lab = false }: { lab?: boolean } = {}): CallE
         await wait(Math.min(Math.max(0, playingUntil - Date.now()), LONGEST_GOODBYE_MS));
         await end({ by: "coach" });
       };
-      const timer = setTimeout(() => fail("timeout"), LIMITS.connectSeconds * 1000);
+      let timer = setTimeout(() => fail("timeout"), LIMITS.connectSeconds * 1000);
+      let isLineOpen = false;
+      /** The coach speaks, so this is a call. */
+      const hear = () => {
+        if (phase !== "starting" || !isLineOpen) return;
+        phase = "live";
+        clearTimeout(timer);
+        on.connected(agent?.getInteractionId());
+        resolveStart();
+      };
       hangUp = () => end({ by: "user" });
       const onAbort = () => void hangUp?.();
       signal.addEventListener("abort", onAbort);
@@ -118,6 +129,7 @@ export function voiceAgentEngine({ lab = false }: { lab?: boolean } = {}): CallE
           if (isOver()) await audio.stop();
         };
         audio.output = async (sound, rate = 16000) => {
+          hear();
           playingUntil = Math.max(playingUntil, Date.now()) + (sound.length / 2 / rate) * 1000;
           await playAudio(sound, rate);
         };
@@ -143,17 +155,19 @@ export function voiceAgentEngine({ lab = false }: { lab?: boolean } = {}): CallE
           },
           stateCallback: (state) => {
             if (isOver()) return;
-            if (state === sdk.AgentState.CONNECTED && phase === "starting") {
-              phase = "live";
+            if (state === sdk.AgentState.CONNECTED && !isLineOpen) {
+              isLineOpen = true;
               clearTimeout(timer);
+              timer = setTimeout(() => fail("timeout"), FIRST_WORD_MS);
               if (muted) current.mute();
-              on.connected(current.getInteractionId());
-              resolveStart();
             } else if (state === sdk.AgentState.LISTENING) on.state("listening");
             else if (state === sdk.AgentState.SPEAKING) on.state("speaking");
           },
           transcriptCallback: async ({ role, content }) => {
-            if (!isOver() && content) on.line({ who: String(role) === "user" ? "you" : "coach", text: content });
+            if (isOver() || !content) return;
+            const who = String(role) === "user" ? "you" : "coach";
+            if (who === "coach") hear();
+            on.line({ who, text: content });
           },
           eventCallback: async ({ type }) => {
             if (isOver() || !String(type).includes("tool_call")) return;

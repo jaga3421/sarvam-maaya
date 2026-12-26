@@ -1,0 +1,52 @@
+import { expect, it } from "vitest";
+import { buildFacts } from "@/domain/facts";
+import { readPain, readUpdate } from "@/domain/voice-tools";
+import type { Call } from "@/domain/types";
+import { buildPersona } from "@/dummy/personas";
+import { read } from "../boundary/files";
+
+// As for the first agent: these files are pasted by hand, so they must agree with each other and with the app.
+
+const file = (agent: "pre" | "post", name: string) => read(`agents/${agent}-workout/${name}`);
+const instructions = file("post", "instructions.md");
+const settings = file("post", "settings.md");
+interface Tool { name: string; curl: string; filled_by_the_agent: Record<string, string> }
+const toolsOf = (agent: "pre" | "post") => (JSON.parse(file(agent, "tools.json")) as { tools: Tool[] }).tools;
+const tools = toolsOf("post");
+const bodyOf = ({ curl }: Tool) => JSON.parse(curl.match(/ -d '(.*)'$/)![1]!) as Record<string, string>;
+const listed = (from: string, to: string) => [...settings.split(from)[1]!.split(to)[0]!.matchAll(/^\| `(\w+)` \|/gm)].map((match) => match[1]!).sort();
+
+const ctx = { now: "2026-12-26T03:30:00.000Z", newId: () => crypto.randomUUID() };
+const doc = buildPersona("sample_beginner", ctx);
+const facts = Object.keys(buildFacts(doc, ctx, { kind: "post_workout", workoutId: doc.workouts[0]!.id } as Call)).sort();
+
+it("the instructions and the guide know exactly the facts that the app sends", () => {
+  const named = [...new Set([...instructions.matchAll(/\{\{(\w+)\}\}/g)].map((match) => match[1]!))].sort();
+  expect(named).toEqual(facts);
+  expect(listed("### Input variables", "### Output variables")).toEqual([...facts, "call_token"].sort());
+});
+
+it("the rules on pain and the limits are the same as in the first call, word for word", () => {
+  const rules = (text: string) => text.slice(text.indexOf("# Pain"));
+  expect(rules(instructions)).toBe(rules(file("pre", "instructions.md")));
+  expect(rules(instructions)).toContain("Never name a condition");
+});
+
+it("every tool that is named exists, at the address and with the secret of the first agent", () => {
+  const named = [...instructions.matchAll(/tool:(\w+)/g)].map((match) => match[1]!);
+  expect(tools.map(({ name }) => name)).toEqual(expect.arrayContaining(named));
+  const head = ({ name, curl }: Tool) => [name, curl.split(" -d ")[0]];
+  expect(tools.map(head)).toEqual(toolsOf("pre").map(head));
+});
+
+it("the bodies hold just the fields that the app reads", () => {
+  const [update, pain, ended] = tools.map(bodyOf);
+  expect(Object.keys(update!)).toEqual(["call_token", "action", "day", "time", "in_minutes"]);
+  expect(readUpdate(update!)).toEqual({ decision: { action: "move", to: { day: "tomorrow" } } });
+  expect(pain).toEqual({ call_token: "{{call_token}}", area: "other", urgent: "no" });
+  expect(readPain(pain!)).toEqual({ area: "other", urgent: false });
+  const { call_token, interaction_id: _, seconds: __, ...told } = ended!;
+  expect(call_token).toBe("{{call_token}}");
+  expect(told).toEqual({ felt: "{{felt}}", pain_area: "{{pain_area}}", question: "{{question}}" });
+  expect(Object.keys(told).sort()).toEqual(listed("### Output variables", "## 4."));
+});

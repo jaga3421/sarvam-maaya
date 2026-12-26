@@ -4,6 +4,7 @@ This folder is the original. The dashboard holds a copy. When something changes,
 
 - `instructions.md`: the text for the Instructions box.
 - `tools.json`: the three tools, with cURL commands to paste.
+- An agent that already works on the test page only needs section 8 to go live.
 - This file: every other setting, in the order to do it.
 
 The key and variable settings marked **[seen]** were found in the dashboard. The other names were checked against [Sarvam's docs](https://docs.sarvam.ai/voice-agents/quickstart) on 26 December 2026, without opening the dashboard. **[check]** marks what the docs do not say. If a label differs, trust the screen and correct this file.
@@ -151,3 +152,35 @@ Over a limit, and while any value from the table above is missing, the scripted 
 The API docs accept an ID either as a short name or as a UUID. They do not say this for the address that opens a web call **[check]**. If the test says the voice service did not answer, try the other form.
 
 After every new version, change `SARVAM_PRE_AGENT_VERSION` too. Otherwise the app keeps calling the old one.
+
+## 8. From the test page to real calls: what to change, in order
+
+For the agent that has passed T1 and has no tools yet. You need the online address of the app, with `https://`.
+
+**In the dashboard**
+
+1. **Data policy** (section 1): **Voice Agents** is on **1 day**. Do this first, because it does not count for earlier calls.
+2. **Settings → Secrets**: add `VOICE_HOOK_SECRET` (section 6, step 1). Keep the value for step 9.
+3. **Variables**: `call_token` exists, and its **Include in context** is **off**. It is on for all others. The three output variables exist.
+4. **Tools**: add `update_workout`, `report_pain` and `call_ended` from `tools.json` (section 6, step 2). Put your address in the place of `YOUR_DOMAIN`, choose the secret under **Auth**, and delete the pasted `Authorization` line.
+5. **Instruction**: replace the whole text with the new `instructions.md`. Check that each variable and each `tool:` name became a chip.
+6. **Settings**: **Let callers interrupt** is on, **Max call length** is 3 minutes, and the languages are English, Tamil and Hindi.
+7. **Commit agent**, and note the number of the new version.
+
+**On the site**
+
+8. Set `SARVAM_PRE_AGENT_VERSION` to that number.
+9. Set `VOICE_HOOK_SECRET` to the value of step 2, `APP_ORIGIN` to the online address, and check that `SARVAM_FAKE` is empty.
+10. Set `ENGINE_PRE=voice_agent` and `VOICE_ENABLED=1`, and deploy again.
+
+**Then test**, on a computer with Google Chrome, one call at a time. Each call uses up to 3 of the voice minutes and makes its own sample person.
+
+11. If the invite code of the site is not the local one, set `VOICE_CALLS_INVITE` in your terminal.
+12. `pnpm voice:calls https://YOUR_DOMAIN later`: "Can we start one hour later?" must be answered at once, and the new time must be in the app.
+13. `pnpm voice:calls https://YOUR_DOMAIN pain`: the knee is saved, and its moves are left out.
+14. `pnpm voice:calls https://YOUR_DOMAIN tamil`: the same as step 12 in Tamil mixed with English.
+15. In the dashboard, look at the log of one of these calls: `call_ended` must have run. Until it does, every call counts as 3 minutes.
+
+If something is wrong, set `VOICE_ENABLED=0` and deploy again. Everybody then gets the scripted call.
+
+The scripted call also takes over by itself when the service gives no link, does not connect within 10 seconds, or connects and the coach says nothing for 8 seconds.
