@@ -11,6 +11,12 @@ export type Decision =
   | { action: 'move'; to: { inMinutes: number } | { day: 'today' | 'tomorrow'; time?: LocalTime } }
   | { action: 'skip' };
 
+/**
+ * Sent by the app and never offered to anyone: closes a workout that must not go on, also a started one. Safe to
+ * repeat, so a workout that is already closed is no error.
+ */
+export type Stop = { action: 'stop' };
+
 export interface DecisionResult {
   workoutId: Id;                 // the new workout's ID after a change of date
   state: WorkoutState; startAt: Instant; when: string;     // sayWhen()
@@ -46,7 +52,7 @@ export function resolveStart(to: Move['to'], now: Instant, profile: Pick<Profile
 }
 
 export function applyDecision(
-  doc: UserDoc, ctx: Ctx, { workoutId, decision }: { workoutId: Id; decision: Decision },
+  doc: UserDoc, ctx: Ctx, { workoutId, decision }: { workoutId: Id; decision: Decision | Stop },
 ): Outcome {
   const { profile } = doc;
   if (!profile) throw new DomainError('PROFILE_NEEDED');
@@ -60,8 +66,9 @@ export function applyDecision(
       ? changeTime(doc, ctx, profile, workout, startAt)
       : changeDate(doc, ctx, profile, workout, startAt);
   }
-  if (decision.action === 'skip') {
-    if (workout.state === 'in_progress') throw new DomainError('WORKOUT_CLOSED', { from: workout.state, to: 'skipped' });
+  if (decision.action === 'stop' && !isActive(workout)) return finish(doc, ctx, profile, workout);
+  if (decision.action === 'skip' || decision.action === 'stop') {
+    if (decision.action === 'skip' && workout.state === 'in_progress') throw new DomainError('WORKOUT_CLOSED', { from: workout.state, to: 'skipped' });
     assertWorkoutTransition(workout.state, 'skipped');
     const skipped: Workout = { ...workout, state: 'skipped', reason: 'user_skipped' };
     return finish({ ...replace(doc, skipped), calls: cancelCalls(doc.calls, workout.id) }, ctx, profile, skipped);

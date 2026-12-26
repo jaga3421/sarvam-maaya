@@ -3,7 +3,8 @@ import { fakeSpeech } from "@/adapters/sarvam/fake";
 import { sarvamSpeech } from "@/adapters/sarvam/speech";
 import type { LineSigner } from "@/services/calls";
 import { getConfig } from "./config";
-import { getDeps, getStores } from "./container";
+import { getStores } from "./container";
+import { getVoiceDeps } from "./voice";
 
 const mac = (lang: string, speech: string): string =>
   createHmac("sha256", getConfig().sessionSecret).update(`${lang}\n${speech}`).digest("base64url");
@@ -19,5 +20,5 @@ export const lines: LineSigner = {
 /** What the services of a running call get. The fake speaks when there is no key to use. */
 export function getCallDeps() {
   const { sarvamApiKey } = getConfig();
-  return { ...getDeps(), lines, rate: getStores().rate, speech: sarvamApiKey === null ? fakeSpeech : sarvamSpeech(sarvamApiKey) };
+  return { ...getVoiceDeps(), lines, rate: getStores().rate, speech: sarvamApiKey === null ? fakeSpeech : sarvamSpeech(sarvamApiKey) };
 }

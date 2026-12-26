@@ -1,7 +1,7 @@
 import { DomainError } from "@/domain/errors";
 import type { Id, UserDoc } from "@/domain/types";
 import type { RateStore } from "@/ports/rate";
-import type { UsageStore, UserStore } from "@/ports/store";
+import type { ReserveResult, UsageStore, UserStore } from "@/ports/store";
 import { encodeDoc, liveUntil, wholeMinutes } from "../document";
 
 // For tests and local work. Each step runs without a pause, so nothing can save in between.
@@ -57,19 +57,28 @@ export function memoryUsageStore(): UsageStore {
   const live = new Map<Id, number>();
   const calls = new Map<Id, { day: string; minutes: number; settled: boolean }>();
 
+  // Not async: reserving must not pause between looking and taking.
+  const look = ({ userId, minutes: asked, date, now, caps }: Parameters<UsageStore["check"]>[0]): ReserveResult => {
+    const minutes = wholeMinutes(asked);
+    const nowSeconds = Math.floor(Date.parse(now) / 1000);
+    if ([...live.values()].filter((until) => until > nowSeconds).length >= caps.live) return "live";
+    if ((days.get(`${date}:${userId}`) ?? 0) + minutes > caps.daily) return "daily";
+    return total + minutes > caps.build ? "build" : "ok";
+  };
+
   return {
-    async reserve({ userId, callId, minutes: asked, date, now, caps }) {
+    check: async (asked) => look(asked),
+    async reserve({ callId, ...asked }) {
       if (calls.has(callId)) return "ok";
-      const minutes = wholeMinutes(asked);
+      const { userId, date, now } = asked;
+      const minutes = wholeMinutes(asked.minutes);
       const nowSeconds = Math.floor(Date.parse(now) / 1000);
       for (const [id, until] of live) if (until <= nowSeconds) live.delete(id);
+      const result = look(asked);
+      if (result !== "ok") return result;
       const day = `${date}:${userId}`;
-      const used = days.get(day) ?? 0;
-      if (live.size >= caps.live) return "live";
-      if (used + minutes > caps.daily) return "daily";
-      if (total + minutes > caps.build) return "build";
       total += minutes;
-      days.set(day, used + minutes);
+      days.set(day, (days.get(day) ?? 0) + minutes);
       live.set(callId, liveUntil(nowSeconds, minutes));
       calls.set(callId, { day, minutes, settled: false });
       return "ok";

@@ -2,9 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Banner } from "@/components/ui/Banner";
 import styles from "@/features/lab/lab.module.css";
+import { MoveTest, type MoveWords } from "@/features/lab/MoveTest";
 import { SAMPLE_TICKET } from "@/features/lab/sample-ticket";
 import { VoiceTest, type VoiceWords } from "@/features/lab/VoiceTest";
-import { canOpenLab, voiceProblems } from "@/server/session";
+import { canOpenLab, liveCallProblems, placeOfVisitor, voiceProblems } from "@/server/session";
 
 // Never write the header's name in these texts: the test searches this page for it.
 const WORDS: VoiceWords = {
@@ -60,9 +61,31 @@ const WORDS: VoiceWords = {
   },
 };
 
+const MOVE_WORDS: MoveWords = {
+  start: "Start the move test",
+  hangUp: "End the move test",
+  title: "Move test",
+  workout: "On the server the workout is",
+  changes: "Saved changes, in seconds since the start:",
+  noChanges: "None yet",
+  states: { asking: "Allow the microphone…", ringing: "The coach is ringing…", connecting: "Connecting…", live: "Talk to the coach" },
+  problems: {
+    mic: "The microphone did not open. Allow it for this site in your browser’s settings, then try again.",
+    ring: "The coach did not ring. Try again.",
+    scripted: "The server gave the scripted call. A limit may be reached, or the voice service did not answer.",
+    other: "The call did not start. Check your internet and try again.",
+  },
+  report: {
+    title: "Result", copy: "Copy this result", copied: "Copied", copyFailed: "Could not copy. Select the text instead.",
+    name: "T2 move by voice", before: "Before", change: "Change after", none: "none", length: "Seconds connected", endedBy: "Ended by",
+  },
+};
+
 export default async function VoiceLabPage() {
   if (!(await canOpenLab())) notFound();
   const missing = voiceProblems("pre");
+  const unset = liveCallProblems();
+  const isSignedIn = (await placeOfVisitor()) === "/app/home";
   return (
     <main className={styles.page}>
       <Link href="/app/lab" prefetch={false} className={styles.back}>
@@ -92,6 +115,30 @@ export default async function VoiceLabPage() {
         voice package always sends one. Here it is empty.
       </p>
       <VoiceTest ticket={SAMPLE_TICKET} words={WORDS} />
+
+      <h2>T2. Move the workout by voice</h2>
+      {!isSignedIn && (
+        <Banner tone="warn">
+          <p>This test changes a real workout. Sign in as a sample person first.</p>
+        </Banner>
+      )}
+      {unset.length > 0 && (
+        <Banner tone="warn">
+          <p>This test also needs:</p>
+          <ul className={styles.missing}>
+            {unset.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        </Banner>
+      )}
+      <ol className={styles.steps}>
+        <li>Allow calls from the coach on the home page, and add the three tools to the agent.</li>
+        <li>Start the test and ask for each of these, one after the other: “today at 4 PM”, “half past six”, “in one hour”, “tomorrow”, “tomorrow at 7 AM”. Choose other times if one has passed.</li>
+        <li>Each must appear here once, with the right time, within 4 seconds of the coach saying it is saved.</li>
+        <li>A call lasts three minutes at most. Use a second one if you need it, then copy the result.</li>
+      </ol>
+      <MoveTest words={MOVE_WORDS} isReady={isSignedIn && unset.length === 0} />
     </main>
   );
 }

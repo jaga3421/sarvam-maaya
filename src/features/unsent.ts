@@ -1,7 +1,8 @@
-import type { FinishRequest, FinishSaved } from "@/contracts/calls";
+import type { FinishRequest, FinishSaved, HomeView } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
 import { api } from "./api";
 import { post } from "./outbox";
+import { resumeStopped } from "./stopped";
 import { mayBePerson, rememberPerson, UNSENT } from "./person";
 
 // The end of a call holds the only copy of "How did it feel?". It is sent until the server confirms it, also by the
@@ -58,11 +59,13 @@ export function sendFinish(owner: string, callId: Id, body: FinishRequest, onSav
 }
 
 /** Every page of a signed-in person that can follow a call does this first. */
-export function resumeUnsent(owner: string, onSaved?: (saved: FinishSaved) => void): void {
+export function resumeUnsent(owner: string, onHome?: (home: HomeView) => void): void {
   rememberPerson(owner);
   const kept = readKept();
   if (kept.some((item) => item.owner !== owner)) keep((all) => all.filter((item) => item.owner === owner));
   for (const { owner: whose, callId, body } of kept) {
-    if (whose === owner && !sending.has(callId)) sendFinish(owner, callId, body, onSaved);
+    if (whose === owner && !sending.has(callId)) sendFinish(owner, callId, body, ({ home }) => onHome?.(home));
   }
+  // Last, because it goes before what waits.
+  resumeStopped(owner, onHome);
 }

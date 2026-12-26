@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { SessionStarted } from "@/contracts/session";
 import { DomainError } from "@/domain/errors";
 import type { Actor } from "@/ports/store";
-import { ConfigError, getConfig, getVoiceConfig } from "./config";
+import { ConfigError, getConfig, getVoiceConfig, getVoiceHookSecret } from "./config";
 import { getStores } from "./container";
 import { readCookie, unseal } from "./cookies";
 
@@ -26,6 +26,21 @@ export function voiceProblems(slot: "pre" | "post"): readonly string[] {
   const problems = getConfig().sarvamApiKey === null ? ["SARVAM_FAKE is 1, so no real call can be made"] : [];
   try {
     getVoiceConfig(slot);
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    problems.push(...error.problems);
+  }
+  return problems;
+}
+
+/** What else the first call needs to go live and to save what was agreed, beyond `voiceProblems`. */
+export function liveCallProblems(): readonly string[] {
+  const { enginePre, voiceEnabled } = getConfig();
+  const problems = [
+    ...(enginePre === "voice_agent" ? [] : ["ENGINE_PRE is not voice_agent"]), ...(voiceEnabled ? [] : ["VOICE_ENABLED is not 1"]),
+  ];
+  try {
+    getVoiceHookSecret();
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     problems.push(...error.problems);

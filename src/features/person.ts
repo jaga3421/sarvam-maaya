@@ -4,6 +4,8 @@
 const PERSON = "maaya.person";
 /** What a page could not send before it closed. See unsent.ts. */
 export const UNSENT = "maaya.unsent";
+/** Workouts that the server must still close. See stopped.ts. */
+export const STOPPED = "maaya.stopped";
 
 export function rememberPerson(owner: string): void {
   try {
@@ -16,6 +18,7 @@ export function forgetPerson(): void {
   try {
     localStorage.removeItem(PERSON);
     localStorage.removeItem(UNSENT);
+    localStorage.removeItem(STOPPED);
   } catch { /* then nothing was kept either */ }
 }
 

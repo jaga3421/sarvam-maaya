@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { HomeView } from "@/contracts/calls";
+import { STILL_SAVING, STOPPED_TITLE, useIsStopping, useStopped } from "../stopped";
 import { resumeUnsent } from "../unsent";
 import { CallCoach } from "./CallCoach";
 import styles from "./home.module.css";
@@ -21,7 +22,10 @@ export function Home({ owner }: { owner: string }) {
   const { home, problem, isRetrying, retry, refresh, accept } = useHome();
   const [news, setNews] = useState({ text: "", about: "" });
   // A call that ended just before may still have its answers to save.
-  useEffect(() => resumeUnsent(owner, ({ home: saved }) => accept(saved)), [owner, accept]);
+  useEffect(() => resumeUnsent(owner, accept), [owner, accept]);
+  const stopped = useStopped(owner, home?.next?.id);
+  const isRingStopped = useStopped(owner, home?.activeCall?.workout.id) !== "no";
+  const isStopping = useIsStopping(owner);
   const main = useRef<HTMLElement>(null);
   const wasUsed = useRef(false);
   // A tapped button can be gone with what it did. Then a keyboard goes on here, and not at the top of the browser.
@@ -40,6 +44,7 @@ export function Home({ owner }: { owner: string }) {
         {problem ? (
           <>
             <h1>We could not load your plan.</h1>
+            {isStopping && <Banner><p>{STOPPED_TITLE} {STILL_SAVING}</p></Banner>}
             <ErrorNote error={problem} onRetry={again} />
           </>
         ) : (
@@ -56,7 +61,7 @@ export function Home({ owner }: { owner: string }) {
   };
   // Words such as "tomorrow" are wrong on another day, and the note is old once the plan changes again.
   const isNewsFresh = news.about === momentOf(home);
-  const isRinging = home.activeCall?.state === "ringing";
+  const isRinging = home.activeCall?.state === "ringing" && !isRingStopped;
 
   return (
     <main ref={main} tabIndex={-1} className={styles.home}>
@@ -94,8 +99,17 @@ export function Home({ owner }: { owner: string }) {
         </Banner>
       )}
 
-      <NextWorkout home={home} onSaved={saved} onStale={() => void refresh()} />
-      <CallCoach home={home} onChange={() => void refresh()} />
+      {stopped === "no" ? (
+        <>
+          <NextWorkout home={home} onSaved={saved} onStale={() => void refresh()} />
+          <CallCoach home={home} onChange={() => void refresh()} />
+        </>
+      ) : (
+        <section className={styles.next}>
+          <h1 className={styles.nothing}>{STOPPED_TITLE}</h1>
+          <p role="status">{stopped === "saving" && STILL_SAVING}</p>
+        </section>
+      )}
       <Week home={home} />
 
       <section className={styles.note}>

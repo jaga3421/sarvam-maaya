@@ -101,6 +101,15 @@ describe('finish', () => {
     expect(late.doc.workouts[1]!.items[0]!.reps).toBe(8);
     expect(finishCall(late.doc, ctxAt(), { callId: 'c', by: 'coach', outcome: { felt: 'easy', source: 'taps' } }).doc).toBe(late.doc);
   });
+  it('adds to a closed call what the coach did not save, and an urgent report always', () => {
+    const closed = finishCall(answer(docWith()).doc, ctxAt(), { callId: 'c', by: 'coach', outcome: { decision: 'tomorrow', source: 'hook' } }).doc;
+    const pain = { area: 'knee', urgent: false } as const;
+    const late = finishCall(closed, ctxAt(), { callId: 'c', by: 'user', outcome: { pain, source: 'taps' } });
+    expect(late.result.outcome).toEqual({ decision: 'tomorrow', source: 'hook', pain });
+    const urgent = finishCall(late.doc, ctxAt(), { callId: 'c', by: 'user', outcome: { pain: { ...pain, urgent: true }, source: 'taps' } });
+    expect(urgent.result.outcome!.pain!.urgent).toBe(true);
+    expect(finishCall(urgent.doc, ctxAt(), { callId: 'c', by: 'user', outcome: { pain, source: 'taps' } }).doc).toBe(urgent.doc);
+  });
   it('keeps the answer when the line drops, and ignores it in a first call', () => {
     const felt = (kind: Call['kind']) => finishCall(logged(kind), ctxAt(), { callId: 'c', by: 'network', outcome: { felt: 'hard', source: 'taps' } })
       .doc.workouts[0]!.log!.felt;

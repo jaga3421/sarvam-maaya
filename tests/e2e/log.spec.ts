@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./test";
 import type { CallTicket, HomeView, WorkoutView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
 import { expectColumn, expectReachable, largeText, SMALL, WINDOWS } from "./layout";

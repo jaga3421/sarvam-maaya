@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Page, test } from "./test";
 
 // No push service takes part: the browser's own subscription is replaced by a made-up one, and a test that saves it
 // on the server never lets the server ring. So nothing leaves this machine.

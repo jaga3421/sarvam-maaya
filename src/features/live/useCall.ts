@@ -5,19 +5,27 @@ import type { Decision } from "@/domain/schedule";
 import type { CallOutcome } from "@/domain/types";
 import { type CallSession, startSession } from "@/live/call-session";
 import { ClipPlayer } from "@/live/clip-player";
-import { type ScriptedEngine, scriptedEngine } from "@/live/engines/scripted";
+import { HURTS, type ScriptedEngine, scriptedEngine } from "@/live/engines/scripted";
+import type { CallEngine } from "@/live/engines/types";
 import { unlockSound } from "@/live/sound";
 import { useWakeLock } from "@/live/useWakeLock";
 import { api } from "../api";
 import { problemOf } from "../home/useHome";
 import { sayMoved } from "../home/words";
 import { sendFinish } from "../unsent";
-import { askForMicrophone, letGo, type Microphone } from "./microphone";
+import { askForMicrophone, letGo, type Microphone, NOT_ASKED } from "./microphone";
 import type { LiveEvent } from "./state";
 
 type Answered = Partial<CallOutcome>;
 
+const REFRESH_MS = 3_000;
+/** What was said last can be saved a moment after the call. */
+const LAST_LOOK_MS = 30_000;
+
 export interface Talk {
+  /** A live coach listens. The scripted one waits for taps. */
+  isLive: boolean;
+  isMuted: boolean;
   startedAt: number;
   isWrappingUp: boolean;
   mic: Microphone["state"];
@@ -31,7 +39,7 @@ export interface Talk {
   problem: string;
 }
 const SILENT: Talk = {
-  startedAt: 0, isWrappingUp: false, mic: "granted", fallback: undefined, step: null, coach: "", you: "", asking: null, isActing: false, problem: "",
+  isLive: false, isMuted: false, startedAt: 0, isWrappingUp: false, mic: "granted", fallback: undefined, step: null, coach: "", you: "", asking: null, isActing: false, problem: "",
 };
 
 export function decisionWord(decision: Decision): NonNullable<CallOutcome["decision"]> {
@@ -55,7 +63,13 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
   const [talk, setTalk] = useState<Talk>(SILENT);
   const [isBusy, setBusy] = useState(false);
   const session = useRef<CallSession | null>(null);
-  const engine = useRef<ScriptedEngine | null>(null);
+  const script = useRef<ScriptedEngine | null>(null);
+  const live = useRef<CallEngine | null>(null);
+  const isMuted = useRef(false);
+  // Replies can overtake each other. An older one must not bring back the time from before a change.
+  const lastAsked = useRef(0);
+  const lastShown = useRef(0);
+  const stopWatching = useRef(() => {});
   const workoutId = useRef("");
   const asking = useRef<Talk["asking"]>(null);
   const settle = useRef<((result: Answered | null) => void) | null>(null);
@@ -70,6 +84,7 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
   // Closing the page and going back to another one both end the call. Nothing may listen or speak after that.
   useEffect(() => {
     const leave = () => {
+      stopWatching.current();
       // The session aborts it too, after which it sends the finish.
       if (session.current) session.current.leave();
       else wanted.current?.abort();
@@ -106,12 +121,41 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
     settle.current = null;
   };
 
-  const act = async (callId: string, effect: Effect): Promise<Answered | null> => {
-    const refresh = async (note?: string) => {
-      const status = await api.getCall(callId);
-      workoutId.current = status.call.workout.id;
-      dispatch({ type: "refreshed", call: status.call, home: status.home, note });
+  const refreshCall = async (callId: string, note?: string) => {
+    const turn = ++lastAsked.current;
+    const status = await api.getCall(callId);
+    if (turn < lastShown.current) return;
+    lastShown.current = turn;
+    workoutId.current = status.call.workout.id;
+    dispatch({ type: "refreshed", call: status.call, home: status.home, note });
+    // Ended from another window. This one must not go on listening.
+    if (status.call.state !== "in_call") session.current?.hangUp();
+  };
+  /** Looks at the call again and again, because the coach saves changes without this page. */
+  const watchCall = (callId: string) => {
+    let isOn = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = async () => {
+      clearTimeout(timer);
+      if (isOn) await refreshCall(callId).catch(() => {});
+      clearTimeout(timer);
+      if (isOn) timer = setTimeout(look, REFRESH_MS);
     };
+    return {
+      look,
+      start() {
+        isOn = true;
+        timer = setTimeout(look, REFRESH_MS);
+      },
+      stop() {
+        isOn = false;
+        clearTimeout(timer);
+      },
+    };
+  };
+
+  const act = async (callId: string, effect: Effect): Promise<Answered | null> => {
+    const refresh = (note?: string) => refreshCall(callId, note);
     switch (effect.kind) {
       case "decide": {
         const { home, ...result } = await api.decide(workoutId.current, effect.decision);
@@ -142,13 +186,23 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
     // The question can stay open for a long time. The person may have hung up or left since.
     if (stop.signal.aborted) return letGo(mic);
     let hasStarted = false;
+    const watch = watchCall(id);
     session.current = startSession({
       answer: (body) => api.answer(id, body),
       connected: (interactionId) => api.connected(id, { ...(interactionId && { interactionId }) }),
-      finish: (body) => sendFinish(owner, id, body, (saved) => dispatch({ type: "refreshed", call: saved.call, home: saved.home })),
-      engineFor(ticket) {
-        if (ticket.engine !== "scripted") return null;
-        engine.current = scriptedEngine({
+      finish: (body) => sendFinish(owner, id, body, (saved) => {
+        lastShown.current = ++lastAsked.current;
+        dispatch({ type: "refreshed", call: saved.call, home: saved.home });
+      }),
+      async engineFor(ticket) {
+        if (ticket.engine === "voice_agent") {
+          // Loaded only for a live call, because its voice package is large.
+          const { voiceAgentEngine } = await import("@/live/engines/voice-agent");
+          live.current = voiceAgentEngine();
+          return live.current;
+        }
+        live.current = null;
+        script.current = scriptedEngine({
           player: sound && new ClipPlayer(sound),
           load: async (line) => {
             const file = await api.speak(id, line);
@@ -167,26 +221,33 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
             }
           },
         });
-        return engine.current;
+        return script.current;
       },
     }, mic.state, {
       state: () => {},
-      changed: () => {},
+      changed: () => void watch.look(),
       line: ({ who, text }) => update({ [who]: text }),
       level: (level) => meter.current?.style.setProperty("--level", level.toFixed(2)),
       live(ticket) {
         hasStarted = true;
         letGo(mic);
-        update({ startedAt: Date.now(), fallback: ticket.fallbackReason, mic: mic.state });
+        watch.start();
+        stopWatching.current = watch.stop;
+        update({ isLive: ticket.engine === "voice_agent", startedAt: Date.now(), fallback: ticket.fallbackReason, mic: mic.state });
         dispatch({ type: "live" });
       },
       wrapUp: () => update({ isWrappingUp: true }),
       over({ by, problem }) {
         letGo(mic);
+        if (live.current && hasStarted) setTimeout(watch.stop, LAST_LOOK_MS);
+        else watch.stop();
         session.current = null;
+        script.current = null;
+        live.current = null;
         wanted.current = null;
         setBusy(false);
-        // The time can be up while someone is telling what hurts. That question stays until it is answered.
+        // The coach can hang up, or the time can be up, while someone is telling what hurts. That question stays until
+        // it is answered.
         if (asking.current !== "pain") answerQuestion(null);
         // The ring was over before the answer got there, so the server says what to show.
         if (!hasStarted && problem) drop();
@@ -203,15 +264,32 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
       if (wanted.current) return;
       const stop = new AbortController();
       wanted.current = stop;
+      stopWatching.current();
       const sound = unlockSound();
-      const asked = askForMicrophone();
+      const asked = ringing.usesMic ? askForMicrophone() : Promise.resolve(NOT_ASKED);
       answerQuestion(null);
+      isMuted.current = false;
       setBusy(true);
       setTalk(SILENT);
       dispatch({ type: "answered" });
       void connect(ringing, sound, asked, stop);
     },
-    choose: (choice: Choice) => void engine.current?.choose(choice),
+    choose: (choice: Choice) => void script.current?.choose(choice),
+    toggleMute() {
+      isMuted.current = !isMuted.current;
+      live.current?.setMuted(isMuted.current);
+      update({ isMuted: isMuted.current });
+    },
+    /** "Something hurts", in both kinds of call. The live coach does not listen while the questions are open. */
+    async hurts() {
+      if (script.current) return script.current.choose(HURTS);
+      const coach = live.current;
+      if (!coach || asking.current) return;
+      coach.setMuted(true);
+      const told = await ask("pain");
+      if (told) session.current?.hangUp({ ...told, source: "taps" });
+      else coach.setMuted(isMuted.current);
+    },
     hangUp() {
       if (session.current) return session.current.hangUp();
       // Still waiting for the microphone, so nobody has answered yet.

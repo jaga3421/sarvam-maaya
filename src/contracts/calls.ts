@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { DayMark } from "@/domain/progress";
 import type { DecisionResult } from "@/domain/schedule";
 import type {
-  CallKind, CallState, EngineKind, FaultCode, Id, Instant, LocalDate, MistakeState, PushUpVariant, SetSource, Workout, WorkoutState, WorkoutType,
+  BodyArea, CallKind, CallState, EngineKind, FaultCode, Id, Instant, LocalDate, MistakeState, PushUpVariant, SetSource, Workout, WorkoutState, WorkoutType,
 } from "@/domain/types";
 import { Area, FeltAnswer } from "./basics";
 import type { Script } from "./script";
@@ -25,7 +25,13 @@ export interface WorkoutView extends WorkoutCard {
   sets: { id: Id; exerciseId: string; source: SetSource; reps?: number; holdSeconds?: number; faultyReps: Partial<Record<FaultCode, number>> }[];
   leftOut: { name: string; why: string }[];       // "Needs dumbbells", "You told us your knee hurts"
 }
-export interface CallCard { id: Id; kind: CallKind; state: CallState; engine?: EngineKind; workout: WorkoutCard; ringEndsAt?: Instant }
+export interface CallCard {
+  id: Id; kind: CallKind; state: CallState; engine?: EngineKind; workout: WorkoutCard; ringEndsAt?: Instant;
+  /** Set while it rings and only by /live and /calls/active: answering now can start a live call, so ask for the microphone. */
+  usesMic?: true;
+  /** What was reported in this call: an urgent one while its rest lasts, another one only while the call runs. */
+  pain?: { area: BodyArea; urgent: boolean };
+}
 export interface HomeView {
   serverNow: Instant; timeZone: string; displayName: string; demo: boolean;
   next: WorkoutCard | null; upcoming: WorkoutCard[];
@@ -38,7 +44,7 @@ export interface HomeView {
   missedCall: string | null;
   activeCall: CallCard | null; pushReady: boolean; callsConsent: boolean;
 }
-export interface LiveView { call: CallCard | null; workout: WorkoutView | null; show: "incoming" | "call" | "workout" | "idle" }
+export interface LiveView { call: CallCard | null; workout: WorkoutView | null; show: "incoming" | "call" | "workout" | "idle"; restUntil: string | null }
 
 export interface Line {
   display: string;                 // shown on screen
@@ -70,7 +76,8 @@ export const RespondRequest = z.strictObject({ choice: z.enum(["later", "tomorro
 export type RespondRequest = z.infer<typeof RespondRequest>;
 
 export const AnswerRequest = z.strictObject({
-  mic: z.enum(["granted", "denied", "missing"]), fallbackFrom: z.enum(["voice_agent", "press_to_talk", "scripted"]).optional(),
+  // not_asked: the ring did not promise a live call
+  mic: z.enum(["granted", "denied", "missing", "not_asked"]), fallbackFrom: z.enum(["voice_agent", "press_to_talk", "scripted"]).optional(),
 });
 export type AnswerRequest = z.infer<typeof AnswerRequest>;
 

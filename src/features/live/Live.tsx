@@ -14,6 +14,7 @@ import { Saved } from "../log/Saved";
 import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { sendPain } from "../pain/send";
+import { STILL_SAVING, STOPPED_TITLE, type Stopped, useStopped } from "../stopped";
 import { resumeUnsent } from "../unsent";
 import { StartWorkout } from "../workout/StartWorkout";
 import { Workout } from "../workout/Workout";
@@ -38,9 +39,15 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
   const call = "call" in state ? state.call : state.view === "log" ? (state.after ?? null) : null;
   const meter = useRef<HTMLDivElement>(null);
   const reload = () => void load(call?.id ?? null);
-  const { talk, answer, choose, hangUp, answerQuestion } = useCall({ owner, call, dispatch, reload, meter });
+  const { talk, answer, choose, hurts, toggleMute, hangUp, answerQuestion } = useCall({ owner, call, dispatch, reload, meter });
   const [pain, setPain] = useState<Pain | null>(null);
   const [stoppedCall, setStoppedCall] = useState<Id | null>(null);
+  // An urgent report that the coach saved. The call goes on behind it, because the coach may still be speaking.
+  const [seenCall, setSeenCall] = useState<Id | null>(null);
+  const byVoice = call?.pain?.urgent && call.id !== stoppedCall && call.id !== seenCall ? call.pain : null;
+  const shown = pain ?? byVoice;
+  const stopped = useStopped(owner, "call" in state ? state.call.workout.id : "workout" in state ? state.workout?.id : undefined);
+  const isStoppedHere = !!call && (stoppedCall === call.id || call.pain?.urgent === true);
 
   const refresh = async (id: Id) => {
     const now = await api.getCall(id);
@@ -54,7 +61,7 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
       dispatch({ type: "stopped" });
     }
     // The report changes the plan, and the call may be over by now, so the page reads it again.
-    const saved = sendPain(owner, { ...told, source: "call" }, () => void refresh(id).catch(() => {}));
+    const saved = sendPain(owner, { ...told, source: "call" }, call!.workout.id, () => void refresh(id).catch(() => {}));
     // Urgent advice does not wait for the connection.
     if (!told.urgent) await saved;
     setPain(told);
@@ -69,7 +76,13 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
 
   const train = (workout: WorkoutView) => dispatch({ type: "train", workout });
 
-  if (pain) return <PainAdvice pain={pain} onClose={() => setPain(null)} onStop={canStop ? stop : null} />;
+  if (shown) {
+    const close = () => {
+      setPain(null);
+      if (shown.urgent && call) setSeenCall(call.id);
+    };
+    return <PainAdvice key={shown.urgent ? "urgent" : "mild"} pain={shown} onClose={close} onStop={canStop ? stop : null} />;
+  }
 
   // Beside the views and not in one of them: the call can end while someone answers these questions.
   return (
@@ -81,7 +94,16 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
     </>
   );
 
+  /** Stopped, but the server may still offer it. The workout and the log say it in their own words where it happened. */
+  function isHeldBack() {
+    if (stopped === "no") return false;
+    if (state.view === "ended") return !isStoppedHere;
+    if (state.view === "workout" || state.view === "log") return stopped !== "mine";
+    return state.view === "idle" || state.view === "incoming";
+  }
+
   function view() {
+    if (isHeldBack()) return <HeldBack stopped={stopped} />;
     switch (state.view) {
       case "loading":
         return (
@@ -101,7 +123,7 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
           </main>
         );
       case "idle":
-        return <Idle workout={state.workout} note={state.note} onStart={train} />;
+        return <Idle workout={state.workout} note={state.note} restUntil={state.restUntil ?? null} onStart={train} />;
       case "workout":
         return <Workout owner={owner} key={state.workout.id} workout={state.workout} onFinish={(workout, done) => dispatch({ type: "log", workout, done })} />;
       case "log":
@@ -136,7 +158,10 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
       case "call":
         return (
           <>
-            <CallView call={state.call} news={state.news} talk={talk} meter={meter} onChoose={choose} onHangUp={hangUp} />
+            <CallView
+              call={state.call} news={state.news} talk={talk} meter={meter}
+              onChoose={choose} onHurts={() => void hurts()} onMute={toggleMute} onHangUp={hangUp}
+            />
             <Sheet keepHistory open={talk.asking === "time"} title="Later today" onClose={() => answerQuestion(null)}>
               {talk.asking === "time" && (
                 <PickTime workoutId={state.call.workout.id} onSaved={(decision) => answerQuestion({ decision: decisionWord(decision) })} />
@@ -145,16 +170,29 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
           </>
         );
       case "ended":
-        return <Ended key={`${state.call.id}${state.how}`} state={state} isStopped={stoppedCall === state.call.id} reload={reload} onStart={train} />;
+        return <Ended key={`${state.call.id}${state.how}`} state={state} isStopped={isStoppedHere} reload={reload} onStart={train} />;
     }
   }
 }
 
-function Idle({ workout, note, onStart }: { workout: WorkoutCard | null; note: string; onStart: (workout: WorkoutView) => void }) {
+function HeldBack({ stopped }: { stopped: Stopped }) {
+  return (
+    <main className={styles.after}>
+      <FocusHeading>{STOPPED_TITLE}</FocusHeading>
+      {stopped === "saving" && <p role="status" className={styles.outcome}>{STILL_SAVING}</p>}
+      <div className={styles.afterActions}>
+        <GoHome />
+      </div>
+    </main>
+  );
+}
+
+function Idle({ workout, note, restUntil, onStart }: { workout: WorkoutCard | null; note: string; restUntil: string | null; onStart: (workout: WorkoutView) => void }) {
   return (
     <main className={styles.after}>
       <FocusHeading>{note ? "All set" : "No call right now"}</FocusHeading>
       {note && <Banner><p>{note}</p></Banner>}
+      {restUntil && <p className={styles.outcome}>You are resting until <strong>{restUntil}</strong>.</p>}
       {workout && <p className={styles.outcome}>Workout: <strong>{workout.when}</strong></p>}
       <div className={styles.afterActions}>
         {workout && canTrain(workout) && <StartWorkout workout={workout} onStart={onStart} tone="plain" />}

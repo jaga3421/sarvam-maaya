@@ -1,6 +1,7 @@
 import type { AnswerRequest, CallTicket, FinishRequest } from "@/contracts/calls";
 import { LIMITS } from "@/domain/limits";
 import type { CallOutcome } from "@/domain/types";
+import { unlessAborted } from "./abort";
 import type { CallEngine, EngineEvents } from "./engines/types";
 
 export interface Ending { by: FinishRequest["by"]; outcome?: CallOutcome; /** Why the call never started. */ problem?: unknown }
@@ -10,8 +11,8 @@ export interface SessionHost {
   connected(interactionId?: string): Promise<unknown>;
   /** Takes over the end of the call, and sends it until the server has it. Twice must be safe. */
   finish(body: FinishRequest): void;
-  /** Null when this page has no engine of that kind. */
-  engineFor(ticket: CallTicket): CallEngine | null;
+  /** Null when this page has no engine of that kind. Loading its file may fail or take long. */
+  engineFor(ticket: CallTicket): CallEngine | null | Promise<CallEngine | null>;
 }
 
 export interface SessionEvents extends Pick<EngineEvents, "state" | "line" | "level" | "changed"> {
@@ -24,7 +25,8 @@ export interface SessionEvents extends Pick<EngineEvents, "state" | "line" | "le
 }
 
 export interface CallSession {
-  hangUp(): void;
+  /** `told` is what the person said on the screen, for an engine that does not know it. */
+  hangUp(told?: CallOutcome): void;
   /** The page is going away. */
   leave(): void;
 }
@@ -41,6 +43,7 @@ export function startSession(host: SessionHost, mic: AnswerRequest["mic"], on: S
   let ending: Ending | null = null;
   let isSent = false;
   let cause: "timeout" | null = null;
+  let toldHere: CallOutcome | undefined;
   const timers: ReturnType<typeof setTimeout>[] = [];
 
   const send = () => {
@@ -60,18 +63,20 @@ export function startSession(host: SessionHost, mic: AnswerRequest["mic"], on: S
 
   const run = async () => {
     // The reply can get lost after the call was answered. The server knows a repeat and gives the same call.
-    let ticket = await host.answer({ mic }).catch((error: { retryable?: boolean }) => {
+    const answer = (body: AnswerRequest) => host.answer(body).catch((error: { retryable?: boolean }) => {
       if (!error.retryable || ending) throw error;
-      return host.answer({ mic });
+      return host.answer(body);
     });
+    let ticket = await answer({ mic });
     isAnswered = true;
     for (;;) {
       // Hung up while the answer was on its way. The server has a running call now, so it must hear the end.
       if (ending) return send();
       const current = ticket;
       const { maxSeconds } = current;
-      engine = host.engineFor(current);
       try {
+        // Without waiting for the file: a person who leaves or goes offline now must not get a call later.
+        engine = await unlessAborted(stop.signal, Promise.resolve(host.engineFor(current)));
         if (!engine) throw new Error("No engine for this ticket");
         await engine.start(current, {
           ...on,
@@ -88,20 +93,21 @@ export function startSession(host: SessionHost, mic: AnswerRequest["mic"], on: S
               }, maxSeconds * 1000),
             );
           },
-          ended: ({ by, outcome }) => close({ by: cause ?? by, outcome }),
+          ended: ({ by, outcome }) => close({ by: cause ?? by, outcome: outcome ?? toldHere }),
         }, stop.signal);
         return;
       } catch (error) {
         if (ending) continue;
         if (current.engine === "scripted") throw error;
-        ticket = await host.answer({ mic, fallbackFrom: current.engine });
+        ticket = await answer({ mic, fallbackFrom: current.engine });
       }
     }
   };
   run().catch((problem: unknown) => close({ by: "error", problem }));
 
   return {
-    hangUp() {
+    hangUp(told) {
+      toldHere = told;
       stop.abort();
       // The engine reports its own end. Before there is one, this is the end.
       if (!connectedAt) close({ by: "user" });

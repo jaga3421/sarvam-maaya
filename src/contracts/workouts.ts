@@ -1,14 +1,15 @@
 import { z } from "zod";
 import { FAULT_ORDER, FAULTS } from "@/domain/library/faults";
-import type { Decision, DecisionResult } from "@/domain/schedule";
+import type { Decision, DecisionResult, Stop } from "@/domain/schedule";
 import type { Id as IdType, Mistake, SetResult as SetResultType, Workout as WorkoutType, WorkoutLog } from "@/domain/types";
 import { Area, ExerciseId, FeltAnswer, Id, Instant, LocalDate, LocalTime, Type, Variant } from "./basics";
 import type { HomeView, WorkoutView } from "./calls";
 
 // Whether a time is possible is for the rules to say, because they answer with a suggestion.
-export const DecisionRequest: z.ZodType<Decision> = z.discriminatedUnion("action", [
+export const DecisionRequest: z.ZodType<Decision | Stop> = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("confirm") }),
   z.strictObject({ action: z.literal("skip") }),
+  z.strictObject({ action: z.literal("stop") }),
   z.strictObject({
     action: z.literal("move"),
     to: z.union([

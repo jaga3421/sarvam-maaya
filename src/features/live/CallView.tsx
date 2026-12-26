@@ -4,7 +4,6 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import type { CallCard } from "@/contracts/calls";
 import type { Choice } from "@/contracts/script";
-import { HURTS } from "@/live/engines/scripted";
 import { Coach } from "./Coach";
 import styles from "./live.module.css";
 import type { Talk } from "./useCall";
@@ -16,14 +15,16 @@ interface Props {
   talk: Talk;
   meter: RefObject<HTMLDivElement | null>;
   onChoose: (choice: Choice) => void;
+  onHurts: () => void;
+  onMute: () => void;
   onHangUp: () => void;
 }
 
 /** "Something hurts" has its own button during the whole call. */
 const isShown = ({ effect }: Choice): boolean => effect?.kind !== "pain";
 
-export function CallView({ call, news, talk, meter, onChoose, onHangUp }: Props) {
-  const { step, coach, you, isActing, isWrappingUp, startedAt, problem } = talk;
+export function CallView({ call, news, talk, meter, onChoose, onHurts, onMute, onHangUp }: Props) {
+  const { isLive, isMuted, step, coach, you, isActing, isWrappingUp, startedAt, problem } = talk;
   // The buttons are not `disabled` while one of them works, so that the focus finds its way back to it. The engine
   // ignores a second tap.
   const said = useRef<HTMLParagraphElement>(null);
@@ -68,7 +69,12 @@ export function CallView({ call, news, talk, meter, onChoose, onHangUp }: Props)
           </p>
         </section>
         <div className={styles.pair}>
-          <button type="button" className={styles.option} aria-disabled={isActing} onClick={() => onChoose(HURTS)}>
+          {isLive && (
+            <button type="button" className={`${styles.option} ${styles.mute}`} aria-pressed={isMuted} onClick={onMute}>
+              Mute
+            </button>
+          )}
+          <button type="button" className={styles.option} aria-disabled={isActing} onClick={onHurts}>
             Something hurts
           </button>
           <button type="button" className={styles.end} onClick={onHangUp}>
@@ -81,7 +87,7 @@ export function CallView({ call, news, talk, meter, onChoose, onHangUp }: Props)
 }
 
 function Notes({ talk: { mic, fallback } }: { talk: Talk }) {
-  if (mic !== "granted" || fallback === "mic") {
+  if (mic === "denied" || mic === "missing") {
     return (
       <details className={styles.note}>
         <summary>No microphone, so tap your answers.</summary>

@@ -181,6 +181,20 @@ export function storeContract(name: string, makeStores: () => Promise<{ store: U
       expect(await live.reserve(request({ caps: two, now: "2026-12-26T01:34:00.000Z" }))).toBe("ok");
     });
 
+    it("C13 check gives the same words as reserve and takes nothing", async () => {
+      const { usage } = await makeStores();
+      const caps = { daily: 6, build: 9, live: 2 };
+      const [one, two] = [randomUUID(), randomUUID()];
+      const ask = (change: Partial<Reservation> = {}) => usage.check(request({ userId: one, minutes: 3, caps, ...change }));
+      expect([await ask(), await ask(), await usage.totalMinutes()]).toEqual(["ok", "ok", 0]);
+      await usage.reserve(request({ userId: one, minutes: 3, caps }));
+      expect([await ask({ minutes: 4 }), await ask()]).toEqual(["daily", "ok"]);
+      expect(await ask({ userId: two, minutes: 6, caps: { ...caps, build: 8 } })).toBe("build");
+      await usage.reserve(request({ userId: two, minutes: 3, caps }));
+      expect(await ask()).toBe("live");
+      expect(await ask({ now: "2026-12-26T02:30:00.000Z" })).toBe("ok");
+    });
+
     it("C14 the same call reserves once", async () => {
       const { usage } = await makeStores();
       const same = request();

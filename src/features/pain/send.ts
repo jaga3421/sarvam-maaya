@@ -1,6 +1,8 @@
 import type { PainRequest } from "@/contracts/workouts";
 import { api } from "../api";
 import { post } from "../outbox";
+import { keepStopped, sendStop, settleStopped } from "../stopped";
+import type { Id } from "@/domain/types";
 
 const SOON_MS = 3_000;
 
@@ -10,7 +12,20 @@ export const soon = (work: Promise<unknown>): Promise<unknown> =>
 
 /**
  * Saves the report, before anything else that still waits, and keeps trying. Resolves after the first try, whatever
- * came of it, because the person must get the advice either way.
+ * came of it, because the person must get the advice either way. An urgent one stops `workoutId`, also when this page
+ * closes before the report is through: the next page then sends the stop alone.
  */
-export const sendPain = (owner: string, report: PainRequest, onSaved?: () => void): Promise<void> =>
-  post({ owner, send: () => api.reportPain(report, owner), onDone: onSaved }, { isFirst: true });
+export function sendPain(owner: string, report: PainRequest, workoutId: Id, onSaved?: () => void): Promise<void> {
+  if (report.urgent) keepStopped(owner, workoutId);
+  return post({
+    owner,
+    send: () => api.reportPain(report, owner),
+    onDone() {
+      if (report.urgent) settleStopped(workoutId);
+      onSaved?.();
+    },
+    onLost() {
+      if (report.urgent) sendStop(owner, workoutId);
+    },
+  }, { isFirst: true });
+}

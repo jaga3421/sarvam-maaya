@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./test";
 import type { HomeView } from "@/contracts/calls";
 
 type Person = "sample_beginner" | "skipped_yesterday" | "not_a_beginner" | "fresh_start";
