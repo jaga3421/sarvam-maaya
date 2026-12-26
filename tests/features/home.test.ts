@@ -36,6 +36,7 @@ it("explains today when the next workout is on another day", () => {
   const now = "2026-12-26T10:10:00.000Z";
   const later = { date: "2026-12-27" };
   expect(aboutToday(home(now, later, "done"))).toBe("Today’s workout is done. Nice work.");
+  expect(aboutToday(home(now, later, "stopped"))).toBe("You stopped early today, and that was the right thing to do.");
   expect(aboutToday(home(now, later, "skipped"))).toBe("No workout today. Here is your next one.");
   expect(aboutToday(home(now, later, "rest"))).toBe("Today is a rest day.");
   expect(aboutToday(home(now, later, "none"))).toBeNull();

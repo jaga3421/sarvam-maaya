@@ -10,6 +10,7 @@ import { waitsForConfirm } from "@/domain/log";
 import { currentMistake, sessionOf } from "@/domain/mistakes";
 import { leftOut } from "@/domain/plan";
 import { insight, streak, weekOf } from "@/domain/progress";
+import { endedForPain } from "@/domain/rest";
 import { capitalise } from "@/domain/text";
 import { addSeconds, localDate, sayWhen } from "@/domain/time";
 import type { Call, Id, Instant, Mistake, PlannedMove, Profile, UserDoc, Workout } from "@/domain/types";
@@ -121,7 +122,7 @@ export function homeView(doc: UserDoc, now: Instant): HomeView {
   return {
     serverNow: now, timeZone: profile.timeZone, displayName: profile.displayName, demo: doc.kind !== "real",
     next: next ?? null, upcoming: later.slice(0, UPCOMING),
-    streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now), insight: insight(doc),
+    streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now, (workout) => endedForPain(doc, workout)), insight: insight(doc),
     toConfirm: past ? { id: past.id, hasSets: past.state === "done" } : null,
     restUntil: restOf(doc, profile, now),
     hasInjury: profile.injuries.some((injury) => !injury.cleared),

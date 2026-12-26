@@ -16,7 +16,7 @@ const TAMIL = new Map([
   ...list('இருபத்தஞ்சு/இருபத்தைந்து முப்பத்தஞ்சு/முப்பத்தைந்து நாப்பத்தஞ்சு/நாற்பத்தைந்து', 25, 10), ['அரை', 0.5] as [string, number],
 ]);
 const HINDI = new Map([
-  ...list('एक दो तीन चार पांच/पाँच छह/छः/छे/छ सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह/पन्द्रह सोलह सत्रह अठारह उन्नीस बीस', 1),
+  ...list('एक दो/दोनों तीन चार पांच/पाँच छह/छः/छे/छ सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह/पन्द्रह सोलह सत्रह अठारह उन्नीस बीस', 1),
   ...list('तीस चालीस पचास साठ सत्तर अस्सी नब्बे सौ', 30, 10), ...list('पच्चीस पैंतीस पैंतालीस', 25, 10),
   ['आधा', 0.5] as [string, number], ['डेढ़', 1.5] as [string, number], ['ढाई', 2.5] as [string, number],
 ]);
@@ -42,13 +42,16 @@ const westernDigits = (text: string): string => text.replace(/\p{Nd}/gu, (digit)
 
 interface Found { value: number; at: number; isWord: boolean }
 
+/** "மூணும்" and "तीनों", all three of them, are three as well. */
+const bare = (word: string): string => word.replace(/(?<=\u0bc1)(?:\u0bae\u0bcd|\u0bae\u0bc7)$|\u094b\u0902$/u, '');
+
 /** Every number in the text, in order. `isSpoken` also reads Tamil and Hindi words in Latin letters. */
 export function numbersOf(text: string, isSpoken = false): Found[] {
   const plain = westernDigits(text.normalize('NFC').toLowerCase());
   const lists = [ENGLISH, TAMIL, HINDI, ...(isSpoken ? [ROMAN] : [])];
   return [...plain.matchAll(/\d+(?:[.,]\d+)?|[\p{L}\p{M}]+/gu)].flatMap(({ 0: word, index }): Found[] => {
     if (/^\d/.test(word)) return [{ value: Number(word.replace(',', '.')), at: index, isWord: false }];
-    return lists.flatMap((one) => one.get(word) ?? []).slice(0, 1).map((value) => ({ value, at: index, isWord: true }));
+    return lists.flatMap((one) => one.get(word) ?? one.get(bare(word)) ?? []).slice(0, 1).map((value) => ({ value, at: index, isWord: true }));
   });
 }
 
