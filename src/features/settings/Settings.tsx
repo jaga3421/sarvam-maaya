@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
@@ -67,6 +67,22 @@ export function Settings({ owner }: { owner: string }) {
   // A report that an earlier page could not send can change the injuries here.
   useEffect(() => resumeUnsent(owner, () => void load()), [owner, load]);
 
+  // On a phone the words about a change can be below the screen, and they say why the plan is another one now.
+  const newsPlace = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!news) return;
+    const show = () => newsPlace.current?.scrollIntoView({ block: "nearest" });
+    show();
+    // A sheet that closes goes one step back in the history, and then the browser puts the page back where it was.
+    const again = () => requestAnimationFrame(() => requestAnimationFrame(show));
+    window.addEventListener("popstate", again);
+    const timer = setTimeout(() => window.removeEventListener("popstate", again), 1_000);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("popstate", again);
+    };
+  }, [news]);
+
   if (pain) return <PainAdvice pain={pain} onClose={() => setPain(null)} onStop={null} />;
   if (!data?.view.profile) {
     return (
@@ -116,7 +132,7 @@ export function Settings({ owner }: { owner: string }) {
 
   const note = (place: Place) => (
     <>
-      <div role="status" className={styles.news}>{news?.place === place && <Banner><p>{news.text}</p></Banner>}</div>
+      <div ref={news?.place === place ? newsPlace : undefined} role="status" className={styles.news}>{news?.place === place && <Banner><p>{news.text}</p></Banner>}</div>
       {trouble?.place === place && <ErrorNote error={trouble.problem} />}
     </>
   );

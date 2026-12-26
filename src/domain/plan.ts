@@ -135,6 +135,17 @@ export function typeFor(profile: Profile, date: LocalDate): WorkoutType {
   return usableType(type, profile);
 }
 
+/** Workouts that keep their type whatever changes in the profile: today's, and what was agreed to or trained. */
+const keepsType = (workout: Workout, today: LocalDate): boolean =>
+  workout.state === 'planned' ? workout.date === today : workout.state !== 'skipped';
+
+/** The type for a day beside the workouts that keep theirs. Next to a strength day of those it is yoga. */
+function typeBeside(profile: Profile, date: LocalDate, workouts: readonly Workout[], today: LocalDate): WorkoutType {
+  const isAfterOrBefore = workouts.some((other) => other.type !== 'yoga' && keepsType(other, today)
+    && (other.date === addDays(date, 1) || other.date === addDays(date, -1)));
+  return isAfterOrBefore ? 'yoga' : typeFor(profile, date);
+}
+
 const startsWithPt = (profile: Profile, items: PlannedMove[]): boolean =>
   profile.experience !== 'regular'
   && items.some((item) => item.exerciseId === 'push_up' && item.variant !== 'wall');
@@ -193,7 +204,7 @@ export function fillPlan(doc: UserDoc, ctx: Ctx): UserDoc {
     if (doc.workouts.some((workout) => workout.date === date && takesDay(workout, today))) continue;
     const startAt = toInstant(date, profile.workoutTime, profile.timeZone);
     if (startAt <= ctx.now || (doc.restUntil && startAt < doc.restUntil)) continue;
-    const type = typeFor(profile, date);
+    const type = typeBeside(profile, date, doc.workouts, today);
     const items = pickMoves(profile, type, doc.workouts);
     if (items.length === 0) continue;
     const workout: Workout = {
@@ -209,7 +220,7 @@ export function fillPlan(doc: UserDoc, ctx: Ctx): UserDoc {
 
 /**
  * Fits the workouts from today on to a changed profile, then fills the plan. `doc` holds the new profile and
- * `before` is the old one. New rest days also give `planned` workouts from tomorrow on their type again. Rest days
+ * `before` is the old one. New rest days or another main goal also give `planned` workouts from tomorrow on their type again. Rest days
  * and times are only applied where they differ from `before`, so a pain report does not undo a day or time the user
  * chose. It is null when there was no profile before.
  */
@@ -220,6 +231,7 @@ export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): Use
   const newRestDays = before ? profile.restDays.filter((day) => !before.restDays.includes(day)) : [];
   const hasNewWeek = !!before && [1, 2, 3, 4, 5, 6, 7].some((day) =>
     before.restDays.some((rest) => rest === day) !== profile.restDays.some((rest) => rest === day));
+  const hasNewGoal = !!before && before.goals[0] !== profile.goals[0];
   const changed = (...keys: (keyof Profile)[]) => !!before && keys.some((key) => before[key] !== profile[key]);
   const newStart = changed('workoutTime', 'timeZone');
   const newCallTimes = newStart || changed('callTime', 'reminderMinutes');
@@ -233,9 +245,9 @@ export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): Use
   const workouts = doc.workouts.map((workout): Workout => {
     if ((workout.state !== 'planned' && workout.state !== 'confirmed') || workout.date < today) return workout;
     if (newRestDays.includes(weekday(workout.date))) return close(workout, 'no_slot');
-    // Other rest days make other neighbours. What the person agreed to, and today's workout, stay as they are.
-    const isOpen = hasNewWeek && workout.state === 'planned' && workout.date > today;
-    const type = isOpen ? typeFor(profile, workout.date) : usableType(workout.type, profile);
+    // Other rest days, and the order of another goal, make other neighbours. What the person agreed to, and today's workout, stay as they are.
+    const isOpen = (hasNewWeek || hasNewGoal) && workout.state === 'planned' && workout.date > today;
+    const type = isOpen ? typeBeside(profile, workout.date, doc.workouts, today) : usableType(workout.type, profile);
     const items = pickMoves(profile, type, doc.workouts);
     if (items.length === 0) return close(workout, 'pain');   // only injuries can block every move
 
