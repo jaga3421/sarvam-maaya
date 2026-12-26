@@ -107,7 +107,8 @@ for (const [way, act] of [["tap", (page: Page, name: string) => button(page, nam
       expect(await page.evaluate(() => [location.href, history.length])).toEqual([address, length]);
       expect(finishes).toHaveLength(1);
       expect(await page.evaluate(() => "wasAsked" in window)).toBe(false);
-      expect(spoken.length).toBe(6);
+      // One for each line the call can say, loaded at the start: five of this talk, "moved" and "skip".
+      expect(spoken.length).toBe(7);
       expect(new Set(spoken)).toEqual(new Set([sound === "with sound" ? 200 : 502]));
       const { call } = await read<{ call: CallCard }>(page, `/calls/${id}`);
       expect(call).toMatchObject({ state: "completed", workout: { state: "confirmed" } });
