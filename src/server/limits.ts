@@ -3,7 +3,7 @@ import { addressMark } from "./address";
 import { getStores } from "./container";
 
 /** A day for one address. Many people can share one, such as everybody at an event, so these are generous. [TUNE] */
-const A_DAY = { sessions: 200, voiceLinks: 10, voiceNotes: 150, notes: 300, speeches: 1_500 };
+const A_DAY = { sessions: 200, voiceLinks: 10, voiceNotes: 150, notes: 300, speeches: 1_500, pages: 20 };
 /** New people in a day, from everywhere. Each one is a document that stays for a month. [TUNE] */
 const NEW_PEOPLE_A_DAY = 1_000;
 /** Calls that one person may ask for in a day. Planned calls are not counted. [TUNE] */
