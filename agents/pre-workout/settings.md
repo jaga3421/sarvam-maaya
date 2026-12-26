@@ -87,7 +87,7 @@ Open the **Settings** tab.
 | Knowledge bases | None |
 | Let callers interrupt | On |
 | Sound sensitivity | Medium |
-| Eagerness to respond | Normal |
+| Eagerness to respond | One step more patient than Normal **[check]**. People stop to think in the middle of a sentence |
 | Background sound | No sound |
 | Nudge quiet callers | On. After 8 seconds: `Are you still there?` After 8 more: `Shall I keep the workout as planned?` Then **Generate translations** |
 | Hang up after unanswered nudges | On |
