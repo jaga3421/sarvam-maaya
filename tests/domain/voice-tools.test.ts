@@ -75,6 +75,15 @@ it("greets in a tested language, else in English", () => {
   expect(voiceWords(facts, "bn")).toMatchObject({ languageName: "English", greeting: expect.stringContaining("Is this a good time?") });
 });
 
+it("asks how they are after a done workout, in every language of the agent", () => {
+  const greeting = (code: "en" | "ta" | "hi", workout_status: string) => voiceWords({ user_name: "Asha", workout_status, call_style: "normal" } as SecondCallFacts, code).greeting;
+  expect(greeting("en", "done")).toMatch(/How .*\?$/);
+  expect(greeting("ta", "done")).toMatch(/Workout .*எப்படி இருக்கீங்க\?$/);
+  expect(greeting("hi", "done")).toMatch(/Workout के बाद कैसा लग रहा है\?$/);
+  // Whether it is a good time is only asked when there is nothing to ask about.
+  for (const code of ["ta", "hi"] as const) expect(greeting(code, "skipped")).not.toContain("Workout ");
+});
+
 it("begins differently from call to call, and never praises or asks why after pain", () => {
   const greetings = (status: string | null) => [0, 1, 2, 3].map((turn) =>
     voiceWords({ user_name: "Asha", ...(status && { workout_status: status, call_style: "normal" }) } as FirstCallFacts | SecondCallFacts, "en", turn).greeting);

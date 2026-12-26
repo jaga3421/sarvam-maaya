@@ -22,9 +22,10 @@ const GREETINGS: Partial<Record<LanguageCode, (name: string) => string>> = {
   hi: (name) => `Hi ${name}, मैं Maaya, आपकी AI workout coach. अभी बात कर सकते हैं?`,
 };
 
-/** After a workout that was done. Hindi keeps its other greeting until a speaker has written one. */
+/** After a workout that was done: asks how they are, because the agent is told that the greeting has asked. */
 const AFTER: typeof GREETINGS = {
   ta: (name) => `Hi ${name}, நான் Maaya. Workout முடிஞ்சு எப்படி இருக்கீங்க?`,
+  hi: (name) => `Hi ${name}, मैं Maaya. Workout के बाद कैसा लग रहा है?`,
 };
 
 type Greet = (name: string) => string;
