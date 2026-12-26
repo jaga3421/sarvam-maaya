@@ -307,6 +307,7 @@ test.describe("delete my data", () => {
     await expect(question(page).getByText("Somebody else is signed in on this device now. Nothing was deleted.")).toBeVisible();
     expect(await isThere(page)).toBe(true);
   });
+});
 
 for (const size of SMALL) test(`the goals fit into their sheet with text of twice the size at ${size.width} x ${size.height}`, async ({ page }) => {
   await page.setViewportSize(size);
