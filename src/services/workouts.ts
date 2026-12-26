@@ -17,7 +17,7 @@ export const decide = (deps: Deps, actor: Actor, input: { workoutId: Id; decisio
   change(deps, actor, (doc, ctx) => {
     const { doc: next, result } = applyDecision(doc, ctx, input);
     return { doc: next, result: { ...result, home: homeView(next, ctx.now) } };
-  });
+  }, { mustSave: input.decision.action === "stop" });
 
 export const changeType = (deps: Deps, actor: Actor, input: { workoutId: Id } & TypeRequest): Promise<WorkoutView> =>
   change(deps, actor, (doc, ctx) => {
