@@ -3,21 +3,19 @@ import { dayName, isShortCall, shortAnswer } from './demo';
 import { DomainError } from './errors';
 import { EXERCISES } from './library/exercises';
 import { FAULTS } from './library/faults';
-import { howTo } from './library/how-to';
 import { LANGUAGE_NAMES, spokenName } from './library/names';
 import { currentMistake, justFixed, sessionOf } from './mistakes';
 import { mistakeTopic, notTheirChoice } from './progress';
 import { endedForPain } from './rest';
 import { capitalise } from './text';
-import { epochDay, localDate, sayNow, sayPastDay, sayWhen } from './time';
+import { localDate, sayNow, sayPastDay, sayWhen } from './time';
 import type { ReadyTips } from './tips';
-import type { Call, Equipment, Felt, LanguageChoice, LogEntry, Mistake, PlannedMove, UserDoc, Workout } from './types';
+import type { Call, LanguageChoice, LogEntry, Mistake, PlannedMove, UserDoc, Workout } from './types';
 
-type SharedFact = 'user_name' | 'local_now' | 'language_style' | 'form_point' | 'form_cue' | 'form_trend' | 'meal_tip'
-  | 'how_1' | 'how_2' | 'how_3' | 'how_4' | 'how_5' | 'recent_workouts';
+type SharedFact = 'user_name' | 'local_now' | 'language_style' | 'form_point' | 'form_cue' | 'form_trend' | 'meal_tip';
 type FirstCallFact = SharedFact | 'last_status' | 'last_summary' | 'today_plan' | 'today_start' | 'stretch_tip';
 type SecondCallFact = SharedFact | 'workout_status' | 'workout_summary' | 'next_plan' | 'next_start' | 'recovery_tip'
-  | 'last_same' | 'call_style' | 'day_name' | 'short_answer';
+  | 'call_style' | 'day_name' | 'short_answer';
 export type FirstCallFacts = Record<FirstCallFact, string>;
 export type SecondCallFacts = Record<SecondCallFact, string>;
 
@@ -48,8 +46,6 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', t
     local_now: sayNow(ctx.now, tz),
     language_style: languageStyle(profile.language),
     ...(isHurt ? NO_FORM : formFacts(doc, workout)),
-    ...howFacts(isHurt ? [] : call.kind === 'post_workout' && workout.log ? workout.log.entries : workout.items, profile.equipment),
-    recent_workouts: isHurt ? NONE : recentWorkouts(doc, workout, today),
     meal_tip: tips && !isHurt ? [tips.eats, ...tips.food].join(' ') : NONE,
   };
   if (call.kind === 'post_workout') {
@@ -62,7 +58,6 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', t
       next_plan: next ? capitalise(sayPlan(next.items)) : '',
       next_start: next ? sayWhen(next.startAt, ctx.now, tz) : NONE,
       recovery_tip: isHurt ? NONE : tips?.stretches.join(' ') ?? NONE,
-      last_same: isHurt ? NONE : lastSame(doc, workout, today),
       call_style: isShort ? 'short' : 'normal',
       day_name: dayName(doc, workout)?.toLowerCase() ?? '',
       short_answer: isShort ? shortAnswer(doc, next, ctx) : '',
@@ -122,41 +117,6 @@ export function raisedMistake(doc: UserDoc, workout: Workout): Mistake | undefin
 
 const NO_FORM = { form_point: NONE, form_cue: NONE, form_trend: NONE };
 
-/** How to do each move, once each, in our own checked steps. More than five are left out. */
-function howFacts(moves: readonly Pick<PlannedMove, 'exerciseId' | 'variant'>[], owned: readonly Equipment[]): Record<`how_${1 | 2 | 3 | 4 | 5}`, string> {
-  const texts = new Set(moves.flatMap((move) => {
-    const steps = howTo(move, owned)?.steps;
-    return steps ? [`${capitalise(spokenName(move.exerciseId, move.variant))}: ${steps.join(' ')}`] : [];
-  }));
-  const [how_1 = NONE, how_2 = NONE, how_3 = NONE, how_4 = NONE, how_5 = NONE] = texts;
-  return { how_1, how_2, how_3, how_4, how_5 };
-}
-
-const DAYS_BACK = 7;
-const FELT: Record<Felt, string> = { easy: 'easy', right: 'about right', hard: 'hard' };
-/** The workouts done before this one, the newest first. Never one that pain ended. */
-const doneBefore = (doc: UserDoc, workout: Workout): Workout[] => doc.workouts
-  .filter((item) => item.id !== workout.id && item.state === 'done' && item.startAt < workout.startAt && !endedForPain(doc, item))
-  .toSorted((a, b) => b.startAt.localeCompare(a.startAt));
-
-/** "Thursday: calisthenics, felt hard; Tuesday: resistance". */
-const recentWorkouts = (doc: UserDoc, workout: Workout, today: string): string => joinMoves(doneBefore(doc, workout)
-  .filter(({ date }) => epochDay(today) - epochDay(date) <= DAYS_BACK)
-  .map(({ date, type, log }) => `${sayPastDay(date, today)}: ${type}${log?.felt ? `, felt ${FELT[log.felt]}` : ''}`), MAX_LENGTH, '; ');
-
-/** What was done the last time for each of today's moves: "Tuesday: knee push-ups 2 sets of 8; Monday: squats 2 sets of 8". */
-function lastSame(doc: UserDoc, workout: Workout, today: string): string {
-  const before = doneBefore(doc, workout).map((item) => ({ day: sayPastDay(item.date, today), moves: saidMoves(item) }));
-  const names = new Set((workout.log ? saidMoves(workout) : plannedMoves(workout.items)).map(({ name }) => name));
-  return joinMoves([...names].flatMap((name) => {
-    for (const { day, moves } of before) {
-      const same = moves.find((move) => move.name === name);
-      if (same) return [`${day}: ${name} ${same.amounts}`];
-    }
-    return [];
-  }), MAX_LENGTH, '; ');
-}
-
 function formFacts(doc: UserDoc, workout: Workout): Record<'form_point' | 'form_cue' | 'form_trend', string> {
   const mistake = raisedMistake(doc, workout);
   if (!mistake) return NO_FORM;
@@ -181,10 +141,10 @@ function sayLast(workout: Workout, today: string, limit: number): string {
 }
 
 /** Empty when there is nothing to say. Joins whole moves only, so a long workout is never cut in the middle of a number. */
-function joinMoves(moves: string[], limit: number, between = ', '): string {
+function joinMoves(moves: string[], limit: number): string {
   let text = '';
   for (const move of moves) {
-    const longer = text ? `${text}${between}${move}` : move;
+    const longer = text ? `${text}, ${move}` : move;
     if (longer.length > limit) break;
     text = longer;
   }

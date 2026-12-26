@@ -45,12 +45,6 @@ Do this before the instructions, so that the names exist when you paste the text
 | `form_trend` | none |
 | `meal_tip` | none |
 | `stretch_tip` | none |
-| `how_1` | none |
-| `how_2` | none |
-| `how_3` | none |
-| `how_4` | none |
-| `how_5` | none |
-| `recent_workouts` | none |
 | `call_token` | none |
 
 Each variable has a switch, **Include in context**. It is **off** for a new variable **[seen]**. Turn it **on** for every variable except `call_token`, or the agent does not know the values. Tools can use `call_token` with the switch off. Never write it in the instructions: a variable named there is always sent.

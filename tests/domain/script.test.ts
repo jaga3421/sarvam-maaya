@@ -6,17 +6,15 @@ import { NO_TIPS, type ReadyTips } from '@/domain/tips';
 import type { CallKind, WorkoutState } from '@/domain/types';
 import { ctxAt, docOf, workoutOn } from './build';
 
-/** Only for the live coach. The script never says them. */
-const LIVE_ONLY = { how_1: 'x', how_2: 'x', how_3: 'x', how_4: 'x', how_5: 'x', recent_workouts: 'x' };
 const FIRST: FirstCallFacts = {
   user_name: 'Asha', local_now: 'x', language_style: 'x', last_status: 'done', last_summary: 'x', today_plan: 'x',
   today_start: 'today at 7:00 PM', form_point: '3 of 10 push-ups were not deep enough', form_cue: 'Lower your chest', form_trend: 'new',
-  meal_tip: 'x', stretch_tip: 'x', ...LIVE_ONLY,
+  meal_tip: 'x', stretch_tip: 'x',
 };
 const SECOND: SecondCallFacts = {
   user_name: 'Asha', local_now: 'x', language_style: 'x', workout_status: 'done', workout_summary: 'x', next_plan: 'x',
   next_start: 'tomorrow at 7:00 PM', form_point: FIRST.form_point, form_cue: FIRST.form_cue, form_trend: 'same',
-  meal_tip: 'x', recovery_tip: 'x', last_same: 'x', ...LIVE_ONLY, call_style: 'normal', day_name: 'none', short_answer: 'none',
+  meal_tip: 'x', recovery_tip: 'x', call_style: 'normal', day_name: 'none', short_answer: 'none',
 };
 const TIPS: ReadyTips = { eats: 'Eats vegetarian.', food: ['Drink some water.', 'Not said.'], stretches: ['Roll your ankles.', 'Not said.'] };
 const first = (changes: Partial<FirstCallFacts> = {}, tips = TIPS) => buildScript({ kind: 'pre_workout' }, { ...FIRST, ...changes }, 'push-up depth', '', tips);

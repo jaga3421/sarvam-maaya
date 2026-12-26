@@ -33,13 +33,6 @@ The data policy (1 day) and the secret `VOICE_HOOK_SECRET` count for the whole w
 | `next_start` | none |
 | `recovery_tip` | none |
 | `meal_tip` | none |
-| `how_1` | none |
-| `how_2` | none |
-| `how_3` | none |
-| `how_4` | none |
-| `how_5` | none |
-| `recent_workouts` | none |
-| `last_same` | none |
 | `call_style` | normal |
 | `day_name` | none |
 | `short_answer` | none |
