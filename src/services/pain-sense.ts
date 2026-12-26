@@ -1,18 +1,23 @@
 import { painWords } from "@/domain/pain-words";
-import type { PainSense } from "@/ports/pain-sense";
+import type { PainSense, Signs } from "@/ports/pain-sense";
 import type { RateStore } from "@/ports/rate";
 import type { Actor } from "@/ports/store";
 import { countToday } from "./daily";
 
-/** From this on, a note leads to the question. "Semma burn in the abs" got 0.80. [TUNE] */
-export const LIKELY = 0.85;
+/**
+ * From these on, a note leads to the question. [TUNE] For pain, "Semma burn in the abs" got 0.82. For fainting, the
+ * highest ordinary note that the word list lets through got 0.21, and the lowest urgent one 0.32.
+ */
+export const LIKELY: Signs = { pain: 0.85, faint: 0.3 };
+export const isLikely = ({ pain, faint }: Signs) => pain >= LIKELY.pain || faint >= LIKELY.faint;
 const A_DAY = { person: 60, app: 3_000 };
 
 export interface PainSenseDeps { painSense: PainSense; rate: RateStore; countForAddress: () => Promise<unknown> }
 
 /**
- * Whether a note sounds like pain, also in words that our list does not know. It can only lead to the question
- * "Did something hurt?". It never says that nothing hurts, and saves nothing. In any trouble the word list decides.
+ * Whether a note sounds like pain or nearly fainting, also in words that our list does not know. It can only lead to the
+ * question "Did something hurt?". It never says that nothing hurts, and saves nothing. Without an answer it asks:
+ * one needless tap is better than a missed faint.
  */
 export async function soundsLikePain({ painSense, rate, countForAddress }: PainSenseDeps, actor: Actor & { kind: "user" }, note: string): Promise<{ ask: boolean }> {
   if (painWords(note)) return { ask: true };
@@ -21,9 +26,9 @@ export async function soundsLikePain({ painSense, rate, countForAddress }: PainS
     await countToday(rate, "pain-sense", actor.userId, A_DAY.person);
     await countForAddress();
     await countToday(rate, "pain-senses", "app", A_DAY.app);
-    return { ask: (await painSense.likely(note)) >= LIKELY };
+    return { ask: isLikely(await painSense.signsIn(note)) };
   } catch {
     // Over a limit, or no answer. The adapter has logged the reason, without the note.
-    return { ask: false };
+    return { ask: true };
   }
 }

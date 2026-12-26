@@ -216,21 +216,34 @@ test("a note with a word for pain is not sent on, and a log without a note asks 
   expect(asked).toEqual([]);
 });
 
-for (const answer of [null, "error"] as const) test(`the log is saved when the check gives ${answer ?? "no answer"}, with the numbers that are there by then`, async ({ page }) => {
-  await today(page);
+for (const answer of [null, "error"] as const) test(`the question comes once when the check gives ${answer ?? "no answer"}, and then the log is saved with the numbers that are there`, async ({ page }) => {
+  const workout = await today(page);
   const sent = countLogs(page);
-  await senses(page, answer);
+  const asked = await senses(page, answer);
   await didTrain(page);
   await box(page, "Squat, set 1, reps").fill("8");
   await box(page, "Note (optional)").fill("Good day");
   const from = Date.now();
   await button(page, "Confirm and save").click();
   if (answer === null) await box(page, "Squat, set 1, reps").fill("9");
-  await expect.poll(() => sent.length, { timeout: 10_000 }).toBe(1);
+  const sheet = page.getByRole("dialog", { name: "Did something hurt?" });
+  await expect(sheet).toBeVisible({ timeout: 10_000 });
   // 2 seconds for the check, and some for a slow machine.
   expect(Date.now() - from).toBeLessThan(5_000);
-  expect(sent[0]).toContain(answer === null ? '"reps":9' : '"reps":8');
+  await expect(sheet.getByText("We ask because of your note.")).toBeVisible();
+  expect(sent).toEqual([]);
+  // The first try to save is lost. The same note does not bring the question again.
+  await page.route("**/log", (route) => route.abort(), { times: 1 });
+  await sheet.getByRole("button", { name: "No, nothing hurts" }).click();
+  await expect(sheet).toBeHidden();
+  await expect.poll(() => sent.length).toBe(1);
+  await expect(button(page, "Confirm and save")).toBeEnabled();
+  await button(page, "Confirm and save").click();
   await expect(heading(page, "Saved.")).toBeVisible();
+  await expect(sheet).toBeHidden();
+  expect(sent.at(-1)).toContain(answer === null ? '"reps":9' : '"reps":8');
+  expect(asked).toEqual(["Good day"]);
+  expect(await stateOf(page, workout)).toBe("done");
 });
 
 test("leaving while the note is checked saves nothing", async ({ page }) => {

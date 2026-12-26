@@ -4,7 +4,8 @@ import type { PainSense } from "@/ports/pain-sense";
 
 /** The person waits 2 seconds at most, with the way to our server and back. */
 const TIMEOUT_MS = 1_700;
-const Reply = z.object({ answers: z.object({ pain: z.object({ noul: z.number().min(0).max(1) }) }) });
+const Answer = z.object({ noul: z.number().min(0).max(1) });
+const Reply = z.object({ answers: z.object({ pain: Answer, faint: Answer }) });
 
 const QUESTIONS = {
   pain: {
@@ -15,6 +16,15 @@ const QUESTIONS = {
       false: "Ordinary effort, tired or burning muscles, normal soreness, good form, equipment, or anything else",
     },
   },
+  // The first question misses notes like "Woke up on the mat". Its words and its threshold belong together.
+  faint: {
+    type: "noul",
+    instructions: "This is a note about a workout, in English, Tamil, Hindi or a mix. Could the person have nearly fainted, fallen or lost consciousness, or had trouble with their heart or breathing?",
+    criteria: {
+      true: "The person fainted or nearly fainted, was dizzy or unsteady, fell or had to be held, could not see or hear properly, cannot remember a part of the workout or came to on the floor, or their heart or breathing did not settle",
+      false: "Ordinary effort, tired, shaking or burning muscles, being out of breath for a short time, sweat, soreness, resting by choice, equipment, or anything else",
+    },
+  },
 };
 
 /** Only what went wrong. Never the note, the reply or the key. */
@@ -23,9 +33,9 @@ function refuse(status: number | string): never {
   throw new DomainError("UPSTREAM");
 }
 
-/** Asks sarvam-prism once. It gives a number and no words, so nothing it says can reach the person. */
+/** Asks sarvam-prism both questions in one request. It gives numbers and no words, so nothing it says can reach the person. */
 export const sarvamPainSense = (apiKey: string): PainSense => ({
-  async likely(note) {
+  async signsIn(note) {
     let status: number;
     let body: unknown;
     try {
@@ -42,6 +52,8 @@ export const sarvamPainSense = (apiKey: string): PainSense => ({
       return refuse(error instanceof Error ? error.name : "unknown");
     }
     const reply = Reply.safeParse(body);
-    return reply.success ? reply.data.answers.pain.noul : refuse(status);
+    if (!reply.success) return refuse(status);
+    const { pain, faint } = reply.data.answers;
+    return { pain: pain.noul, faint: faint.noul };
   },
 });
