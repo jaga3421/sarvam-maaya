@@ -40,11 +40,16 @@ it("picks Redis without connecting", async () => {
   expect(takeNetworkAttempts()).toEqual(["fetch"]);
 });
 
-it("refuses supabase until it exists", async () => {
+it("picks Supabase for people and minutes, and Redis for the counters", async () => {
   vi.stubEnv("STORE", "supabase");
+  vi.stubEnv("KV_REST_API_URL", "https://kv.test");
+  vi.stubEnv("KV_REST_API_TOKEN", "test-token");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://db.test");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "test-a");
   vi.stubEnv("SUPABASE_SECRET_KEY", "test-b");
   const { getStores } = await load();
-  expect(getStores).toThrow("STORE must be memory or kv");
+  await expect(getStores().usage.totalMinutes()).rejects.toThrow("Supabase total_minutes failed");
+  await expect(getStores().store.read({ kind: "system", userId: "x", reason: "timer" })).rejects.toThrow("Supabase load_user_doc failed");
+  await expect(getStores().rate.count("invite", "x")).rejects.toThrow("Redis GET failed");
+  expect(takeNetworkAttempts()).toEqual(["fetch", "fetch", "fetch"]);
 });

@@ -1,7 +1,12 @@
 -- What a Supabase project has before our migrations run, as far as they need it.
-create role anon nologin;
-create role authenticated nologin;
-create role service_role nologin bypassrls;
+-- Roles belong to the whole server, so a second database finds them there.
+do $$ begin
+  if to_regrole('anon') is null then
+    create role anon nologin;
+    create role authenticated nologin;
+    create role service_role nologin bypassrls;
+  end if;
+end $$;
 
 create schema auth;
 create table auth.users (id uuid primary key);

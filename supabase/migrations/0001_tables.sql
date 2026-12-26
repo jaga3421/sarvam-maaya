@@ -91,7 +91,7 @@ create table public.calls (
   ended_at          timestamptz,
   ended_by          text,
   end_reason        text,
-  token_hash        text unique,
+  token_hash        text,
   token_expires_at  timestamptz,
   interaction_id    text,
   outcome           jsonb,
@@ -103,6 +103,16 @@ create table public.calls (
 );
 create index calls_user_due on public.calls (user_id, due_at);
 create index calls_live on public.calls (state, due_at) where state in ('scheduled', 'ringing', 'in_call');
+
+-- Which call a token opens. Not on the call itself, because a token is linked before the call is answered, and a
+-- second answer that fails must not take away the token of the first.
+create table public.call_tokens (
+  token_hash  text primary key,
+  user_id     uuid not null references public.profiles (user_id) on delete cascade,
+  call_id     uuid not null,
+  expires_at  timestamptz not null
+);
+create index call_tokens_user on public.call_tokens (user_id);
 
 create table public.push_devices (
   id          uuid primary key,

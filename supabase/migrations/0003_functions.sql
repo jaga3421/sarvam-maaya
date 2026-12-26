@@ -216,15 +216,35 @@ end $$;
 
 -- Users with something for the minute timer to do. The rules themselves run in application code.
 create function public.due_users(p_now timestamptz, p_ring_timeout interval, p_call_timeout interval, p_limit integer)
-returns table (user_id uuid)
+returns uuid[]
 language sql stable security invoker set search_path = ''
 as $$
-  select c.user_id from public.calls c
-  where c.due_at >= private.oldest_call(p_now)
-    and ((c.state = 'scheduled' and c.due_at <= p_now)
-      or (c.state = 'ringing' and coalesce(c.ringing_at, c.due_at) <= p_now - p_ring_timeout)
-      or (c.state = 'in_call' and c.answered_at <= p_now - p_call_timeout))
-  group by c.user_id order by min(c.due_at) limit p_limit
+  select coalesce(array_agg(d.user_id order by d.since), '{}') from (
+    select c.user_id, min(c.due_at) as since from public.calls c
+    where c.due_at >= private.oldest_call(p_now)
+      and ((c.state = 'scheduled' and c.due_at <= p_now)
+        or (c.state = 'ringing' and coalesce(c.ringing_at, c.due_at) <= p_now - p_ring_timeout)
+        or (c.state = 'in_call' and c.answered_at <= p_now - p_call_timeout))
+    group by c.user_id order by min(c.due_at) limit p_limit
+  ) d
+$$;
+
+-- Tokens that are over go at the same time, so nothing else has to clean them up.
+create function public.link_token(p_token_hash text, p_user_id uuid, p_call_id uuid, p_seconds integer) returns void
+language sql security invoker set search_path = ''
+as $$
+  delete from public.call_tokens where user_id = p_user_id and expires_at <= now();
+  insert into public.call_tokens (token_hash, user_id, call_id, expires_at)
+  values (p_token_hash, p_user_id, p_call_id, now() + make_interval(secs => p_seconds))
+  on conflict (token_hash) do update set
+    user_id = excluded.user_id, call_id = excluded.call_id, expires_at = excluded.expires_at;
+$$;
+
+create function public.find_token(p_token_hash text) returns jsonb
+language sql stable security invoker set search_path = ''
+as $$
+  select jsonb_build_object('userId', user_id, 'callId', call_id) from public.call_tokens
+  where token_hash = p_token_hash and expires_at > now()
 $$;
 
 -- What `reserve_minutes` would say about a new call now. Takes nothing.
@@ -276,10 +296,15 @@ create function public.release_minutes(p_call_id uuid) returns void
 language sql security invoker set search_path = ''
 as $$ update public.voice_usage set live_until = '-infinity' where call_id = p_call_id $$;
 
+create function public.total_minutes() returns bigint
+language sql stable security invoker set search_path = ''
+as $$ select coalesce(sum(coalesce(settled_minutes, reserved_minutes)), 0) from public.voice_usage $$;
+
 revoke execute on all functions in schema public, private from public, anon, authenticated;
 grant execute on function private.iso(timestamptz), private.compact(jsonb), private.oldest_call(timestamptz),
   public.load_user_doc(uuid, timestamptz) to authenticated, service_role;
 grant execute on function public.commit_user_doc(uuid, bigint, jsonb), public.due_users(timestamptz, interval, interval, integer),
   public.reserve_minutes(uuid, uuid, integer, date, timestamptz, integer, integer, integer, integer),
   public.check_minutes(uuid, integer, date, timestamptz, integer, integer, integer, integer),
-  public.settle_minutes(uuid, integer), public.release_minutes(uuid) to service_role;
+  public.settle_minutes(uuid, integer), public.release_minutes(uuid), public.total_minutes(),
+  public.link_token(text, uuid, uuid, integer), public.find_token(text) to service_role;

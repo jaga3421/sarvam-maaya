@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { cookies } from "next/headers";
 import { connectKv } from "@/adapters/kv/client";
 import { kvRateStore, kvUsageStore, kvUserStore } from "@/adapters/kv/stores";
 import { memoryRateStore, memoryUsageStore, memoryUserStore } from "@/adapters/memory/stores";
+import { connectServer, connectSession } from "@/adapters/supabase/client";
+import { supabaseUsageStore, supabaseUserStore } from "@/adapters/supabase/stores";
 import { webPushSender } from "@/adapters/push/web-push";
 import { buildPersona } from "@/dummy/personas";
 import type { RateStore } from "@/ports/rate";
@@ -19,11 +22,15 @@ function makeStores(config: Config): Stores {
   if (config.store === "memory") {
     return { store: memoryUserStore(), usage: memoryUsageStore(), rate: memoryRateStore() };
   }
-  if (config.kv) {
-    const kv = connectKv(config.kv);
-    return { store: kvUserStore(kv), usage: kvUsageStore(kv), rate: kvRateStore(kv) };
-  }
-  throw new ConfigError(["STORE must be memory or kv until handoff 2 adds supabase"]);
+  if (!config.kv) throw new ConfigError(["KV_REST_API_URL is missing"]);
+  const kv = connectKv(config.kv);
+  const rate = kvRateStore(kv);
+  const { supabase } = config;
+  if (!supabase) return { store: kvUserStore(kv), usage: kvUsageStore(kv), rate };
+  // Counters of tries stay in Redis: they change at every request and end by themselves.
+  const server = connectServer(supabase);
+  const session = async () => connectSession(supabase, await cookies());
+  return { store: supabaseUserStore({ server, session }), usage: supabaseUsageStore(server), rate };
 }
 
 // Next.js can load this module more than once, so the one instance hangs off globalThis.
