@@ -127,6 +127,28 @@ test("urgent pain that is saved just after hanging up still shows", async ({ pag
   await expect(heading(page, "Get help now")).toBeVisible({ timeout: 5_000 });
 });
 
+test("the live call after the workout: hanging up early sends the words once and keeps them nowhere", async ({ page }) => {
+  const sarvam = await fakeSarvam(page);
+  await signIn(page);
+  const { next } = await read<HomeView>(page, "/home");
+  await send(page, `/workouts/${next!.id}/log`, { entries: [{ exerciseId: "push_up", variant: "knee", sets: [{ reps: 10 }, { reps: 10 }] }], source: "typed" });
+  const { call: { id } } = await send<{ call: CallCard }>(page, "/calls", { kind: "post_workout", delaySeconds: 0 });
+  await expect.poll(async () => (await read<HomeView>(page, "/home")).activeCall?.state).toBe("ringing");
+  await page.goto(`/app/live?call=${id}`);
+  await button(page, "Answer").click();
+  await expect(page.getByText("Hi Asha, ready?")).toBeVisible();
+  expect(sarvam.messages[0]).toMatchObject({ agent_variables: { workout_status: "done" } });
+  sarvam.send({ type: "server.event.transcription", role: "user", content: "It was a blue elephant" });
+  await expect(page.getByText("You: It was a blue elephant")).toBeVisible();
+
+  const finish = page.waitForRequest(new RegExp(`/calls/${id}/finish$`));
+  await button(page, "End call").click();
+  expect((await finish).postDataJSON()).toMatchObject({ by: "user", transcript: expect.arrayContaining([{ who: "you", text: "It was a blue elephant" }]) });
+  await expect(heading(page, "Call ended")).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain("elephant");
+  await shot(page, "after-workout");
+});
+
 test("a dropped line keeps what was agreed", async ({ page }) => {
   const { sarvam, microphones, id } = await talking(page);
   const { start } = await tool(page, sarvam, "update-workout", { action: "move", in_minutes: "90" });

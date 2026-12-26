@@ -321,3 +321,27 @@ it("what the person told on the screen goes with the end of a live call", async 
   session.hangUp(told);
   expect(host.finish.mock.calls).toEqual([[{ by: "user", seconds: 2, outcome: told }]]);
 });
+
+it("sends the words of a live call with its end, and none of a call that went on by script", async () => {
+  const talk = (fails: boolean): CallEngine => ({
+    kind: "voice_agent", setMuted() {}, stop: async () => {},
+    async start(_, events, signal) {
+      events.line({ who: "you", text: "It was hard." });
+      if (fails) throw new Error("timeout");
+      events.connected();
+      signal.addEventListener("abort", () => events.ended({ by: "user" }));
+    },
+  });
+  const { engine } = setUp();
+  for (const fails of [false, true]) {
+    const { host, on, start } = setUpSession((ticket) => (ticket.engine === "voice_agent" ? talk(fails) : engine));
+    host.answer.mockResolvedValueOnce({ ...TICKET, engine: "voice_agent", agent: {} } as unknown as CallTicket);
+    const session = start();
+    await pass(0);
+    session.leave();
+    await pass(0);
+    expect(on.line).toHaveBeenCalledWith({ who: "you", text: "It was hard." });
+    expect(host.finish).toHaveBeenCalledTimes(1);
+    expect((host.finish.mock.calls[0]![0] as { transcript?: unknown }).transcript).toEqual(fails ? undefined : [{ who: "you", text: "It was hard." }]);
+  }
+});

@@ -7,7 +7,7 @@ import { applyDecision, type DecisionResult } from './schedule';
 import { applyNextTargets } from './targets';
 import { addMinutes, addSeconds } from './time';
 import { assertCallTransition } from './transitions';
-import type { Call, CallOutcome, EngineKind, Id, UserDoc } from './types';
+import type { Call, CallKind, CallOutcome, EngineKind, Id, UserDoc } from './types';
 
 // What happens to a call from the moment it rings: put off, answered, connected, finished.
 
@@ -98,11 +98,14 @@ export const hasLink = ({ events }: Pick<Call, 'events'>): boolean => events.som
  */
 export const mayHaveTalked = (call: Call): boolean => call.engine === 'voice_agent' && (hasLink(call) || !!call.connectedAt);
 
+/** What is reserved for one live call. */
+export const mostMinutes = (kind: CallKind): number => (kind === 'post_workout' ? LIMITS.minutesPostCall : LIMITS.minutesPreCall);
+
 /** The live minutes of one call, from the seconds that the voice service gave. Null when they cannot be read. */
-export function minutesOf(seconds: unknown): number | null {
+export function minutesOf(seconds: unknown, kind: CallKind): number | null {
   const count = typeof seconds === 'string' && seconds.trim() !== '' ? Number(seconds) : seconds;
   if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) return null;
-  return Math.min(Math.max(1, Math.ceil(count / 60)), LIMITS.minutesPreCall);
+  return Math.min(Math.max(1, Math.ceil(count / 60)), mostMinutes(kind));
 }
 
 /** Ends a call once. A repeat, or a call that was closed in another way, stays as it is. */
@@ -135,7 +138,7 @@ export function finishCall(
 const withFelt = (doc: UserDoc, call: Call, outcome: CallOutcome | undefined): UserDoc =>
   call.kind === 'post_workout' && call.engine === 'scripted' && outcome?.felt ? saveFelt(doc, call.workoutId, outcome.felt) : doc;
 
-function saveFelt(doc: UserDoc, workoutId: Id, felt: NonNullable<CallOutcome['felt']>): UserDoc {
+export function saveFelt(doc: UserDoc, workoutId: Id, felt: NonNullable<CallOutcome['felt']>): UserDoc {
   const workout = doc.workouts.find((item) => item.id === workoutId);
   if (!workout?.log) return doc;
   const updated = { ...workout, log: { ...workout.log, felt } };

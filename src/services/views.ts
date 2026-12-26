@@ -92,7 +92,7 @@ export const activeCall = (doc: UserDoc): Call | undefined =>
 /** The call in which the coach heard of something urgent, while the rest lasts. The person may have left it by then. */
 export const urgentCallId = (doc: UserDoc, now: Instant): Id | null =>
   (isResting(doc, now) && doc.calls.findLast(({ outcome }) =>
-    outcome?.pain?.urgent && (outcome.source === "tool" || outcome.source === "hook"))?.id) || null;
+    outcome?.pain?.urgent && outcome.source !== "taps")?.id) || null;
 
 /** Open workouts, soonest first. One left open from last night comes before today's. */
 const activeWorkouts = (doc: UserDoc): Workout[] =>
