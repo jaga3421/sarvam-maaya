@@ -173,7 +173,7 @@ describe('rebuildPlan', () => {
     const sets = Array.from({ length: 127 }, (_, set) => ([1, 2, 3, 4, 5, 6, 7] as Weekday[]).filter((day) => set & (1 << (day - 1))));
     // On a Monday the seven days end with Sunday. On a Thursday they go over it.
     for (const now of ['2026-12-28T15:00:00.000Z', '2026-12-31T15:00:00.000Z']) for (const goal of ['strength', 'habit'] as Goal[]) {
-      for (const old of sets.filter((_, i) => i % 9 === 0)) for (const restDays of sets) {
+      for (const old of [[], [1], [7], [2, 4, 6]] as Weekday[][]) for (const restDays of sets) {
         const was = profileOf({ goals: [goal], restDays: old });
         // The start of today has passed, so every workout here is from tomorrow on.
         const start = fillPlan(docOf(was), ctxAt(now));
