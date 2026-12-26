@@ -58,6 +58,7 @@ export function voiceAgentEngine({ lab = false }: { lab?: boolean } = {}): CallE
         hangUp = async () => {};
         return on.ended({ by: "user" });
       }
+      const { greeting } = ticket.agent;
       const restoreConsole = quietConsole();
       let phase: "starting" | "live" | "over" = "starting";
       let playingUntil = 0;
@@ -108,11 +109,13 @@ export function voiceAgentEngine({ lab = false }: { lab?: boolean } = {}): CallE
       let timer = setTimeout(() => fail("timeout"), LIMITS.connectSeconds * 1000);
       let isLineOpen = false;
       /** The coach speaks, so this is a call. */
-      const hear = () => {
+      const hear = ({ isGreeting = false } = {}) => {
         if (phase !== "starting" || !isLineOpen) return;
         phase = "live";
         clearTimeout(timer);
         on.connected(agent?.getInteractionId());
+        // The service sends the words of every sentence but this one.
+        if (isGreeting && greeting) on.line({ who: "coach", text: greeting });
         resolveStart();
       };
       hangUp = () => end({ by: "user" });
@@ -138,7 +141,7 @@ export function voiceAgentEngine({ lab = false }: { lab?: boolean } = {}): CallE
           if (isOver()) await audio.stop();
         };
         audio.output = async (sound, rate = 16000) => {
-          hear();
+          hear({ isGreeting: true });
           playingUntil = Math.max(playingUntil, Date.now()) + (sound.length / 2 / rate) * 1000;
           await playAudio(sound, rate);
         };
@@ -147,7 +150,7 @@ export function voiceAgentEngine({ lab = false }: { lab?: boolean } = {}): CallE
           interrupt();
         };
 
-        const { slot, version, userIdentifier, languageName, greeting, variables, callToken } = ticket.agent;
+        const { slot, version, userIdentifier, languageName, variables, callToken } = ticket.agent;
         const current = new sdk.ConversationAgent({
           apiKey: "",
           baseUrl: "/api/voice-link/",

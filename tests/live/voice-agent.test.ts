@@ -150,13 +150,17 @@ it("connects through our own link route, with no key and the call's facts", asyn
 it("passes on speech, text, level and saved changes", async () => {
   const { on, agent } = await live();
   agent.options.stateCallback("speaking");
-  await agent.options.transcriptCallback({ role: "bot", content: "Hi Asha" });
+  await agent.options.transcriptCallback({ role: "bot", content: "Nice, Asha" });
   await agent.options.transcriptCallback({ role: "user", content: "Hello" });
   await agent.options.transcriptCallback({ role: "user", content: "" });
   agent.options.audioLevelCallback({ rms: 0.1 });
   agent.options.audioLevelCallback({ rms: 0.9 });
   expect(on.state).toHaveBeenLastCalledWith("speaking");
-  expect(on.line.mock.calls.flat()).toEqual([{ who: "coach", text: "Hi Asha" }, { who: "you", text: "Hello" }]);
+  expect(on.line.mock.calls.flat()).toEqual([
+    // The service sends no words for the greeting, only its sound.
+    { who: "coach", text: SAMPLE_TICKET.engine === "voice_agent" && SAMPLE_TICKET.agent.greeting },
+    { who: "coach", text: "Nice, Asha" }, { who: "you", text: "Hello" },
+  ]);
   expect(on.level.mock.calls.flat()).toEqual([0.4, 1]);
 
   await agent.options.eventCallback({ type: "server.event.variable_update" });
