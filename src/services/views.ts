@@ -4,6 +4,7 @@ import { currentWorkout, isResting } from "@/domain/calls";
 import { DomainError } from "@/domain/errors";
 import { EXERCISES } from "@/domain/library/exercises";
 import { FAULTS } from "@/domain/library/faults";
+import { howTo } from "@/domain/library/how-to";
 import { LIMITS } from "@/domain/limits";
 import { waitsForConfirm } from "@/domain/log";
 import { currentMistake, sessionOf } from "@/domain/mistakes";
@@ -39,10 +40,10 @@ function workoutCard(workout: Workout, profile: Profile, now: Instant): WorkoutC
 }
 
 function moveView(item: PlannedMove, profile: Profile): MoveView {
-  const move = moveOf(item.exerciseId);
+  const words = howTo(item, profile.equipment);
   // The camera arrives in handoff 3. Until then nothing is "available".
   return {
-    ...item, name: nameOf(item), steps: move?.steps ?? [], cue: move?.cue ?? "",
+    ...item, name: nameOf(item), steps: words?.steps ?? [], cue: words?.cue ?? "",
     formCheck: profile.experience === "regular" ? "off" : "not_yet",
   };
 }

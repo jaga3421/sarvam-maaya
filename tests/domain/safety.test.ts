@@ -22,7 +22,8 @@ describe('reportPain', () => {
     const { doc, result } = report(plan, {});
     expect(idsIn(plan).flat().some(loadsKnee)).toBe(true);
     expect(idsIn(doc).flat().some(loadsKnee)).toBe(false);
-    expect(doc.workouts.every((workout) => workout.items.length === 4)).toBe(true);
+    expect(doc.workouts.every((workout) => workout.items.length >= 3)).toBe(true);
+    expect(doc.workouts.flatMap(({ items }) => items).filter(({ variant }) => variant).every(({ variant }) => variant === 'wall')).toBe(true);
     expect(doc.profile?.injuries).toMatchObject([{ area: 'knee', since: '2026-12-26', cleared: false, source: 'call' }]);
     expect(result).toEqual({ urgent: false, text: 'Stop that exercise now. I have taken out the moves that load your knee. '
       + 'If it still hurts, see a doctor or a physiotherapist before you train it again.' });
@@ -36,7 +37,9 @@ describe('reportPain', () => {
   it('takes the moves out of a started workout, with the one that hurt, and leaves a done one', () => {
     const started = report(withFirst('in_progress'), { exerciseId: 'plank', source: 'set' }).doc.workouts[0];
     expect(started.state).toBe('in_progress');
-    expect(started.items.map((item) => item.exerciseId)).toEqual(['push_up', 'glute_bridge']);
+    expect(started.items.map((item) => item.exerciseId)).toEqual(['glute_bridge']);
+    // Another area leaves the push-ups on the knees where they are.
+    expect(report(withFirst('in_progress'), { area: 'ankle' }).doc.workouts[0].items.map((item) => item.exerciseId)).toContain('push_up');
     expect(idsIn(report(withFirst('done'), {}).doc)[0]).toEqual(idsIn(plan)[0]);
   });
   it('for "other", takes out only the named move, and puts another in its place', () => {

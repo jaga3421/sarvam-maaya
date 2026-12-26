@@ -115,7 +115,10 @@ test("Next explains what is wrong and goes to the first field", async ({ page })
   await expect(page.getByLabel("I am 18 or older")).toBeFocused();
   await expect(page.getByLabel("I am 18 or older")).not.toBeChecked();
   await tap(page, "I am 18 or older");
+  await expect(page.getByLabel("Language")).toHaveAccessibleDescription("The coach speaks this on calls. The screens stay in English.");
   await page.getByLabel("Language").selectOption("ta");
+  await expect(page.getByLabel("Language")).toHaveAccessibleDescription(
+    "Calls and screens are in English for now. A speaker still has to check what the coach says in Tamil.");
   await tap(page, "Mix with English");
   await next(page);
 

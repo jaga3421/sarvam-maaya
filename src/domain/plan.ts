@@ -67,7 +67,9 @@ export function leftOut(profile: Profile, type?: WorkoutType): { name: string; w
 
 function pushUpVariant(profile: Profile): PushUpVariant {
   if (profile.experience === 'regular') return 'full';
-  return profile.experience === 'new' && isHeavy(profile) ? 'wall' : 'knee';
+  // On the knees they would carry the weight of the body.
+  const hasKneePain = profile.injuries.some(({ area, cleared }) => area === 'knee' && !cleared);
+  return hasKneePain || (profile.experience === 'new' && isHeavy(profile)) ? 'wall' : 'knee';
 }
 
 /** The moves for one workout. Pass the person's workouts so that targets follow from their logs. */
@@ -77,7 +79,9 @@ export function pickMoves(profile: Profile, type: WorkoutType, workouts: readonl
   const takeFirst = (ids: string[]) => {
     for (const id of ids) {
       const move = EXERCISES.find((exercise) => exercise.id === id);
-      if (move && !picked.includes(move) && !blockedBy(move, profile)) {
+      // One kind of squat is enough for a day.
+      const isSecondSquat = id === 'squat' && picked.some((other) => other.id === 'goblet_squat');
+      if (move && !picked.includes(move) && !isSecondSquat && !blockedBy(move, profile)) {
         picked.push(move);
         return;
       }

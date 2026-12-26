@@ -5,6 +5,8 @@ import { CheckField } from "@/components/ui/CheckField";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { Field, SelectField, TimeField } from "@/components/ui/Field";
 import { Stepper } from "@/components/ui/Stepper";
+import { LANGUAGE_NAMES } from "@/domain/library/names";
+import { CHECKED_LANGUAGES } from "@/domain/script/lines";
 import type { BodyArea, Equipment, Experience, FoodPreference, Goal, LanguageCode, Weekday } from "@/domain/types";
 import { type Draft, hasWeights, mostDays, pick, type Problems, withRestDays } from "./draft";
 import styles from "./onboarding.module.css";
@@ -38,7 +40,9 @@ function AboutYou({ draft, problems, change }: Props) {
       />
       <SelectField
         label="Language"
-        hint="The coach speaks this on calls. The screens stay in English."
+        hint={CHECKED_LANGUAGES.includes(draft.code)
+          ? "The coach speaks this on calls. The screens stay in English."
+          : `Calls and screens are in English for now. A speaker still has to check what the coach says in ${LANGUAGE_NAMES[draft.code]}.`}
         value={draft.code}
         error={problems.code}
         onChange={(event) => change({ code: event.target.value as LanguageCode })}

@@ -4,7 +4,7 @@ import { EXERCISES } from './library/exercises';
 import { pickMoves, rebuildPlan } from './plan';
 import { markDone, reportedAt, startRest } from './rest';
 import { localDate } from './time';
-import type { BodyArea, Injury, Instant, UserDoc } from './types';
+import type { BodyArea, Injury, Instant, PlannedMove, UserDoc } from './types';
 
 export const AREAS: readonly BodyArea[] = ['neck', 'shoulder', 'elbow', 'wrist', 'back', 'hip', 'knee', 'ankle', 'other'];
 
@@ -45,10 +45,11 @@ export function reportPain(
   next = rebuildPlan(next, ctx, profile);
 
   // rebuildPlan leaves a started workout alone. There, the moves are taken out without a replacement.
-  const isOut = (id: string) => id === exerciseId || EXERCISES.some((move) => move.id === id && move.loads.includes(area));
+  const isOut = ({ exerciseId: id, variant }: PlannedMove) => id === exerciseId || (area === 'knee' && variant === 'knee')
+    || EXERCISES.some((move) => move.id === id && move.loads.includes(area));
   next = { ...next, workouts: next.workouts.map((workout) => {
-    if (workout.state !== 'in_progress' || !workout.items.some((item) => isOut(item.exerciseId))) return workout;
-    const items = workout.items.filter((item) => !isOut(item.exerciseId));
+    if (workout.state !== 'in_progress' || !workout.items.some(isOut)) return workout;
+    const items = workout.items.filter((item) => !isOut(item));
     return { ...workout, items, virtualPt: workout.virtualPt && items.some((item) => item.exerciseId === 'push_up') };
   }) };
   return { doc: next, result: { text: painText(area, urgent), urgent } };

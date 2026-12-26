@@ -62,7 +62,7 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call): FirstCallFacts |
     today_plan: capitalise(sayPlan(workout.items)),
     today_start: sayWhen(workout.startAt, ctx.now, tz),
     meal_tip: pickTip(MEAL_BEFORE, profile, today).text,
-    stretch_tip: pickTip(STRETCH, profile, today).text,
+    stretch_tip: pickTip(STRETCH, profile, today, workout.items).text,
   });
 }
 

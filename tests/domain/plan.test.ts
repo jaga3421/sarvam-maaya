@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fillPlan, leftOut, pickMoves, rebuildPlan, typeFor } from '@/domain/plan';
 import { addDays, localDate, weekday } from '@/domain/time';
-import type { BodyArea, Goal, PlannedMove, Profile, UserDoc } from '@/domain/types';
+import type { BodyArea, Equipment, Goal, PlannedMove, Profile, UserDoc } from '@/domain/types';
 import { ctxAt, docOf, injury, NOW, profileOf, weighing } from './build';
 
 const MONDAY = '2026-12-28';
@@ -27,12 +27,12 @@ describe('the worked people', () => {
       ['goblet_squat 3x12', 'bent_over_row 3x12', 'floor_press 3x10', 'curl 3x12', 'shoulder_press 3x10'],
       ['cat_cow 2x12', 'downward_dog 3x30s', 'warrior_2 2x30s each', 'tree_pose 2x30s each', 'childs_pose 2x45s']],
     ['new, knee injury', { injuries: [injury('knee')] },
-      ['push_up knee 2x6', 'glute_bridge 2x10', 'cat_cow 2x8', 'plank 2x15s'],
+      ['push_up wall 2x6', 'glute_bridge 2x10', 'plank 2x15s', 'downward_dog 2x15s'],
       ['bent_over_row 2x8', 'floor_press 2x8', 'curl 2x8', 'glute_bridge 2x10'],
-      ['cat_cow 2x8', 'downward_dog 2x15s', 'glute_bridge 2x10', 'plank 2x15s']],
+      ['downward_dog 2x15s', 'glute_bridge 2x10', 'plank 2x15s']],
     ['new, wrist injury', { injuries: [injury('wrist')] },
       ['plank 2x15s', 'squat 2x8', 'glute_bridge 2x10', 'tree_pose 1x15s each'],
-      ['goblet_squat 2x8', 'bent_over_row 2x8', 'glute_bridge 2x10', 'squat 2x8'],
+      ['goblet_squat 2x8', 'bent_over_row 2x8', 'glute_bridge 2x10', 'tree_pose 1x15s each'],
       ['childs_pose 1x30s', 'warrior_2 1x20s each', 'tree_pose 1x15s each', 'glute_bridge 2x10']],
   ])('%s', (_, changes, monday, tuesday, friday) => {
     const profile = profileOf(changes);
@@ -47,6 +47,30 @@ describe('the worked people', () => {
   it('gives no reverse lunge at 90 kg, and a cleared injury blocks nothing', () => {
     expect(movesOn(profileOf({ experience: 'regular', ...weighing(90) }), MONDAY).at(-1)).toBe('tree_pose 2x30s each');
     expect(movesOn(profileOf({ injuries: [injury('knee', true), injury('other')] }), MONDAY)).toEqual(NEW_MON);
+  });
+});
+
+/** Written out by hand, and not read from the library: what nobody should do when this hurts. */
+const UNSAFE: Record<Exclude<BodyArea, 'other'>, string[]> = {
+  neck: ['cat_cow', 'shoulder_press'],
+  shoulder: ['push_up', 'plank', 'warrior_2', 'downward_dog', 'shoulder_press', 'bent_over_row', 'floor_press'],
+  elbow: ['push_up', 'plank', 'curl', 'shoulder_press', 'floor_press'],
+  wrist: ['push_up', 'downward_dog', 'cat_cow', 'curl', 'shoulder_press', 'floor_press'],
+  back: ['glute_bridge', 'plank', 'bent_over_row', 'goblet_squat'],
+  hip: ['squat', 'glute_bridge', 'reverse_lunge', 'warrior_2', 'goblet_squat'],
+  knee: ['squat', 'reverse_lunge', 'warrior_2', 'tree_pose', 'cat_cow', 'childs_pose', 'goblet_squat', 'push_up knee'],
+  ankle: ['squat', 'reverse_lunge', 'warrior_2', 'tree_pose', 'goblet_squat'],
+};
+describe.each(Object.keys(UNSAFE) as (keyof typeof UNSAFE)[])('with a painful %s', (area) => {
+  const kits: Equipment[][] = [[], ['mat', 'dumbbells'], ['band'], ['bottles_backpack', 'chair']];
+  it.each(['new', 'returning', 'regular'] as const)('someone %s gets no move that loads it, whatever the type and the equipment', (experience) => {
+    for (const type of ['calisthenics', 'yoga', 'resistance'] as const) for (const equipment of kits) for (const weightKg of [64, 95]) {
+      const items = pickMoves(profileOf({ experience, equipment, injuries: [injury(area)], ...weighing(weightKg) }), type);
+      expect(items.length).toBeGreaterThan(0);
+      const names = items.flatMap(({ exerciseId, variant }) => [exerciseId, `${exerciseId} ${variant}`]);
+      expect(names.filter((name) => UNSAFE[area].includes(name)), `${type} ${equipment}`).toEqual([]);
+      expect(names).not.toEqual(expect.arrayContaining(['squat', 'goblet_squat']));
+    }
   });
 });
 
@@ -114,7 +138,7 @@ describe('rebuildPlan', () => {
     const next = rebuild({ injuries: [injury('knee')] });
     expect(next.workouts.map(({ id, type, startAt }) => [id, type, startAt])).toEqual(
       doc.workouts.map(({ id, type, startAt }) => [id, type, startAt]));
-    expect(next.workouts[0].items.map(say)).toEqual(['push_up knee 2x6', 'glute_bridge 2x10', 'cat_cow 2x8', 'plank 2x15s']);
+    expect(next.workouts[0].items.map(say)).toEqual(['push_up wall 2x6', 'glute_bridge 2x10', 'plank 2x15s', 'downward_dog 2x15s']);
     expect(next.calls).toEqual(doc.calls);
   });
   it('turns resistance into calisthenics when the equipment is gone', () => {
