@@ -6,6 +6,7 @@ import { NextRequest } from "next/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as callback } from "@/app/auth/callback/route";
 import { GET as home } from "@/app/api/v1/home/route";
+import { DELETE as deleteMe } from "@/app/api/v1/me/route";
 import { DELETE as leave, POST as enter } from "@/app/api/v1/session/route";
 import type { HomeView } from "@/contracts/calls";
 import { proxy } from "@/proxy";
@@ -16,6 +17,7 @@ import { getActor, ownerOfVisitor, placeOfVisitor } from "@/server/session";
 import { createCall, ringAfter } from "@/services/ring";
 import { lines, ORIGIN, post, setUpServer } from "../routes/setup";
 import { allowNetworkTo } from "../setup/no-network";
+import { psql, rowsOf } from "./psql";
 
 // The sign-in with STORE=supabase, on the stand-ins of `pnpm test:db`. A real project is not asked.
 const { SUPABASE_TEST_URL: url, SUPABASE_TEST_PUBLISHABLE_KEY: key, SUPABASE_TEST_SECRET_KEY: secret, KV_TEST_URL: kv, KV_TEST_TOKEN: kvToken } = process.env;
@@ -102,6 +104,11 @@ describe.skipIf(!url || !kv)("the sign-in with Supabase", () => {
     expect(((await (await homeOf(browser)).json()) as HomeView).displayName).toBe("Asha");
     expect(await as(browser, placeOfVisitor)).toBe("/app/home");
     expect(await as(browser, ownerOfVisitor)).toMatch(/^[\w-]{43}$/);
+  });
+
+  it("lets a sample person start fresh, up to the first questions", async () => {
+    const browser = await trySample(newBrowser(), "fresh_start");
+    expect(await as(browser, placeOfVisitor)).toBe("/app/onboarding");
   });
 
   it("two taps at once make one person", async () => {
@@ -257,15 +264,30 @@ describe.skipIf(!url || !kv)("the sign-in with Supabase", () => {
     await trySample(browser);
   });
 
-  it("a person deleted on one device does not come back from another one", async () => {
+  it("deleting my data leaves no session, no row and no account, and nothing comes back from another device", async () => {
     const browser = await trySample();
-    const actor = await actorOf(browser);
-    await as(browser, () => getStores().store.erase(actor));
-    // The token of the other device is still good for a while.
-    expect((await actorOf(browser)).userId).toBe(actor.userId);
-    expect((await homeOf(browser)).status).toBe(401);
-    expect((await start(browser)).status).toBe(401);
-    expect(browser.session()).toEqual([]);
+    const { userId } = await actorOf(browser);
+    const other = new Browser();
+    for (const { name, value, options } of browser.jar.values()) other.set(name, value, options);
+    const count = async () => Object.values(await rowsOf("http", userId)).reduce((sum, rows) => sum + rows, 0);
+    const account = () => psql("http", `select count(*) from auth.users where id = '${userId}'`);
+    expect([(await count()) > 0, await account()]).toEqual([true, "1"]);
+
+    const request = new Request(`${ORIGIN}/api/v1/me`, {
+      method: "DELETE", headers: { origin: ORIGIN, cookie: browser.header(), "content-type": "application/json" }, body: JSON.stringify({ confirm: "DELETE" }),
+    });
+    expect((await as(browser, () => deleteMe(request, none))).status).toBe(204);
+    expect(browser.getAll().filter(({ name }) => name.startsWith("maaya_auth"))).toEqual([]);
+    expect([await count(), await account()]).toEqual([0, "0"]);
+
+    // The token on the other device is still good for a while. It finds nobody, and cannot make the person again.
+    expect((await actorOf(other)).userId).toBe(userId);
+    expect((await homeOf(other)).status).toBe(401);
+    expect((await start(other)).status).toBe(401);
+    expect(other.session()).toEqual([]);
+    expect([await count(), await account()]).toEqual([0, "0"]);
+    // The invite stays, so both can start again.
+    await trySample(browser);
   });
 
   it("rings after the reply without a request, and so without cookies", async () => {

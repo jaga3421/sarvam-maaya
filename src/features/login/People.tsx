@@ -28,20 +28,18 @@ interface Props {
  */
 export function People({ mayNeedInstall, ways, problem }: Props) {
   const message = problem !== null && Object.hasOwn(PROBLEMS, problem) ? PROBLEMS[problem]! : null;
-  // Somebody with an account sets up their own plan there, and not as a sample.
-  const cards = ways ? PERSON_CARDS.filter(({ id }) => id !== "fresh_start") : PERSON_CARDS;
   return (
     <div className={styles.form}>
       <InstallGate mayNeedInstall={mayNeedInstall} card={<InstallCard />} continueText="Continue in the browser">
         <FocusHeading>Who is training today?</FocusHeading>
         {message && <ErrorNote error={{ message, retryable: false }} />}
-        {ways && <h2>Try with a sample person</h2>}
-        <PersonCards cards={cards} busyText="Setting up…" ways={ways} />
-        <p>These people are made up. Nothing here is real health data.</p>
+        {ways?.hasGoogle && <h2>Try it without an account</h2>}
+        <PersonCards cards={PERSON_CARDS} busyText="Setting up…" ways={ways} />
+        <p>Asha and Ravi are made up. If you start fresh, please make up your numbers too.</p>
         {ways?.hasGoogle && (
           <>
-            <h2>Set up your own plan</h2>
-            <p>Only for adults.</p>
+            <h2>Use your own account</h2>
+            <p>Set up your own plan. Only for adults.</p>
             <GoogleButton ways={ways} text="Continue with Google" busyText="Opening Google…" />
           </>
         )}

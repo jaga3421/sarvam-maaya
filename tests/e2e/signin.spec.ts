@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { HomeView } from "@/contracts/calls";
+import { VOICE } from "../../playwright.config";
 import { expectReachable, largeText, SMALL } from "./layout";
 import { type BrowserContext, expect, type Page, SUPABASE, test } from "./test";
 
@@ -19,9 +20,8 @@ const readable = (page: Page) => page.evaluate(() => document.cookie);
 
 test("a sample person starts without a name, stays after a reload, and leaves", async ({ page }) => {
   await page.goto("/login");
-  await expect(page.getByRole("heading", { name: "Try with a sample person" })).toBeVisible();
-  await expect(page.getByRole("listitem")).toHaveCount(3);
-  await expect(page.getByText("Start fresh")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Try it without an account" })).toBeVisible();
+  await expect(page.getByRole("listitem")).toHaveCount(4);
   await card(page, /Asha, just started/).click();
   await page.waitForURL("**/app/home");
   expect((await homeOf(page)).displayName).toBe("Asha");
@@ -40,6 +40,20 @@ test("a sample person starts without a name, stays after a reload, and leaves", 
   expect((await homeOf(page)).displayName).toBe("Ravi");
 });
 
+for (const hasGoogle of [true, false]) test(`"Start fresh" leads to the first questions without an account, ${hasGoogle ? "next to" : "and without"} Google`, async ({ page }) => {
+  // The second server of this run has no Google.
+  const at = hasGoogle ? origin() : VOICE.origin;
+  if (!hasGoogle) await page.context().request.post(`${at}/api/v1/invite`, { data: { code: "test-invite" }, headers: { origin: at } });
+  await page.goto(`${at}/login`);
+  await expect(page.getByRole("listitem")).toHaveCount(4);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(hasGoogle ? 2 : 0);
+  await expect(google(page)).toHaveCount(hasGoogle ? 1 : 0);
+  await card(page, /Start fresh/).click();
+  await page.waitForURL("**/app/onboarding");
+  await expect(page.getByRole("heading", { name: "About you" })).toBeVisible();
+  await expect(page.getByLabel("Your name")).toHaveValue("");
+});
+
 test("a changed session is asked to sign in again, and can", async ({ page, context }) => {
   await context.addCookies([{ name: "maaya_auth", value: "base64-eyJhY2Nlc3NfdG9rZW4iOiJhLmIuYyJ9", url: origin(), httpOnly: true }]);
   await page.goto("/app/home");
@@ -50,7 +64,7 @@ test("a changed session is asked to sign in again, and can", async ({ page, cont
 
 test("Google brings a new person to the first questions", async ({ page }) => {
   await page.goto("/login");
-  await expect(page.getByText("Only for adults.")).toBeVisible();
+  await expect(page.getByText("Set up your own plan. Only for adults.")).toBeVisible();
   const asked = page.waitForRequest((request) => request.url().includes("/auth/v1/authorize"));
   await google(page).click();
   expect(new URL((await asked).url()).searchParams.get("prompt")).toBe("select_account");

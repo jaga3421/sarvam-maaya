@@ -9,13 +9,13 @@ export interface CookieStore {
   getAll(): { name: string; value: string }[];
   set(name: string, value: string, options?: object): unknown;
 }
-export interface Visitor { userId: Id; /** From "Try with a sample person", without an account anywhere. */ isAnonymous: boolean }
+export interface Visitor { userId: Id; /** Started from one of the cards, without an account anywhere. */ isAnonymous: boolean }
 
 /** Our own name, so that the browser and the server agree on it whatever the project's address is. */
 export const AUTH_COOKIE = "maaya_auth";
-/** A session can be too long for one cookie, and then has .0, .1 and so on. */
 /** What the browser proves with that it started a sign-in with Google. Each is good once. */
 const isProof = ({ name }: { name: string }): boolean => name.startsWith(`${AUTH_COOKIE}-`);
+/** A session can be too long for one cookie, and then has .0, .1 and so on. */
 const isSessionCookie = ({ name }: { name: string }): boolean => /^maaya_auth(\.\d+)?$/.test(name);
 
 export const timedFetch: typeof fetch = (input, init) => {
