@@ -5,7 +5,7 @@ The coach who calls after the workout. This folder is the original and the dashb
 Most steps are the same as in [`agents/pre-workout/settings.md`](../pre-workout/settings.md), which says where everything is and what is still to check. This file names what differs.
 
 - `instructions.md`: the text for the Instructions box.
-- `tools.json`: the three tools, with cURL commands to paste.
+- `tools.json`: the four tools, with cURL commands to paste.
 
 ## 1. Before the first call
 
@@ -33,6 +33,9 @@ The data policy (1 day) and the secret `VOICE_HOOK_SECRET` count for the whole w
 | `next_start` | none |
 | `recovery_tip` | none |
 | `meal_tip` | none |
+| `call_style` | normal |
+| `day_name` | none |
+| `short_answer` | none |
 | `call_token` | none |
 
 Turn **Include in context** on for every variable except `call_token`.
@@ -47,7 +50,7 @@ Turn **Include in context** on for every variable except `call_token`.
 
 ## 4. Greeting and instructions
 
-1. **Greeting:** `Hi {{user_name}}, this is Maaya. How are you after the workout?` The app sends its own greeting for each call: this one after a workout that is logged, and "Is this a good time?" on a day without one or after a workout that pain ended.
+1. **Greeting:** `Hi {{user_name}}, this is Maaya. How are you after the workout?` The app sends its own greeting for each call: this one after a workout that is logged, and "Is this a good time?" on a day without one or after a workout that pain ended. A short call begins with `Hi {{user_name}}, this is Maaya. How was your day, and which sets and reps did you do on {{day_name}}?`
 2. **Instructions:** paste all of `instructions.md`, and check that every variable and every `tool:` name became a chip.
 
 ## 5. Settings
@@ -59,10 +62,15 @@ As for the first agent, except:
 | Voice | The same as the first agent, so that it is one coach |
 | Nudge quiet callers | On. After 8 seconds: `Are you still there?` After 8 more: `Shall I tell you what is next?` Then **Generate translations** |
 | Max call length | 4 minutes |
+| Eagerness to respond | One step more patient than Normal **[check]**. People stop to think while they list their sets, and the coach must not take that for the end |
+| Sound sensitivity | Medium. On a loudspeaker the coach can hear itself: if it stops in the middle of a sentence, choose the step below |
+| Words while a tool runs | None, if the dashboard offers it **[check]** |
+
+The nudges stay at 8 seconds and 8 more. The slowest tool of the short call answers after about 3 seconds, so no nudge falls into it.
 
 ## 6. Tools
 
-Add the three tools from `tools.json` as for the first agent. The addresses and the secret are the same. `call_ended` sends other fields: `felt`, `pain_area` and `question`.
+Add the four tools from `tools.json` as for the first agent. The addresses and the secret are the same. `call_ended` sends other fields: `felt`, `pain_area` and `question`. `save_and_advise` has a **Max wait** of 5 seconds: the app is built to answer sooner, with a fixed sentence when Sarvam 105B is slow.
 
 ## 7. Commit, connect and test
 
@@ -77,10 +85,22 @@ Add the three tools from `tools.json` as for the first agent. The addresses and 
 | Limit | Value |
 |---|---|
 | One call | 4 minutes |
-| One person a day | 10 minutes for both calls together |
+| One person a day | 40 minutes for both calls together |
 
 To switch only this call back to the short version, set `ENGINE_POST=scripted`. While a value is missing, over a limit, or when the service does not answer, the short version plays by itself.
 
+## The short call for a demo
+
+The sample person "Demo: after abs day" gets `call_style` = `short`, and everybody else gets `normal`.
+
+1. Commit the agent with the new variables and the new tool **before** the app that sends them goes live, and set `SARVAM_POST_AGENT_VERSION` to that version.
+2. On the phone, sign in with the card "Demo: after abs day", tap **Let the coach call you** once, and allow notifications if the phone is to be locked.
+3. Tap **Ring me now**. It rings after 5 seconds. Answer, and turn the loudspeaker on.
+4. Say for example: "It was good. Three sets of 15 crunches and three planks of 30 seconds." Then: "Tired, but good."
+5. For the next take, tap **Ring me now** again. Each ring forgets the numbers of the take before. Signing out and in gives a new person.
+
+Only the person and their history are made up. The sets and reps go into the log of today's workout and stand on Home after the call. The advice comes from Sarvam 105B, and the next day, its first move and its time come from the saved plan. The app knows crunches, sit-ups, leg raises, planks and all its other moves. A move that it does not know is not saved. When someone says that something hurts, the coach goes on with "Pain", and the short call is over.
+
 ## What happens to the words
 
-The page keeps the words of a live call only in memory and sends them once, with the end of the call. The server uses them only when the agent's notes did not come, and never saves or logs them.
+The page keeps the words of a live call only in memory and sends them once, with the end of the call. The server uses them only when the agent's notes did not come, and never saves or logs them. In a short call the agent also sends the words about the sets and the feeling to `save_and_advise`. The app reads them once with Sarvam 105B, keeps only the numbers and "easy", "right" or "hard", and never saves or logs the words.

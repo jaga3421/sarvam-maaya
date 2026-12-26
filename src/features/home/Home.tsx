@@ -68,6 +68,7 @@ export function Home({ owner }: { owner: string }) {
   };
   // Words such as "tomorrow" are wrong on another day, and the note is old once the plan changes again.
   const isNewsFresh = news.about === momentOf(home);
+  const coach = <CallCoach home={home} onChange={() => void refresh()} />;
   const isRinging = home.activeCall?.state === "ringing" && !isRingStopped;
 
   return (
@@ -121,8 +122,10 @@ export function Home({ owner }: { owner: string }) {
 
       {stopped === "no" ? (
         <>
+          {home.shortCall && <Today {...home.shortCall} />}
+          {home.shortCall && coach}
           <NextWorkout home={home} onSaved={saved} onStale={() => void refresh()} />
-          <CallCoach home={home} onChange={() => void refresh()} />
+          {!home.shortCall && coach}
         </>
       ) : (
         <section className={styles.next}>
@@ -146,7 +149,7 @@ export function Home({ owner }: { owner: string }) {
               return (
                 <li key={workout.id}>
                   <b>{day === "Today" || day === "Tomorrow" ? day : shortDay(workout.date)}</b>
-                  <span className={styles.type}>{workout.type}</span>
+                  <span className={styles.type}>{workout.name ?? workout.type}</span>
                   <span>
                     {clock} {half}
                   </span>
@@ -157,6 +160,26 @@ export function Home({ owner }: { owner: string }) {
         </section>
       )}
     </main>
+  );
+}
+
+/** The day that is done, with what its log holds. */
+function Today({ name, logged }: NonNullable<HomeView["shortCall"]>) {
+  return (
+    <section className={styles.next}>
+      <p className={styles.about}>Today</p>
+      <h2>{name} is done.</h2>
+      {logged.length === 0 ? <p>No sets saved yet. Tell the coach what you did.</p> : (
+        <ul className={styles.moves}>
+          {logged.map((move) => (
+            <li key={move.name}>
+              <span>{move.name}</span>
+              <b>{move.amounts}</b>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

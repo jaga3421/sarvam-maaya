@@ -1,10 +1,11 @@
 import type { Ctx } from '@/domain/ctx';
+import { justDone } from '@/domain/demo';
 import { confirmLog } from '@/domain/log';
 import { recordSet } from '@/domain/mistakes';
 import { changeType, fillPlan, pickMoves } from '@/domain/plan';
 import { addDays, addMinutes, localDate, localTime, roundUp, toInstant, weekday } from '@/domain/time';
 import type {
-  Instant, LocalDate, LogEntry, PersonaId, PlannedMove, Profile, SetResult, UserDoc, Workout, WorkoutType,
+  Instant, LocalDate, LogEntry, OwnMove, PersonaId, PlanDay, PlannedMove, Profile, SetResult, UserDoc, Workout, WorkoutType,
 } from '@/domain/types';
 
 // All people here are invented.
@@ -20,7 +21,7 @@ const ASHA: Partial<Profile> = {
 };
 
 /** Oldest day first. The day four before is a rest day. */
-const SAMPLES: Record<Exclude<PersonaId, 'fresh_start'>, Sample> = {
+const SAMPLES: Record<Exclude<PersonaId, 'fresh_start' | 'after_abs_day'>, Sample> = {
   sample_beginner: {
     person: ASHA, heightCm: 162, weightKg: 64, hasShallowPushUps: true,
     days: [[5, 'resistance', 'skipped'], [3, 'calisthenics', 'done'], [2, 'resistance', 'done'], [1, 'calisthenics', 'done']],
@@ -45,6 +46,7 @@ export function buildPersona(id: PersonaId, ctx: Ctx): UserDoc {
     workouts: [], sets: [], mistakes: [], calls: [], devices: [],
   };
   if (id === 'fresh_start') return empty;
+  if (id === 'after_abs_day') return afterAbsDay(empty, ctx);
 
   const { person, heightCm, weightKg, days, hasShallowPushUps } = SAMPLES[id];
   const today = localDate(ctx.now, TIME_ZONE);
@@ -80,6 +82,35 @@ export function buildPersona(id: PersonaId, ctx: Ctx): UserDoc {
   // Today always has push-ups, whatever the week says, so tomorrow must not be a second strength day beside it.
   const tomorrow = planned.workouts.find(({ date }) => date === addDays(today, 1));
   return tomorrow ? changeType(planned, { workoutId: tomorrow.id, type: 'yoga' }) : planned;
+}
+
+const move = (exerciseId: string, amount: number, weightKg?: number): OwnMove =>
+  ({ exerciseId, sets: 3, ...(exerciseId === 'plank' ? { holdSeconds: amount } : { reps: amount }), ...(weightKg !== undefined && { weightKg }) });
+/** A plan of their own, because only its days have names. */
+const THREE_DAYS: PlanDay[] = [
+  { name: 'Abs day', items: [move('crunch', 15), move('plank', 30), move('leg_raise', 10)] },
+  { name: 'Push day', items: [move('push_up', 10), move('floor_press', 10, 6), move('shoulder_press', 8, 6)] },
+  { name: 'Leg day', items: [move('squat', 12), move('reverse_lunge', 8), move('goblet_squat', 10, 6)] },
+];
+
+/**
+ * For the short call: today was abs day, which is done and has no numbers yet, and tomorrow is push day. There is no rest
+ * day, so this holds on every day and at every hour.
+ */
+function afterAbsDay(empty: UserDoc, ctx: Ctx): UserDoc {
+  const today = localDate(ctx.now, TIME_ZONE);
+  const profile: Profile = {
+    displayName: 'Meera', timeZone: TIME_ZONE, language: { code: 'en', mix: false }, experience: 'regular',
+    equipment: ['mat', 'dumbbells'], loadKg: 6, workoutTime: WORKOUT_TIME, callTime: '08:00', restDays: [], weeklyGoal: 5, goals: ['strength'],
+    injuries: [], food: 'egg', reminderMinutes: 30, measurements: [{ date: addDays(today, -7), heightCm: 165, weightKg: 60 }], adultConfirmed: true,
+  };
+  // The plan as it would have been made at the start of each day. Then its days are finished one after the other.
+  const since = addDays(today, -THREE_DAYS.length);
+  const start: Ctx = { ...ctx, now: toInstant(since, '00:00', TIME_ZONE) };
+  let doc = fillPlan({ ...empty, kind: 'sample', profile, ownPlan: { days: THREE_DAYS, since } }, start);
+  for (const workout of doc.workouts.filter(({ date }) => date < today)) doc = finish(doc, ctx, workout);
+  const done = (workout: Workout): Workout => (workout.date === today ? { ...workout, state: 'done', ...justDone(ctx.now, TIME_ZONE) } : workout);
+  return fillPlan({ ...doc, workouts: doc.workouts.map((workout) => ({ ...done(workout), createdAt: empty.createdAt })) }, ctx);
 }
 
 const add = (doc: UserDoc, workout: Workout): UserDoc => ({ ...doc, workouts: [...doc.workouts, workout] });

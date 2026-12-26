@@ -245,3 +245,21 @@ it("logs none of the words, also when it fails", async () => {
   expect(logs.flatMap((log) => log.mock.calls)).toEqual([]);
   vi.restoreAllMocks();
 });
+
+describe("a call that was hung up while it was still connecting", () => {
+  const unconnected = { more: { connectedAt: undefined } };
+  it("counts one minute when the voice service knows no such call", async () => {
+    await ended("post_workout", unconnected);
+    await collect([]);
+    expect(await deps.usage.totalMinutes()).toBe(1);
+  });
+  it.each<[string, () => Promise<unknown>, (VoiceResult | null | Error)[]]>([
+    ["the voice service cannot be asked", () => ended("post_workout", unconnected), [null, new DomainError("UPSTREAM")]],
+    ["the page did hear the coach", () => ended(), [null, null]],
+  ])("keeps all its minutes when %s", async (_, begin, answers) => {
+    await begin();
+    pulls = answers;
+    await collect([]);
+    expect(await deps.usage.totalMinutes()).toBe(4);
+  });
+});

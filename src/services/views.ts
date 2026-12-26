@@ -1,7 +1,9 @@
 import type { CallCard, HomeView, LiveView, MoveView, WorkoutCard, WorkoutView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
 import { currentWorkout, isResting } from "@/domain/calls";
+import { dayName, isShortCall } from "@/domain/demo";
 import { DomainError } from "@/domain/errors";
+import { saidMoves } from "@/domain/facts";
 import { EXERCISES } from "@/domain/library/exercises";
 import { FAULTS } from "@/domain/library/faults";
 import { howTo } from "@/domain/library/how-to";
@@ -34,11 +36,12 @@ function nameOf({ exerciseId, variant }: PlannedMove): string {
 const targetOf = ({ sets, reps, holdSeconds, eachSide }: PlannedMove): string =>
   `${sets} × ${reps ?? `${holdSeconds} s`}${eachSide ? " each side" : ""}`;
 
-function workoutCard(workout: Workout, profile: Profile, now: Instant): WorkoutCard {
+function workoutCard(doc: UserDoc, workout: Workout, profile: Profile, now: Instant): WorkoutCard {
   const { id, date, startAt, state, type, items, ownDay } = workout;
+  const name = dayName(doc, workout);
   return {
     id, date, startAt, when: sayWhen(startAt, now, profile.timeZone), state, type,
-    ...(ownDay !== undefined && { isOwn: true }),
+    ...(name && { name }), ...(ownDay !== undefined && { isOwn: true }),
     moves: items.map((item) => ({ name: nameOf(item), target: targetOf(item) })),
   };
 }
@@ -72,7 +75,7 @@ export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutV
   const { code } = profile.language;
   const own = ownOf(profile);
   return {
-    ...workoutCard(workout, profile, now),
+    ...workoutCard(doc, workout, profile, now),
     ...(own && { ownLanguage: { code, name: LANGUAGE_NAMES[code], isChecked: own.isChecked } }),
     items: workout.items.map((item) => moveView(item, profile)),
     virtualPt: workout.virtualPt,
@@ -91,7 +94,7 @@ export function callCard(doc: UserDoc, call: Call, now: Instant): CallCard | nul
   const { id, kind, state, engine, ringingAt, outcome } = call;
   const pain = outcome?.pain && (outcome.pain.urgent ? isResting(doc, now) : state === "in_call") ? outcome.pain : null;
   return {
-    id, kind, state, ...(engine && { engine }), workout: workoutCard(workout, needProfile(doc), now),
+    id, kind, state, ...(engine && { engine }), workout: workoutCard(doc, workout, needProfile(doc), now),
     ...(state === "ringing" && ringingAt && { ringEndsAt: addSeconds(ringingAt, LIMITS.ringSeconds) }),
     ...(pain && { pain }),
   };
@@ -128,12 +131,15 @@ const unconfirmed = (doc: UserDoc, now: Instant): Workout | undefined => doc.wor
 
 export function homeView(doc: UserDoc, now: Instant): HomeView {
   const profile = needProfile(doc);
-  const [next, ...later] = activeWorkouts(doc).map((workout) => workoutCard(workout, profile, now));
+  const [next, ...later] = activeWorkouts(doc).map((workout) => workoutCard(doc, workout, profile, now));
   const call = activeCall(doc);
+  const today = localDate(now, profile.timeZone);
+  const short = doc.workouts.findLast((workout) => workout.date === today && isShortCall(doc, workout));
   const past = unconfirmed(doc, now);
   return {
     serverNow: now, timeZone: profile.timeZone, displayName: profile.displayName, demo: doc.kind !== "real",
     next: next ?? null, upcoming: later.slice(0, UPCOMING),
+    ...(short && { shortCall: { name: dayName(doc, short) ?? "Your workout", logged: saidMoves(short).map(({ name, amounts }) => ({ name: capitalise(name), amounts })) } }),
     streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now, (workout) => endedForPain(doc, workout)), insight: insight(doc),
     toConfirm: past ? { id: past.id, hasSets: past.state === "done" } : null,
     restUntil: restOf(doc, profile, now),

@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import type { CreateCall } from "@/contracts/calls";
@@ -12,8 +12,14 @@ import styles from "./live.module.css";
 /** A lost ring starts 15 seconds late. After this long there is none. */
 const GIVE_UP_MS = 25_000;
 
+interface CallCoachProps {
+  kind: CreateCall["kind"]; children: ReactNode;
+  /** Calls without a tap on this button, because another tap has asked for it. */
+  isAsked?: boolean;
+}
+
 /** Asks for a call now. The page looks for the ring by itself. */
-export function CallCoach({ kind, children }: { kind: CreateCall["kind"]; children: ReactNode }) {
+export function CallCoach({ kind, children, isAsked = false }: CallCoachProps) {
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const call = async () => {
@@ -33,6 +39,12 @@ export function CallCoach({ kind, children }: { kind: CreateCall["kind"]; childr
       setBusy(false);
     }
   };
+  const callAtOnce = useEffectEvent(() => void call());
+  useEffect(() => {
+    if (!isAsked) return;
+    const soon = setTimeout(callAtOnce, 0);
+    return () => clearTimeout(soon);
+  }, [isAsked]);
   return (
     <>
       {problem && <ErrorNote error={problem} />}

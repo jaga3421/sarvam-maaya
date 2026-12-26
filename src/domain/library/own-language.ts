@@ -73,7 +73,8 @@ const TOO_CLOSE: Partial<Record<OwnLanguage, RegExp>> = {
 };
 /** The joints in each language. A knee that becomes an elbow is the mistake that can hurt somebody. */
 const JOINTS: [RegExp, Record<OwnLanguage, RegExp>][] = [
-  [/knee/i, { ta: /முழங்கால|மூட்டு/, hi: /घुटन/, te: /మోకా/, kn: /ಮೊಣಕಾಲ|ಮಂಡಿ/, ml: /(?<!കൈ)മുട്ട/ }],
+  // ബുദ്ധിമുട്ട് is "strain", and has the letters of the knee in it.
+  [/knee/i, { ta: /முழங்கால|மூட்டு/, hi: /घुटन/, te: /మోకా/, kn: /ಮೊಣಕಾಲ|ಮಂಡಿ/, ml: /(?<!കൈ|ബുദ്ധി)മുട്ട/ }],
   [/elbow/i, { ta: /முழங்கை/, hi: /कोहनि|कोहनी/, te: /మోచే/, kn: /ಮೊಣಕೈ/, ml: /കൈമുട്ട/ }],
   [/shoulder/i, { ta: /தோள்/, hi: /कंध/, te: /భుజ/, kn: /ಭುಜ|ಹೆಗಲ/, ml: /തോൾ|തോള|ചുമൽ|ചുമല/ }],
   [/ankle/i, { ta: /கணுக்கால/, hi: /टखन/, te: /చీలమండ/, kn: /ಕಣಕಾಲ|ಪಾದದ ಕೀಲ/, ml: /കണങ്കാ/ }],
