@@ -1,6 +1,6 @@
 import { EXERCISES } from './library/exercises';
 import { amountsIn, numbersOf } from './numbers';
-import { painWords } from './pain-words';
+import { type Pain, painIn } from './pain-denied';
 import { checkReading, READING_RULES } from './second-reading';
 import type { Felt, LogEntry, Workout } from './types';
 import { MOST } from './voice-note';
@@ -18,8 +18,11 @@ const words = (value: unknown): string => (typeof value === 'string' ? value : '
 export const readTold = (input: { sets_and_reps?: unknown; feeling?: unknown }): Told => ({ sets: words(input.sets_and_reps), feeling: words(input.feeling) });
 
 /** Pain comes before the log and the advice. */
-export const painTold = ({ sets, feeling }: Told): boolean => painWords(sets) !== null || painWords(feeling) !== null;
-export const urgentTold = ({ sets, feeling }: Told): boolean => [sets, feeling].some((text) => painWords(text)?.urgent);
+export const painTold = ({ sets, feeling }: Told): Pain => {
+  // One by one, so that a chest press and a sore knee are not a pain in the chest.
+  const told = [painIn(sets), painIn(feeling)];
+  return told.includes('urgent') ? 'urgent' : told.includes('ask') ? 'ask' : 'none';
+};
 export const ASK_ABOUT_PAIN = 'Let us stop here for a moment. Where does it hurt, and do you have chest pain, feel faint, or cannot catch your breath?';
 
 /** What the model gives back. */

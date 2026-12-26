@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ADVICE_RULES, checkAdvice, checkHeard, painTold, type RawAdvice, readTold, urgentTold } from '@/domain/advice';
+import { ADVICE_RULES, checkAdvice, checkHeard, painTold, type RawAdvice, readTold } from '@/domain/advice';
 import { REST_TONIGHT } from '@/domain/demo';
 
 const items = [{ exerciseId: 'plank', sets: 3, holdSeconds: 30, eachSide: false }, { exerciseId: 'glute_bridge', sets: 3, reps: 12, eachSide: false }];
@@ -35,9 +35,9 @@ it.each([
 ])('how it felt, from "%s" and "%s": %s', (feeling, felt, want) => expect(heard('', [], feeling, felt).felt).toBe(want));
 
 it('hears pain in the words and from the model', () => {
-  expect(painTold({ sets: 'three planks', feeling: 'my knee hurts' })).toBe(true);
-  expect(urgentTold({ sets: '', feeling: 'I have chest pain' })).toBe(true);
-  expect(painTold({ sets: 'three planks', feeling: 'Tired, but good' })).toBe(false);
+  expect(painTold({ sets: 'three planks', feeling: 'my knee hurts' })).toBe('ask');
+  expect(painTold({ sets: '', feeling: 'I have chest pain' })).toBe('urgent');
+  expect(painTold({ sets: 'three planks', feeling: 'Tired, but good' })).toBe('none');
   expect(heard('', [], 'my shoulder is bad', null, 'shoulder').hasPain).toBe(true);
 });
 
