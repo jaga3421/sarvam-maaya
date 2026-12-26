@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { answerCall, connectCall, finishCall, putOff } from '@/domain/answered';
 import { currentWorkout } from '@/domain/calls';
 import { recordSet } from '@/domain/mistakes';
+import { reportPain } from '@/domain/safety';
 import { addMinutes, addSeconds } from '@/domain/time';
 import type { Call, UserDoc, WorkoutLog } from '@/domain/types';
 import { ctxAt, docOf, NOW, pushUps, workoutOn } from './build';
@@ -109,6 +110,15 @@ describe('finish', () => {
     const urgent = finishCall(late.doc, ctxAt(), { callId: 'c', by: 'user', outcome: { pain: { ...pain, urgent: true }, source: 'taps' } });
     expect(urgent.result.outcome!.pain!.urgent).toBe(true);
     expect(finishCall(urgent.doc, ctxAt(), { callId: 'c', by: 'user', outcome: { pain, source: 'taps' } }).doc).toBe(urgent.doc);
+  });
+  it('comes to the same rest and workouts, whether an urgent report arrives before or after the end', () => {
+    const report = (doc: UserDoc) => reportPain(doc, ctxAt(), { area: 'other', urgent: true, source: 'call', at: NOW }).doc;
+    const end = (doc: UserDoc) => finishCall(doc, ctxAt(), { callId: 'c', by: 'user' }).doc;
+    const [before, after] = [end(report(answer(docWith()).doc)), report(end(answer(docWith()).doc))];
+    const whatCounts = ({ restUntil, workouts, calls }: UserDoc) =>
+      ({ restUntil, workouts: workouts.map(({ date, state }) => [date, state]), calls: calls.map(({ state, endedBy }) => [state, endedBy]) });
+    expect(after.restUntil).toBeTruthy();
+    expect(whatCounts(after)).toEqual(whatCounts(before));
   });
   it('keeps the answer when the line drops, and ignores it in a first call', () => {
     const felt = (kind: Call['kind']) => finishCall(logged(kind), ctxAt(), { callId: 'c', by: 'network', outcome: { felt: 'hard', source: 'taps' } })
