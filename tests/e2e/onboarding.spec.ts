@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "./test";
+import { settled } from "./layout";
 
 test.beforeEach(async ({ context, page, baseURL }) => {
   await context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() });
@@ -199,10 +200,17 @@ test("works with the keyboard alone", async ({ page }) => {
 
 test("every step fits, also at twice the text size, and targets are large", async ({ page }) => {
   const check = async () => {
-    for (const size of ["100%", "200%"]) {
+    const window = page.viewportSize()!;
+    for (const [size, width] of [["100%", window.width], ["200%", window.width], ["200%", 360], ["200%", 320]] as const) {
+      await page.setViewportSize({ ...window, width });
       await page.evaluate((value) => document.documentElement.style.setProperty("font-size", value, "important"), size);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), size).toBe(true);
+      await settled(page);
+      const wide = await page.evaluate(() => [...document.querySelectorAll("main *")].filter((element) => element.getBoundingClientRect().right > innerWidth + 0.5)
+        .map((element) => `${element.tagName} "${(element.textContent ?? "").slice(0, 30)}"`));
+      expect(wide, `over the edge, ${size} at ${width}`).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${size} at ${width}`).toBe(true);
     }
+    await page.setViewportSize(window);
     await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
     const small = await page.evaluate(() => [...document.querySelectorAll("main button, main select, main label:has(input), main input:not([type=checkbox], [type=radio])")]
       .map((element) => ({ text: element.textContent, box: element.getBoundingClientRect() }))

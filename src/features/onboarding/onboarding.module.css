@@ -13,7 +13,7 @@
 .zone p { min-width: 0; overflow-wrap: anywhere; }
 .other { display: grid; justify-items: start; gap: 0.75rem; }
 .other button { padding-inline: 0; }
-.mark { margin-left: 0.4rem; padding: 0.1rem 0.6rem; border-radius: 1rem; background: var(--sun); color: var(--ink); font-style: normal; }
+.mark { display: inline-block; padding: 0.1rem 0.6rem; border-radius: 1rem; background: var(--sun); color: var(--ink); font-style: normal; }
 
 .actions { display: flex; gap: 0.75rem; margin: auto -20px calc(-1 * max(1.5rem, env(safe-area-inset-bottom))); padding: 0.75rem 20px max(1rem, env(safe-area-inset-bottom)); background: var(--bg); }
 .actions > * { flex: 1 1 0; }
@@ -22,14 +22,14 @@
 .choices > *, .choices > :last-child:not(:first-child) { flex: 1 1 auto; padding-inline: 0.75rem; }
 
 .days { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
-.day, .rest { display: grid; gap: 0.35rem; padding: 1rem 20px; border-radius: 1.5rem; }
+.day, .rest { display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; gap: 0.35rem; padding: 1rem 20px; border-radius: 1.5rem; }
 .day { background: var(--card); box-shadow: 0 0 0 1px var(--line); }
 .rest { background: var(--tint); }
 .days h2 { font: inherit; color: var(--ink-soft); font-weight: 600; }
 .kind { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; font-size: 1.25rem; font-weight: 700; }
 .kind span { font-size: 1.0625rem; }
 .day ul { margin: 0; padding: 0; list-style: none; }
-.day ul li { display: flex; justify-content: space-between; gap: 1rem; padding-block: 0.2rem; }
+.day ul li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding-block: 0.2rem; }
 .day ul li span:last-child { flex: none; max-width: 60%; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 
 .leftOut { display: grid; gap: 0.75rem; }
