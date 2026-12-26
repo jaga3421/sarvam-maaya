@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import styles from "@/features/lab/lab.module.css";
 import { PageTest, type PageWords } from "@/features/lab/PageTest";
+import { PhotoTry, type TryWords } from "@/features/lab/PhotoTry";
 import { canOpenLab } from "@/server/session";
 
 const WORDS: PageWords = {
@@ -25,6 +26,11 @@ const WORDS: PageWords = {
   },
 };
 
+const TRY: TryWords = {
+  title: "As people see it", kind: "What do you want to fill in?", kinds: { measurements: "My body", plan: "My plan" },
+  typing: "Type here while a page is being read", draft: "What the form gets", consent: "The switch for Settings",
+};
+
 export default async function DocumentLabPage() {
   if (!(await canOpenLab())) notFound();
   return (
@@ -41,6 +47,7 @@ export default async function DocumentLabPage() {
         <li>It passes with no number that is not on the page, at least nine of ten useful drafts, and nine of ten within 30 seconds.</li>
       </ol>
       <PageTest words={WORDS} />
+      <PhotoTry words={TRY} />
     </main>
   );
 }

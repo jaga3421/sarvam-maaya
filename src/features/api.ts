@@ -2,7 +2,7 @@ import type {
   ActiveCall, AnswerRequest, CallCreated, CallStatus, CallTicket, ConnectedRequest, CreateCall, FinishRequest,
   FinishSaved, HomeView, Line, LiveView, RespondRequest, RespondSaved, WorkoutView,
 } from "@/contracts/calls";
-import type { DocumentKind, DocumentTest } from "@/contracts/documents";
+import type { DocumentKind, DocumentReply, DocumentSent, DocumentTest } from "@/contracts/documents";
 import type { DictateTest, LogDraft } from "@/contracts/logs";
 import type { PainNoteReply } from "@/contracts/notes";
 import type { ReadingRequest, SecondReading } from "@/contracts/reading";
@@ -24,6 +24,8 @@ const NOTE_LIMIT_MS = 25_000;
 /** Somebody waits for this with a finished log. */
 const PAIN_NOTE_LIMIT_MS = 2_000;
 
+/** A photo of a few MB on a slow connection. */
+const PAGE_LIMIT_MS = 45_000;
 /** The test page waits for the whole reading in one request. */
 const TEST_PAGE_LIMIT_MS = 65_000;
 
@@ -57,6 +59,9 @@ export const api = {
   rereadNote: (body: ReadingRequest, signal: AbortSignal) => request<SecondReading>("POST", "/logs/reread", body, { limitMs: 24_000, signal }),
   testNote: (id: Id, recording: Blob, signal: AbortSignal) =>
     request<DictateTest>("POST", `/lab/dictate?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
+  sendPage: (kind: DocumentKind, page: Blob, signal: AbortSignal) =>
+    request<DocumentSent>("POST", `/documents?kind=${kind}`, page, { limitMs: PAGE_LIMIT_MS, signal }),
+  readPage: (ticket: string, signal: AbortSignal) => request<DocumentReply>("POST", "/documents/result", { ticket }, { signal }),
   testPage: (kind: DocumentKind, file: Blob, signal: AbortSignal) =>
     request<DocumentTest>("POST", `/lab/document?kind=${kind}`, file, { limitMs: TEST_PAGE_LIMIT_MS, signal }),
   createCall: (body: CreateCall) => request<CallCreated>("POST", "/calls", body),
