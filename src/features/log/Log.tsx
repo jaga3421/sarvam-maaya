@@ -11,6 +11,7 @@ import { useSettled } from "@/components/ui/useSettled";
 import type { WorkoutView } from "@/contracts/calls";
 import type { DraftEntry, LogDraft } from "@/contracts/logs";
 import type { LogSaved } from "@/contracts/workouts";
+import { NOTE_CHECK_TEXT } from "@/domain/notices";
 import { painWords } from "@/domain/pain-words";
 import type { BodyArea, Felt } from "@/domain/types";
 import { unlockSound } from "@/live/sound";
@@ -73,6 +74,13 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   const [wantsForm, setWantsForm] = useState(done === null || Object.values(progress.done).some((sets) => sets.length > 0));
   /** The words about pain that were answered already. Changing the note asks again. */
   const answered = useRef<string | null>(null);
+  /** What was said since the last answer about pain, when the word list found nothing in it. */
+  const heardWords = useRef<string[]>([]);
+  /** One request for each text, also when Confirm asks again. */
+  const senses = useRef(new Map<string, Promise<boolean>>());
+  const [isChecking, setChecking] = useState(false);
+  /** What to do with the answer about the words. Null when the page is gone, so nothing is saved after that. */
+  const onSensed = useRef<((answer: { ask: boolean; saves: boolean }) => void) | null>(null);
   const [saved, setSaved] = useState<LogSaved | null>(null);
   /** Counts up when the person must be led to what stopped the log. */
   const [stops, setStops] = useState(0);
@@ -105,6 +113,11 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     if (saved && !isAway) goOn(saved);
   }, [saved, isAway]);
 
+  const soundsLikePain = (text: string): Promise<boolean> => {
+    const known = senses.current.get(text) ?? api.soundsLikePain(text);
+    senses.current.set(text, known);
+    return known;
+  };
   const fill = ({ entries, felt: heardFelt, note: heardNote, heard, problem: trouble }: LogDraft) => {
     if (trouble === "empty") return;
     setVoice({ heard, isUnreadable: trouble === "unreadable" });
@@ -118,6 +131,11 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   };
   const hear = (draft: LogDraft) => {
     if (draft.painGuess && !asking) setAsking({ guess: draft.painGuess.area, saves: false, isGuess: true });
+    else if (!draft.painGuess && draft.heard.trim() && draft.problem !== "empty") {
+      heardWords.current.push(draft.heard.trim());
+      // Nothing waits for this. If Confirm comes first, it waits for the same answer.
+      void soundsLikePain(draft.heard.trim()).then((ask) => ask && onSensed.current?.({ ask, saves: false }));
+    }
     fill(draft);
     return { isEmpty: draft.problem === "empty" };
   };
@@ -133,12 +151,12 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   };
   const waysBack = (tone: "main" | "quiet") => (
     <>
-      {canGoOn && <Button tone={tone} disabled={isBusy} onClick={onBack}>Back to the workout</Button>}
+      {canGoOn && <Button tone={tone} disabled={isBusy || isChecking} onClick={onBack}>Back to the workout</Button>}
       {skipped && (
-        <Button tone={tone} disabled={isBusy} onClick={() => goBack({ type: "unskip", exerciseId: skipped.exerciseId })}>Back to {skipped.name}</Button>
+        <Button tone={tone} disabled={isBusy || isChecking} onClick={() => goBack({ type: "unskip", exerciseId: skipped.exerciseId })}>Back to {skipped.name}</Button>
       )}
       {last && (
-        <Button tone={tone} disabled={isBusy} onClick={() => goBack({ type: "undo" })}>Take back set {last.number} of {last.move.name}</Button>
+        <Button tone={tone} disabled={isBusy || isChecking} onClick={() => goBack({ type: "undo" })}>Take back set {last.number} of {last.move.name}</Button>
       )}
     </>
   );
@@ -164,9 +182,32 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     }
   };
 
+  /** Saves, or leads to what still stops the log. */
+  const saveOrShow = () => {
+    const read = readRows(rows);
+    setWrong(read.wrong);
+    if (read.wrong.length > 0 || unknown.length > 0) setStops((count) => count + 1);
+    else if (read.entries.length > 0) void save();
+    else setEmpty(true);
+  };
+
+  // Set after each render, because numbers can change while the words are checked.
+  useEffect(() => {
+    onSensed.current = ({ ask, saves }) => {
+      if (saves) setChecking(false);
+      // Another question or a new recording came first. Confirm looks at the words again.
+      if (isAway || ending || listening !== null || (!saves && (isBusy || isChecking || saved))) return;
+      if (ask) setAsking({ guess: null, saves, isGuess: true });
+      else if (saves) saveOrShow();
+    };
+    return () => {
+      onSensed.current = null;
+    };
+  });
+
   const confirm = (event: FormEvent) => {
     event.preventDefault();
-    if (isBusy || saved) return;
+    if (isBusy || isChecking || saved) return;
     unlockSound();   // so that the second call can be heard
     const read = readRows(rows);
     const hint = answered.current === note ? null : painWords(note);
@@ -182,12 +223,18 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     // Before anything else: whoever writes about their chest is asked even when a number is missing.
     if (hint) return setAsking({ guess: hint.area, saves: listening === null, isGuess: true });
     if (listening !== null) return;
-    if (read.wrong.length > 0 || unknown.length > 0) setStops((count) => count + 1);
-    else if (read.entries.length > 0) void save();
+    const words = [...heardWords.current, ...(answered.current === note ? [] : [note.trim()])].filter(Boolean);
+    if (words.length === 0) return saveOrShow();
+    setChecking(true);
+    void Promise.all(words.map(soundsLikePain)).then((all) => onSensed.current?.({ ask: all.includes(true), saves: true }));
+  };
+  const setAnswered = () => {
+    answered.current = note;
+    heardWords.current = [];
   };
 
   const report = async (told: Pain) => {
-    answered.current = note;
+    setAnswered();
     setReporting(true);
     const saves = asking?.saves ?? false;
     if (told.urgent) {
@@ -208,7 +255,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     setPain({ ...told, saves });
   };
   const nothingHurts = () => {
-    answered.current = note;
+    setAnswered();
     setAsking(null);
     if (!asking?.saves) return;
     const read = readRows(rows);
@@ -251,9 +298,9 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
       </main>
     );
   }
-  const isSaving = isBusy || saved !== null;
+  const isSaving = isBusy || isChecking || saved !== null;
   const skipButton = canSkip && (
-    <Button tone="quiet" disabled={isBusy} onClick={() => void skip()}>Skip this workout</Button>
+    <Button tone="quiet" disabled={isBusy || isChecking} onClick={() => void skip()}>Skip this workout</Button>
   );
   if (!wantsForm) {
     return (
@@ -280,7 +327,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
         <FocusHeading>How did it go?</FocusHeading>
         <p>Check your numbers. Leave a set empty if you did not do it.</p>
         <VoiceNote
-          isBlocked={isAway || isBusy}
+          isBlocked={isAway || isBusy || isChecking}
           send={(recording, signal) => api.parseNote(workout.id, recording, signal)}
           onHeard={hear}
           onListening={(now) => {
@@ -313,8 +360,8 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
         ))}
         <ChipGroup label="How did it feel? (optional)" options={FEELINGS} value={felt} onChange={(value) => setFelt({ value, isHeard: false })} />
         {isFeltHeard && <small className={styles.heard}>Heard</small>}
-        <FieldFrame label="Note (optional)">
-          {(ids) => <textarea {...ids} className={styles.note} rows={3} maxLength={MOST_NOTE} value={note} onChange={(event) => setNote(event.target.value)} />}
+        <FieldFrame label="Note (optional)" hint={NOTE_CHECK_TEXT}>
+          {(ids) => <textarea {...ids} className={styles.note} rows={3} maxLength={MOST_NOTE} readOnly={isChecking} value={note} onChange={(event) => setNote(event.target.value)} />}
         </FieldFrame>
         <div role="alert">{isEmpty && <p className={styles.empty}>Enter at least one set to save your workout.</p>}</div>
         <div role="status">{isEarly && <p>{EARLY[listening ?? "over"]}</p>}</div>
