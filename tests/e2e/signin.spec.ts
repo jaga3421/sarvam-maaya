@@ -146,16 +146,16 @@ test("a new person signs up, logs out, and logs in to the same plan", async ({ p
   expect((await homeOf(page)).displayName).toBe("Tara");
 });
 
-test("a real person is asked for real numbers, and a guest for made-up ones", async ({ page }) => {
+test("a real person is not told that this is a demo", async ({ page }) => {
   await signUp(page);
   await page.getByLabel("Your name").fill("Tara");
   await page.getByText(/18 or older/).click();
   await button(page, "Next").click();
   await expect(page.getByRole("textbox", { name: "Height, in cm" })).toBeVisible();
   await expect(page.getByText("This is a demo.")).toHaveCount(0);
+});
 
-  await page.goto("/app/settings");
-  await page.request.delete("/api/v1/session", { headers: { origin: origin() } });
+test("a guest is asked for made-up numbers", async ({ page }) => {
   await page.goto("/login?guest");
   await card(page, /Start fresh/).click();
   await page.waitForURL("**/app/onboarding");
