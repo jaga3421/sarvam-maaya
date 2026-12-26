@@ -22,7 +22,7 @@ const room = ({ voice, clock }: Deps & VoiceDeps, { userId }: Actor) => {
   const now = clock();
   return {
     userId, now, date: localDate(now, LIMIT_ZONE), minutes: LIMITS.minutesPreCall,
-    caps: { daily: LIMITS.dailyVoiceMinutes, build: voice.buildMinutes, live: LIMITS.liveCalls },
+    caps: { daily: LIMITS.dailyVoiceMinutes, appDay: LIMITS.appDayVoiceMinutes, build: voice.buildMinutes, live: LIMITS.liveCalls },
   };
 };
 

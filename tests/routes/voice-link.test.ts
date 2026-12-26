@@ -119,8 +119,8 @@ it("a link that did not come can be asked for again", async () => {
   expect((await ask(cookie)).status).toBe(200);
 });
 
-it("gives 40 links a day to one address, whoever asks", async () => {
-  for (let i = 0; i < 40; i++) expect((await ask((await person()).cookie)).status).toBe(200);
+it("gives 10 links a day to one address, whoever asks", async () => {
+  for (let i = 0; i < 10; i++) expect((await ask((await person()).cookie)).status).toBe(200);
   const { cookie } = await person();
   expect((await ask(cookie)).status).toBe(429);
   expect((await ask(cookie, { "x-real-ip": "198.51.100.7" })).status).toBe(200);

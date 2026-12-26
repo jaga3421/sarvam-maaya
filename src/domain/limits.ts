@@ -6,7 +6,8 @@ export const LIMITS = {
   minutesPreCall: 3,
   minutesPostCall: 4,
   wrapUpSeconds: 20,              // the app warns this long before the cap
-  dailyVoiceMinutes: 10,
+  dailyVoiceMinutes: 10,          // for one person
+  appDayVoiceMinutes: 60,         // for everybody together, so that one day cannot use up the total [TUNE]
   liveCalls: 4,
   connectSeconds: 10,
   ringSeconds: 60,                // then the ring counts as not answered

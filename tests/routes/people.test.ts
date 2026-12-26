@@ -14,6 +14,7 @@ import { POST as start } from "@/app/api/v1/workouts/[id]/start/route";
 import { POST as type } from "@/app/api/v1/workouts/[id]/type/route";
 import type { HomeView, WorkoutView } from "@/contracts/calls";
 import type { Profile } from "@/domain/types";
+import { getStores } from "@/server/container";
 import { seal } from "@/server/cookies";
 import { inviteMark } from "@/server/invite";
 import { profileOf } from "../domain/build";
@@ -73,6 +74,20 @@ describe("session", () => {
     const refused = await start("203.0.113.50");
     expect([refused.status, (await refused.json()).error.message]).toEqual([429, "Too many tries. Try again tomorrow."]);
     expect((await start("203.0.113.51")).status).toBe(201);
+  });
+  it("makes at most 1,000 new people a day for the whole app, and a full address uses up none of them", async () => {
+    const { rate } = getStores();
+    const start = (address: string) => enter(
+      new Request(post("/api/v1/session", { persona: "fresh_start" }, { cookie: invited(), "x-real-ip": address })), { params: Promise.resolve({}) });
+    const before = await rate.count("sessions", "app");
+    // The test above has filled this address.
+    expect((await start("203.0.113.50")).status).toBe(429);
+    expect(await rate.count("sessions", "app")).toBe(before);
+    for (let i = before; i < 999; i++) await rate.hit("sessions", "app", 86_400);
+    expect((await start("203.0.113.52")).status).toBe(201);
+    const refused = await start("203.0.113.53");
+    expect([refused.status, (await refused.json()).error.message]).toEqual([429, "Too many tries. Try again tomorrow."]);
+    for (let i = 0; i < 1_001 - before; i++) await rate.undo("sessions", "app");
   });
   it("sets a cookie and says where to go", async () => {
     const reply = await call(enter, invited(), { body: { persona: "fresh_start" } });

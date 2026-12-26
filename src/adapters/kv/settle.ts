@@ -1,6 +1,6 @@
 /** Replaces a reservation with the minutes used, once. */
 export const SETTLE = `
--- KEYS: total, day, live, call.  ARGV: callId, minutes used
+-- KEYS: total, day, live, call, everybody's day.  ARGV: callId, minutes used
 -- returns 1 settled, 0 nothing to do
 local saved = redis.call('GET', KEYS[4])
 if not saved then return 0 end
@@ -9,6 +9,7 @@ if record.settled then return 0 end
 local change = string.format('%d', tonumber(ARGV[2]) - record.minutes)
 redis.call('INCRBY', KEYS[1], change)
 if redis.call('EXISTS', KEYS[2]) == 1 then redis.call('INCRBY', KEYS[2], change) end
+if redis.call('EXISTS', KEYS[5]) == 1 then redis.call('INCRBY', KEYS[5], change) end
 redis.call('ZREM', KEYS[3], ARGV[1])
 -- Nothing was used, so the same call may reserve again and every cap is checked.
 if tonumber(ARGV[2]) == 0 then

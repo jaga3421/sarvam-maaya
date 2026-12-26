@@ -174,9 +174,9 @@ describe("answer", () => {
 });
 
 describe("caps and settings", () => {
-  const room = (userId: string, count: number, minutesEach: number) => Promise.all(Array.from({ length: count }, (_, i) =>
+  const room = (userId: string, count: number, minutesEach: number, date = "2026-12-26") => Promise.all(Array.from({ length: count }, (_, i) =>
     app.getStores().usage.reserve({
-      userId, callId: `other-${i}`, minutes: minutesEach, date: "2026-12-26", now: new Date().toISOString(), caps: { daily: 500, build: 500, live: 50 },
+      userId, callId: `other-${i}`, minutes: minutesEach, date, now: new Date().toISOString(), caps: { daily: 500, appDay: 500, build: 500, live: 50 },
     })));
 
   it("the card promises the microphone only while a live call is possible", async () => {
@@ -189,7 +189,8 @@ describe("caps and settings", () => {
 
   it.each<[string, (person: Person) => Promise<unknown>]>([
     ["daily", ({ userId }) => room(userId, 1, 8)],
-    ["build", () => room("someone", 1, 188)],
+    ["app_day", () => room("someone", 1, 58)],
+    ["build", () => room("someone", 1, 188, "2026-12-25")],
     ["live", () => room("someone", 4, 1)],
   ])("the %s cap leads to the script and to no question about the microphone", async (word, fill) => {
     const person = await ringing();
@@ -199,6 +200,23 @@ describe("caps and settings", () => {
     const ticket = await answerIt(person);
     expect(ticket).toMatchObject({ engine: "scripted", fallbackReason: word });
     expect(await minutes()).toBe(before);
+  });
+
+  it("two people answer at once with room for one in the 60 minutes of the day, and the next day there is room again", async () => {
+    const [one, two] = [await ringing(), await ringing()];
+    await room("someone", 1, 55);
+    const tickets = await Promise.all([answerIt(one), answerIt(two)]);
+    expect(tickets.map((ticket) => ticket.fallbackReason ?? ticket.engine).sort()).toEqual(["app_day", "voice_agent"]);
+    expect(await minutes()).toBe(58);
+    const [winner, loser] = tickets[0]!.engine === "voice_agent" ? [one, two] : [two, one];
+    // It never connected, so its minutes come back, and the other can go live.
+    await call(app.finish, winner.cookie, winner.id, { by: "user", seconds: 0 });
+    await call(app.finish, loser.cookie, loser.id, { by: "user", seconds: 0 });
+    expect(await minutes()).toBe(55);
+    expect((await answerIt(await ringAgain(loser))).engine).toBe("voice_agent");
+    expect(await card(await ringAgain(winner))).toBeUndefined();
+    vi.setSystemTime("2026-12-26T18:30:00.000Z"); // midnight in India
+    expect((await answerIt(await ringing())).engine).toBe("voice_agent");
   });
 
   it("says why also when the page did not ask for the microphone", async () => {
@@ -291,7 +309,7 @@ describe("minutes", () => {
     vi.setSystemTime("2026-12-26T18:29:00.000Z"); // 11:59 PM in India
     const person = await talking();
     const left = (date: string) => app.getStores().usage.check({
-      userId: person.userId, minutes: 3, date, now: new Date().toISOString(), caps: { daily: 5, build: 500, live: 50 },
+      userId: person.userId, minutes: 3, date, now: new Date().toISOString(), caps: { daily: 5, appDay: 500, build: 500, live: 50 },
     });
     expect([await left("2026-12-26"), await left("2026-12-27")]).toEqual(["daily", "ok"]);
     later(120);

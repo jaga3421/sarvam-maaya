@@ -22,11 +22,11 @@ export interface UserStore {
   findByToken(tokenHash: string): Promise<{ userId: Id; callId: Id } | null>;
 }
 
-export type ReserveResult = 'ok' | 'daily' | 'build' | 'live';
+export type ReserveResult = 'ok' | 'daily' | 'app_day' | 'build' | 'live';
 export interface UsageStore {
   /** Checks all caps and reserves in one step. The same callId twice is 'ok' and counts once. */
   reserve(r: { userId: Id; callId: Id; minutes: number; date: LocalDate; now: Instant;
-               caps: { daily: number; build: number; live: number } }): Promise<ReserveResult>;
+               caps: { /** One person's day. */ daily: number; /** Everybody's day. */ appDay: number; build: number; live: number } }): Promise<ReserveResult>;
   /** What `reserve` would say about a new call now. Reserves nothing. */
   check(r: Omit<Parameters<UsageStore['reserve']>[0], 'callId'>): Promise<ReserveResult>;
   /** Replaces the reservation with the minutes used. Only the first call counts. 0 releases it. */

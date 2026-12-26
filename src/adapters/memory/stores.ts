@@ -54,8 +54,10 @@ export function memoryUserStore(): UserStore {
 export function memoryUsageStore(): UsageStore {
   let total = 0;
   const days = new Map<string, number>();
+  const appDays = new Map<string, number>();
+  const add = (map: Map<string, number>, key: string, minutes: number) => map.set(key, (map.get(key) ?? 0) + minutes);
   const live = new Map<Id, number>();
-  const calls = new Map<Id, { day: string; minutes: number; settled: boolean }>();
+  const calls = new Map<Id, { day: string; date: string; minutes: number; settled: boolean }>();
 
   // Not async: reserving must not pause between looking and taking.
   const look = ({ userId, minutes: asked, date, now, caps }: Parameters<UsageStore["check"]>[0]): ReserveResult => {
@@ -63,6 +65,7 @@ export function memoryUsageStore(): UsageStore {
     const nowSeconds = Math.floor(Date.parse(now) / 1000);
     if ([...live.values()].filter((until) => until > nowSeconds).length >= caps.live) return "live";
     if ((days.get(`${date}:${userId}`) ?? 0) + minutes > caps.daily) return "daily";
+    if ((appDays.get(date) ?? 0) + minutes > caps.appDay) return "app_day";
     return total + minutes > caps.build ? "build" : "ok";
   };
 
@@ -78,9 +81,10 @@ export function memoryUsageStore(): UsageStore {
       if (result !== "ok") return result;
       const day = `${date}:${userId}`;
       total += minutes;
-      days.set(day, (days.get(day) ?? 0) + minutes);
+      add(days, day, minutes);
+      add(appDays, date, minutes);
       live.set(callId, liveUntil(nowSeconds, minutes));
-      calls.set(callId, { day, minutes, settled: false });
+      calls.set(callId, { day, date, minutes, settled: false });
       return "ok";
     },
     async settle(callId, minutes) {
@@ -88,7 +92,8 @@ export function memoryUsageStore(): UsageStore {
       if (!call || call.settled) return;
       const used = wholeMinutes(minutes);
       total += used - call.minutes;
-      days.set(call.day, (days.get(call.day) ?? 0) + used - call.minutes);
+      add(days, call.day, used - call.minutes);
+      add(appDays, call.date, used - call.minutes);
       live.delete(callId);
       // Nothing was used, so the same call may reserve again and every cap is checked.
       if (used === 0) calls.delete(callId);
