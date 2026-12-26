@@ -1,0 +1,4 @@
+/* Always on the page, so that screen readers hear it. An empty one takes no room. */
+.unsaved:empty { position: absolute; }
+.unsaved:focus { outline: none; }
+.close { margin: 0 0 -0.5rem -0.75rem; }

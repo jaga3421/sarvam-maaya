@@ -1,6 +1,6 @@
 import { AREAS } from "@/domain/safety";
 import type { BodyArea, Id, Instant } from "@/domain/types";
-import { mayBePerson, REPORTS } from "../person";
+import { mayBePerson, reopenUnsaved, REPORT_MS, REPORTS } from "../person";
 
 // Pain reports that are not urgent and that the server does not have yet, so that the next page can send them. An
 // urgent one is never kept as such: see stopped.ts, and send.ts for one without a workout to stop.
@@ -8,11 +8,8 @@ import { mayBePerson, REPORTS } from "../person";
 /** All that may stay in the browser: never a note or anything that was said. */
 export interface KeptReport { owner: string; area: BodyArea; at: Instant; exerciseId?: Id }
 
-/** The server takes nothing that is older. */
-const MOST_MS = 48 * 60 * 60 * 1000;
-
 const isReport = (item: Partial<KeptReport> | null): item is KeptReport =>
-  !!item && typeof item.owner === "string" && AREAS.includes(item.area as BodyArea) && Date.now() - Date.parse(item.at ?? "") < MOST_MS;
+  !!item && typeof item.owner === "string" && AREAS.includes(item.area as BodyArea) && Date.now() - Date.parse(item.at ?? "") < REPORT_MS;
 
 function read(): KeptReport[] {
   try {
@@ -33,7 +30,9 @@ const isSame = (one: KeptReport, other: KeptReport): boolean => one.owner === ot
 
 export function keepReport(report: KeptReport): void {
   // A person who has left must not leave this behind for the next one.
-  if (mayBePerson(report.owner)) write([...read().filter((item) => !isSame(item, report)), report]);
+  if (!mayBePerson(report.owner)) return;
+  write([...read().filter((item) => !isSame(item, report)), report]);
+  reopenUnsaved();
 }
 export const dropReport = (report: KeptReport): void => write(read().filter((item) => !isSame(item, report)));
 

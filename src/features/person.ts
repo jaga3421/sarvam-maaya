@@ -13,6 +13,48 @@ export const REPORTS = "maaya.reports";
 export const SEEN = "maaya.seen";
 
 /**
+ * "1" when a pain report was dropped here unsaved, "closed" when somebody has read that about one that is still kept.
+ * It names nobody and not what it was, because the next person sees it too. See UnsavedNote.tsx.
+ */
+const UNSAVED = "maaya.unsaved";
+const listeners = new Set<() => void>();
+export function onUnsaved(tell: () => void): () => void {
+  listeners.add(tell);
+  window.addEventListener("storage", tell);
+  return () => {
+    listeners.delete(tell);
+    window.removeEventListener("storage", tell);
+  };
+}
+const markOf = (): string | null => {
+  try {
+    return localStorage.getItem(UNSAVED);
+  } catch {
+    return null;
+  }
+};
+function setMark(mark: string | null): void {
+  try {
+    if (mark === null) localStorage.removeItem(UNSAVED);
+    else localStorage.setItem(UNSAVED, mark);
+  } catch { /* then nothing was kept either */ }
+  listeners.forEach((tell) => tell());
+}
+const keepsReports = () => [REPORTS, STOPPED].some((key) => itemsOf(key).length > 0);
+
+/** A report of somebody who is no longer here was dropped. */
+export const hasDropped = (): boolean => markOf() === "1";
+/** The same, or one is still kept for the person who made it. For a page without a session. */
+export const hasUnsaved = (): boolean => hasDropped() || (markOf() === null && keepsReports());
+export const closeUnsaved = (): void => setMark(keepsReports() ? "closed" : null);
+/** Before a report goes that the server never got. Whoever closed the words about it need not read them again. */
+export const markDropped = (): void => setMark(markOf() === "closed" ? null : "1");
+/** A new report is kept, and nobody has been told about that one. */
+export const reopenUnsaved = (): void => {
+  if (markOf() === "closed") setMark(null);
+};
+
+/**
  * Set for a new person, when a page of the one before can have left something behind. The page that signs in has no other
  * part in it, because its script also reaches strangers. See workout/storage.ts.
  */
@@ -22,6 +64,10 @@ export function markLeftovers(): void {
     localStorage.setItem(LEFTOVERS, "1");
   } catch { /* then PersonCards.tsx clears them without the mark */ }
 }
+
+/** The server takes no report that is older. */
+export const REPORT_MS = 48 * 60 * 60 * 1000;
+const isOld = (item: { at?: unknown } | null) => !(Date.now() - Date.parse(String(item?.at)) < REPORT_MS);
 
 /**
  * Every page of a signed-in person does this first. Somebody who comes back from Google has not been on a page that could
@@ -34,6 +80,9 @@ export function rememberPerson(owner: string): void {
       markLeftovers();
       localStorage.removeItem(SEEN);
     }
+    // These go in a moment, unsent: see pain/kept.ts and stopped.ts.
+    const isForeign = (item: { owner?: unknown } | null) => item?.owner !== owner;
+    if (itemsOf(REPORTS).some((item) => isForeign(item) || isOld(item)) || itemsOf(STOPPED).some(isForeign)) markDropped();
     localStorage.setItem(PERSON, owner);
   } catch { /* then only the server's own check is left */ }
 }
@@ -55,7 +104,7 @@ export function forgetOnly(owner: string): boolean {
   return isMine;
 }
 /** Each of these is a list, whose items name their person. A damaged one is of no use to anybody. */
-function itemsOf(key: string): ({ owner?: unknown } | null)[] {
+function itemsOf(key: string): ({ owner?: unknown; at?: unknown } | null)[] {
   try {
     const kept: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(kept) ? kept : [];
@@ -66,6 +115,7 @@ function itemsOf(key: string): ({ owner?: unknown } | null)[] {
 
 /** Call it when a person leaves and when the next one has signed in. */
 export function forgetPerson(): void {
+  if (keepsReports()) markDropped();
   try {
     localStorage.removeItem(PERSON);
     localStorage.removeItem(UNSENT);
