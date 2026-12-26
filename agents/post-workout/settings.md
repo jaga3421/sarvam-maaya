@@ -60,7 +60,7 @@ As for the first agent, except:
 
 | Setting | Value |
 |---|---|
-| Voice | The same as the first agent, so that it is one coach |
+| Voice | Simran - AI Companion, as for the first agent, so that it is one coach |
 | Nudge quiet callers | On. After 12 seconds: `Take your time, I am listening.` After 12 more: `Shall we leave it here for today?` Then **Generate translations** |
 | Max call length | 4 minutes |
 | Eagerness to respond | Relaxed: the step after Balanced. People stop to think while they list their sets, and the coach must not take that for the end |

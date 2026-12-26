@@ -261,7 +261,7 @@ If it is urgent, say the message and end the call.
 | Languages allowed | English, Tamil, Hindi |
 | Output numbers in Indic | Off |
 | Voice model | Bulbul V4. V3 ended on 30 November 2026 |
-| Voice | Yours to choose. Listen in Tamil and English with the play button |
+| Voice | Simran - AI Companion |
 | Per-language voices | Off |
 | Model temperature | 0.5. Go back to 0.3 if a pain sentence or a time is ever changed |
 | Knowledge bases | None |
@@ -530,7 +530,7 @@ If it is urgent, say the message and end the call.
 | Languages allowed | English, Tamil, Hindi |
 | Output numbers in Indic | Off |
 | Voice model | Bulbul V4. V3 ended on 30 November 2026 |
-| Voice | The same as the first agent, so that it is one coach |
+| Voice | Simran - AI Companion, as for the first agent, so that it is one coach |
 | Per-language voices | Off |
 | Model temperature | 0.5. Go back to 0.3 if a pain sentence or a time is ever changed |
 | Knowledge bases | None |
