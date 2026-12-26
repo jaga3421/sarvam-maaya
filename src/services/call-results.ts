@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { minutesOf } from "@/domain/answered";
+import { minutesOf, MINUTES_WITHOUT_COACH } from "@/domain/answered";
 import { callInput, callRules, type SaidLine } from "@/domain/call-words";
 import { DomainError } from "@/domain/errors";
 import { addMinutes } from "@/domain/time";
@@ -49,17 +49,20 @@ export async function collectResults(
     ({ doc: endedByVoice(doc, ctx, find(doc.calls, callId), told, source), result: undefined }), { mustSave: true });
 
   let now = await look();
-  const { kind, answeredAt, endedAt } = now.call;
+  const { kind, answeredAt, connectedAt, endedAt } = now.call;
   const ask = deps.results(kind);
   if (ask && answeredAt && endedAt) {
     const call = { callId, from: addMinutes(answeredAt, -MARGIN_MINUTES), to: addMinutes(endedAt, MARGIN_MINUTES) };
+    let isUnknown = false;
     for (const seconds of WAITS_SECONDS) {
       await wait(seconds);
       now = await look();
       if (now.isTold) return { from: "hook" };
       // The notes have come, so asking for them would give the same.
+      isUnknown = false;
       if (now.hasNotes) break;
-      const found = await ask(call).catch(() => null);
+      const found = await ask(call).catch(() => undefined);
+      isUnknown = found === null;
       if (!found) continue;
       await save({ ...found.told, interaction_id: found.interactionId }, "pulled");
       const minutes = minutesOf(found.seconds, kind);
@@ -68,6 +71,8 @@ export async function collectResults(
       if (now.isTold) return { from: "pulled" };
       break;
     }
+    // Hung up while it was still connecting: neither the page nor the voice service knows of a talk.
+    if (isUnknown && !connectedAt) await deps.usage.settle(callId, MINUTES_WITHOUT_COACH);
   }
   if (now.isTold) return { from: "hook" };
 

@@ -6,10 +6,10 @@ export const LIMITS = {
   minutesPreCall: 3,
   minutesPostCall: 4,
   wrapUpSeconds: 20,              // the app warns this long before the cap
-  dailyVoiceMinutes: 10,          // for one person
-  appDayVoiceMinutes: 60,         // for everybody together, so that one day cannot use up the total [TUNE]
+  dailyVoiceMinutes: 40,          // for one person
+  appDayVoiceMinutes: 300,        // for everybody together, so that one day cannot use up the total [TUNE]
   liveCalls: 4,
-  connectSeconds: 10,
+  connectSeconds: 20,             // on a phone network [TUNE]
   ringSeconds: 60,                // then the ring counts as not answered
   retryAfterMinutes: 5,
   lateRingMinutes: 10,            // later than this, a due call is missed

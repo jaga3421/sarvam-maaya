@@ -30,7 +30,7 @@ it("fills in the defaults", () => {
     enginePre: "scripted",
     enginePost: "scripted",
     voiceEnabled: false,
-    voiceBuildLimitMinutes: 190,
+    voiceBuildLimitMinutes: 1000,
     labEnabled: false,
     supabase: null,
     cronSecret: null,

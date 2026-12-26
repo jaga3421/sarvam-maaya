@@ -6,6 +6,7 @@ import type { CallCard } from "@/contracts/calls";
 import type { Choice } from "@/contracts/script";
 import { Coach } from "./Coach";
 import styles from "./live.module.css";
+import { sayNotLive } from "./not-live";
 import type { Talk } from "./useCall";
 
 interface Props {
@@ -18,12 +19,14 @@ interface Props {
   onHurts: () => void;
   onMute: () => void;
   onHangUp: () => void;
+  /** Ends this call and asks for a new one. */
+  onTryLive: () => void;
 }
 
 /** "Something hurts" has its own button during the whole call. */
 const isShown = ({ effect }: Choice): boolean => effect?.kind !== "pain";
 
-export function CallView({ call, news, talk, meter, onChoose, onHurts, onMute, onHangUp }: Props) {
+export function CallView({ call, news, talk, meter, onChoose, onHurts, onMute, onHangUp, onTryLive }: Props) {
   const { isLive, isMuted, step, coach, you, isActing, isWrappingUp, startedAt, problem } = talk;
   // The buttons are not `disabled` while one of them works, so that the focus finds its way back to it. The engine
   // ignores a second tap.
@@ -43,7 +46,7 @@ export function CallView({ call, news, talk, meter, onChoose, onHurts, onMute, o
           <Timer since={startedAt} />
         </p>
       </div>
-      <Notes talk={talk} />
+      {!isLive && <NotLive talk={talk} onTryLive={onTryLive} />}
       <Coach meter={meter} />
 
       <div className={styles.said} role="log">
@@ -86,16 +89,20 @@ export function CallView({ call, news, talk, meter, onChoose, onHurts, onMute, o
   );
 }
 
-function Notes({ talk: { mic, fallback } }: { talk: Talk }) {
-  if (mic === "denied" || mic === "missing") {
-    return (
-      <details className={styles.note}>
-        <summary>No microphone, so tap your answers.</summary>
-        <p>On iPhone: Settings, Apps, your browser, Microphone. On Android: tap the icon beside the address.</p>
-      </details>
-    );
-  }
-  return fallback ? <p className={styles.note}>The live coach is not available right now, so this is the short version.</p> : null;
+function NotLive({ talk: { mic, fallback, language }, onTryLive }: { talk: Talk; onTryLive: () => void }) {
+  const isRefused = mic === "denied" || mic === "missing";
+  const { lang, text, again } = sayNotLive(isRefused ? "mic" : fallback, language);
+  return (
+    <div className={styles.note}>
+      {isRefused ? (
+        <details>
+          <summary lang={lang}>{text}</summary>
+          <p>On iPhone: Settings, Apps, your browser, Microphone. On Android: tap the icon beside the address.</p>
+        </details>
+      ) : <p role="status" lang={lang}>{text}</p>}
+      {again && <button type="button" lang={lang} className={styles.option} onClick={onTryLive}>{again}</button>}
+    </div>
+  );
 }
 
 function Timer({ since }: { since: number }) {

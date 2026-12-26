@@ -94,9 +94,15 @@ export const hasLink = ({ events }: Pick<Call, 'events'>): boolean => events.som
 
 /**
  * Whether minutes may have been used. Only the voice service knows how many, so all that were reserved stay counted
- * until it tells us. What a page says about it is not used.
+ * until it tells us. A page can only say that no coach ever spoke, see MINUTES_WITHOUT_COACH.
  */
 export const mayHaveTalked = (call: Call): boolean => call.engine === 'voice_agent' && (hasLink(call) || !!call.connectedAt);
+
+/**
+ * What a call counts that had a line to the voice service but no coach. The page alone says so, which is why it is not
+ * nothing: somebody who says it after every real call still comes to the end of the day.
+ */
+export const MINUTES_WITHOUT_COACH = 1;
 
 /** What is reserved for one live call. */
 export const mostMinutes = (kind: CallKind): number => (kind === 'post_workout' ? LIMITS.minutesPostCall : LIMITS.minutesPreCall);

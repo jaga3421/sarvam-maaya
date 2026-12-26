@@ -27,6 +27,9 @@ async function ring(page: Page): Promise<string> {
   await expect.poll(async () => (await read<HomeView>(page, "/home")).activeCall?.state).toBe("ringing");
   return call.id;
 }
+/** The sample person speaks Tamil. */
+const DEAF = "Live coach இப்போ வர முடியல, அதனால இது short call: நீங்க பேசுறது இதுக்கு கேட்காது, பதிலை tap பண்ணுங்க.";
+const AGAIN = "Live call மறுபடியும் try பண்ணுங்க";
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
 async function shot(page: Page, name: string) {
@@ -206,7 +209,7 @@ test("when the voice service does not answer, the short version takes over", asy
   await page.goto(`/app/live?call=${await ring(page)}`);
   await button(page, "Answer").click();
   await expect(page.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible();
-  await expect(page.getByText("The live coach is not available right now, so this is the short version.")).toBeVisible();
+  await expect(page.getByText(DEAF)).toBeVisible();
   await expect(button(page, "Mute")).toBeHidden();
   await expect.poll(microphones.on).toBe(0);
   await shot(page, "short");
@@ -219,7 +222,7 @@ test("a refused microphone gives the call by taps", async ({ page }) => {
   await signIn(page);
   await page.goto(`/app/live?call=${await ring(page)}`);
   await button(page, "Answer").click();
-  await page.getByText("No microphone, so tap your answers.").click();
+  await page.getByText("Microphone இல்ல, அதனால பதிலை tap பண்ணுங்க.").click();
   await expect(page.getByText(/^On iPhone: Settings/)).toBeVisible();
   await expect(button(page, "Yes, that works")).toBeVisible({ timeout: 30_000 });
 });
@@ -227,7 +230,8 @@ test("a refused microphone gives the call by taps", async ({ page }) => {
 test("after the minutes of the day nobody is asked for the microphone", async ({ page }) => {
   const microphones = await watchMicrophones(page);
   await signIn(page);
-  for (let i = 0; i < 3; i++) {
+  // 13 calls of 3 minutes, and one minute is left of the 40.
+  for (let i = 0; i < 13; i++) {
     const id = await ring(page);
     const ticket = await send<CallTicket>(page, `/calls/${id}/answer`, { mic: "granted" });
     expect(ticket.engine).toBe("voice_agent");
@@ -238,35 +242,84 @@ test("after the minutes of the day nobody is asked for the microphone", async ({
   await expect(button(page, "Answer")).toBeVisible();
   await expect(page.getByText("Uses your microphone.")).toBeHidden();
   await button(page, "Answer").click();
-  await expect(page.getByText("The live coach is not available right now, so this is the short version.")).toBeVisible();
+  await expect(page.getByText("இன்னைக்கு உங்க live நிமிஷங்கள் முடிஞ்சிருச்சு, அதனால இது short call")).toBeVisible();
+  await expect(button(page, AGAIN)).toBeHidden();
+  await shot(page, "no-minutes");
   expect(await microphones.opened()).toBe(0);
 });
 
-/** Holds back every script that is asked for from now on. */
-async function holdScripts(page: Page) {
+/** Holds back the voice package, and nothing else, from the first moment on. */
+async function holdVoicePackage(page: Page) {
   let held = 0;
   let open = (_how: "continue" | "abort") => {};
   const gate = new Promise<"continue" | "abort">((resolve) => (open = resolve));
   await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+    const response = await route.fetch();
+    if (!(await response.text()).includes("client.action.interaction_start")) return route.fulfill({ response });
     held++;
-    await ((await gate) === "abort" ? route.abort("internetdisconnected") : route.continue());
+    await ((await gate) === "abort" ? route.abort("internetdisconnected") : route.fulfill({ response }));
   });
   return { held: () => held, open: (how: "continue" | "abort") => open(how) };
 }
+
+test("the voice package loads while it rings, and a slow line still becomes a live call", async ({ page }) => {
+  const scripts = await holdVoicePackage(page);
+  scripts.open("continue");
+  await fakeSarvam(page);
+  // Longer than the 10 seconds that a call once had to connect.
+  await page.route("**/api/voice-link/**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 12_000));
+    await route.fallback();
+  });
+  await signIn(page);
+  await page.goto(`/app/live?call=${await ring(page)}`);
+  await expect(button(page, "Answer")).toBeVisible();
+  await expect.poll(scripts.held).toBe(1);
+  await button(page, "Answer").click();
+  await expect(heading(page, "Connecting to your coach…")).toBeVisible();
+  await expect(page.getByText("This can take up to half a minute. Speak when you hear the coach.")).toBeVisible();
+  await shot(page, "connecting");
+  await page.waitForTimeout(10_500);
+  await expect(heading(page, "Connecting to your coach…")).toBeVisible();
+  await expect(page.getByText("Hi Asha, ready?")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(DEAF)).toBeHidden();
+  expect(scripts.held()).toBe(1);
+});
+
+test("from the short call one tap leads to another try at the live one", async ({ page }) => {
+  await signIn(page);
+  const first = await ring(page);
+  await page.goto(`/app/live?call=${first}`);
+  await button(page, "Answer").click();
+  await expect(page.getByText(DEAF)).toBeVisible();
+  await expect(button(page, "Mute")).toBeHidden();
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" });
+  expect(await page.locator("main").evaluate((main) => main.scrollWidth <= main.clientWidth)).toBe(true);
+  await shot(page, "short-200");
+  await fakeSarvam(page);
+  await button(page, AGAIN).click();
+  await expect(heading(page, "Trying the live call again")).toBeVisible();
+  await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 20_000 });
+  expect(await stateOf(page, first)).toBe("completed");
+  await button(page, "Answer").click();
+  await expect(page.getByText("Hi Asha, ready?")).toBeVisible();
+  await expect(button(page, "Mute")).toBeVisible();
+  await button(page, "End call").click();
+  await expect(heading(page, "Call ended")).toBeVisible();
+});
 
 test("leaving while the voice file loads starts no call and leaves nothing on", async ({ page }) => {
   const sarvam = await fakeSarvam(page);
   const microphones = await watchMicrophones(page);
   await signIn(page);
   const id = await ring(page);
+  const scripts = await holdVoicePackage(page);
   await page.goto("/app/home");
   await page.getByRole("link", { name: "Answer" }).click();
   await expect(button(page, "Answer")).toBeVisible();
-  await page.waitForTimeout(1_000);
-  const scripts = await holdScripts(page);
   await button(page, "Answer").click();
   await expect.poll(scripts.held).toBeGreaterThan(0);
-  expect(await microphones.on()).toBe(1);
+  await expect.poll(microphones.on).toBe(1);
   await page.goBack();
   await expect(page.getByText("Hi Asha")).toBeVisible();
   await expect.poll(microphones.on).toBe(0);
@@ -281,12 +334,13 @@ test("going offline while the voice file loads ends the call and turns the micro
   const microphones = await watchMicrophones(page);
   await signIn(page);
   const id = await ring(page);
+  const scripts = await holdVoicePackage(page);
   await page.goto(`/app/live?call=${id}`);
   await expect(button(page, "Answer")).toBeVisible();
-  await page.waitForTimeout(1_000);
-  const scripts = await holdScripts(page);
   await button(page, "Answer").click();
   await expect.poll(scripts.held).toBeGreaterThan(0);
+  // The server has the answer, and only the file is missing.
+  await expect.poll(() => stateOf(page, id)).toBe("in_call");
   await context.setOffline(true);
   scripts.open("abort");
   await expect(heading(page, "We could not load this page.")).toBeVisible({ timeout: 15_000 });
@@ -302,13 +356,11 @@ test("going offline while the voice file loads ends the call and turns the micro
 test("only a voice file that fails: the short version takes over", async ({ page }) => {
   const microphones = await watchMicrophones(page);
   await signIn(page);
-  await page.goto(`/app/live?call=${await ring(page)}`);
-  await expect(button(page, "Answer")).toBeVisible();
-  await page.waitForTimeout(1_000);
-  const scripts = await holdScripts(page);
+  const scripts = await holdVoicePackage(page);
   scripts.open("abort");
+  await page.goto(`/app/live?call=${await ring(page)}`);
   await button(page, "Answer").click();
-  await expect(page.getByText("The live coach is not available right now, so this is the short version.")).toBeVisible();
+  await expect(page.getByText(DEAF)).toBeVisible();
   await expect.poll(microphones.on).toBe(0);
 });
 

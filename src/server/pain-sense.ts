@@ -9,7 +9,7 @@ import { countForAddress } from "./limits";
 export function getPainSenseDeps(request: Request): PainSenseDeps {
   const { sarvamApiKey } = getConfig();
   return {
-    rate: getStores().rate, countForAddress: () => countForAddress(request, "notes"),
+    store: getStores().store, rate: getStores().rate, countForAddress: () => countForAddress(request, "notes"),
     painSense: sarvamApiKey === null ? fakePainSense : sarvamPainSense(sarvamApiKey),
   };
 }

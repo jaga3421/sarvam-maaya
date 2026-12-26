@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { memoryRateStore } from "@/adapters/memory/stores";
 import { DomainError } from "@/domain/errors";
 import { painWords } from "@/domain/pain-words";
+import type { UserDoc } from "@/domain/types";
 import type { Signs } from "@/ports/pain-sense";
 import { LIKELY, soundsLikePain } from "@/services/pain-sense";
 import notes from "../fixtures/pain-notes.json";
@@ -11,7 +12,7 @@ const actor = { kind: "user", userId: "one" } as const;
 const QUIET = notes.find((note) => note.hurts && !painWords(note.text))!.text;
 function sense(signsIn: () => Promise<Signs>, rate = memoryRateStore()) {
   const painSense = { signsIn: vi.fn(signsIn) };
-  return { painSense, ask: (note = QUIET, who: typeof actor | { kind: "user"; userId: string } = actor) => soundsLikePain({ painSense, rate, countForAddress: async () => {} }, who, note) };
+  return { painSense, ask: (note = QUIET, who: typeof actor | { kind: "user"; userId: string } = actor) => soundsLikePain({ painSense, rate, countForAddress: async () => {}, store: { read: async ({ userId }) => (userId === "gone" ? null : ({} as UserDoc)) } }, who, note) };
 }
 
 it("asks from the threshold on, each question with its own", async () => {
@@ -37,4 +38,12 @@ it("stops asking the service after 60 notes of one person in a day, and goes on 
   expect(await ask()).toEqual({ ask: true });
   expect(painSense.signsIn).toHaveBeenCalledTimes(60);
   expect(await ask(QUIET, { kind: "user", userId: "two" })).toEqual({ ask: false });
+});
+
+it("sends no note of a person who is gone, and counts none", async () => {
+  const rate = memoryRateStore();
+  const hit = vi.spyOn(rate, "hit");
+  const { painSense, ask } = sense(async () => NOTHING, rate);
+  await expect(ask(QUIET, { kind: "user", userId: "gone" })).rejects.toMatchObject({ code: "NOT_SIGNED_IN" });
+  expect([painSense.signsIn.mock.calls.length, hit.mock.calls.length]).toEqual([0, 0]);
 });

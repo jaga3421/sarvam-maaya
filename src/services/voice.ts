@@ -47,7 +47,8 @@ export async function chooseEngine(
     const asked = room(deps, actor, kind);
     const result = mic === "granted" ? await deps.usage.reserve({ ...asked, callId }) : await deps.usage.check(asked);
     if (result !== "ok") return { reason: result };
-    return mic === "granted" ? { version: agent.version } : {};
+    // Possible now, but not when it rang, so nobody was asked for the microphone. The next call can be live.
+    return mic === "granted" ? { version: agent.version } : { reason: "failed" };
   } catch {
     // The counters cannot be reached, so nothing may be spent.
     return { reason: "off" };

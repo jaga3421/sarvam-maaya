@@ -29,6 +29,8 @@ interface Props {
   state: LiveState & { view: "ended" };
   /** An urgent report was made in this call. Nothing here may invite the person to train, also before the server knows. */
   isStopped: boolean;
+  /** The person wants the live call again, so the next one is asked for here. */
+  isAgain: boolean;
   reload: () => void;
   onStart: (workout: WorkoutView) => void;
 }
@@ -38,16 +40,18 @@ const TROUBLE: Record<Exclude<Trouble, "none">, string> = {
   lost: "This call and your answers could not be saved.",
 };
 
-export function Ended({ state: { how, call, home, note }, isStopped, reload, onStart }: Props) {
+export function Ended({ state: { how, call, home, note }, isStopped, isAgain, reload, onStart }: Props) {
   // A second call can be asked for only once its workout is closed, which it is after a log or a skip.
   const kind = call.kind === "post_workout" ? "post_workout" : "pre_workout";
   const isSettled = useSettled("ended");
   const trouble = useTrouble();
+  // Only after that does the server take a new call.
+  const isSaved = home !== null && (call.state === "completed" || call.state === "failed");
   const isHere = how === "finished" || how === "lost";
   const isReady = !isStopped && (how === "finished" || how === "lost") && call.kind !== "post_workout" && canTrain(call.workout);
   return (
     <main className={styles.after}>
-      <FocusHeading>{TITLES[how]}</FocusHeading>
+      <FocusHeading>{isAgain && !isStopped ? "Trying the live call again" : TITLES[how]}</FocusHeading>
       <div role="status">{isHere && trouble !== "none" && <Banner tone="warn"><p>{TROUBLE[trouble]}</p></Banner>}</div>
       <ReportNote />
       {how === "lost" && trouble === "none" && <p>Anything you agreed is saved.</p>}
@@ -72,7 +76,7 @@ export function Ended({ state: { how, call, home, note }, isStopped, reload, onS
         }}
       >
         {isReady && <StartWorkout workout={call.workout} onStart={onStart} tone={how === "lost" ? "plain" : "main"} />}
-        {how === "lost" && !isStopped && <CallCoach kind={kind}>Call again</CallCoach>}
+        {(how === "lost" || isAgain) && !isStopped && <CallCoach kind={kind} isAsked={isAgain && isSaved}>Call again</CallCoach>}
         {how === "missed" && <CallCoach kind={kind}>Call coach now</CallCoach>}
         {how === "elsewhere" && <EndIt callId={call.id} onEnded={reload} />}
         <GoHome isMain={(how === "finished" && !isReady) || how === "closed"} />
