@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "./test";
 import type { HomeView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
-import { expectColumn, expectReachable, largeText, SMALL, WINDOWS } from "./layout";
+import { expectColumn, expectReachable, largeText, settled, SMALL, WINDOWS } from "./layout";
 
 test.describe.configure({ timeout: 60_000 });
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
@@ -53,7 +53,9 @@ test("home leads to settings and back, and a stranger goes to the sign-in page",
   await expect(page.getByText("Powered by Sarvam AI.")).toBeVisible();
 });
 
-test("without dumbbells the next resistance day changes, and the page says why", async ({ page }) => {
+test("without dumbbells the next resistance day changes, and the page says why where the person looks", async ({ page }) => {
+  // On a small phone the message stands below the part that was changed, and was out of sight.
+  await page.setViewportSize({ width: 360, height: 740 });
   await open(page);
   expect(await typesOf(page)).toContain("resistance");
   await change(page, "What you have");
@@ -61,8 +63,11 @@ test("without dumbbells the next resistance day changes, and the page says why",
   await sheet(page).getByLabel("Dumbbells", { exact: true }).uncheck();
   await save(page);
   await expect(sheet(page)).toBeHidden();
-  await expect(page.getByText(/^Your plan is updated\. Next workout: calisthenics, /)).toBeVisible();
-  await expect(page.getByText(/Resistance needs dumbbells, a band or filled bottles/)).toBeInViewport({ ratio: 1 });
+  const news = page.getByRole("status").filter({ hasText: /^Your plan is updated\. Next workout: calisthenics, .* Resistance needs dumbbells, a band or filled bottles/ });
+  await expect(news).toBeInViewport({ ratio: 1 });
+  // It is still there after the browser has put the page back where it was before the sheet.
+  await page.waitForTimeout(600);
+  await expect(news).toBeInViewport({ ratio: 1 });
   await shot(page, "updated");
   expect(await typesOf(page)).not.toContain("resistance");
   const profile = await profileOf(page);
@@ -302,4 +307,21 @@ test.describe("delete my data", () => {
     await expect(question(page).getByText("Somebody else is signed in on this device now. Nothing was deleted.")).toBeVisible();
     expect(await isThere(page)).toBe(true);
   });
+
+for (const size of SMALL) test(`the goals fit into their sheet with text of twice the size at ${size.width} x ${size.height}`, async ({ page }) => {
+  await page.setViewportSize(size);
+  await open(page);
+  await largeText(page);
+  await change(page, "Goals");
+  await expect(sheet(page).getByText("Main goal")).toBeVisible();
+  for (const goal of ["Get stronger", "More stamina", "Move more freely", "Build a habit"]) {
+    const box = sheet(page).getByRole("checkbox", { name: goal });
+    if (!(await box.isChecked())) await box.check();
+  }
+  await settled(page);
+  await shot(page, "goals-large");
+  const tooWide = await sheet(page).evaluate((dialog) => [...dialog.querySelectorAll("label")]
+    .filter((label) => label.getBoundingClientRect().right > innerWidth).map((label) => label.textContent));
+  expect(tooWide).toEqual([]);
+  expect(await sheet(page).evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
 });
