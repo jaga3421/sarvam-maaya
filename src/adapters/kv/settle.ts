@@ -20,3 +20,9 @@ record.settled = true
 redis.call('SET', KEYS[4], cjson.encode(record), 'KEEPTTL')
 return 1
 `;
+
+/** Frees the place of a call that is over. */
+export const RELEASE = `
+-- KEYS: live.  ARGV: callId
+return redis.call('ZREM', KEYS[1], ARGV[1])
+`;

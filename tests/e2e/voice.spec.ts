@@ -208,6 +208,7 @@ test("after the minutes of the day nobody is asked for the microphone", async ({
     const id = await ring(page);
     const ticket = await send<CallTicket>(page, `/calls/${id}/answer`, { mic: "granted" });
     expect(ticket.engine).toBe("voice_agent");
+    await send(page, `/calls/${id}/connected`, {});
     await send(page, `/calls/${id}/finish`, { by: "coach", seconds: 170 });
   }
   await page.goto(`/app/live?call=${await ring(page)}`);

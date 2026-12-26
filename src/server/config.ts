@@ -15,6 +15,8 @@ export class ConfigError extends Error {
 
 const flag = z.enum(["0", "1"], "must be 0 or 1").transform((value) => value === "1");
 const text = z.string();
+/** Shorter ones can be guessed. */
+const inviteCode = z.string().min(8, "must have at least 8 characters");
 const count = z.string().regex(/^\d{1,6}$/, "must be a whole number").transform(Number);
 const engine = z.enum(["voice_agent", "press_to_talk", "scripted"], "must be voice_agent, press_to_talk or scripted");
 const origin = z
@@ -79,7 +81,7 @@ export function readConfig(env: Env) {
     appOrigin: r.read("APP_ORIGIN", origin),
     sessionSecret: r.read("SESSION_SECRET", secret),
     /** null when no invite code is needed. */
-    inviteCode: inviteRequired ? r.read("INVITE_CODE", text) : null,
+    inviteCode: inviteRequired ? r.read("INVITE_CODE", inviteCode) : null,
     kv: store === "kv" ? { url: r.read("KV_REST_API_URL", httpsUrl), token: r.read("KV_REST_API_TOKEN", text) } : null,
     /** null when the fakes are in use, so a real call cannot be made by mistake. */
     sarvamApiKey: sarvamFake ? null : r.read("SARVAM_API_KEY", text, r.raw("sarvam_key")),

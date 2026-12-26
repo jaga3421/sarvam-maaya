@@ -1,3 +1,4 @@
+import { minutesOf } from "@/domain/answered";
 import type { Ctx } from "@/domain/ctx";
 import { DomainError } from "@/domain/errors";
 import type { Call, UserDoc } from "@/domain/types";
@@ -44,6 +45,10 @@ export async function updateWorkout(deps: Deps & VoiceDeps, body: HookBody): Pro
 export const reportPain = (deps: Deps & VoiceDeps, body: HookBody): Promise<{ ok: boolean; say: string }> =>
   onCall(deps, body, (doc, ctx, call) => painByVoice(doc, ctx, call, readPain(body)), true);
 
-/** Often arrives after the page has closed the call. */
-export const callEnded = (deps: Deps & VoiceDeps, body: HookBody): Promise<void> =>
-  onCall(deps, body, (doc, ctx, call) => ({ doc: endedByVoice(doc, ctx, call, body), result: undefined }), true);
+/** Often arrives after the page has closed the call. It also says how long the call was, and only this may lower the count. */
+export async function callEnded(deps: Deps & VoiceDeps, body: HookBody): Promise<void> {
+  const callId = await onCall(deps, body, (doc, ctx, call) => ({ doc: endedByVoice(doc, ctx, call, body), result: call.id }), true);
+  const minutes = minutesOf(body.seconds);
+  // Only the first settling counts, so a repeat is harmless.
+  if (minutes !== null) await deps.usage.settle(callId, minutes);
+}

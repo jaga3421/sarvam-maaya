@@ -94,6 +94,9 @@ export function memoryUsageStore(): UsageStore {
       if (used === 0) calls.delete(callId);
       else calls.set(callId, { ...call, minutes: used, settled: true });
     },
+    async release(callId) {
+      live.delete(callId);
+    },
     async totalMinutes() {
       return total;
     },

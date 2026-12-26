@@ -9,7 +9,7 @@ const actor = { kind: "user", userId: "one" } as const;
 const QUIET = notes.find((note) => note.hurts && !painWords(note.text))!.text;
 function sense(likely: () => Promise<number>, rate = memoryRateStore()) {
   const painSense = { likely: vi.fn(likely) };
-  return { painSense, ask: (note = QUIET, who: typeof actor | { kind: "user"; userId: string } = actor) => soundsLikePain({ painSense, rate }, who, note) };
+  return { painSense, ask: (note = QUIET, who: typeof actor | { kind: "user"; userId: string } = actor) => soundsLikePain({ painSense, rate, countForAddress: async () => {} }, who, note) };
 }
 
 it("asks from the threshold on", async () => {

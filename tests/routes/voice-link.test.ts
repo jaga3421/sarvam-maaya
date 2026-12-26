@@ -3,6 +3,7 @@ import { GET } from "@/app/api/voice-link/orgs/[org]/workspaces/[workspace]/apps
 import type { Call, UserDoc } from "@/domain/types";
 import { getStores } from "@/server/container";
 import { seal } from "@/server/cookies";
+import { inviteMark } from "@/server/invite";
 import { fullDoc } from "../contract/sample";
 import { lines, ORIGIN, setUpServer } from "./setup";
 
@@ -23,7 +24,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-const invite = () => `maaya_invite=${seal({ inv: 1 })}`;
+const invite = () => `maaya_invite=${seal({ inv: inviteMark() })}`;
 function ask(cookie: string, headers: Record<string, string> = {}, slot = "pre"): Promise<Response> {
   const address = `${ORIGIN}/api/voice-link/orgs/evil-org/workspaces/evil-workspace/apps/${slot}/url?interaction_type=chat&version=99&extra=1`;
   const params = Promise.resolve({ org: "evil-org", workspace: "evil-workspace", slot });
@@ -106,9 +107,23 @@ it("gives a signed-in person one link for the call they just answered", async ()
   expect(saved.events).toEqual([{ at: expect.any(String), action: "link", key: "hash-1", response: {} }]);
   expect(JSON.stringify(saved)).not.toContain("voice.test");
 
-  // Answering again makes a new token.
+  // Answering again makes a new token, but no second link.
   await store.update(actor, (old) => ({ doc: { ...old, calls: [{ ...saved, tokenHash: "hash-2" }] }, result: null }));
+  expect((await ask(cookie)).status).toBe(409);
+});
+
+it("a link that did not come can be asked for again", async () => {
+  const { cookie } = await person();
+  upstream.mockImplementationOnce(async () => new Response(null, { status: 500 }));
+  expect((await ask(cookie)).status).toBe(502);
   expect((await ask(cookie)).status).toBe(200);
+});
+
+it("gives 40 links a day to one address, whoever asks", async () => {
+  for (let i = 0; i < 40; i++) expect((await ask((await person()).cookie)).status).toBe(200);
+  const { cookie } = await person();
+  expect((await ask(cookie)).status).toBe(429);
+  expect((await ask(cookie, { "x-real-ip": "198.51.100.7" })).status).toBe(200);
 });
 
 it("two requests at the same moment get one link", async () => {

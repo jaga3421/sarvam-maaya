@@ -11,7 +11,8 @@ import { POST as enter } from "@/app/api/v1/session/route";
 import { POST as decision } from "@/app/api/v1/workouts/[id]/decision/route";
 import type { CallTicket, Line } from "@/contracts/calls";
 import { seal } from "@/server/cookies";
-import { getDeps } from "@/server/container";
+import { inviteMark } from "@/server/invite";
+import { getDeps, getStores } from "@/server/container";
 import { getActor, ownerOf } from "@/server/session";
 import { createCall, ringNow } from "@/services/ring";
 import { lines, ORIGIN, post, setUpServer } from "./setup";
@@ -40,7 +41,7 @@ const outcome = ({ status, body }: Reply) => [status, body?.error?.code];
 const later = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1000);
 
 async function signIn(): Promise<string> {
-  const response = await enter(post("/api/v1/session", { persona: "sample_beginner" }, { cookie: `maaya_invite=${seal({ inv: 1 })}` }), { params: Promise.resolve({}) });
+  const response = await enter(post("/api/v1/session", { persona: "sample_beginner" }, { cookie: `maaya_invite=${seal({ inv: inviteMark() })}` }), { params: Promise.resolve({}) });
   const cookie = response.headers.get("set-cookie")!.split(";")[0]!;
   expect((await call(consents, cookie, "", { kind: "calls", granted: true })).status).toBe(200);
   return cookie;
@@ -142,6 +143,15 @@ describe("finish", () => {
 });
 
 describe("speech", () => {
+  it("stops for the whole app after 6,000 lines a day, and the words are still there", async () => {
+    const { cookie, id, said } = await talking();
+    const line = asked(said[0]!);
+    const { rate } = getStores();
+    for (let i = 0; i < 6_000; i++) await rate.hit("speeches", "app", 86_400);
+    expect(outcome(await call(speech, cookie, id, line))).toEqual([429, "RATE_LIMITED"]);
+    for (let i = 0; i < 6_000; i++) await rate.undo("speeches", "app");
+    expect((await send(speech, cookie, id, line)).status).toBe(200);
+  });
   it("speaks the lines of the ticket", async () => {
     const { cookie, id, said } = await talking();
     const response = await send(speech, cookie, id, asked(said[0]!));

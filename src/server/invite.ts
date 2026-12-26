@@ -1,32 +1,36 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { DomainError } from "@/domain/errors";
+import { addressMark } from "./address";
 import { getConfig } from "./config";
 import { getStores } from "./container";
 
 const WRONG_CODES = 10;
 const WINDOW_SECONDS = 10 * 60;
+/** Wrong codes from everywhere in one window. High, because over it nobody new gets in for a while. [TUNE] */
+const WRONG_CODES_IN_ALL = 500;
 
 const digest = (text: string): Buffer => createHash("sha256").update(text).digest();
 
-/** Vercel sets these headers itself, so a visitor cannot choose them there. */
-function addressOf(request: Request): string {
-  return request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+/** Goes into the cookie, so that a new code ends the old invites. Null when no code is needed. */
+export function inviteMark(): string | null {
+  const { inviteCode, sessionSecret } = getConfig();
+  return inviteCode === null ? null : createHmac("sha256", sessionSecret).update(`invite:${inviteCode}`).digest("base64url");
 }
 
-/** Throws INVITE_WRONG, or RATE_LIMITED after more than 10 wrong codes from one address in 10 minutes. */
+/** Throws INVITE_WRONG, or RATE_LIMITED after too many wrong codes from one address or from everywhere. */
 export async function checkInvite(request: Request, code: string): Promise<void> {
-  const { inviteCode, sessionSecret } = getConfig();
+  const { inviteCode } = getConfig();
   if (inviteCode === null) return;
 
-  // Keyed, because a plain hash of an address is easy to turn back into the address.
-  const who = createHmac("sha256", sessionSecret).update(`address:${addressOf(request)}`).digest("base64url");
+  const who = addressMark(request);
   const { rate } = getStores();
   // Counted before comparing, so that many tries at the same moment cannot slip past.
   const tries = await rate.hit("invite", who, WINDOW_SECONDS);
   const wrongBefore = tries - 1;
   if (wrongBefore > WRONG_CODES) throw new DomainError("RATE_LIMITED");
+  if ((await rate.hit("invites", "app", WINDOW_SECONDS)) > WRONG_CODES_IN_ALL) throw new DomainError("RATE_LIMITED");
   if (!timingSafeEqual(digest(code), digest(inviteCode))) {
     throw new DomainError(tries > WRONG_CODES ? "RATE_LIMITED" : "INVITE_WRONG");
   }
-  await rate.undo("invite", who);
+  await Promise.all([rate.undo("invite", who), rate.undo("invites", "app")]);
 }

@@ -89,10 +89,20 @@ export function mergeOutcome(saved: CallOutcome | undefined, more: CallOutcome):
 const addsTo = (saved: CallOutcome | undefined, more: CallOutcome): boolean =>
   !saved || Object.keys(more).some((key) => !(key in saved)) || (!!more.pain?.urgent && !saved.pain?.urgent);
 
-/** The live minutes to count for a closed call. Never more than one call may last, however late its end arrived. */
-export function minutesUsed({ connectedAt, endedAt }: Call, seconds: number): number {
-  const measured = connectedAt && endedAt ? (Date.parse(endedAt) - Date.parse(connectedAt)) / 1000 : seconds;
-  return Math.min(Math.ceil(measured / 60), LIMITS.minutesPreCall);
+/** Whether a link to the voice service was given for this call. */
+export const hasLink = ({ events }: Pick<Call, 'events'>): boolean => events.some(({ action }) => action === 'link');
+
+/**
+ * Whether minutes may have been used. Only the voice service knows how many, so all that were reserved stay counted
+ * until it tells us. What a page says about it is not used.
+ */
+export const mayHaveTalked = (call: Call): boolean => call.engine === 'voice_agent' && (hasLink(call) || !!call.connectedAt);
+
+/** The live minutes of one call, from the seconds that the voice service gave. Null when they cannot be read. */
+export function minutesOf(seconds: unknown): number | null {
+  const count = typeof seconds === 'string' && seconds.trim() !== '' ? Number(seconds) : seconds;
+  if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) return null;
+  return Math.min(Math.max(1, Math.ceil(count / 60)), LIMITS.minutesPreCall);
 }
 
 /** Ends a call once. A repeat, or a call that was closed in another way, stays as it is. */

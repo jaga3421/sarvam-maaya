@@ -6,7 +6,7 @@ import { encodeDoc, liveUntil, wholeMinutes } from "../document";
 import type { Kv } from "./client";
 import { CHECK, RESERVE } from "./reserve";
 import { SAVE } from "./save";
-import { SETTLE } from "./settle";
+import { RELEASE, SETTLE } from "./settle";
 
 /** Tests pass their own prefix, so they never touch the app's keys. */
 export const KEY_PREFIX = "maaya:v1:";
@@ -88,6 +88,9 @@ export function kvUsageStore(kv: Kv, prefix = KEY_PREFIX): UsageStore {
       if (json === null) return;
       const { date, userId } = JSON.parse(json) as { date: string; userId: Id };
       await kv.eval(SETTLE, [total, dayKey(date, userId), live, callKey(callId)], [callId, String(wholeMinutes(minutes))]);
+    },
+    async release(callId) {
+      await kv.eval(RELEASE, [live], [callId]);
     },
     async totalMinutes() {
       return Number((await kv.get(total)) ?? 0);

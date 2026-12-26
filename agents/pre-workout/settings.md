@@ -143,6 +143,8 @@ If you change a field name here, the app no longer understands it. The fields an
 | At the same moment | 4 calls |
 | The whole app, until it is changed | 190 minutes, or `VOICE_BUILD_LIMIT_MINUTES` |
 
+Every live call counts as 3 minutes until `call_ended` reports a shorter length. So that tool must run after every call.
+
 Over a limit, and while any value from the table above is missing, the scripted call takes over. Nobody sees an error.
 
 The API docs accept an ID either as a short name or as a UUID. They do not say this for the address that opens a web call **[check]**. If the test says the voice service did not answer, try the other form.

@@ -31,6 +31,8 @@ export interface UsageStore {
   check(r: Omit<Parameters<UsageStore['reserve']>[0], 'callId'>): Promise<ReserveResult>;
   /** Replaces the reservation with the minutes used. Only the first call counts. 0 releases it. */
   settle(callId: Id, minutes: number): Promise<void>;
+  /** The call is over, so another one may go live. Its minutes stay reserved until `settle`. */
+  release(callId: Id): Promise<void>;
   totalMinutes(): Promise<number>;
 }
 

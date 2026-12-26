@@ -2,13 +2,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { POST as pain } from "@/app/api/v1/notes/pain/route";
 import { POST as enter } from "@/app/api/v1/session/route";
 import { seal } from "@/server/cookies";
+import { inviteMark } from "@/server/invite";
 import { lines, post, setUpServer } from "./setup";
 
 beforeEach(setUpServer);
 afterEach(() => void vi.restoreAllMocks());
 const context = { params: Promise.resolve({}) };
 const signIn = async () =>
-  (await enter(post("/api/v1/session", { persona: "sample_beginner" }, { cookie: `maaya_invite=${seal({ inv: 1 })}` }), context)).headers.get("set-cookie")!.split(";")[0]!;
+  (await enter(post("/api/v1/session", { persona: "sample_beginner" }, { cookie: `maaya_invite=${seal({ inv: inviteMark() })}` }), context)).headers.get("set-cookie")!.split(";")[0]!;
 const ask = (note: unknown, cookie: string) => pain(post("/api/v1/notes/pain", { note }, { cookie }), context);
 
 it("needs a signed-in person and a note of a fair length", async () => {
