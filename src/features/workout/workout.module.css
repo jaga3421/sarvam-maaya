@@ -49,7 +49,7 @@ main.view[class] { max-width: none; }
 .reps > div { grid-template-columns: 1fr auto; align-items: center; }
 .reps > div > div:last-child { grid-column: 1 / -1; }
 .always { display: flex; flex-wrap: wrap; justify-content: space-between; }
-.safety { display: none; }
+.safety, .listening { display: none; }
 .always button { padding-inline: 0.25rem; }
 
 .time { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; align-content: center; justify-items: center; gap: 1.5rem; text-align: center; }
@@ -77,6 +77,11 @@ main.view[class] { max-width: none; }
   .time h1 { font-size: min(2.25rem, 16vw); }
   .next { padding-bottom: 0.25rem; }
   .next + .small { margin: 0; }
+}
+/* Not on a narrow screen with large text, where it has no room beside the button. */
+@container (max-height: 30rem) and (min-width: 15rem) {
+  .listening { display: flex; align-items: center; gap: 0.5rem; margin-right: auto; font-weight: 600; }
+  .listening::before { content: ""; width: 0.625rem; height: 0.625rem; border-radius: 50%; background: currentColor; }
 }
 /* Only the main button stays in view then. Not with very large text, where it would cover most of the move. */
 @container (max-height: 30rem) and (min-height: 12rem) and (min-width: 15.01rem) {

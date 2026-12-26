@@ -4,9 +4,9 @@ import { endSession, forgetSession, protectSession, supabaseVisitor } from "@/se
 import { getConfig } from "@/server/config";
 import { getDeps } from "@/server/container";
 import { seal, setCookie } from "@/server/cookies";
-import { empty, json, route } from "@/server/http";
+import { checkPerson, empty, json, route } from "@/server/http";
 import { countForAddress, countNewPerson } from "@/server/limits";
-import { isInvited } from "@/server/session";
+import { getActor, isInvited } from "@/server/session";
 import { openPerson, startSession } from "@/services/session";
 
 const name = "/api/v1/session";
@@ -46,8 +46,13 @@ export const POST = route({ name, signedIn: false, body: SessionRequest }, async
   }
 });
 
-/** Needs no session, so that leaving twice, or with an old cookie, works too. */
+/**
+ * Needs no session, so that leaving twice, or with an old cookie, works too. A page that is still about the person before
+ * does not sign out the one who is here now.
+ */
 export const DELETE = route({ name, signedIn: false }, async ({ request }) => {
+  const here = await getActor(request).catch(() => null);
+  if (here) checkPerson(request, here);
   const { supabase } = getConfig();
   if (supabase) {
     // No header by hand here: next to cookies that Next.js sets, it would lose its end and stay.

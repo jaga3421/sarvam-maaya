@@ -3,7 +3,8 @@ import { Banner } from "@/components/ui/Banner";
 import { notFound } from "next/navigation";
 import styles from "@/features/lab/lab.module.css";
 import { PushTest, type PushWords } from "@/features/lab/PushTest";
-import { canOpenLab, placeOfVisitor } from "@/server/session";
+import { SignedIn } from "@/features/SignedIn";
+import { canOpenLab, ownerOfVisitor, placeOfVisitor } from "@/server/session";
 
 const WORDS: PushWords = {
   subscribe: "Turn on notifications here",
@@ -40,8 +41,9 @@ const WORDS: PushWords = {
 export default async function PushLabPage() {
   if (!(await canOpenLab())) notFound();
   const isSignedIn = (await placeOfVisitor()) !== null;
+  const owner = await ownerOfVisitor();
   return (
-    <main className={styles.page}>
+    <SignedIn key={owner} owner={owner}><main className={styles.page}>
       <Link href="/app/lab" className={styles.back}>Back to the lab</Link>
       <h1>T5a. Push</h1>
       <ol className={styles.steps}>
@@ -57,6 +59,6 @@ export default async function PushLabPage() {
           <p>Nobody is signed in, so there is nobody to ring. <Link href="/login">Choose a sample person</Link> first, then come back here.</p>
         </Banner>
       )}
-    </main>
+    </main></SignedIn>
   );
 }

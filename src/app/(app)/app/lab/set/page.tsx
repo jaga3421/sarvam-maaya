@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import styles from "@/features/lab/lab.module.css";
 import { SetTest, type SetWords } from "@/features/lab/SetTest";
-import { canOpenLab } from "@/server/session";
+import { SignedIn } from "@/features/SignedIn";
+import { canOpenLab, ownerOfVisitor } from "@/server/session";
 
 const WORDS: SetWords = {
   reps: "Push-ups",
@@ -28,8 +29,9 @@ const WORDS: SetWords = {
 
 export default async function SetLabPage() {
   if (!(await canOpenLab())) notFound();
+  const owner = await ownerOfVisitor();
   return (
-    <main className={styles.page}>
+    <SignedIn key={owner} owner={owner}><main className={styles.page}>
       <Link href="/app/lab" className={styles.back}>Back to the lab</Link>
       <h1>Simulated set</h1>
       <p>This sends a made-up result for today’s push-ups. No camera takes part. Never show it as if one did.</p>
@@ -39,6 +41,6 @@ export default async function SetLabPage() {
         <li>10 with 3 wrong gives “open, 0.3”. In a later workout, 10 with 1 wrong gives “improving”.</li>
       </ol>
       <SetTest words={WORDS} />
-    </main>
+    </main></SignedIn>
   );
 }

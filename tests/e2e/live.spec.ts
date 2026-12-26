@@ -27,10 +27,14 @@ async function ring(page: Page): Promise<string> {
 }
 /** A done workout. Its second call rings by itself 10 seconds later. */
 async function logToday(page: Page): Promise<void> {
-  let { next } = await read<HomeView>(page, "/home");
+  let { next, upcoming } = await read<HomeView>(page, "/home");
   // Late in the evening the sample person's workout is already tomorrow's, and cannot be logged yet.
   if (!next!.when.startsWith("today")) {
-    ({ home: { next } } = await send<{ home: HomeView }>(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } }));
+    ({ home: { next, upcoming } } = await send<{ home: HomeView }>(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } }));
+  }
+  // Late on a Saturday the week that follows has no push-ups, and then there is no new target to show.
+  if (!upcoming.some(({ moves }) => moves.some(({ name }) => name === "Knee push-up"))) {
+    await send(page, `/workouts/${upcoming.at(-1)!.id}/type`, { type: "calisthenics" });
   }
   await send(page, `/workouts/${next!.id}/log`, { entries: [{ exerciseId: "push_up", variant: "knee", sets: [{ reps: 10 }, { reps: 10 }] }], source: "typed" });
 }

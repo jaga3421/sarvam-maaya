@@ -5,6 +5,9 @@ export * from "@playwright/test";
 /** Set when the app runs with Supabase. See playwright.config.ts. */
 export const SUPABASE = process.env.SUPABASE_TEST_URL;
 
+/** The cookies of the session, with either store. Without them nobody is signed in. */
+export const SESSION = /^maaya_(session|auth)/;
+
 /** With Supabase the browser signs in there first. A test that starts with a request of its own does the same here. */
 async function signInFirst(context: BrowserContext, origin: string): Promise<void> {
   const reply = await fetch(`${SUPABASE}/auth/v1/signup`, { method: "POST", headers: { apikey: process.env.SUPABASE_TEST_PUBLISHABLE_KEY! }, body: "{}" });

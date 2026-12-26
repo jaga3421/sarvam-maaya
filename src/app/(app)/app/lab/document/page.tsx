@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import styles from "@/features/lab/lab.module.css";
 import { PageTest, type PageWords } from "@/features/lab/PageTest";
 import { PhotoTry, type TryWords } from "@/features/lab/PhotoTry";
-import { canOpenLab } from "@/server/session";
+import { SignedIn } from "@/features/SignedIn";
+import { canOpenLab, ownerOfVisitor } from "@/server/session";
 
 const WORDS: PageWords = {
   kind: "What is on the page?",
@@ -33,8 +34,9 @@ const TRY: TryWords = {
 
 export default async function DocumentLabPage() {
   if (!(await canOpenLab())) notFound();
+  const owner = await ownerOfVisitor();
   return (
-    <main className={styles.page}>
+    <SignedIn key={owner} owner={owner}><main className={styles.page}>
       <Link href="/app/lab" className={styles.back}>Back to the lab</Link>
       <h1>T9. Pages</h1>
       <p>
@@ -48,6 +50,6 @@ export default async function DocumentLabPage() {
       </ol>
       <PageTest words={WORDS} />
       <PhotoTry words={TRY} />
-    </main>
+    </main></SignedIn>
   );
 }

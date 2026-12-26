@@ -4,6 +4,7 @@ import type { PainRequest } from "@/contracts/workouts";
 import type { Id } from "@/domain/types";
 import { api } from "../api";
 import { post } from "../outbox";
+import { markDropped } from "../person";
 import { keepStopped, sendStop, settleStopped } from "../stopped";
 import { dropReport, keepReport, type KeptReport, keptReports } from "./kept";
 
@@ -57,6 +58,8 @@ async function deliver(owner: string, report: PainRequest & { at: string }, { on
     },
     onLost(error) {
       if (error?.code === "NOT_SIGNED_IN") return tell(at, "signedOut");
+      // The page of the next person can have dropped it first, and then it has said so already.
+      if (error?.code === "OTHER_PERSON" && keptReports(owner).some((kept) => kept.at === at)) markDropped();
       onLost();
       tell(at, "lost");
     },

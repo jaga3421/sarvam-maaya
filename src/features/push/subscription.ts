@@ -1,5 +1,5 @@
 import type { DeviceRequest, DeviceSaved, DeviceStates } from "@/contracts/devices";
-import { request } from "../request";
+import { ApiError, request } from "../request";
 import { deviceKind } from "./browser";
 
 // Used by the layout, so it reaches strangers too: keep product words out, and do not import ../api.ts.
@@ -112,7 +112,8 @@ const LEAVE_MS = 3_000;
 
 /**
  * Stops rings on this device for the person who is leaving. The next person gets a new address.
- * If the server cannot be told, the address itself is given up, so a ring to it goes nowhere.
+ * If the server cannot be told, the address itself is given up, so a ring to it goes nowhere. Unless somebody else is
+ * signed in by now: then the address is theirs.
  */
 export const forget = (): Promise<void> => alone(async () => {
   const worker = await navigator.serviceWorker?.getRegistration();
@@ -120,5 +121,7 @@ export const forget = (): Promise<void> => alone(async () => {
   if (!worker || !subscription) return;
   for (const shown of await worker.getNotifications()) shown.close();
   const { endpoint } = subscription;
-  await request<void>("DELETE", "/devices", { endpoint }, { staysHere: true, limitMs: LEAVE_MS }).catch(() => subscription.unsubscribe());
+  await request<void>("DELETE", "/devices", { endpoint }, { staysHere: true, limitMs: LEAVE_MS }).catch(async (error: unknown) => {
+    if (!(error instanceof ApiError && error.code === "OTHER_PERSON")) await subscription.unsubscribe();
+  });
 });

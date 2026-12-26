@@ -15,11 +15,12 @@ import type {
 } from "@/contracts/workouts";
 import type { Decision } from "@/domain/schedule";
 import type { Id, Instant, SetResult } from "@/domain/types";
-import { request } from "./request";
+import { personHeader, request } from "./request";
 
 export { ApiError } from "./request";
 
 // Signed-in pages call the API only through this file. The sign-in page has its own, login/api.ts.
+// Every request names the person of its page: see request.ts. `owner` is for what can outlive the page.
 
 const SPEECH_LIMIT_MS = 12_000;
 /** The service has 15 seconds, and the recording has to get there first. */
@@ -87,7 +88,7 @@ export const api = {
   /** The sound of one line, or null. The call goes on as text without it, so there is no error to show. */
   speak: async (id: Id, { speech, lang, sig }: Line): Promise<ArrayBuffer | null> => {
     const response = await fetch(`/api/v1${call(id, "/speech")}`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ speech, lang, sig }),
+      method: "POST", headers: { "Content-Type": "application/json", ...personHeader() }, body: JSON.stringify({ speech, lang, sig }),
       signal: AbortSignal.timeout(SPEECH_LIMIT_MS),
     }).catch(() => null);
     return response?.ok ? response.arrayBuffer() : null;
