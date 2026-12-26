@@ -5,13 +5,14 @@ import { Button } from "@/components/ui/Button";
 import { useSettled } from "@/components/ui/useSettled";
 import type { DocumentDraft, DocumentKind } from "@/contracts/documents";
 import { draftNotes } from "@/domain/documents";
-import { ApiError, api } from "../api";
+import { ApiError } from "../api";
 import { problemOf } from "../home/useHome";
 import styles from "./documents.module.css";
 import { PhotoConsent } from "./PhotoConsent";
 import { isPermitted, isTakenBack, onPermission, savePermission, STOPPED } from "./permission";
 import { prepare } from "./prepare";
 import { type Outcome, readPage } from "./read";
+import { useApi } from "../useApi";
 
 type Step = "ready" | "opening" | "preview" | "reading";
 
@@ -44,6 +45,7 @@ interface Props {
  * "Use this photo" is tapped. The page around it stays usable, and leaving it forgets everything.
  */
 export function FromPhoto({ kind, onDraft }: Props) {
+  const api = useApi();
   const [step, setStep] = useState<Step>("ready");
   const [isAllowed, setAllowed] = useState(false);
   const [isAsking, setAsking] = useState(false);
@@ -66,14 +68,14 @@ export function FromPhoto({ kind, onDraft }: Props) {
   // Known before the first tap, because a browser opens the file chooser only straight after one. Until then we ask.
   useEffect(() => {
     let isShown = true;
-    api.getProfile().then(({ consents }) => isShown && setAllowed(!isTakenBack() && (consents.documents?.granted ?? false)), () => {});
+    api.getProfile().then(({ consents }) => isShown && setAllowed(!isTakenBack(api) && (consents.documents?.granted ?? false)), () => {});
     return () => {
       isShown = false;
       work.current?.abort();
     };
-  }, []);
+  }, [api]);
   // The switch can be on the same page. A page on its way is stopped at once. One that only waits here stays, and asks first.
-  useEffect(() => onPermission((granted) => {
+  useEffect(() => onPermission(api, (granted) => {
     setAllowed(granted);
     if (granted || (shown.current !== "opening" && shown.current !== "reading")) return false;
     work.current?.abort();
@@ -82,7 +84,7 @@ export function FromPhoto({ kind, onDraft }: Props) {
     setMessage(STOPPED);
     setStep("ready");
     return true;
-  }), []);
+  }), [api]);
   useEffect(() => () => {
     if (chosen?.address) URL.revokeObjectURL(chosen.address);
   }, [chosen]);
@@ -99,7 +101,7 @@ export function FromPhoto({ kind, onDraft }: Props) {
     else setAsking(true);
   };
   const agree = () => {
-    const saving = savePermission(true);
+    const saving = savePermission(api, true);
     saving.catch(() => {});   // told when the page is about to be sent
     consent.current = saving;
     setAllowed(true);
@@ -145,7 +147,7 @@ export function FromPhoto({ kind, onDraft }: Props) {
       await consent.current;
       signal.throwIfAborted();
       consent.current = null;
-      const isStillAllowed = await isPermitted();
+      const isStillAllowed = await isPermitted(api);
       signal.throwIfAborted();
       if (!isStillAllowed) {
         // Taken back since. The photo stays here, and goes nowhere before the answer.
@@ -153,7 +155,7 @@ export function FromPhoto({ kind, onDraft }: Props) {
         setAsking(true);
         return setStep("preview");
       }
-      const outcome = await readPage(kind, chosen.page, signal);
+      const outcome = await readPage(api, kind, chosen.page, signal);
       if (signal.aborted) return;
       if (outcome.state === "done") {
         setMessage(["Done. Please check what we filled in.", ...draftNotes(outcome.draft)].join(" "));
@@ -178,7 +180,7 @@ export function FromPhoto({ kind, onDraft }: Props) {
           {/* oxlint-disable-next-line next/no-img-element -- it is only on this phone */}
           {chosen.address ? <img className={styles.preview} src={chosen.address} alt="The photo you chose" /> : <p>You chose a PDF.</p>}
           <div className={styles.answers}>
-            <Button busy={!isSettled} onClick={() => (isTakenBack() ? setAsking(true) : void send())}>{chosen.address ? "Use this photo" : "Use this PDF"}</Button>
+            <Button busy={!isSettled} onClick={() => (isTakenBack(api) ? setAsking(true) : void send())}>{chosen.address ? "Use this photo" : "Use this PDF"}</Button>
             <Button tone="plain" onClick={pick}>Choose another</Button>
           </div>
         </>

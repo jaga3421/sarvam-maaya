@@ -1,13 +1,14 @@
 import { useEffect, useRef } from "react";
 import type { SecondReading } from "@/contracts/reading";
 import type { Id } from "@/domain/types";
-import { api } from "../api";
+import { useApi } from "../useApi";
 
 /**
  * Has the words of a note read again behind the page. Nobody waits for it and a failure stays silent: the first reading
  * is on the screen already. After `stop`, and once the page is gone, no answer arrives any more.
  */
 export function useSecondLook(workoutId: Id) {
+  const api = useApi();
   const running = useRef(new Set<AbortController>());
   const stop = () => {
     for (const one of running.current) one.abort();

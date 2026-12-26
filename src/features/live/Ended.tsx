@@ -8,12 +8,12 @@ import { FocusHeading } from "@/components/ui/FocusHeading";
 import { useSettled } from "@/components/ui/useSettled";
 import type { CallCard, HomeView, WorkoutCard, WorkoutView } from "@/contracts/calls";
 import { URGENT_TEXT } from "@/domain/safety";
-import { api } from "../api";
 import { CallCoach, GoHome } from "./actions";
 import { problemOf, type Problem } from "../home/useHome";
 import { type Trouble, useTrouble } from "../outbox";
 import { ReportNote } from "../pain/ReportNote";
 import styles from "./live.module.css";
+import { useApi } from "../useApi";
 import { StartWorkout } from "../workout/StartWorkout";
 import { canTrain, type LiveState } from "./state";
 
@@ -110,6 +110,7 @@ function Outcome({ call: { kind, workout }, home, note }: { call: CallCard; home
 }
 
 function EndIt({ callId, onEnded }: { callId: string; onEnded: () => void }) {
+  const api = useApi();
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const end = async () => {

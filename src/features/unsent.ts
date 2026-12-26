@@ -1,6 +1,6 @@
 import type { FinishRequest, FinishSaved, HomeView } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
-import { api } from "./api";
+import { apiFor } from "./api";
 import { post } from "./outbox";
 import { resumeReports } from "./pain/send";
 import { resumeStopped } from "./stopped";
@@ -50,7 +50,7 @@ export function sendFinish(owner: string, callId: Id, body: FinishRequest, onSav
   };
   void post({
     owner,
-    send: async () => void (saved = await api.finish(callId, body, owner)),
+    send: async () => void (saved = await apiFor(owner).finish(callId, body)),
     onDone() {
       settle();
       if (saved) onSaved?.(saved);

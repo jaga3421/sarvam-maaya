@@ -15,12 +15,13 @@ import type {
 } from "@/contracts/workouts";
 import type { Decision } from "@/domain/schedule";
 import type { Id, Instant, SetResult } from "@/domain/types";
-import { personHeader, request } from "./request";
+import { personHeader, requestFor } from "./request";
 
 export { ApiError } from "./request";
 
 // Signed-in pages call the API only through this file. The sign-in page has its own, login/api.ts.
-// Every request names the person of its page: see request.ts. `owner` is for what can outlive the page.
+// There is no API without a person: components get the one of their page from useApi, and everything else gets it handed
+// over or names the owner that it was kept for. So all steps of one action are about the same person.
 
 const SPEECH_LIMIT_MS = 12_000;
 /** The service has 15 seconds, and the recording has to get there first. */
@@ -38,60 +39,66 @@ const TEST_PAGE_LIMIT_MS = 65_000;
 const call = (id: Id, part = "") => `/calls/${encodeURIComponent(id)}${part}`;
 const workout = (id: Id, part = "") => `/workouts/${encodeURIComponent(id)}${part}`;
 
-export const api = {
-  endSession: () => request<void>("DELETE", "/session"),
-  /** For good. The server refuses it when somebody else has signed in meanwhile, in another tab. */
-  deleteMe: (owner: string) => request<void>("DELETE", "/me", { confirm: DELETE_WORD }, { staysHere: true, owner }),
-  getHome: () => request<HomeView>("GET", "/home"),
-  getLive: (callId?: Id) => request<LiveView>("GET", callId ? `/live?call=${encodeURIComponent(callId)}` : "/live"),
-  getProfile: () => request<ProfileView>("GET", "/profile"),
-  saveProfile: (body: ProfileInput) => request<ProfileSaved>("PUT", "/profile", body),
-  setConsent: (body: ConsentRequest) => request<ConsentSaved>("POST", "/consents", body),
-  savePlan: (body: PlanRequest) => request<PlanSaved>("PUT", "/plan", body),
-  dropPlan: () => request<PlanSaved>("DELETE", "/plan"),
-  getWorkout: (id: Id) => request<WorkoutView>("GET", workout(id)),
-  decide: (id: Id, body: Decision) => request<DecisionSaved>("POST", workout(id, "/decision"), body),
-  stop: (id: Id, owner: string, restFrom?: Instant) =>
-    request<DecisionSaved>("POST", workout(id, "/decision"), { action: "stop", ...(restFrom && { restFrom }) }, { keepalive: true, staysHere: true, owner }),
-  changeType: (id: Id, body: TypeRequest) => request<WorkoutView>("POST", workout(id, "/type"), body),
-  startWorkout: (id: Id, body: StartRequest) => request<WorkoutView>("POST", workout(id, "/start"), body),
-  sendSet: (id: Id, body: SetResult, owner?: string) =>
-    request<SetSaved>("POST", workout(id, "/sets"), body, owner ? { keepalive: true, staysHere: true, owner } : {}),
-  removeSet: (id: Id, setId: Id, owner: string) =>
-    request<WorkoutView>("DELETE", workout(id, `/sets/${encodeURIComponent(setId)}`), undefined, { keepalive: true, staysHere: true, owner }),
-  sendLog: (id: Id, body: LogRequest) => request<LogSaved>("POST", workout(id, "/log"), body),
-  sendPiece: (id: Id, sound: Blob, signal: AbortSignal) =>
-    request<CommandHeard>("POST", workout(id, "/command"), sound, { limitMs: PIECE_LIMIT_MS, signal }),
-  parseNote: (id: Id, recording: Blob, signal: AbortSignal) =>
-    request<LogDraft>("POST", `/logs/parse?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
-  /** Whether these words sound like pain. True without an answer in time: a needless question is better than a missed faint. */
-  soundsLikePain: (note: string): Promise<boolean> =>
-    request<PainNoteReply>("POST", "/notes/pain", { note: note.slice(0, 2_000) }, { limitMs: PAIN_NOTE_LIMIT_MS }).then(({ ask }) => ask, () => true),
-  /** The model may think for 18 seconds. */
-  rereadNote: (body: ReadingRequest, signal: AbortSignal) => request<SecondReading>("POST", "/logs/reread", body, { limitMs: 24_000, signal }),
-  testNote: (id: Id, recording: Blob, signal: AbortSignal) =>
-    request<DictateTest>("POST", `/lab/dictate?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
-  sendPage: (kind: DocumentKind, page: Blob, signal: AbortSignal) =>
-    request<DocumentSent>("POST", `/documents?kind=${kind}`, page, { limitMs: PAGE_LIMIT_MS, signal }),
-  readPage: (ticket: string, signal: AbortSignal) => request<DocumentReply>("POST", "/documents/result", { ticket }, { signal }),
-  testPage: (kind: DocumentKind, file: Blob, signal: AbortSignal) =>
-    request<DocumentTest>("POST", `/lab/document?kind=${kind}`, file, { limitMs: TEST_PAGE_LIMIT_MS, signal }),
-  createCall: (body: CreateCall) => request<CallCreated>("POST", "/calls", body),
-  /** `canRing` is false for a page that would not show a ring, so that looking starts none. */
-  getActiveCall: ({ canRing = true } = {}) => request<ActiveCall>("GET", canRing ? "/calls/active" : "/calls/active?ring=0"),
-  getCall: (id: Id) => request<CallStatus>("GET", call(id)),
-  respond: (id: Id, body: RespondRequest) => request<RespondSaved>("POST", call(id, "/respond"), body),
-  answer: (id: Id, body: AnswerRequest) => request<CallTicket>("POST", call(id, "/answer"), body),
-  connected: (id: Id, body: ConnectedRequest) => request<void>("POST", call(id, "/connected"), body),
-  finish: (id: Id, body: FinishRequest, owner?: string) =>
-    request<FinishSaved>("POST", call(id, "/finish"), body, { keepalive: true, staysHere: true, owner }),
-  /** The sound of one line, or null. The call goes on as text without it, so there is no error to show. */
-  speak: async (id: Id, { speech, lang, sig }: Line): Promise<ArrayBuffer | null> => {
-    const response = await fetch(`/api/v1${call(id, "/speech")}`, {
-      method: "POST", headers: { "Content-Type": "application/json", ...personHeader() }, body: JSON.stringify({ speech, lang, sig }),
-      signal: AbortSignal.timeout(SPEECH_LIMIT_MS),
-    }).catch(() => null);
-    return response?.ok ? response.arrayBuffer() : null;
-  },
-  reportPain: (body: PainRequest, owner: string) => request<PainSaved>("POST", "/pain", body, { keepalive: true, staysHere: true, owner }),
-};
+export type Api = ReturnType<typeof apiFor>;
+
+export function apiFor(owner: string | null) {
+  const request = requestFor(owner);
+  return {
+    owner,
+    endSession: () => request<void>("DELETE", "/session"),
+    /** For good. The server refuses it when somebody else has signed in meanwhile, in another tab. */
+    deleteMe: () => request<void>("DELETE", "/me", { confirm: DELETE_WORD }, { staysHere: true }),
+    getHome: () => request<HomeView>("GET", "/home"),
+    getLive: (callId?: Id) => request<LiveView>("GET", callId ? `/live?call=${encodeURIComponent(callId)}` : "/live"),
+    getProfile: () => request<ProfileView>("GET", "/profile"),
+    saveProfile: (body: ProfileInput) => request<ProfileSaved>("PUT", "/profile", body),
+    setConsent: (body: ConsentRequest) => request<ConsentSaved>("POST", "/consents", body),
+    savePlan: (body: PlanRequest) => request<PlanSaved>("PUT", "/plan", body),
+    dropPlan: () => request<PlanSaved>("DELETE", "/plan"),
+    getWorkout: (id: Id) => request<WorkoutView>("GET", workout(id)),
+    decide: (id: Id, body: Decision) => request<DecisionSaved>("POST", workout(id, "/decision"), body),
+    stop: (id: Id, restFrom?: Instant) =>
+      request<DecisionSaved>("POST", workout(id, "/decision"), { action: "stop", ...(restFrom && { restFrom }) }, { keepalive: true, staysHere: true }),
+    changeType: (id: Id, body: TypeRequest) => request<WorkoutView>("POST", workout(id, "/type"), body),
+    startWorkout: (id: Id, body: StartRequest) => request<WorkoutView>("POST", workout(id, "/start"), body),
+    sendSet: (id: Id, body: SetResult) =>
+      request<SetSaved>("POST", workout(id, "/sets"), body, { keepalive: true, staysHere: true }),
+    removeSet: (id: Id, setId: Id) =>
+      request<WorkoutView>("DELETE", workout(id, `/sets/${encodeURIComponent(setId)}`), undefined, { keepalive: true, staysHere: true }),
+    sendLog: (id: Id, body: LogRequest) => request<LogSaved>("POST", workout(id, "/log"), body),
+    sendPiece: (id: Id, sound: Blob, signal: AbortSignal) =>
+      request<CommandHeard>("POST", workout(id, "/command"), sound, { limitMs: PIECE_LIMIT_MS, signal }),
+    parseNote: (id: Id, recording: Blob, signal: AbortSignal) =>
+      request<LogDraft>("POST", `/logs/parse?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
+    /** Whether these words sound like pain. True without an answer in time: a needless question is better than a missed faint. */
+    soundsLikePain: (note: string): Promise<boolean> =>
+      request<PainNoteReply>("POST", "/notes/pain", { note: note.slice(0, 2_000) }, { limitMs: PAIN_NOTE_LIMIT_MS }).then(({ ask }) => ask, () => true),
+    /** The model may think for 18 seconds. */
+    rereadNote: (body: ReadingRequest, signal: AbortSignal) => request<SecondReading>("POST", "/logs/reread", body, { limitMs: 24_000, signal }),
+    testNote: (id: Id, recording: Blob, signal: AbortSignal) =>
+      request<DictateTest>("POST", `/lab/dictate?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
+    sendPage: (kind: DocumentKind, page: Blob, signal: AbortSignal) =>
+      request<DocumentSent>("POST", `/documents?kind=${kind}`, page, { limitMs: PAGE_LIMIT_MS, signal }),
+    readPage: (ticket: string, signal: AbortSignal) => request<DocumentReply>("POST", "/documents/result", { ticket }, { signal }),
+    testPage: (kind: DocumentKind, file: Blob, signal: AbortSignal) =>
+      request<DocumentTest>("POST", `/lab/document?kind=${kind}`, file, { limitMs: TEST_PAGE_LIMIT_MS, signal }),
+    createCall: (body: CreateCall) => request<CallCreated>("POST", "/calls", body),
+    /** `canRing` is false for a page that would not show a ring, so that looking starts none. */
+    getActiveCall: ({ canRing = true } = {}) => request<ActiveCall>("GET", canRing ? "/calls/active" : "/calls/active?ring=0"),
+    getCall: (id: Id) => request<CallStatus>("GET", call(id)),
+    respond: (id: Id, body: RespondRequest) => request<RespondSaved>("POST", call(id, "/respond"), body),
+    answer: (id: Id, body: AnswerRequest) => request<CallTicket>("POST", call(id, "/answer"), body),
+    connected: (id: Id, body: ConnectedRequest) => request<void>("POST", call(id, "/connected"), body),
+    finish: (id: Id, body: FinishRequest) =>
+      request<FinishSaved>("POST", call(id, "/finish"), body, { keepalive: true, staysHere: true }),
+    /** The sound of one line, or null. The call goes on as text without it, so there is no error to show. */
+    speak: async (id: Id, { speech, lang, sig }: Line): Promise<ArrayBuffer | null> => {
+      const response = await fetch(`/api/v1${call(id, "/speech")}`, {
+        method: "POST", headers: { "Content-Type": "application/json", ...personHeader(owner) }, body: JSON.stringify({ speech, lang, sig }),
+        signal: AbortSignal.timeout(SPEECH_LIMIT_MS),
+      }).catch(() => null);
+      return response?.ok ? response.arrayBuffer() : null;
+    },
+    reportPain: (body: PainRequest) => request<PainSaved>("POST", "/pain", body, { keepalive: true, staysHere: true }),
+  };
+}

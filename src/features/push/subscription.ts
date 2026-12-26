@@ -1,5 +1,5 @@
 import type { DeviceRequest, DeviceSaved, DeviceStates } from "@/contracts/devices";
-import { ApiError, request } from "../request";
+import { ApiError, requestFor } from "../request";
 import { deviceKind } from "./browser";
 
 // Used by the layout, so it reaches strangers too: keep product words out, and do not import ../api.ts.
@@ -32,14 +32,14 @@ const registration = (): Promise<ServiceWorkerRegistration> => Promise.race([
   new Promise<never>((_, reject) => setTimeout(() => reject(new Error("no service worker")), READY_MS)),
 ]);
 
-function save(subscription: PushSubscription): Promise<DeviceSaved> {
+function save(owner: string, subscription: PushSubscription): Promise<DeviceSaved> {
   const { endpoint, keys } = subscription.toJSON();
   const kind = deviceKind();
   const body = {
     endpoint, keys: { p256dh: keys?.p256dh, auth: keys?.auth },
     platform: kind === "Android" ? "android" : kind === "desktop" ? "desktop" : "ios",
   } as DeviceRequest;
-  return request<DeviceSaved>("POST", "/devices", body, { staysHere: true });
+  return requestFor(owner)<DeviceSaved>("POST", "/devices", body, { staysHere: true });
 }
 
 /** Whom the push address of this browser was made for, as the server's mark for that person. */
@@ -70,11 +70,11 @@ async function giveUp(worker: ServiceWorkerRegistration, subscription: PushSubsc
 /**
  * Subscribes this browser, once notifications are allowed, and saves it. An address that was made for another person
  * is never used again: that person may have left without a word, for example when the session ended, and the server
- * would still ring it for them.
+ * would still ring it for them. `person` is whoever is on the page when it begins, and all of it is for them.
  */
-export const subscribe = (): Promise<void> => alone(async () => {
+export const subscribe = (person: string | null): Promise<void> => alone(async () => {
   const worker = await registration();
-  const { owner } = await request<DeviceStates>("GET", "/devices", undefined, { staysHere: true });
+  const { owner } = await requestFor(person)<DeviceStates>("GET", "/devices", undefined, { staysHere: true });
   let subscription = await worker.pushManager.getSubscription();
   if (subscription && !(hasOurKey(subscription) && readOwner() === owner)) {
     await giveUp(worker, subscription);
@@ -82,17 +82,20 @@ export const subscribe = (): Promise<void> => alone(async () => {
   }
   subscription ??= await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes() });
   keepOwner(owner);
-  const saved = await save(subscription);
-  if (saved.owner === owner) return;
+  const isSaved = await save(owner, subscription).then(() => true, (error: unknown) => {
+    if (error instanceof ApiError && error.code === "OTHER_PERSON") return false;
+    throw error;
+  });
+  if (isSaved) return;
   // Somebody else signed in meanwhile, in another tab.
   await giveUp(worker, subscription);
   throw new Error("another person");
 });
 
 /** Sends the subscription again if there is one. That repairs one that got lost, or that belongs to somebody else. */
-export async function repair(): Promise<void> {
+export async function repair(person: string | null): Promise<void> {
   if (permission() !== "granted") return;
-  if (await (await registration()).pushManager.getSubscription()) await subscribe();
+  if (await (await registration()).pushManager.getSubscription()) await subscribe(person);
 }
 
 /**
@@ -115,13 +118,13 @@ const LEAVE_MS = 3_000;
  * If the server cannot be told, the address itself is given up, so a ring to it goes nowhere. Unless somebody else is
  * signed in by now: then the address is theirs.
  */
-export const forget = (): Promise<void> => alone(async () => {
+export const forget = (person: string | null): Promise<void> => alone(async () => {
   const worker = await navigator.serviceWorker?.getRegistration();
   const subscription = await worker?.pushManager?.getSubscription();
   if (!worker || !subscription) return;
   for (const shown of await worker.getNotifications()) shown.close();
   const { endpoint } = subscription;
-  await request<void>("DELETE", "/devices", { endpoint }, { staysHere: true, limitMs: LEAVE_MS }).catch(async (error: unknown) => {
+  await requestFor(person)<void>("DELETE", "/devices", { endpoint }, { staysHere: true, limitMs: LEAVE_MS }).catch(async (error: unknown) => {
     if (!(error instanceof ApiError && error.code === "OTHER_PERSON")) await subscription.unsubscribe();
   });
 });

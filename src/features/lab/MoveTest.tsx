@@ -7,9 +7,10 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import type { CallTicket } from "@/contracts/calls";
 import { type CallSession, type Ending, startSession } from "@/live/call-session";
 import { openMicrophone } from "@/live/microphone";
-import { api, ApiError } from "../api";
+import { ApiError } from "../api";
 import styles from "./lab.module.css";
 import { Report, type ReportLine, type ReportWords } from "./Report";
+import { useApi } from "../useApi";
 
 export interface MoveWords {
   start: string; hangUp: string; title: string; workout: string; changes: string; noChanges: string;
@@ -27,6 +28,7 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A real live call about this person's own workout. It shows the time as the server has it, and each change of it. */
 export function MoveTest({ words, isReady }: { words: MoveWords; isReady: boolean }) {
+  const api = useApi();
   const [state, setState] = useState<Shown | null>(null);
   const [when, setWhen] = useState("");
   const [changes, setChanges] = useState<Change[]>([]);

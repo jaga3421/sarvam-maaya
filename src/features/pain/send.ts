@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { HomeView } from "@/contracts/calls";
 import type { PainRequest } from "@/contracts/workouts";
 import type { Id } from "@/domain/types";
-import { api } from "../api";
+import { apiFor } from "../api";
 import { post } from "../outbox";
 import { markDropped } from "../person";
 import { keepStopped, sendStop, settleStopped } from "../stopped";
@@ -51,7 +51,7 @@ async function deliver(owner: string, report: PainRequest & { at: string }, { on
   tell(at, "sending");
   await post({
     owner,
-    send: async () => void ({ home } = await api.reportPain(report, owner)),
+    send: async () => void ({ home } = await apiFor(owner).reportPain(report)),
     onDone() {
       onDone(home);
       tell(at, "saved");

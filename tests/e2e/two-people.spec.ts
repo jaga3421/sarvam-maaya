@@ -86,6 +86,43 @@ test("settings of the person before save neither the weight nor the calls switch
   expect((await read<ProfileView>(page, "/profile")).consents.calls?.granted).toBe(false);
 });
 
+test("\"It feels fine now\" of the person before never saves their profile for the new one", async ({ page, context }) => {
+  await openAsAsha(page, "/app/settings");
+  await send(page, "/pain", { area: "knee", urgent: false, source: "setup" });
+  await page.reload();
+  const fine = button(page, "Knee: it feels fine now");
+  await expect(fine).toBeVisible();
+
+  // The answer to its first step, still about Asha, waits until the person has changed.
+  let letGo = () => {};
+  const isChanged = new Promise<void>((resolve) => { letGo = resolve; });
+  let isHeld = false;
+  const saves: number[] = [];
+  page.on("response", (response) => void (response.request().method() === "PUT" && response.url().endsWith("/profile") && saves.push(response.status())));
+  await page.route("**/api/v1/profile", async (route) => {
+    if (isHeld || route.request().method() !== "GET") return route.continue();
+    isHeld = true;
+    const response = await route.fetch();
+    await isChanged;
+    await route.fulfill({ response });
+  });
+  await fine.click();
+  await expect.poll(() => isHeld).toBe(true);
+  await secondTabBecomesRavi(context);
+  const ravi = await read<ProfileView>(page, "/profile");
+  expect(ravi.profile!.displayName).toBe("Ravi");
+
+  // Without a new load of the page, so what was tapped goes on.
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page.getByText("Hi Ravi")).toBeVisible();
+  letGo();
+  await expect.poll(() => saves).toEqual([403]);
+  expect(await read(page, "/profile")).toEqual(ravi);
+  // The page of Ravi has nothing to do with it.
+  await expect(page.getByText("Hi Ravi")).toBeVisible();
+  await expect(notice(page)).toBeHidden();
+});
+
 test("home of the person before says it by itself, and never shows the plan of the new one", async ({ page, context }) => {
   await openAsAsha(page, "/app/home");
   await expect(page.getByText("Hi Asha")).toBeVisible();

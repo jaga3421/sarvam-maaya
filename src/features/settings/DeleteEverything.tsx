@@ -6,16 +6,18 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Field } from "@/components/ui/Field";
 import { useKeepSheetOpen } from "@/components/ui/Sheet";
 import { DELETE_WORD } from "@/contracts/me";
-import { api, ApiError } from "../api";
+import { ApiError } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { forgetDeleted } from "../leave";
 import styles from "./settings.module.css";
+import { useApi } from "../useApi";
 
 /** Without an answer nobody knows whether the server did it. */
 const isUnknown = (error: ApiError): boolean => error.status === 0 || error.status >= 500;
 
 /** The last question before everything goes, for a sheet. */
 export function DeleteEverything({ owner, onKeep }: { owner: string; onKeep: () => void }) {
+  const api = useApi();
   const input = useRef<HTMLInputElement>(null);
   const [wrong, setWrong] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -36,7 +38,7 @@ export function DeleteEverything({ owner, onKeep }: { owner: string; onKeep: () 
     setProblem(null);
     setBusy(true);
     try {
-      await api.deleteMe(owner);
+      await api.deleteMe();
     } catch (error) {
       const isSignedOut = error instanceof ApiError && error.code === "NOT_SIGNED_IN";
       // Signed out after a try without an answer: that try has done it. Otherwise only the session has ended.

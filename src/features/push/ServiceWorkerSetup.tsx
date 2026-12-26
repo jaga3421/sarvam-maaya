@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { ApiError } from "../request";
+import { ApiError, currentPerson } from "../request";
 import { listenForInstall } from "./install";
 import { repair } from "./subscription";
 
@@ -31,7 +31,7 @@ export function ServiceWorkerSetup() {
     let timer: ReturnType<typeof setTimeout>;
     let isOver = false;
     // Tried until it works, because until then a ring for the person before could still arrive.
-    const start = () => void repair().catch((error: unknown) => {
+    const start = () => void repair(currentPerson()).catch((error: unknown) => {
       if (!isOver && !(error instanceof ApiError && !error.retryable)) timer = setTimeout(start, AGAIN_MS);
     });
     start();

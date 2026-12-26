@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { ApiError } from "../api";
 import { leave } from "../leave";
+import { useApi } from "../useApi";
 import { checkStep, type Draft, emptyDraft, PLAN, type Problems } from "./draft";
 import { PlanView } from "./PlanView";
 import { STEP_VIEWS } from "./steps";
@@ -40,13 +41,14 @@ const Waiting = () => (
 
 /** The way back for someone who tapped the wrong card. */
 function OtherPerson() {
+  const api = useApi();
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
   const goBack = async () => {
     setLeaving(true);
     setError(null);
     try {
-      await leave();
+      await leave(api);
       clearSaved();
     } catch (reason) {
       setError(reason instanceof ApiError ? reason : { message: "Something went wrong. Try again.", retryable: true });

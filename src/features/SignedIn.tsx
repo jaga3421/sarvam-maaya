@@ -1,10 +1,12 @@
 "use client";
 
-import { type ReactNode, useLayoutEffect, useSyncExternalStore } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { LoadAgain } from "@/components/ui/ErrorNote";
+import { apiFor } from "./api";
 import { isOtherPerson, onOtherPerson, setPerson } from "./request";
 import styles from "./signed-in.module.css";
+import { PageApi } from "./useApi";
 
 /**
  * Around every page that is about a person, with `key={owner}`, so that nothing of one person stays for the next. All
@@ -14,9 +16,10 @@ import styles from "./signed-in.module.css";
 export function SignedIn({ owner, children }: { owner: string | null; children: ReactNode }) {
   // Not useEffect: the pages inside send their first requests from theirs.
   useLayoutEffect(() => setPerson(owner), [owner]);
+  const api = useMemo(() => apiFor(owner), [owner]);
   const isOther = useSyncExternalStore(onOtherPerson, isOtherPerson, () => false);
   return (
-    <>
+    <PageApi value={api}>
       {isOther && (
         <div role="alert" className={styles.notice}>
           <Banner tone="warn">
@@ -26,6 +29,6 @@ export function SignedIn({ owner, children }: { owner: string | null; children: 
         </div>
       )}
       {children}
-    </>
+    </PageApi>
   );
 }

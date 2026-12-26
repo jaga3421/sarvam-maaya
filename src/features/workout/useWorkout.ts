@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
 import type { MoveView, WorkoutView } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
-import { api, ApiError } from "../api";
+import { ApiError } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { advance, type DoneSet, type Progress } from "./progress";
 import { sendSets } from "./send-sets";
 import { readProgress, writeProgress } from "./storage";
+import { useApi } from "../useApi";
 
 const LOOK_EVERY_MS = 15_000;
 
@@ -14,6 +15,7 @@ const LOOK_EVERY_MS = 15_000;
  * or changed it elsewhere, such as an urgent pain report in another tab.
  */
 export function useWorkout(owner: string, first: WorkoutView) {
+  const api = useApi();
   const [workout, setWorkout] = useState(first);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [isLater, setLater] = useState(false);
@@ -52,7 +54,7 @@ export function useWorkout(owner: string, first: WorkoutView) {
       // The moves are on the screen already, so a workout goes on without a connection.
       if (!isStarted.current) setProblem(problemOf(error));
     }
-  }, [id, first.virtualPt, accept]);
+  }, [api, id, first.virtualPt, accept]);
 
   const isOpen = ["planned", "confirmed", "in_progress"].includes(workout.state) && !isLater && !isResting;
   // They stay when the workout is closed: whoever trained until the day ended can still confirm it on home.
@@ -71,13 +73,13 @@ export function useWorkout(owner: string, first: WorkoutView) {
     if (!isOpen || isSending.current) return;
     isSending.current = true;
     workout.sets.forEach((set) => known.current.add(set.id));
-    void sendSets(owner, id, known.current, refused.current, () => latest.current)
+    void sendSets(api, id, known.current, refused.current, () => latest.current)
       .then((hasRemoved) => {
         isSending.current = false;
         // Without any set the type can change again.
         if (hasRemoved) void refresh();
       });
-  }, [owner, id, progress, workout.sets, isOpen, refresh]);
+  }, [api, id, progress, workout.sets, isOpen, refresh]);
 
   const look = useEffectEvent(() => {
     if (document.visibilityState === "visible" && isOpen) void refresh();

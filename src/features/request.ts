@@ -26,6 +26,8 @@ const TIME_LIMIT_MS = 15_000;
  * stores. Null before somebody is signed in.
  */
 let person: string | null = null;
+/** Only for work that belongs to no page, at its first step. Everything else has the person of its page: see useApi. */
+export const currentPerson = (): string | null => person;
 let isOther = false;
 const listeners = new Set<() => void>();
 
@@ -53,12 +55,12 @@ export function onOtherPerson(tell: () => void): () => void {
 }
 
 /** The one place that names the person of a request. The server refuses it when somebody else is signed in. */
-export const personHeader = (owner: string | null = person): Record<string, string> => (owner ? { "X-Maaya-Owner": owner } : {});
+export const personHeader = (owner: string | null): Record<string, string> => (owner ? { "X-Maaya-Owner": owner } : {});
 
 interface Reply { ok: boolean; status: number; text: string }
 
 /** The time limit covers the whole answer, so a body that stops halfway ends too. */
-async function send(method: string, path: string, body: unknown, { limitMs = TIME_LIMIT_MS, keepalive = false, owner, signal }: Options): Promise<Reply> {
+async function send(method: string, path: string, body: unknown, owner: string | null, { limitMs = TIME_LIMIT_MS, keepalive = false, signal }: Options): Promise<Reply> {
   const tries = method === "GET" ? GET_TRIES : 1;
   for (let attempt = 1; ; attempt++) {
     try {
@@ -97,17 +99,16 @@ interface Options {
   staysHere?: boolean;
   /** The browser still sends it when the page closes. */
   keepalive?: boolean;
-  /** Whom it is about, when it can outlive its page. Without it, the person of the page. */
-  owner?: string;
   /** Gives up on the answer. */
   signal?: AbortSignal;
 }
 
-export async function request<T>(
-  method: string, path: string, body?: unknown, options: Options = {},
-): Promise<T> {
-  const owner = options.owner ?? person ?? undefined;
-  const { ok, status, text } = await send(method, path, body, { ...options, owner });
+/**
+ * Requests for one person, or for nobody yet. Whoever asks has to say for whom before the first one, and never whoever
+ * is on the page when a later one goes out: a change of the person between two steps must not move the second.
+ */
+export const requestFor = (owner: string | null) => async <T>(method: string, path: string, body?: unknown, options: Options = {}): Promise<T> => {
+  const { ok, status, text } = await send(method, path, body, owner, options);
   const reply = parse(text);
   if (ok && (reply !== null || status === 204)) return (status === 204 ? undefined : reply) as T;
 
@@ -117,4 +118,4 @@ export async function request<T>(
   if (error?.code === "OTHER_PERSON" && owner === person) setOther(true);
   const { code = "INTERNAL", message = "Something went wrong on our side.", retryable = true, details } = error ?? {};
   throw new ApiError(status, code, message, retryable, details);
-}
+};

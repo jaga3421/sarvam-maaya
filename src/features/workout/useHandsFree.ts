@@ -4,7 +4,8 @@ import type { Id } from "@/domain/types";
 import { listenForPieces } from "@/live/listen";
 import { say } from "@/live/say";
 import { unlockSound } from "@/live/sound";
-import { api, ApiError } from "../api";
+import { ApiError } from "../api";
+import { useApi } from "../useApi";
 
 /** These act at once, whatever has changed on the screen since they were said. */
 const ALWAYS: readonly Command[] = ["stop", "hurts", "left"];
@@ -42,6 +43,7 @@ export interface HandsFree {
 
 /** Listens for the commands while the switch is on, the page can be seen and nobody speaks to the person. */
 export function useHandsFree({ workoutId, isBlocked, view, onCommand }: Options): HandsFree {
+  const api = useApi();
   const [isOn, setOn] = useState(false);
   const [isVisible, setVisible] = useState(true);
   const [isListening, setListening] = useState(false);

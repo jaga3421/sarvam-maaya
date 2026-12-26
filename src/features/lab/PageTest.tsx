@@ -6,11 +6,11 @@ import { Card } from "@/components/ui/Card";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import type { DocumentKind, DocumentTest } from "@/contracts/documents";
-import { api } from "../api";
 import { isTakenBack, onPermission, STOPPED } from "../documents/permission";
 import { type Problem, problemOf } from "../home/useHome";
 import styles from "./lab.module.css";
 import { Report, type ReportLine, type ReportWords } from "./Report";
+import { useApi } from "../useApi";
 
 export interface PageWords {
   kind: string; kinds: Record<DocumentKind, string>; file: string; reading: string; time: string; raw: string; draft: string; nothing: string; late: string;
@@ -37,6 +37,7 @@ function count({ reply }: DocumentTest): string {
 }
 
 export function PageTest({ words }: { words: PageWords }) {
+  const api = useApi();
   const id = useId();
   const [kind, setKind] = useState<DocumentKind>("measurements");
   const [isReading, setReading] = useState(false);
@@ -46,7 +47,7 @@ export function PageTest({ words }: { words: PageWords }) {
   useEffect(() => () => sending.current?.abort(), []);
   const [isStopped, setStopped] = useState(false);
   // This test asks for no consent, but the switch on the same page stops it too.
-  useEffect(() => onPermission((granted) => {
+  useEffect(() => onPermission(api, (granted) => {
     const isStopping = !granted && sending.current !== null;
     setStopped(isStopping);
     if (!isStopping) return false;
@@ -54,15 +55,15 @@ export function PageTest({ words }: { words: PageWords }) {
     sending.current = null;
     setReading(false);
     return true;
-  }), []);
+  }), [api]);
 
   const read = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file || isReading) return;
     setProblem(null);
-    setStopped(isTakenBack());
-    if (isTakenBack()) {
+    setStopped(isTakenBack(api));
+    if (isTakenBack(api)) {
       input.value = "";
       return;
     }

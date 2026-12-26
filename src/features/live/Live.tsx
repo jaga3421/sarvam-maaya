@@ -9,7 +9,6 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import type { WorkoutCard, WorkoutView } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
 import { unlockSound } from "@/live/sound";
-import { api } from "../api";
 import { Log } from "../log/Log";
 import { Saved } from "../log/Saved";
 import { PainAdvice } from "../pain/PainAdvice";
@@ -18,6 +17,7 @@ import { URGENT } from "../pain/seen";
 import { sendPain } from "../pain/send";
 import { STILL_SAVING, STOPPED_TITLE, type Stopped, useStopped } from "../stopped";
 import { resumeUnsent } from "../unsent";
+import { useApi } from "../useApi";
 import { StartWorkout } from "../workout/StartWorkout";
 import { Workout } from "../workout/Workout";
 import { CallCoach, GoHome } from "./actions";
@@ -36,6 +36,7 @@ import { useLive } from "./useLive";
  * app may then ask for the microphone again. So nothing in here may use the router, a Link or the history.
  */
 export function Live({ owner, callId, wants }: { owner: string; callId: Id | null; wants: Wants }) {
+  const api = useApi();
   useEffect(() => resumeUnsent(owner), [owner]);
   const { state, dispatch, load, urgentCall, closeUrgent, isStopped } = useLive(callId, wants);
   const call = "call" in state ? state.call : state.view === "log" ? (state.after ?? null) : null;

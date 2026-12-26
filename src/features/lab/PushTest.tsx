@@ -7,14 +7,14 @@ import { ChipGroup } from "@/components/ui/ChipGroup";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Stepper, type StepperValue } from "@/components/ui/Stepper";
 import type { DeviceStates } from "@/contracts/devices";
-import { api } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { deviceKind, isInstalled } from "../push/browser";
 import { turnOn } from "../push/Notifications";
 import { permission } from "../push/subscription";
-import { request } from "../request";
+import { requestFor } from "../request";
 import { Report, type ReportLine, type ReportWords } from "./Report";
 import styles from "./lab.module.css";
+import { useApi } from "../useApi";
 
 export interface PushWords {
   subscribe: string; subscribing: string; subscribed: string; refused: string;
@@ -45,6 +45,7 @@ function readRounds(): Round[] {
 }
 
 export function PushTest({ words }: { words: PushWords }) {
+  const api = useApi();
   const [rounds, setRounds] = useState<Round[]>([]);
   const [allowed, setAllowed] = useState<string | null>(null);
   const [isOn, setIsOn] = useState(false);
@@ -69,7 +70,7 @@ export function PushTest({ words }: { words: PushWords }) {
     const last = known.at(-1);
     if (!last || last.statuses || Date.now() < last.ringsAt + ANSWERED_MS) return;
     try {
-      const { devices } = await request<DeviceStates>("GET", "/devices");
+      const { devices } = await requestFor(api.owner)<DeviceStates>("GET", "/devices");
       const statuses = devices.map(({ platform, lastStatus }) => `${platform} ${lastStatus ?? words.report.noStatus}`);
       keep([...known.slice(0, -1), { ...last, statuses }]);
     } catch (error) {
@@ -87,7 +88,7 @@ export function PushTest({ words }: { words: PushWords }) {
 
   const subscribe = async () => {
     setBusy("subscribe");
-    const works = await turnOn();
+    const works = await turnOn(api.owner);
     setIsOn(works);
     setAllowed(permission());
     setProblem(works ? null : { message: words.refused, retryable: false });

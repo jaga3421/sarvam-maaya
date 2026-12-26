@@ -7,12 +7,14 @@ import { TimeField } from "@/components/ui/Field";
 import { useKeepSheetOpen } from "@/components/ui/Sheet";
 import type { Decision } from "@/domain/schedule";
 import type { Id } from "@/domain/types";
-import { api, ApiError } from "../api";
+import { ApiError } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { readSuggestion } from "../home/words";
+import { useApi } from "../useApi";
 
 /** "Later today" in a call: a time, and another offer when that time has passed. */
 export function PickTime({ workoutId, onSaved }: { workoutId: Id; onSaved: (decision: Decision) => void }) {
+  const api = useApi();
   const [time, setTime] = useState("");
   const [isMissing, setMissing] = useState(false);
   const [saving, setSaving] = useState<"time" | "offer" | null>(null);

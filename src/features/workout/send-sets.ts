@@ -1,5 +1,5 @@
 import type { Id, SetResult } from "@/domain/types";
-import { api, ApiError } from "../api";
+import { type Api, ApiError } from "../api";
 import type { DoneSet, Progress } from "./progress";
 
 function resultOf(workoutId: Id, exerciseId: string, { key, at, variant, reps, holdSeconds, weightKg }: DoneSet & { key: Id; at: number }): SetResult {
@@ -13,14 +13,14 @@ function resultOf(workoutId: Id, exerciseId: string, { key, at, variant, reps, h
 
 type Step = { key: Id; run: () => Promise<unknown>; isRemoval: boolean };
 
-function nextStep(owner: string, workoutId: Id, { done, undone }: Progress, known: Set<Id>, refused: Set<Id>): Step | undefined {
+function nextStep(api: Api, workoutId: Id, { done, undone }: Progress, known: Set<Id>, refused: Set<Id>): Step | undefined {
   const back = undone.find((key) => known.has(key) && !refused.has(key));
-  if (back) return { key: back, run: () => api.removeSet(workoutId, back, owner), isRemoval: true };
+  if (back) return { key: back, run: () => api.removeSet(workoutId, back), isRemoval: true };
   for (const [exerciseId, sets] of Object.entries(done)) {
     for (const set of sets) {
       const { key, at } = set;
       if (!key || at === undefined || known.has(key) || refused.has(key)) continue;
-      return { key, run: () => api.sendSet(workoutId, resultOf(workoutId, exerciseId, { ...set, key, at }), owner), isRemoval: false };
+      return { key, run: () => api.sendSet(workoutId, resultOf(workoutId, exerciseId, { ...set, key, at })), isRemoval: false };
     }
   }
 }
@@ -30,9 +30,9 @@ function nextStep(owner: string, workoutId: Id, { done, undone }: Progress, know
  * kept up to date here. Stops without a connection: the next look at the server begins again. The same set twice counts
  * once there. Tells whether a set was removed.
  */
-export async function sendSets(owner: string, workoutId: Id, known: Set<Id>, refused: Set<Id>, progress: () => Progress): Promise<boolean> {
+export async function sendSets(api: Api, workoutId: Id, known: Set<Id>, refused: Set<Id>, progress: () => Progress): Promise<boolean> {
   let hasRemoved = false;
-  for (let step; (step = nextStep(owner, workoutId, progress(), known, refused)); ) {
+  for (let step; (step = nextStep(api, workoutId, progress(), known, refused)); ) {
     try {
       await step.run();
       if (step.isRemoval) {

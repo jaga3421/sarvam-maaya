@@ -7,11 +7,11 @@ import { ChipGroup } from "@/components/ui/ChipGroup";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import type { WorkoutView } from "@/contracts/calls";
 import type { DictateTest } from "@/contracts/logs";
-import { api } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { VoiceNote } from "../log/VoiceNote";
 import styles from "./lab.module.css";
 import { Report, type ReportLine, type ReportWords } from "./Report";
+import { useApi } from "../useApi";
 
 export interface NoteWords {
   loading: string; none: string; transcript: string; output: string; draft: string; nothing: string;
@@ -28,6 +28,7 @@ const count = ({ draft }: DictateTest): string => {
 };
 
 export function NoteTest({ words }: { words: NoteWords }) {
+  const api = useApi();
   const [workout, setWorkout] = useState<WorkoutView | null | undefined>(undefined);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [tried, setTried] = useState<Tried[]>([]);
@@ -36,7 +37,7 @@ export function NoteTest({ words }: { words: NoteWords }) {
     let isShown = true;
     api.getLive().then((live) => isShown && setWorkout(live.workout), (error) => isShown && setProblem(problemOf(error)));
     return () => void (isShown = false);
-  }, []);
+  }, [api]);
 
   const yesNo = [{ value: "yes" as const, label: words.yes }, { value: "no" as const, label: words.no }];
   const judge = (change: Partial<Tried>) => setTried((all) => all.map((one, i) => (i === all.length - 1 ? { ...one, ...change } : one)));

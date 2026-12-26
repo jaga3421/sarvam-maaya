@@ -9,13 +9,14 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import type { PlanDraft } from "@/contracts/documents";
 import type { ProfileSaved } from "@/contracts/profile";
 import { capitalise } from "@/domain/text";
-import { ApiError, api } from "../api";
+import { ApiError } from "../api";
 import { CallsConsent } from "../consent/CallsConsent";
 import { OwnPlan } from "../own-plan/OwnPlan";
 import { PlanReview } from "../own-plan/PlanReview";
 import { type Draft, firstWrong, type Problems, problemsOf, stepOf, toProfile, withSent } from "./draft";
 import { planDays, reasons } from "./week";
 import styles from "./onboarding.module.css";
+import { useApi } from "../useApi";
 
 interface Props {
   draft: Draft;
@@ -29,6 +30,7 @@ interface Props {
 
 /** Saves the answers and shows the plan made from them. Saving the same answers again changes nothing. */
 export function PlanView({ draft, onSend, onChange, onWrong, onDone }: Props) {
+  const api = useApi();
   const [saved, setSaved] = useState<ProfileSaved | null>(null);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
   const [asking, setAsking] = useState(false);

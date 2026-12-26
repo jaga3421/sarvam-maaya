@@ -5,9 +5,9 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import type { CreateCall } from "@/contracts/calls";
 import { unlockSound } from "@/live/sound";
-import { api } from "../api";
 import { problemOf, type Problem } from "../home/useHome";
 import styles from "./live.module.css";
+import { useApi } from "../useApi";
 
 /** A lost ring starts 15 seconds late. After this long there is none. */
 const GIVE_UP_MS = 25_000;
@@ -20,6 +20,7 @@ interface CallCoachProps {
 
 /** Asks for a call now. The page looks for the ring by itself. */
 export function CallCoach({ kind, children, isAsked = false }: CallCoachProps) {
+  const api = useApi();
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const call = async () => {
