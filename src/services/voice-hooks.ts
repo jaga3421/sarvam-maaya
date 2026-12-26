@@ -14,7 +14,7 @@ export type HookBody = Record<string, unknown>;
 const MAX_TOKEN = 100;
 
 /** Finds the person through the token alone, then runs the rule on that one call. Any of them can bring news of a pain. */
-async function onCall<T>(
+export async function onCall<T>(
   deps: Deps & VoiceDeps, body: HookBody, rule: (doc: UserDoc, ctx: Ctx, call: Call) => { doc: UserDoc; result: T }, orClosed = false,
 ): Promise<T> {
   const token = body.call_token;

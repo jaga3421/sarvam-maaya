@@ -46,7 +46,7 @@ export function NextWorkout({ home, onSaved, onStale }: Props) {
               </span>
             </h1>
             <p className={styles.kind}>
-              <b className={styles.type}>{next.type}</b>
+              <b className={styles.type}>{next.name ?? next.type}</b>
               {next.isOwn && <span>Your own plan</span>}
               {until && <span>{until}</span>}
             </p>

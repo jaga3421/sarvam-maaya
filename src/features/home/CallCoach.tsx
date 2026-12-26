@@ -1,11 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Sheet } from "@/components/ui/Sheet";
 import type { CreateCall, HomeView } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
+import { unlockSound } from "@/live/sound";
 import { api, ApiError } from "../api";
 import { CallsConsent } from "../consent/CallsConsent";
 import { Notifications } from "../push/Notifications";
@@ -25,6 +27,8 @@ const NOT_RINGING = "The coach is not ringing now. You can call again.";
 const CALLED_OFF = "Your plan changed, so the coach will not ring now.";
 
 export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => void }) {
+  // Then it is about the workout that is done, and there is time to put the phone down.
+  const isShort = home.shortCall !== undefined;
   const [asking, setAsking] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -32,6 +36,16 @@ export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => 
   const [coming, setComing] = useState<{ callId: Id; ringsAt: number } | null>(null);
   // Once it rings, the countdown has done its work, also when the page saw the ring first.
   if (coming && home.activeCall) setComing(null);
+
+  // The short call goes straight to the ringing screen, with its sound, whoever sees the ring first.
+  const router = useRouter();
+  const asked = useRef<Id | null>(null);
+  const { activeCall } = home;
+  useEffect(() => {
+    if (!isShort || activeCall?.state !== "ringing" || activeCall.id !== asked.current) return;
+    asked.current = null;
+    router.push(`/app/live?call=${activeCall.id}`);
+  }, [isShort, activeCall, router]);
 
   // The tapped button is often gone afterwards. Then the keyboard goes on in this section.
   const section = useRef<HTMLElement>(null);
@@ -41,12 +55,15 @@ export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => 
   }, [home.callsConsent, home.activeCall, coming, busy]);
 
   const call = async (delaySeconds: Delay) => {
+    // This tap also lets the ring make a sound.
+    unlockSound();
     wasUsed.current = true;
     setChoosing(false);
     setBusy(true);
     setProblem(null);
     try {
-      const { call: made } = await api.createCall({ kind: "pre_workout", delaySeconds });
+      const { call: made } = await api.createCall({ kind: isShort ? "post_workout" : "pre_workout", delaySeconds });
+      asked.current = made.id;
       setComing({ callId: made.id, ringsAt: Date.now() + delaySeconds * 1000 });
     } catch (error) {
       setProblem(problemOf(error));
@@ -56,7 +73,7 @@ export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => 
     setBusy(false);
   };
 
-  if (!home.next) return null;
+  if (!home.next && !isShort) return null;
   if (!home.callsConsent) {
     return (
       <section ref={section} tabIndex={-1} className={styles.coach}>
@@ -93,7 +110,7 @@ export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => 
         />
       ) : (
         <div className={styles.calls}>
-          <Button busy={busy} busyText="Calling…" disabled={home.activeCall !== null} onClick={() => void call(0)}>Call coach now</Button>
+          <Button busy={busy} busyText="Calling…" disabled={home.activeCall !== null} onClick={() => void call(isShort ? 5 : 0)}>{isShort ? "Ring me now" : "Call coach now"}</Button>
           <Button tone="plain" disabled={busy || home.activeCall !== null} onClick={() => setChoosing(true)}>Ring me later</Button>
         </div>
       )}

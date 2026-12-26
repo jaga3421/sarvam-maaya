@@ -13,7 +13,7 @@ const FIRST: FirstCallFacts = {
 const SECOND: SecondCallFacts = {
   user_name: 'Asha', local_now: 'x', language_style: 'x', workout_status: 'done', workout_summary: 'x', next_plan: 'x',
   next_start: 'tomorrow at 7:00 PM', form_point: FIRST.form_point, form_cue: FIRST.form_cue, form_trend: 'same',
-  meal_tip: 'Dal and rice.', recovery_tip: 'Sleep well.',
+  meal_tip: 'Dal and rice.', call_style: 'normal', day_name: 'none', short_answer: 'none', recovery_tip: 'Sleep well.',
 };
 const first = (changes: Partial<FirstCallFacts> = {}) => buildScript({ kind: 'pre_workout' }, { ...FIRST, ...changes }, 'push-up depth');
 const second = (changes: Partial<SecondCallFacts> = {}) => buildScript({ kind: 'post_workout' }, { ...SECOND, ...changes }, 'push-up depth');
