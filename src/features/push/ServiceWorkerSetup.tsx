@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { ApiError } from "../request";
+import { listenForInstall } from "./install";
 import { repair } from "./subscription";
 
 const AGAIN_MS = 10_000;
@@ -21,6 +22,8 @@ export function ServiceWorkerSetup() {
     // Without a worker the app still works, only without notifications.
     navigator.serviceWorker?.register("/sw.js").catch(() => {});
   }, []);
+
+  useEffect(() => listenForInstall(), []);
 
   // Only signed-in pages have somebody to save it for.
   useEffect(() => {

@@ -18,8 +18,8 @@ export const saveProfile = (deps: Deps, actor: Actor, input: ProfileInput): Prom
   });
 
 /**
- * Gives each injury its old ID back, or a new one. An open injury that was reported after setup stays even when
- * the request does not name it: a form opened before the report must not put painful moves back.
+ * Gives each injury its old ID back, or a new one. An open injury that the request does not name stays, wherever it was
+ * reported: a form opened before the report must not put painful moves back. Only `cleared: true` closes one.
  */
 function mergeInjuries(known: Injury[], sent: ProfileInput["injuries"], ctx: Ctx): Injury[] {
   const left = [...known];
@@ -29,7 +29,7 @@ function mergeInjuries(known: Injury[], sent: ProfileInput["injuries"], ctx: Ctx
     const [old] = index < 0 ? [] : left.splice(index, 1);
     return { ...injury, id: old?.id ?? ctx.newId() };
   });
-  return [...merged, ...left.filter((old) => !old.cleared && old.source !== "setup")];
+  return [...merged, ...left.filter((old) => !old.cleared)];
 }
 
 export const setConsent = (deps: Deps, actor: Actor, input: ConsentRequest): Promise<ConsentSaved> =>
