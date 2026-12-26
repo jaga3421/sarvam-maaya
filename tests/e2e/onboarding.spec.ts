@@ -205,6 +205,9 @@ test("every step fits, also at twice the text size, and targets are large", asyn
       await page.setViewportSize({ ...window, width });
       await page.evaluate((value) => document.documentElement.style.setProperty("font-size", value, "important"), size);
       await settled(page);
+      const wide = await page.evaluate(() => [...document.querySelectorAll("main *")].filter((element) => element.getBoundingClientRect().right > innerWidth + 0.5)
+        .map((element) => `${element.tagName} "${(element.textContent ?? "").slice(0, 30)}"`));
+      expect(wide, `over the edge, ${size} at ${width}`).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${size} at ${width}`).toBe(true);
     }
     await page.setViewportSize(window);

@@ -53,7 +53,9 @@ test("home leads to settings and back, and a stranger goes to the sign-in page",
   await expect(page.getByText("Powered by Sarvam AI.")).toBeVisible();
 });
 
-test("without dumbbells the next resistance day changes, and the page says why", async ({ page }) => {
+test("without dumbbells the next resistance day changes, and the page says why where the person looks", async ({ page }) => {
+  // On a small phone the message stands below the part that was changed, and was out of sight.
+  await page.setViewportSize({ width: 360, height: 740 });
   await open(page);
   expect(await typesOf(page)).toContain("resistance");
   await change(page, "What you have");
@@ -61,8 +63,11 @@ test("without dumbbells the next resistance day changes, and the page says why",
   await sheet(page).getByLabel("Dumbbells", { exact: true }).uncheck();
   await save(page);
   await expect(sheet(page)).toBeHidden();
-  await expect(page.getByText(/^Your plan is updated\. Next workout: calisthenics, /)).toBeVisible();
-  await expect(page.getByText(/Resistance needs dumbbells, a band or filled bottles/)).toBeVisible();
+  const news = page.getByRole("status").filter({ hasText: /^Your plan is updated\. Next workout: calisthenics, .* Resistance needs dumbbells, a band or filled bottles/ });
+  await expect(news).toBeInViewport({ ratio: 1 });
+  // It is still there after the browser has put the page back where it was before the sheet.
+  await page.waitForTimeout(600);
+  await expect(news).toBeInViewport({ ratio: 1 });
   await shot(page, "updated");
   expect(await typesOf(page)).not.toContain("resistance");
   const profile = await profileOf(page);

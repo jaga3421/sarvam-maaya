@@ -48,7 +48,7 @@
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .chip { position: relative; display: flex; }
 .chip input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.chip > span { display: flex; align-items: center; min-height: 3rem; min-width: 3rem; padding: 0.6rem 1.125rem; border-radius: 1.5rem; background: var(--card); box-shadow: inset 0 0 0 2px var(--line-strong); font-weight: 600; line-height: 1.25; transition: background-color 0.15s; }
+.chip > span { display: flex; align-items: center; min-height: 3rem; min-width: 3rem; padding: 0.6rem min(1.125rem, 5vw); border-radius: 1.5rem; background: var(--card); box-shadow: inset 0 0 0 2px var(--line-strong); font-weight: 600; line-height: 1.25; transition: background-color 0.15s; }
 .chip .icon { width: 0; margin-right: 0; opacity: 0; stroke-width: 3; transition: width 0.15s, margin 0.15s, opacity 0.15s; }
 .chip input:checked + span { background: var(--ink); box-shadow: none; color: #fff; }
 .chip input:checked + span .icon { width: 1.125rem; margin-right: 0.4rem; opacity: 1; }
