@@ -29,6 +29,7 @@ import { Notifications } from "../push/Notifications";
 import { permission } from "../push/subscription";
 import { resumeUnsent } from "../unsent";
 import { hasLostResistance, type Part, withCleared } from "./edit";
+import { DeleteEverything } from "./DeleteEverything";
 import { EditPart } from "./EditPart";
 import styles from "./settings.module.css";
 import { sayBodySaved, sayPart, TITLES } from "./words";
@@ -51,7 +52,7 @@ export function Settings({ owner }: { owner: string }) {
   const [trouble, setTrouble] = useState<{ place: Place; problem: Problem } | null>(null);
   const [part, setPart] = useState<Part | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [asking, setAsking] = useState<"pain" | "calls" | null>(null);
+  const [asking, setAsking] = useState<"pain" | "calls" | "delete" | null>(null);
   const [pain, setPain] = useState<Pain | null>(null);
   const [page, setPage] = useState<PlanDraft | null>(null);
   const [hasReviewed, setReviewed] = useState(false);
@@ -250,6 +251,11 @@ export function Settings({ owner }: { owner: string }) {
         <p>Exercise and food tips are general. They are not medical advice.</p>
       </Section>
 
+      <Section title="Delete my data">
+        <p>Remove everything Maaya holds about you.</p>
+        <Button tone="danger" disabled={busy !== null} onClick={() => setAsking("delete")}>Delete my data</Button>
+      </Section>
+
       <Sheet open={part !== null} title={part ? TITLES[part] : ""} onClose={() => setPart(null)}>
         {part && (
           <EditPart
@@ -268,6 +274,9 @@ export function Settings({ owner }: { owner: string }) {
       </Sheet>
       <Sheet open={asking === "pain"} title="What hurts?" onClose={() => setAsking(null)}>
         {asking === "pain" && <PainQuestions onReport={report} />}
+      </Sheet>
+      <Sheet open={asking === "delete"} title="Delete everything?" onClose={() => setAsking(null)}>
+        {asking === "delete" && <DeleteEverything owner={owner} onKeep={() => setAsking(null)} />}
       </Sheet>
       <CallsConsent
         open={asking === "calls"}

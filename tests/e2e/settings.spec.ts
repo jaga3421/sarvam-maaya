@@ -225,3 +225,81 @@ for (const size of [...WINDOWS, ...SMALL]) test(`settings can be read and reache
   else await expectColumn(page, "settings");
   await expectReachable(page, "settings");
 });
+
+test.describe("delete my data", () => {
+  const question = (page: Page) => page.getByRole("dialog", { name: "Delete everything?" });
+  const word = (page: Page) => question(page).getByLabel("Type DELETE to confirm");
+  const erase = (page: Page) => question(page).getByRole("button", { name: "Delete everything" }).click();
+  const isThere = async (page: Page) => (await page.context().request.get("/api/v1/profile")).status() === 200;
+  const mine = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("maaya.")));
+
+  test("asks for the word, then nothing is left on the server or the phone", async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => localStorage.setItem("maaya.workout.x", "{}"));
+    await button(page, "Delete my data").click();
+    await expect(question(page)).toContainText("It cannot be undone.");
+    await shot(page, "delete");
+    for (const text of ["", "delete"]) {
+      await word(page).fill(text);
+      await erase(page);
+      await expect(question(page).getByText("Type DELETE in capital letters.")).toBeVisible();
+      await expect(word(page)).toBeFocused();
+    }
+    await question(page).getByRole("button", { name: "Keep my data" }).click();
+    await expect(question(page)).toBeHidden();
+    expect(await isThere(page)).toBe(true);
+
+    await button(page, "Delete my data").click();
+    await word(page).fill("DELETE");
+    await erase(page);
+    await expect(page).toHaveURL(/\/login\?deleted/);
+    await expect(page.getByText("Your data is deleted.")).toBeVisible();
+    await shot(page, "deleted");
+    expect(await isThere(page)).toBe(false);
+    expect(await mine(page)).toEqual(["maaya.leftovers"]);
+    // The invite stays, so a new start is one tap away.
+    await expect(heading(page, "Who is training today?")).toBeVisible();
+  });
+
+  test("is refused during a call, and says so", async ({ page }) => {
+    await open(page, { calls: true });
+    await button(page, "Delete my data").click();
+    await word(page).fill("DELETE");
+    const post = (path: string, data: unknown) => page.context().request.post(`/api/v1${path}`, { data, headers: origin() });
+    const { call } = await (await post("/calls", { kind: "pre_workout", delaySeconds: 0 })).json();
+    expect((await post(`/calls/${call.id}/answer`, { mic: "denied" })).ok()).toBe(true);
+    await erase(page);
+    await expect(question(page).getByText("You are in a call. End it first.")).toBeVisible();
+    expect(await isThere(page)).toBe(true);
+  });
+
+  test("without a connection it says so, and a second try works also when the first one had done it", async ({ page }) => {
+    await open(page);
+    await button(page, "Delete my data").click();
+    await word(page).fill("DELETE");
+    await page.route("**/api/v1/me", (route) => route.abort());
+    await erase(page);
+    await expect(question(page).getByText("We could not connect. Check your internet and try again.")).toBeVisible();
+    expect(await isThere(page)).toBe(true);
+    // The request arrives, and only its answer gets lost.
+    await page.unroute("**/api/v1/me");
+    await page.route("**/api/v1/me", async (route) => {
+      await route.fetch();
+      await route.abort();
+    }, { times: 1 });
+    await erase(page);
+    await expect(question(page).getByText("We could not connect.")).toBeVisible();
+    await erase(page);
+    await expect(page.getByText("Your data is deleted.")).toBeVisible();
+  });
+
+  test("does not delete somebody who signed in meanwhile in another tab", async ({ page }) => {
+    await open(page);
+    await button(page, "Delete my data").click();
+    await word(page).fill("DELETE");
+    await send(page, "/session", { persona: "sample_beginner" });
+    await erase(page);
+    await expect(question(page).getByText("Somebody else is signed in on this device now. Nothing was deleted.")).toBeVisible();
+    expect(await isThere(page)).toBe(true);
+  });
+});

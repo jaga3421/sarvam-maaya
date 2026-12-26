@@ -95,6 +95,19 @@ export async function repair(): Promise<void> {
   if (await (await registration()).pushManager.getSubscription()) await subscribe();
 }
 
+/**
+ * After the data of this person is gone. The server has no address of theirs any more, so only this browser has to let
+ * go of it. An address that somebody else has got meanwhile stays.
+ */
+export const forgetAddress = (owner: string): Promise<void> => alone(async () => {
+  const whose = readOwner();
+  if (whose !== null && whose !== owner) return;
+  const worker = await navigator.serviceWorker?.getRegistration();
+  const subscription = await worker?.pushManager?.getSubscription();
+  if (worker && subscription) await giveUp(worker, subscription);
+  localStorage.removeItem(OWNER);
+});
+
 const LEAVE_MS = 3_000;
 
 /**

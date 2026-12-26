@@ -188,7 +188,24 @@ describe('a choice of the person', () => {
   });
 });
 
+describe('another main goal', () => {
+  it('leaves the turn and the moves of the own plan', () => {
+    const doc = own();
+    expect(allIds(withProfile(doc, { goals: ['mobility'] }))).toEqual(allIds(doc));
+    expect(turns(withProfile(doc, { goals: ['mobility'] }))).toEqual(turns(doc));
+  });
+});
+
 describe('going back', () => {
+  it('puts no strength day of Maaya’s beside one that was agreed', () => {
+    const doc = inState(own(maayas, [DAYS[0]!]), 1, 'confirmed');
+    const agreed = doc.workouts[1]!;
+    const back = setOwnPlan(doc, ctxAt(), null);
+    const beside = back.workouts.filter(({ date }) => Math.abs(Date.parse(date) - Date.parse(agreed.date)) === 86_400_000);
+    expect(agreed.type).toBe('calisthenics');
+    expect(beside.length).toBeGreaterThan(0);
+    expect(beside.map(({ type }) => type)).toEqual(beside.map(() => 'yoga'));
+  });
   it('gives every planned workout Maaya’s moves again', () => {
     const doc = setOwnPlan(own(), ctxAt(), null);
     expect(doc).toEqual(maayas);

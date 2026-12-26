@@ -7,6 +7,7 @@ import type { DictateTest, LogDraft } from "@/contracts/logs";
 import type { PainNoteReply } from "@/contracts/notes";
 import type { ReadingRequest, SecondReading } from "@/contracts/reading";
 import type { PlanRequest, PlanSaved } from "@/contracts/plan";
+import { DELETE_WORD } from "@/contracts/me";
 import type { ConsentRequest, ConsentSaved, ProfileInput, ProfileSaved, ProfileView } from "@/contracts/profile";
 import type {
   DecisionSaved, LogRequest, LogSaved, PainRequest, PainSaved, SetSaved, StartRequest, TypeRequest,
@@ -35,6 +36,8 @@ const workout = (id: Id, part = "") => `/workouts/${encodeURIComponent(id)}${par
 
 export const api = {
   endSession: () => request<void>("DELETE", "/session"),
+  /** For good. The server refuses it when somebody else has signed in meanwhile, in another tab. */
+  deleteMe: (owner: string) => request<void>("DELETE", "/me", { confirm: DELETE_WORD }, { staysHere: true, owner }),
   getHome: () => request<HomeView>("GET", "/home"),
   getLive: (callId?: Id) => request<LiveView>("GET", callId ? `/live?call=${encodeURIComponent(callId)}` : "/live"),
   getProfile: () => request<ProfileView>("GET", "/profile"),
