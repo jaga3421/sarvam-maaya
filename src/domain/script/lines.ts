@@ -28,7 +28,8 @@ export const LINES = {
   // Said to someone who may feel guilty already, so it lets them off before it asks.
   notLogged: (name: string) => `Hi ${name}. There is no workout saved for today, and that is okay. What happened?`,
   skipped: (name: string) => `Hi ${name}. No workout today, and that is okay. What happened?`,
-  stopped: (name: string) => `Hi ${name}. You stopped early, and that was the right thing to do. Take it easy.`,
+  stopped: (name: string) => `Hi ${name}. You stopped early, and that was the right thing to do. How do you feel now?`,
+  takeItEasy: 'Take it easy today.',
   offer: 'No problem. Shall we do it tomorrow?',
   bye: 'Okay. Talk to you soon!',
 } as const;

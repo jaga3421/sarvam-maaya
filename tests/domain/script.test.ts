@@ -75,8 +75,9 @@ describe('second call', () => {
   });
   it('neither praises nor asks why after a workout that pain ended', () => {
     const script = second({ workout_status: 'stopped early' });
-    expect(labels(script, 'hello')).toEqual(['Okay', 'Something hurts']);
-    expect(play(script, 'Okay')).toEqual(['Hi Asha. You stopped early, and that was the right thing to do. Take it easy.', 'Okay. Talk to you soon!']);
+    expect(labels(script, 'hello')).toEqual(['I feel okay', 'Something hurts']);
+    expect(play(script, 'I feel okay')).toEqual([
+      'Hi Asha. You stopped early, and that was the right thing to do. How do you feel now?', 'Take it easy today.', 'Okay. Talk to you soon!']);
     expect(play(first({ last_status: 'stopped early' }), 'Tomorrow')[1]).toBe('Last time you stopped early, and that was the right thing to do.');
   });
   it('offers nothing that a skipped workout can no longer do', () => {

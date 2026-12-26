@@ -43,6 +43,14 @@ it.each<[object, object]>([
   [{ area: "toe" }, { area: "other", urgent: false }],
   [{ area: "chest", urgent: "no" }, { area: "other", urgent: true }],
   [{}, { area: "other", urgent: false }],
+  [{ area: "breath", urgent: "no" }, { area: "other", urgent: true }],
+  [{ area: "Breathing", urgent: "no" }, { area: "other", urgent: true }],
+  [{ area: "cannot breathe" }, { area: "other", urgent: true }],
+  ...Object.entries({
+    back: ["lower back", "Lower-back", "lower_back", "lowerback", "upper back", "low back", "backs", "spine"], shoulder: ["shoulders", "left shoulder", "sholder", "shouder"],
+    knee: ["knees", "back of the knee", "nee"], ankle: ["ankles", "ankel"], wrist: ["wrists"], elbow: ["elbows"], hip: ["hips"], neck: ["my neck"],
+    other: ["back of my leg", "toe", "no knee pain", "nothing", "other"],
+  }).flatMap(([area, places]) => places.map((place): [object, object] => [{ area: place, urgent: "no" }, { area, urgent: false }])),
 ])("reads the pain in %j", (input, expected) => {
   expect(readPain(input)).toEqual(expected);
 });

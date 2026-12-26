@@ -21,16 +21,17 @@ async function load(settings: Record<string, string> = {}) {
   for (const [name, value] of Object.entries({ ...VOICE, ...settings })) vi.stubEnv(name, value);
   vi.resetModules();
   delete (globalThis as { maayaStores?: unknown }).maayaStores;
-  const [enter, consents, live, log, answer, connected, finish, status, update, pain, ended, home, container, cookies, session, ring, invite, link] = await Promise.all([
+  const [enter, consents, live, log, answer, connected, finish, status, update, pain, ended, home, container, cookies, session, ring, invite, link, sets, report] = await Promise.all([
     import("@/app/api/v1/session/route"), import("@/app/api/v1/consents/route"), import("@/app/api/v1/live/route"), import("@/app/api/v1/workouts/[id]/log/route"),
     import("@/app/api/v1/calls/[id]/answer/route"), import("@/app/api/v1/calls/[id]/connected/route"), import("@/app/api/v1/calls/[id]/finish/route"),
     import("@/app/api/v1/calls/[id]/route"), import("@/app/api/hooks/voice/update-workout/route"), import("@/app/api/hooks/voice/report-pain/route"),
     import("@/app/api/hooks/voice/call-ended/route"), import("@/app/api/v1/home/route"), import("@/server/container"), import("@/server/cookies"),
     import("@/server/session"), import("@/services/ring"), import("@/server/invite"), import("@/services/voice-link"),
+    import("@/app/api/v1/workouts/[id]/sets/route"), import("@/app/api/v1/pain/route"),
   ]);
   return {
     enter: enter.POST, consents: consents.POST, live: live.GET, log: log.POST, answer: answer.POST, connected: connected.POST, finish: finish.POST, status: status.GET,
-    update: update.POST, pain: pain.POST, ended: ended.POST, home: home.GET, ...container, ...cookies, ...session, ...ring, ...invite, ...link,
+    update: update.POST, pain: pain.POST, ended: ended.POST, home: home.GET, sets: sets.POST, report: report.POST, ...container, ...cookies, ...session, ...ring, ...invite, ...link,
   };
 }
 beforeEach(async () => {
@@ -44,8 +45,10 @@ afterEach(() => {
 });
 
 const LOG = { entries: [{ exerciseId: "push_up", variant: "knee", sets: [{ reps: 10 }, { reps: 10 }] }], source: "typed" };
-/** A person whose second call rings. Without `log` nothing is saved for today. */
-async function ringing({ isLogged = true } = {}) {
+type Send = (handler: Handler, id?: string, body?: unknown) => Promise<any>;
+interface Options { isLogged?: boolean; before?: (call: Send, today: string) => Promise<void> }
+/** A person whose second call rings. Without a log nothing is saved for today. After `before` they ask for the call themselves. */
+async function ringing({ isLogged = true, before }: Options = {}) {
   const entered = await app.enter(post("/api/v1/session", { persona: "sample_beginner" }, { cookie: `maaya_invite=${app.seal({ inv: app.inviteMark() })}` }), { params: Promise.resolve({}) });
   const cookie = entered.headers.get("set-cookie")!.split(";")[0]!;
   const actor = await app.getActor(new Request(ORIGIN, { headers: { cookie } }));
@@ -60,7 +63,10 @@ async function ringing({ isLogged = true } = {}) {
   const today = (await call(app.home)).next.id as string;
   const read = async (): Promise<UserDoc> => (await app.getStores().store.read(actor))!;
   let id: string;
-  if (isLogged) id = (await call(app.log, today, LOG)).postCallId;
+  if (before) {
+    await before(call, today);
+    id = (await app.createCall(app.getDeps(), actor, { kind: "post_workout", delaySeconds: 0 })).call.id;
+  } else if (isLogged) id = (await call(app.log, today, LOG)).postCallId;
   else {
     // The planned call, two hours after a workout of which nothing was saved.
     const { calls } = await read();
@@ -78,7 +84,7 @@ async function hook(handler: Handler, body: object) {
   const text = await response.text();
   return { status: response.status, body: text ? JSON.parse(text) : null };
 }
-async function talking(options?: { isLogged?: boolean }) {
+async function talking(options?: Options) {
   const person = await ringing(options);
   const ticket = await person.answer();
   if (ticket.engine !== "voice_agent") throw new Error("not live");
@@ -149,6 +155,35 @@ it("pain told in the call takes the moves out", async () => {
   const doc = await person.read();
   expect(doc.profile!.injuries).toEqual([expect.objectContaining({ area: "knee", source: "call" })]);
   expect(doc).not.toHaveProperty("restUntil");
+});
+
+const PUSH_UPS = {
+  id: "6f9619ff-8b86-4d01-b42d-00cf4fc964ff", exerciseId: "push_up", variant: "knee", source: "simulated", reps: 5,
+  startedAt: "2026-12-26T03:20:00.000Z", endedAt: "2026-12-26T03:21:00.000Z", faultyReps: {}, perRep: Array.from({ length: 5 }, (_, index) => ({ index, angles: {}, faults: [] })),
+};
+it.each([["after some sets", false], ["also when it is logged afterwards", true]])("a call that is asked for after pain ended the workout never praises or asks why, %s", async (_, isLogged) => {
+  const person = await ringing({ before: async (call, today) => {
+    await call(app.sets, today, { ...PUSH_UPS, workoutId: today });
+    await call(app.report, "", { area: "knee", urgent: true, source: "set" });
+    if (isLogged) await call(app.log, today, LOG);
+  } });
+  const live = await person.answer();
+  if (live.engine !== "voice_agent") throw new Error("not live");
+  expect(live.agent.variables).toMatchObject({ workout_status: "stopped early", workout_summary: "none" });
+  expect(live.agent.greeting).not.toContain("முடிஞ்சு");   // "finished"
+  expect(JSON.stringify(live.agent)).not.toMatch(/knee|injur|pain/i);
+  const script = await person.answer({ mic: "granted", fallbackFrom: "voice_agent" });
+  if (script.engine !== "scripted") throw new Error("not the script");
+  expect(script.script.steps[0]!.say[0]!.display).toBe("Hi Asha. You stopped early, and that was the right thing to do. How do you feel now?");
+});
+
+it("the end of a call understands \"lower back\", and breathing is urgent", async () => {
+  const person = await talking();
+  await hook(app.ended, { call_token: person.token, pain_area: "Lower back" });
+  expect((await person.read()).profile!.injuries).toEqual([expect.objectContaining({ area: "back", source: "call" })]);
+  const other = await talking();
+  await hook(app.ended, { call_token: other.token, pain_area: "breathing" });
+  expect(await other.read()).toHaveProperty("restUntil");
 });
 
 it("the words of a call are nowhere: not saved, not logged and not in a reply", async () => {

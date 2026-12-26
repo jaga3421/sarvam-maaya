@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { buildFacts } from "@/domain/facts";
+import { buildFacts, STOPPED } from "@/domain/facts";
+import { LINES } from "@/domain/script/lines";
 import { readPain, readUpdate } from "@/domain/voice-tools";
 import type { Call } from "@/domain/types";
 import { buildPersona } from "@/dummy/personas";
@@ -30,6 +31,16 @@ it("the rules on pain and the limits are the same as in the first call, word for
   const rules = (text: string) => text.slice(text.indexOf("# Pain"));
   expect(rules(instructions)).toBe(rules(file("pre", "instructions.md")));
   expect(rules(instructions)).toContain("Never name a condition");
+});
+
+it("after a workout that pain ended, the coach says what the script says, and asks only how they feel", () => {
+  const part = instructions.split(`# The call, if the status is "${STOPPED}"\n`)[1]?.split("\n# ")[0];
+  const [, sentence] = LINES.stopped("Asha").split(/(?<=[.?]) /);
+  expect(part).toContain(`Say "${sentence}"`);
+  expect(part).toContain("Ask how they feel now.");
+  expect(part).toContain("Do not say well done");
+  expect(part).toContain("do not ask why they stopped or what got in the way");
+  expect(part).not.toMatch(/\{\{/);
 });
 
 it("every tool that is named exists, at the address and with the secret of the first agent", () => {
