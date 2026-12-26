@@ -37,6 +37,8 @@ interface Options<Body, Signed extends boolean> {
   signedIn: Signed;
   /** The schema of the JSON body. Without one, the body is left unread for the handler. */
   body?: z.ZodType<Body>;
+  /** What a refusal means here, where the usual message would mislead. */
+  messages?: Partial<Record<ErrorCode, string>>;
 }
 
 interface Input<Body, Signed extends boolean> {
@@ -80,7 +82,7 @@ export function route<Body = undefined, Signed extends boolean = boolean>(
       });
     } catch (error) {
       problem = describe(error);
-      response = errorResponse(problem.code, error instanceof DomainError ? error.details : undefined);
+      response = errorResponse(problem.code, error instanceof DomainError ? error.details : undefined, options.messages);
     }
     if (!response.headers.has("Cache-Control")) response.headers.set("Cache-Control", "no-store");
 
@@ -98,9 +100,9 @@ export function route<Body = undefined, Signed extends boolean = boolean>(
   };
 }
 
-function errorResponse(code: ErrorCode, details?: Record<string, unknown>): Response {
+function errorResponse(code: ErrorCode, details?: Record<string, unknown>, messages: Partial<Record<ErrorCode, string>> = {}): Response {
   const [status, message, retryable = false] = ERRORS[code];
-  return json({ error: { code, message, retryable, details } } satisfies ErrorBody, status);
+  return json({ error: { code, message: messages[code] ?? message, retryable, details } } satisfies ErrorBody, status);
 }
 
 interface Problem {

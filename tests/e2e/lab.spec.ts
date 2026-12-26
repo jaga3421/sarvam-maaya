@@ -255,3 +255,20 @@ test("no script holds the name of a secret or the text of the test pages", () =>
     expect(text.match(/Live call|Hi Asha|Ask for the microphone/)?.[0], path).toBeUndefined();
   }
 });
+
+test("the page test shows what was copied beside the draft, and its result has only counts", async ({ page, context, baseURL }) => {
+  await context.request.post("/api/v1/session", { data: { persona: "sample_beginner" }, headers: { origin: baseURL! } });
+  await page.goto("/app/lab/document");
+  const file = { name: "Asha private.png", mimeType: "image/png", buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) };
+  await page.getByLabel(/A made-up page/).setInputFiles(file);
+  await expect(result(page).first()).toContainText('"height": "168 cm"');
+  await expect(result(page).nth(1)).toContainText('"heightCm"');
+  await page.getByRole("group", { name: "Is the draft useful?" }).getByRole("radio", { name: "Yes" }).check();
+  await page.getByRole("radio", { name: "A workout plan" }).check();
+  await page.getByLabel(/A made-up page/).setInputFiles(file);
+  await expect(result(page).last()).toContainText("Useful: 1 / 2");
+  await expect(result(page).last()).toContainText(/Page 2: A workout plan, \d+\.\d s, 1 days, 3 moves, 1 unknown, 1 to check/);
+  expect(await result(page).last().innerText()).not.toMatch(/168|64\.5|Pushups|Asha/);
+  await page.getByLabel(/A made-up page/).setInputFiles({ ...file, buffer: Buffer.from("<svg>") });
+  await expect(page.getByRole("alert").filter({ hasText: "We cannot open this file." })).toBeVisible();
+});

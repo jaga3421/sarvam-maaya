@@ -1,5 +1,6 @@
 import { DomainError } from "@/domain/errors";
 import type { Dictate } from "@/ports/dictate";
+import type { DocumentReader } from "@/ports/documents";
 import type { PainSense } from "@/ports/pain-sense";
 import type { Speech } from "@/ports/speech";
 import type { VoiceLinks } from "@/ports/voice";
@@ -28,6 +29,24 @@ export const fakeDictate: Dictate = {
 
 /** Notices nothing, so the word list decides alone. */
 export const fakePainSense: PainSense = { likely: async () => 0 };
+
+const found = { confidence: 1, sources: [{ page_num: 1 }] };
+const PAGES = {
+  measurements: {
+    result: { date: null, height: "168 cm", weight: "64.5 kg", waist: "82 cm" },
+    annotations: { date: { confidence: 0, sources: [] }, height: found, weight: { ...found, confidence: 0.6 }, waist: found },
+  },
+  plan: {
+    result: { days: [{ label: "Day 1", moves: [{ name: "Pushups", sets: 3, reps: 8 }, { name: "Plank", sets: 2, seconds: 30 }, { name: "Skipping", reps: 50 }] }] },
+    annotations: { days: [{ label: found, moves: [{ name: found, sets: found, reps: found }, { name: found, sets: found, seconds: found }, { name: found, reps: found }] }] },
+  },
+};
+
+/** Always finds the same page. */
+export const fakeDocuments: DocumentReader = {
+  start: async (_, kind) => ({ jobId: `fake-${kind}` }),
+  read: async (jobId) => ({ state: "done", ...PAGES[jobId === "fake-plan" ? "plan" : "measurements"] }),
+};
 
 const RATE = 8_000;
 

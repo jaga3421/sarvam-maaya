@@ -1,0 +1,260 @@
+import { EXERCISES } from './library/exercises';
+import type { LanguageCode, LocalDate, Measurement } from './types';
+import { matchMove } from './voice-note';
+
+// Turns what the document service copied from a page into a draft of a form. Everything on the page is only data: it can
+// fill boxes that a person then checks, and nothing else.
+
+export const DOCUMENT_TYPES = ['image/jpeg', 'image/png', 'application/pdf'] as const;
+export type DocumentType = (typeof DOCUMENT_TYPES)[number];
+export const DOCUMENT_KINDS = ['measurements', 'plan'] as const;
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
+export const DOCUMENT_PAGES = 3;
+
+export interface Read<T> { value: T; check: boolean }
+export interface MeasurementsDraft {
+  kind: 'measurements';
+  /** Null when there is none that can be used. Then it is today. */
+  date: Read<LocalDate> | null;
+  heightCm: Read<number> | null; weightKg: Read<number> | null; waistCm: Read<number> | null;
+}
+export interface PlanMove {
+  /** Null when we do not know the move. */
+  exerciseId: string | null; said: string; check: boolean;
+  sets: number | null; reps: number | null; holdSeconds: number | null; weightKg: number | null;
+}
+export interface PlanDraft { kind: 'plan'; days: { label: string; moves: PlanMove[] }[] }
+export type DocumentDraft = MeasurementsDraft | PlanDraft;
+
+/** What the service copied, and how sure it is of each value. Nothing about their shape is certain. */
+export interface CopiedPage { result: unknown; annotations: unknown }
+
+const SURE = 0.8;
+const MOST = { days: 7, moves: 8, words: 40, value: 60 };
+const BODY = { height: [120, 230], weight: [30, 250], waist: [40, 200] } as const;
+const PLAN = { sets: [1, 5], reps: [1, 50], seconds: [5, 180], weightKg: [0.5, 200] } as const;
+
+const isIn = (value: number, [least, most]: readonly [number, number]): boolean => value >= least && value <= most;
+const oneDecimal = (value: number): number => Math.round(value * 10) / 10;
+
+type Loose = Record<string, unknown>;
+const record = (value: unknown): Loose => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Loose) : {});
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+/** The service was sure, and could point at the place on the page. */
+function isSure(note: unknown): boolean {
+  const { confidence, sources } = record(note);
+  return typeof confidence === 'number' && confidence >= SURE && list(sources).length > 0;
+}
+
+/** One line of plain text, or nothing. */
+const words = (value: unknown, most: number): string =>
+  typeof value === 'string' ? [...value.normalize('NFC').replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()].slice(0, most).join('').trim() : '';
+
+/** Where the ten digits start in each script. */
+const ZEROS = [0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66];
+const westernDigits = (text: string): string =>
+  text.replace(/\p{Nd}/gu, (digit) => {
+    const code = digit.codePointAt(0)!;
+    const zero = ZEROS.find((start) => code >= start && code < start + 10);
+    return zero === undefined ? digit : String(code - zero);
+  });
+
+type Quantity = 'length' | 'weight';
+const UNITS: { quantity: Quantity | null; name: string; size: number; words: string[] }[] = [
+  { quantity: 'length', name: 'cm', size: 1, words: [
+    'cm', 'cms', 'centimeter', 'centimeters', 'centimetre', 'centimetres',
+    'सेमी', 'सेंमी', 'सेमि', 'सेंटीमीटर', 'सेंटिमीटर', 'सेन्टीमीटर', 'செமீ', 'செமி', 'சென்டிமீட்டர்', 'சென்டிமீட்டர்கள்', 'సెంమీ', 'సెమీ', 'సెంటీమీటర్లు', 'సెంటీమీటర్',
+    'সেমি', 'সেমিঃ', 'সেন্টিমিটার', 'সেণ্টিমিটাৰ', 'চেমি', 'ছেমি', 'চেণ্টিমিটাৰ', 'સેમી', 'સેમિ', 'સેન્ટીમીટર', 'સેન્ટિમીટર', 'ಸೆಂಮೀ', 'ಸೆಮೀ', 'ಸೆಂಟಿಮೀಟರ್',
+    'സെമീ', 'സെമി', 'സെന്റിമീറ്റർ', 'ਸੈਮੀ', 'ਸੈਂਮੀ', 'ਸੈਂਟੀਮੀਟਰ', 'ସେମି', 'ସେମୀ', 'ସେଣ୍ଟିମିଟର',
+  ] },
+  { quantity: 'length', name: 'm', size: 100, words: ['m', 'mtr', 'mtrs', 'meter', 'meters', 'metre', 'metres'] },
+  { quantity: 'length', name: 'ft', size: 30.48, words: ['ft', 'feet', 'foot', "'"] },
+  { quantity: 'length', name: 'in', size: 2.54, words: ['in', 'ins', 'inch', 'inches', '"', "''"] },
+  { quantity: 'weight', name: 'kg', size: 1, words: [
+    'kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'kilograms',
+    'किलो', 'किग्रा', 'केजी', 'किलोग्राम', 'किलोग्रॅम', 'கிலோ', 'கிகி', 'கேஜி', 'கிலோகிராம்', 'కిలో', 'కిలోలు', 'కిగ్రా', 'కేజీ', 'కేజీలు', 'కిలోగ్రాములు',
+    'কেজি', 'কিলো', 'কিগ্রা', 'কিলোগ্রাম', 'কিলোগ্ৰাম', 'કિલો', 'કિગ્રા', 'કેજી', 'કિલોગ્રામ', 'ಕೆಜಿ', 'ಕಿಲೋ', 'ಕಿಗ್ರಾಂ', 'ಕಿಲೋಗ್ರಾಂ',
+    'കിലോ', 'കിഗ്രാം', 'കെജി', 'കിലോഗ്രാം', 'ਕਿਲੋ', 'ਕਿਗ੍ਰਾ', 'ਕਿਲੋਗ੍ਰਾਮ', 'କିଲୋ', 'କେଜି', 'କିଗ୍ରା', 'କିଲୋଗ୍ରାମ',
+  ] },
+  { quantity: 'weight', name: 'lb', size: 0.45359237, words: ['lb', 'lbs', 'pound', 'pounds'] },
+  // A blood value or a share of the body is never a height or a weight.
+  { quantity: null, name: 'other', size: 0, words: ['%', 'mg', 'g', 'mcg', 'ng', 'ml', 'dl', 'iu', 'mmol', 'mmhg', 'bpm', 'kcal'] },
+];
+const unitKey = (word: string): string => word.normalize('NFC').replace(/[.\u200c\u200d]/g, '');
+const UNIT_OF = new Map(UNITS.flatMap((unit) => unit.words.map((word) => [unitKey(word), unit] as const)));
+
+/**
+ * The amount in cm or kg. It is doubtful when it has no unit that we know, or when the text has another number beside it.
+ * Null when there is no number, or when its unit measures something else.
+ */
+function readAmount(text: string, quantity: Quantity): (Read<number> & { hasUnit: boolean }) | null {
+  const clean = westernDigits(text).toLowerCase().replace(/[\u2018\u2019\u2032\u00b4`]/g, "'").replace(/[\u201c\u201d\u2033]/g, '"')
+    .replace(/(\d),(\d{1,2})(?!\d)/g, '$1.$2').replace(/([\p{L}\p{M}])\.\s?(?=\p{L})/gu, '$1');
+  const parts = [...clean.matchAll(/(\d+(?:\.\d+)?)\s*([\p{L}\p{M}][\p{L}\p{M}.\u200c\u200d]*|'{1,2}|"|%)?/gu)].map(([, number, word]) => ({
+    number: Number(number), unit: word ? UNIT_OF.get(unitKey(word)) : undefined,
+  }));
+  if (parts.some(({ unit }) => unit && unit.quantity !== quantity)) return null;
+
+  const amounts: number[] = [];
+  let [check, bare] = [false, 0];
+  for (let i = 0; i < parts.length; i++) {
+    const { number, unit } = parts[i]!;
+    if (!unit) {
+      bare++;
+      continue;
+    }
+    const next = parts[i + 1];
+    const small = unit.name === 'ft' ? { name: 'in', size: 2.54, most: 12 } : unit.name === 'm' ? { name: 'cm', size: 1, most: 100 } : null;
+    // "5 ft 6" is 5 feet and 6 inches.
+    if (small && next && (next.unit ? next.unit.name === small.name : true) && Number.isInteger(number) && next.number < small.most) {
+      amounts.push(number * unit.size + next.number * small.size);
+      i++;
+    } else {
+      // Many people write 5.6 ft for 5 feet and 6 inches.
+      if (unit.name === 'ft' && !Number.isInteger(number)) check = true;
+      amounts.push(number * unit.size);
+    }
+  }
+  const [first] = amounts;
+  if (first === undefined) return parts.length === 1 ? { value: parts[0]!.number, check: true, hasUnit: false } : null;
+  // The same amount in a second unit is fine.
+  return { value: first, check: check || bare > 0 || amounts.some((one) => Math.abs(one - first) > first * 0.02), hasUnit: true };
+}
+
+function readBody(page: CopiedPage, field: keyof typeof BODY, isFar: (value: number) => boolean = () => false): Read<number> | null {
+  const amount = readAmount(words(record(page.result)[field], MOST.value), field === 'weight' ? 'weight' : 'length');
+  // Inches and cm of a waist are both likely without a unit, so there it is left out.
+  if (!amount || (!amount.hasUnit && field === 'waist')) return null;
+  const value = oneDecimal(amount.value);
+  if (!isIn(value, BODY[field])) return null;
+  return { value, check: amount.check || !isSure(record(page.annotations)[field]) || isFar(value) };
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const two = (value: number): string => String(value).padStart(2, '0');
+
+function toDate(year: number, month: number, day: number): LocalDate | null {
+  const full = year < 100 ? 2000 + year : year;
+  const isReal = month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(full, month, 0)).getUTCDate();
+  return isReal ? `${full}-${two(month)}-${two(day)}` : null;
+}
+
+/** The day first, as in India. A date that could also have the month first is doubtful. */
+function parseDate(text: string): Read<LocalDate> | null {
+  const clean = westernDigits(text).toLowerCase();
+  const sure = (value: LocalDate | null) => (value ? { value, check: false } : null);
+  const iso = /(?<!\d)(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/.exec(clean);
+  if (iso) return sure(toDate(Number(iso[1]), Number(iso[2]), Number(iso[3])));
+  const named = /(?<!\d)(\d{1,2})(?:st|nd|rd|th)?[\s,.\-/]*([a-z]{3,9})[\s,.'\-/]*(\d{4}|\d{2})(?!\d)/.exec(clean);
+  if (named) return sure(toDate(Number(named[3]), MONTHS.indexOf(named[2]!.slice(0, 3)) + 1, Number(named[1])));
+  const american = /([a-z]{3,9})[\s,.]*(\d{1,2})(?:st|nd|rd|th)?[\s,.]+(\d{4})(?!\d)/.exec(clean);
+  if (american) return sure(toDate(Number(american[3]), MONTHS.indexOf(american[1]!.slice(0, 3)) + 1, Number(american[2])));
+  const numbers = /(?<!\d)(\d{1,2})\s?[-/.]\s?(\d{1,2})\s?[-/.]\s?(\d{4}|\d{2})(?!\d)/.exec(clean);
+  if (!numbers) return null;
+  const [first, second, year] = numbers.slice(1).map(Number) as [number, number, number];
+  if (second > 12) return sure(toDate(year, first, second));
+  const value = toDate(year, second, first);
+  return value ? { value, check: first <= 12 && first !== second } : null;
+}
+
+function readDate(page: CopiedPage, today: LocalDate): Read<LocalDate> | null {
+  const date = parseDate(words(record(page.result).date, MOST.value));
+  const oldest = `${Number(today.slice(0, 4)) - 2}${today.slice(4)}`;
+  if (!date || date.value > today || date.value < oldest) return null;
+  return { value: date.value, check: date.check || !isSure(record(page.annotations).date) };
+}
+
+export interface Known { today: LocalDate; last: Measurement | null }
+
+function readMeasurements(page: CopiedPage, { today, last }: Known): MeasurementsDraft {
+  return {
+    kind: 'measurements',
+    date: readDate(page, today),
+    heightCm: readBody(page, 'height', (value) => last !== null && Math.abs(value - last.heightCm) > 2),
+    weightKg: readBody(page, 'weight', (value) => last !== null && Math.abs(value - last.weightKg) > last.weightKg * 0.1),
+    waistCm: readBody(page, 'waist'),
+  };
+}
+
+function readMove(raw: Loose, notes: Loose): PlanMove | null {
+  const said = words(raw.name, MOST.words);
+  if (!said) return null;
+  const { exerciseId, check: isNameUnsure } = matchMove(said, []);
+  let check = isNameUnsure || !isSure(notes.name);
+  const number = (field: 'sets' | 'reps' | 'seconds'): number | null => {
+    const value = raw[field];
+    if (value === null || value === undefined) return null;
+    const isFine = typeof value === 'number' && Number.isInteger(value) && isIn(value, PLAN[field]);
+    if (!isFine || !isSure(notes[field])) check = true;
+    return isFine ? value : null;
+  };
+  const sets = number('sets');
+  let [reps, holdSeconds] = [number('reps'), number('seconds')];
+  // A move is counted or held. "Plank 3 x 30" could be either, so the person is asked.
+  const measure = EXERCISES.find(({ id }) => id === exerciseId)?.measure;
+  if (measure === 'hold' && reps !== null) [reps, check] = [null, true];
+  if (measure === 'reps' && holdSeconds !== null) [holdSeconds, check] = [null, true];
+
+  const load = words(raw.weight, MOST.value);
+  const amount = readAmount(load, 'weight');
+  const weightKg = amount && isIn(oneDecimal(amount.value), PLAN.weightKg) ? oneDecimal(amount.value) : null;
+  if (load && (weightKg === null || amount?.check || !isSure(notes.weight))) check = true;
+  return { exerciseId, said, check, sets, reps, holdSeconds, weightKg };
+}
+
+function readPlan(page: CopiedPage): PlanDraft {
+  const notedDays = list(record(page.annotations).days);
+  const days = list(record(page.result).days).map((rawDay, i) => {
+    const [day, notes] = [record(rawDay), record(notedDays[i])];
+    const notedMoves = list(notes.moves);
+    const moves = list(day.moves).flatMap((move, j) => readMove(record(move), record(notedMoves[j])) ?? []);
+    return { label: words(day.label, MOST.words), moves: moves.slice(0, MOST.moves) };
+  });
+  return { kind: 'plan', days: days.filter(({ moves }) => moves.length > 0).slice(0, MOST.days) };
+}
+
+/** The draft for one page, or null when nothing on it can be used. It never throws. */
+export function readPage(kind: DocumentKind, page: CopiedPage, known: Known): DocumentDraft | null {
+  if (kind === 'plan') {
+    const plan = readPlan(page);
+    return plan.days.length > 0 ? plan : null;
+  }
+  const draft = readMeasurements(page, known);
+  return draft.heightCm || draft.weightKg || draft.waistCm ? draft : null;
+}
+
+/** By the first bytes, because the name and the header of a file can say anything. */
+export function documentType(bytes: Uint8Array): DocumentType | null {
+  const starts = (...first: number[]) => first.every((byte, i) => bytes[i] === byte);
+  if (starts(0xff, 0xd8, 0xff)) return 'image/jpeg';
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
+  return starts(0x25, 0x50, 0x44, 0x46, 0x2d) ? 'application/pdf' : null;
+}
+
+/** The language that the person chose. The page may still have others. */
+export const documentLanguage = (code: LanguageCode | undefined): string => `${code ?? 'en'}-IN`;
+
+const text = (what: string) => ({
+  type: 'string', description: `${what} Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert.`,
+});
+const count = (what: string) => ({ type: 'number', description: `${what} Copy the number as written. Leave it out if it is not there. Do not calculate.` });
+
+/** The only fields that are ever asked for. Names, findings, medicines and blood values are not among them. */
+export const DOCUMENT_SCHEMAS: Record<DocumentKind, object> = {
+  measurements: { type: 'object', properties: {
+    date: text('The date on which the body was measured.'), height: text('Body height.'), weight: text('Body weight.'), waist: text('Waist size.'),
+  } },
+  plan: { type: 'object', properties: { days: {
+    type: 'array', description: 'One item for each training day, in the order of the page. A page without days is one item.', items: { type: 'object', properties: {
+      label: text('The heading of the day, such as Monday or Day 1.'),
+      moves: { type: 'array', description: 'One item for each exercise of the day, in the order of the page.', items: { type: 'object', properties: {
+        name: text('Only the name of the exercise, without its numbers.'),
+        sets: count('How many sets. In "3 x 8" it is 3.'),
+        reps: count('How many repetitions in one set. In "3 x 8" it is 8.'),
+        seconds: count('How many seconds to hold in one set. In "30 sec x 2" it is 30, and the sets are 2.'),
+        weight: text('The weight to lift.'),
+      } } },
+    } },
+  } } },
+};
