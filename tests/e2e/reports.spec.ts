@@ -198,6 +198,38 @@ test("knee pain told offline, and the session ends: the words stay, then the sig
   expect(await injuries(page)).toEqual([]);
 });
 
+test("a log with pain in its note and an ended session: the advice comes before the sign-in page", async ({ page }) => {
+  await today(page);
+  const fill = async (note: string) => {
+    await page.goto("/app/live?log=1");
+    await page.getByRole("textbox", { name: "Squat, set 1, reps" }).fill("8");
+    await page.getByRole("textbox", { name: "Note (optional)" }).fill(note);
+  };
+  await fill("my knee hurt");
+  await signOut(page);
+  await button(page, "Confirm and save").click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("radio", { name: "Knee" }).check();
+  await sheet.getByRole("radio", { name: "No", exact: true }).check();
+  const refused = page.waitForResponse((response) => response.url().endsWith("/log") && response.status() === 401);
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await refused;
+  await expect(heading(page, "Take care of it")).toBeVisible();
+  await expect(page.getByText(SIGNED_OUT)).toBeVisible();
+  await page.waitForTimeout(3_000);
+  await expect(heading(page, "Take care of it")).toBeVisible();
+  await button(page, "Okay").click();
+  await expect(people(page)).toBeVisible();
+  await expect(page.getByText(OUTSIDE)).toBeVisible();
+
+  // Without pain nothing holds the page.
+  await today(page);
+  await fill("");
+  await signOut(page);
+  await button(page, "Confirm and save").click();
+  await expect(people(page)).toBeVisible();
+});
+
 test("a session that ended before an urgent report never takes the advice away, and the same person's rest still starts", async ({ page, context }) => {
   const id = await today(page);
   await train(page);
