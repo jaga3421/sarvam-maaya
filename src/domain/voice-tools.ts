@@ -51,7 +51,7 @@ export function readUpdate(input: UpdateInput): { decision: Decision } | { ask: 
 
 const dayIn = (when: string): string => when.split(' at ')[0]!;
 
-function sayDecided(action: Decision['action'], { when, shifted, dropped }: DecisionResult): ToolReply {
+export function sayDecided(action: Decision['action'], { when, shifted, dropped }: DecisionResult): ToolReply {
   if (action === 'skip') return { ok: true, say: `Saved. No workout ${dayIn(when)}.`, start: '' };
   if (action === 'confirm') return { ok: true, say: `Saved. The workout stays ${when}.`, start: when };
   const other = shifted ? ` The one planned for ${dayIn(when)} moves to ${dayIn(shifted.when)}.`

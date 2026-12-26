@@ -6,6 +6,7 @@ Most steps are the same as in [`agents/pre-workout/settings.md`](../pre-workout/
 
 - `instructions.md`: the text for the Instructions box.
 - `tools.json`: the four tools, with cURL commands to paste.
+- `dashboard.json`: which version is live, as for the first agent.
 
 ## 1. Before the first call
 
