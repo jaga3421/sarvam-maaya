@@ -20,15 +20,16 @@ async function signIn(context: BrowserContext, persona: string, { calls = false 
 
 /** Lets the page answer the question about notifications, and hand out a made-up subscription. */
 async function fakePush(context: BrowserContext, answer: NotificationPermission, now: NotificationPermission = "default") {
-  await context.addInitScript(({ answer, now }) => {
+  await context.addInitScript(({ answer, now, test }) => {
     let state = sessionStorage.getItem("test.permission") ?? now;
     Object.defineProperty(Notification, "permission", { get: () => state });
     Notification.requestPermission = async () => {
       sessionStorage.setItem("test.permission", answer);
       return (state = answer) as NotificationPermission;
     };
-    // Every new subscription gets another address, like a real one. Tabs share it.
-    const address = () => `https://fcm.googleapis.com/fcm/send/test-${localStorage.getItem("test.count")}`;
+    // Every new subscription gets another address, like a real one. Tabs share it. No other test has it: with Supabase two
+    // of them run on one database at the same time, and an address belongs to one person.
+    const address = () => `https://fcm.googleapis.com/fcm/send/test-${test}-${localStorage.getItem("test.count")}`;
     const make = (options: PushSubscriptionOptionsInit) => {
       const endpoint = address();
       return {
@@ -49,7 +50,7 @@ async function fakePush(context: BrowserContext, answer: NotificationPermission,
       const key = localStorage.getItem("test.key");
       return key ? (make({ applicationServerKey: new Uint8Array(JSON.parse(key)).buffer }) as unknown as PushSubscription) : null;
     };
-  }, { answer, now });
+  }, { answer, now, test: randomUUID() });
 }
 
 /** The requests to our own API that change something, in order. */
