@@ -120,6 +120,9 @@ test("the consent is asked once, and the switch takes it back", async ({ page })
   await expect.poll(async () => ((await (await page.request.get("/api/v1/profile")).json()) as ProfileView).consents.documents?.granted).toBe(false);
   await button(page, "Fill in from a photo").click();
   await expect(page.getByRole("dialog", { name: "Read it from a photo?" })).toBeVisible();
+  // Agreeing there turns the switch on again.
+  await button(page, "Choose a photo").click();
+  await expect(toggle).toBeChecked();
 });
 
 /** How many pages have left the phone. */

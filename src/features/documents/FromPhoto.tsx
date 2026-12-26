@@ -9,7 +9,7 @@ import { ApiError, api } from "../api";
 import { problemOf } from "../home/useHome";
 import styles from "./documents.module.css";
 import { PhotoConsent } from "./PhotoConsent";
-import { isPermitted, savePermission } from "./permission";
+import { isPermitted, onPermission, savePermission } from "./permission";
 import { prepare } from "./prepare";
 import { type Outcome, readPage } from "./read";
 
@@ -72,6 +72,8 @@ export function FromPhoto({ kind, onDraft }: Props) {
       work.current?.abort();
     };
   }, []);
+  // The switch can be on the same page.
+  useEffect(() => onPermission(setAllowed), []);
   useEffect(() => () => {
     if (chosen?.address) URL.revokeObjectURL(chosen.address);
   }, [chosen]);
