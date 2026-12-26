@@ -5,12 +5,12 @@ import { json, route } from "@/server/http";
 import { countForAddress } from "@/server/limits";
 import { canOpenLab, getActor } from "@/server/session";
 import { openVoiceLink } from "@/server/voice";
+import { countToday } from "@/services/daily";
 import { claimVoiceLink, unclaimVoiceLink } from "@/services/voice-link";
 
 // The voice SDK builds this address itself. Only the slot is read from it: our own settings name the agent.
 
 const LAB_LINKS = 10;
-const DAY_SECONDS = 24 * 60 * 60;
 
 export const GET = route(
   { name: "/api/voice-link/orgs/{o}/workspaces/{w}/apps/{a}/url", signedIn: false },
@@ -40,7 +40,7 @@ export const GET = route(
 
     getVoiceConfig(slot);
     const { rate } = getStores();
-    if ((await rate.hit("lab-voice", "app", DAY_SECONDS)) > LAB_LINKS) throw new DomainError("RATE_LIMITED");
+    await countToday(rate, "lab-voice", "app", LAB_LINKS);
     try {
       return json(await openVoiceLink(slot));
     } catch (error) {

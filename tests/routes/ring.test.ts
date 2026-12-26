@@ -8,7 +8,9 @@ import { GET as home } from "@/app/api/v1/home/route";
 import { DELETE as end, POST as enter } from "@/app/api/v1/session/route";
 import { POST as log } from "@/app/api/v1/workouts/[id]/log/route";
 import { seal } from "@/server/cookies";
+import { getStores } from "@/server/container";
 import { inviteMark } from "@/server/invite";
+import { getActor } from "@/server/session";
 import { lines, ORIGIN, post, setUpServer } from "./setup";
 
 const later: (() => Promise<void>)[] = [];
@@ -62,6 +64,26 @@ it("replies at once and rings after the delay", async () => {
   expect(lines()).toContainEqual({ after: "ring", ms: expect.any(Number), rang: true, pushed: 1 });
   expect(JSON.stringify(lines())).not.toContain(phone.endpoint);
   expect(JSON.stringify(lines())).not.toContain(reply.body.call.id);
+});
+
+it("lets a person ask for 40 calls a day, counts no refusal, and still rings the planned one", async () => {
+  const cookie = await signIn();
+  const { userId } = await getActor(new Request(ORIGIN, { headers: { cookie } }));
+  const { rate } = getStores();
+  for (let i = 0; i < 39; i++) await rate.hit("ring", userId, 86_400);
+  // There is nothing to talk about yet, so this one is refused and does not count.
+  expect((await call(ask, cookie, { kind: "post_workout", delaySeconds: 0 })).body.error.code).toBe("NOT_FOUND");
+  expect((await call(ask, cookie, { kind: "pre_workout", delaySeconds: 120 })).status).toBe(202);
+  const refused = await call(ask, cookie, { kind: "pre_workout", delaySeconds: 0 });
+  expect([refused.status, refused.body.error.message]).toEqual([429, "Too many tries. Try again tomorrow."]);
+  expect(later).toHaveLength(1);
+
+  const { id } = (await call(home, cookie)).body.next;
+  const { postCallId } = (await call(log, cookie, { entries: [{ exerciseId: "push_up", variant: "knee", sets: [{ reps: 10 }] }], source: "typed" }, { id })).body;
+  const work = later[1]!();
+  await vi.advanceTimersByTimeAsync(10_000);
+  await work;
+  expect((await call(active, cookie)).body.call).toMatchObject({ id: postCallId, state: "ringing" });
 });
 
 it("rings ten seconds after a confirmed log, once, also when it is sent twice", async () => {

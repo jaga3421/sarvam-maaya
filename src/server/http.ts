@@ -26,6 +26,9 @@ const ERRORS: Record<ErrorCode, [status: number, message: string, retryable?: tr
   INTERNAL: [500, "Something went wrong on our side.", true],
 };
 
+/** For a limit of a day. Trying again soon would not help, so no page offers it. */
+const TOMORROW = "Too many tries. Try again tomorrow.";
+
 const JSON_BYTES = 100_000;
 
 type Params = Record<string, string | string[] | undefined>;
@@ -102,7 +105,9 @@ export function route<Body = undefined, Signed extends boolean = boolean>(
 
 function errorResponse(code: ErrorCode, details?: Record<string, unknown>, messages: Partial<Record<ErrorCode, string>> = {}): Response {
   const [status, message, retryable = false] = ERRORS[code];
-  return json({ error: { code, message: messages[code] ?? message, retryable, details } } satisfies ErrorBody, status);
+  const isForToday = code === "RATE_LIMITED" && details?.window === "day";
+  const text = messages[code] ?? (isForToday ? TOMORROW : message);
+  return json({ error: { code, message: text, retryable: retryable && !isForToday, details } } satisfies ErrorBody, status);
 }
 
 interface Problem {

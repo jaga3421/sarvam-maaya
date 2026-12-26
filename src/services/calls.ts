@@ -17,6 +17,7 @@ import type { RateStore } from "@/ports/rate";
 import type { Speech } from "@/ports/speech";
 import type { Actor } from "@/ports/store";
 import { change, type Deps } from "./deps";
+import { countToday } from "./daily";
 import { chooseEngine, type VoiceDeps } from "./voice";
 import { callCard, homeView, needProfile, workoutView } from "./views";
 
@@ -27,9 +28,8 @@ export interface LineSigner {
 
 const MAX_SPEECH = 20;
 const SPEECH_WINDOW_SECONDS = 600;
-/** For the whole app. A call has about 6 lines. Over it, calls go on with the words alone. [TUNE] */
-const MAX_SPEECH_A_DAY = 6_000;
-const DAY_SECONDS = 86_400;
+/** A call has about 6 lines. Over these, calls go on with the words alone. An address has a limit too. [TUNE] */
+const SPEECH_A_DAY = { person: 100, app: 6_000 };
 
 function cardOf(doc: UserDoc, call: Call, now: Instant): CallCard {
   const card = callCard(doc, call, now);
@@ -134,7 +134,7 @@ export async function finish(
 
 /** Speaks one line of a running call. Only lines that our server wrote, or this would be free speech for anyone. */
 export async function speech(
-  deps: Deps & { lines: LineSigner; speech: Speech; rate: RateStore }, actor: Actor, { callId, ...line }: { callId: Id } & SpeechRequest,
+  deps: Deps & { lines: LineSigner; speech: Speech; rate: RateStore; countForAddress: () => Promise<unknown> }, actor: Actor, { callId, ...line }: { callId: Id } & SpeechRequest,
 ): Promise<Uint8Array<ArrayBuffer>> {
   await change(deps, actor, (doc) => {
     const call = doc.calls.find((item) => item.id === callId);
@@ -144,6 +144,9 @@ export async function speech(
   });
   if (!deps.lines.isOurs(line)) throw new DomainError("FORBIDDEN");
   if ((await deps.rate.hit("speech", callId, SPEECH_WINDOW_SECONDS)) > MAX_SPEECH) throw new DomainError("RATE_LIMITED");
-  if ((await deps.rate.hit("speeches", "app", DAY_SECONDS)) > MAX_SPEECH_A_DAY) throw new DomainError("RATE_LIMITED");
+  // One after the other, so that a person who is over the limit does not use up the lines of everybody.
+  await countToday(deps.rate, "speech-person", actor.userId, SPEECH_A_DAY.person);
+  await deps.countForAddress();
+  await countToday(deps.rate, "speeches", "app", SPEECH_A_DAY.app);
   return deps.speech.speak({ text: line.speech, lang: line.lang });
 }

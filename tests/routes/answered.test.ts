@@ -10,6 +10,7 @@ import { GET as home } from "@/app/api/v1/home/route";
 import { POST as enter } from "@/app/api/v1/session/route";
 import { POST as decision } from "@/app/api/v1/workouts/[id]/decision/route";
 import type { CallTicket, Line } from "@/contracts/calls";
+import { addressMark } from "@/server/address";
 import { seal } from "@/server/cookies";
 import { inviteMark } from "@/server/invite";
 import { getDeps, getStores } from "@/server/container";
@@ -152,6 +153,36 @@ describe("speech", () => {
     for (let i = 0; i < 6_000; i++) await rate.undo("speeches", "app");
     expect((await send(speech, cookie, id, line)).status).toBe(200);
   });
+  it("speaks 100 lines a day for a person, also over many calls, and the call goes on without sound", async () => {
+    const { cookie, id, said } = await talking();
+    const { userId } = await getActor(new Request(ORIGIN, { headers: { cookie } }));
+    const { rate } = getStores();
+    for (let i = 0; i < 99; i++) await rate.hit("speech-person", userId, 86_400);
+    const line = asked(said[0]!);
+    expect((await send(speech, cookie, id, line)).status).toBe(200);
+    const before = await rate.count("speeches", "app");
+    const refused = await call(speech, cookie, id, line);
+    expect(outcome(refused)).toEqual([429, "RATE_LIMITED"]);
+    expect(refused.body.error).toMatchObject({ message: "Too many tries. Try again tomorrow.", retryable: false });
+    // What is refused here does not count for everybody.
+    expect(await rate.count("speeches", "app")).toBe(before);
+    expect((await call(finish, cookie, id, { by: "coach", seconds: 9 })).status).toBe(200);
+
+    const other = await talking();
+    expect((await send(speech, other.cookie, other.id, asked(other.said[0]!))).status).toBe(200);
+  });
+  it("speaks 1,500 lines a day for an address, however many people are there", async () => {
+    const from = (address: string, { cookie, id, said }: Awaited<ReturnType<typeof talking>>) =>
+      speech(post("/api/v1/x", asked(said[0]!), { cookie, "x-real-ip": address }), { params: Promise.resolve({ id }) });
+    const [one, two] = [await talking(), await talking()];
+    const address = "203.0.113.70";
+    const { rate } = getStores();
+    const mark = addressMark(new Request(ORIGIN, { headers: { "x-real-ip": address } }));
+    for (let i = 0; i < 1_499; i++) await rate.hit("address-speeches", mark, 86_400);
+    expect((await from(address, one)).status).toBe(200);
+    expect((await from(address, two)).status).toBe(429);
+    expect((await from("203.0.113.71", two)).status).toBe(200);
+  });
   it("speaks the lines of the ticket", async () => {
     const { cookie, id, said } = await talking();
     const response = await send(speech, cookie, id, asked(said[0]!));
@@ -171,7 +202,9 @@ describe("speech", () => {
     const line = asked(said[0]!);
     expect(outcome(await call(speech, await signIn(), id, line))).toEqual([404, "NOT_FOUND"]);
     for (let i = 0; i < 20; i++) expect((await send(speech, cookie, id, line)).status).toBe(200);
-    expect(outcome(await call(speech, cookie, id, line))).toEqual([429, "RATE_LIMITED"]);
+    const refused = await call(speech, cookie, id, line);
+    expect(outcome(refused)).toEqual([429, "RATE_LIMITED"]);
+    expect(refused.body.error.message).toBe("Too many tries. Try again in a few minutes.");
     await call(finish, cookie, id, { by: "user", seconds: 1 });
     expect(outcome(await call(speech, cookie, id, line))).toEqual([409, "CALL_CLOSED"]);
   });

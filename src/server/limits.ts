@@ -1,16 +1,22 @@
-import { DomainError } from "@/domain/errors";
+import { countToday } from "@/services/daily";
 import { addressMark } from "./address";
 import { getStores } from "./container";
 
-const DAY_SECONDS = 24 * 60 * 60;
-
 /** A day for one address. Many people can share one, such as everybody at an event, so these are generous. [TUNE] */
-const A_DAY = { sessions: 200, voiceLinks: 40, voiceNotes: 150, notes: 300 };
+const A_DAY = { sessions: 200, voiceLinks: 40, voiceNotes: 150, notes: 300, speeches: 1_500 };
+/** Calls that one person may ask for in a day. Planned calls are not counted. [TUNE] */
+const RINGS_A_DAY = 40;
 
-/** Counts one use for the address of this request. Throws RATE_LIMITED over the limit. Call `undo` if nothing was used. */
-export async function countForAddress(request: Request, what: keyof typeof A_DAY): Promise<{ undo: () => Promise<void> }> {
+interface Counted { /** Takes it back, if nothing was used. */ undo: () => Promise<void> }
+
+async function count(name: string, who: string, most: number): Promise<Counted> {
   const { rate } = getStores();
-  const [name, who] = [`address-${what}`, addressMark(request)];
-  if ((await rate.hit(name, who, DAY_SECONDS)) > A_DAY[what]) throw new DomainError("RATE_LIMITED");
+  await countToday(rate, name, who, most);
   return { undo: () => rate.undo(name, who) };
 }
+
+/** Counts one use for the address of this request. Throws RATE_LIMITED over the limit. */
+export const countForAddress = (request: Request, what: keyof typeof A_DAY): Promise<Counted> =>
+  count(`address-${what}`, addressMark(request), A_DAY[what]);
+
+export const countRing = (userId: string): Promise<Counted> => count("ring", userId, RINGS_A_DAY);
