@@ -85,7 +85,9 @@ export default async function VoiceLabPage() {
   if (!(await canOpenLab())) notFound();
   const missing = voiceProblems("pre");
   const unset = liveCallProblems("pre");
-  const unsetAfter = [...new Set([...voiceProblems("post"), ...liveCallProblems("post")])];
+  // What the second call shares with the first is named above already, and once is enough.
+  const allAfter = [...new Set([...voiceProblems("post"), ...liveCallProblems("post")])];
+  const unsetAfter = allAfter.filter((problem) => !missing.includes(problem) && !unset.includes(problem));
   const isSignedIn = (await placeOfVisitor()) === "/app/home";
   return (
     <main className={styles.page}>
@@ -142,6 +144,11 @@ export default async function VoiceLabPage() {
       <MoveTest words={MOVE_WORDS} isReady={isSignedIn && unset.length === 0} />
 
       <h2>T3. The call after a workout</h2>
+      {allAfter.length > unsetAfter.length && (
+        <Banner tone="warn">
+          <p>The second call also needs settings that are named above. Until then it is the short version.</p>
+        </Banner>
+      )}
       {unsetAfter.length > 0 && (
         <Banner tone="warn">
           <p>Until these are set, the second call is the short version:</p>
