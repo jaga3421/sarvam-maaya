@@ -18,7 +18,7 @@ const good = (address: string) =>
     : address.endsWith("/job/extract") ? Response.json({ job_id: "secret-job" }, { status: 201 })
     : address.endsWith("/status") ? Response.json({ status: "completed", usage: { pages_total: 1 } })
     : address.endsWith("/results") ? Response.json({ result: { height: "168 cm" }, annotations: {}, documents: [{ source_file: { url: "https://files.test/secret" } }] })
-    : address.includes("chat/completions") ? Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ line: "Yesterday was a secret rest." }) } }] })
+    : address.includes("chat/completions") ? Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ line: "Yesterday was a secret miss." }) } }] })
     : address.includes("systemone") ? Response.json({ answers: { pain: { type: "noul", noul: 0.93 } } })
       : Response.json({ url: "wss://voice.sarvam.ai/secret-link", reference_id: "secret-reference" });
 

@@ -24,7 +24,7 @@
     { "language": "ta_mix", "text": "Warrior pose irubadhu second each side, tree pose padhinanju second", "want": { "warrior_2": "20", "tree_pose": "15" } }
   ],
   "lines": [
-    { "status": "done", "day": "Yesterday", "moves": [["push_up", "knee push-ups"], ["squat", "squats"]], "amounts": "sets of 10, 8 and 6", "felt": "hard" },
+    { "status": "done", "day": "Yesterday", "moves": [["push_up", "knee push-ups"], ["squat", "squats"]], "amounts": "3 sets: 10, 8 and 6 reps", "felt": "hard" },
     { "status": "done", "day": "Thursday", "moves": [["goblet_squat", "goblet squats"], ["bent_over_row", "bent-over rows"], ["curl", "curls"]], "amounts": "3 sets of 12", "felt": "easy" },
     { "status": "done", "day": "Last time", "moves": [["plank", "plank"]], "amounts": "2 holds of 30 seconds", "felt": "right" },
     { "status": "done", "day": "Monday", "moves": [["warrior_2", "Warrior II"], ["cat_cow", "cat-cow"], ["tree_pose", "tree pose"]], "amounts": "1 hold of 20 seconds each side" },

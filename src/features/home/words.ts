@@ -46,6 +46,7 @@ export function aboutToday({ next, week, serverNow, timeZone, restUntil }: HomeV
   if (!next || next.date === today) return null;
   const mark = week.days.find((day) => day.date === today)?.mark;
   if (mark === "done") return "Today’s workout is done. Nice work.";
+  if (mark === "stopped") return "You stopped early today, and that was the right thing to do.";
   if (mark === "skipped") return "No workout today. Here is your next one.";
   return mark === "rest" ? "Today is a rest day." : null;
 }
@@ -55,7 +56,7 @@ export const aboutNothing = ({ restUntil, hasInjury }: HomeView): string =>
   restUntil ? `You are resting until ${restUntil}.` : hasInjury ? "Rest until your injury is cleared." : "Nothing planned for the next days.";
 
 export const MARK_NAMES: Record<DayMark, string> = {
-  done: "done", skipped: "skipped", planned: "planned", rest: "rest day", none: "nothing planned",
+  done: "done", stopped: "stopped early", skipped: "skipped", planned: "planned", rest: "rest day", none: "nothing planned",
 };
 
 /** The answer to a changed time, with the workout that had to make room. */

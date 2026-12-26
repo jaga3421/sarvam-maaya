@@ -105,6 +105,12 @@ describe('shorten', () => {
     expect(facts).toEqual(buildFacts(before, ctxAt(NOW), call));
     expect(facts).toMatchObject({ last_status: 'done', last_summary: expect.stringContaining('plank') });
   });
+  it('still knows that pain ended the last one', () => {
+    const call: Call = { id: 'call', workoutId: 'now', kind: 'pre_workout', dueAt: NOW, state: 'scheduled', attempt: 1, origin: 'plan', events: [] };
+    const past = withPast([done('a', '2027-01-01'), workoutOn('b', '2027-01-02', { state: 'skipped', reason: 'pain' }), workoutOn('now', '2027-03-01')], { calls: [call] });
+    const before = { ...past, profile: { ...past.profile!, injuries: [{ id: 'i', area: 'knee' as const, since: '2027-01-02', cleared: true, source: 'log' as const }] } };
+    expect(buildFacts(shorten(before, NOW), ctxAt(NOW), call)).toMatchObject({ last_status: 'stopped early' });
+  });
   it('still has a target after a pain report takes back the only recent log', () => {
     const past = [done('a', '2027-01-01'), done('b', '2027-02-28')];
     const painful = (doc: UserDoc) => doc.workouts.map((workout) => (workout.id === 'b' ? { ...workout, reason: 'pain' as const } : workout));

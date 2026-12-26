@@ -217,8 +217,8 @@ function Closed({ workout, isLater, isResting, isStopped }: { workout: WorkoutVi
   const [title, text] = isLater ? ["Not yet", `This workout is ${workout.when}. You can start it on that day.`]
     : isResting ? ["Rest now", "You are resting, so this workout cannot start yet."]
     : isStopped ? ["Stopped for today", "Nothing was logged. Take care of yourself."]
-      : workout.state === "done" ? ["Workout done", "This workout is already logged."]
-        : workout.reason === "pain" ? ["Workout stopped", "You told us that something hurts, so rest today."]
+      : workout.reason === "pain" ? ["Workout stopped", "You told us that something hurts, so rest today."]
+        : workout.state === "done" ? ["Workout done", "This workout is already logged."]
           : ["Workout closed", "This workout was closed on another page."];
   return (
     <main className={styles.view}>
