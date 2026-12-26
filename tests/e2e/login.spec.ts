@@ -100,6 +100,29 @@ test("fits the screen at twice the text size", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Continue" })).toBeInViewport({ ratio: 1 });
 });
 
+for (const isLoaded of [true, false]) test(`the sets of the person before are gone${isLoaded ? "" : ", also when the script for that does not load"}`, async ({ page, context, baseURL }) => {
+  await context.request.post("/api/v1/invite", { data: { code: "test-invite" }, headers: { origin: baseURL! } });
+  await page.goto("/login");
+  await page.waitForLoadState("networkidle");
+  const left = () => page.evaluate(() => Object.keys(localStorage).filter((key) => /workout|leftovers/.test(key)));
+  await page.evaluate(() => localStorage.setItem("maaya.workout.old", JSON.stringify({ done: { squat: [{ reps: 8 }] }, skipped: [], savedAt: Date.now() })));
+  // From here on only the pages of the person who signs in are loaded.
+  if (!isLoaded) await page.route("**/_next/static/**", (route) => route.abort());
+  const signedIn = page.waitForResponse("**/api/v1/session");
+  await page.getByRole("listitem").getByRole("button").first().click();
+  await signedIn;
+  if (isLoaded) await expect.poll(left).toEqual([]);
+  else {
+    await page.waitForTimeout(1_000);
+    expect(await left()).toContain("maaya.leftovers");
+    await page.unroute("**/_next/static/**");
+  }
+  await page.goto("/app/live?start=1");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect.poll(left).not.toContain("maaya.workout.old");
+  expect(await left()).not.toContain("maaya.leftovers");
+});
+
 test("choosing a person starts a session, and a visitor with one is sent on", async ({ page, context, baseURL }) => {
   const headers = { origin: baseURL! };
   await context.request.post("/api/v1/invite", { data: { code: "test-invite" }, headers });

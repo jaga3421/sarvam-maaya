@@ -1,3 +1,4 @@
+import { isRest, numberIn, weekdayIn } from './day-headings';
 import { EXERCISES } from './library/exercises';
 import type { LanguageCode, LocalDate, Measurement } from './types';
 import { matchMove } from './voice-note';
@@ -17,20 +18,30 @@ export interface MeasurementsDraft {
   /** Null when there is none that can be used. Then it is today. */
   date: Read<LocalDate> | null;
   heightCm: Read<number> | null; weightKg: Read<number> | null; waistCm: Read<number> | null;
+  /** What the page has and we could not use. */
+  unused: ('date' | keyof typeof BODY)[];
 }
 export interface PlanMove {
   /** Null when we do not know the move. */
   exerciseId: string | null; said: string; check: boolean;
   sets: number | null; reps: number | null; holdSeconds: number | null; weightKg: number | null;
 }
-export interface PlanDraft { kind: 'plan'; days: { label: string; moves: PlanMove[] }[] }
+export interface PlanDraft {
+  kind: 'plan'; days: { label: string; moves: PlanMove[] }[];
+  /** Days on the page without any exercise here, such as "Wednesday". An empty name is a day whose heading we do not know. */
+  emptyDays: string[];
+  /** The page has more lines with an exercise than there are here. */
+  hasMore: boolean;
+  /** It was more than a plan can take, so we left out the rest. */
+  isCut: boolean;
+}
 export type DocumentDraft = MeasurementsDraft | PlanDraft;
 
 /** What the service copied, and how sure it is of each value. Nothing about their shape is certain. */
 export interface CopiedPage { result: unknown; annotations: unknown }
 
 const SURE = 0.8;
-export const MOST = { days: 7, moves: 8, words: 40, value: 60 };
+export const MOST = { days: 7, moves: 8, words: 40, value: 60, text: 10_000 };
 const BODY = { height: [120, 230], weight: [30, 250], waist: [40, 200] } as const;
 export const PLAN = { sets: [1, 5], reps: [1, 50], seconds: [5, 180], weightKg: [0.5, 200] } as const;
 
@@ -96,7 +107,7 @@ function readAmount(text: string, quantity: Quantity): (Read<number> & { hasUnit
   }));
   if (parts.some(({ unit }) => unit && unit.quantity !== quantity)) return null;
 
-  const amounts: number[] = [];
+  const amounts: { value: number; unit: string }[] = [];
   let [check, bare] = [false, 0];
   for (let i = 0; i < parts.length; i++) {
     const { number, unit } = parts[i]!;
@@ -108,18 +119,20 @@ function readAmount(text: string, quantity: Quantity): (Read<number> & { hasUnit
     const small = unit.name === 'ft' ? { name: 'in', size: 2.54, most: 12 } : unit.name === 'm' ? { name: 'cm', size: 1, most: 100 } : null;
     // "5 ft 6" is 5 feet and 6 inches.
     if (small && next && (next.unit ? next.unit.name === small.name : true) && Number.isInteger(number) && next.number < small.most) {
-      amounts.push(number * unit.size + next.number * small.size);
+      amounts.push({ value: number * unit.size + next.number * small.size, unit: unit.name });
       i++;
     } else {
       // Many people write 5.6 ft for 5 feet and 6 inches.
       if (unit.name === 'ft' && !Number.isInteger(number)) check = true;
-      amounts.push(number * unit.size);
+      amounts.push({ value: number * unit.size, unit: unit.name });
     }
   }
   const [first] = amounts;
-  if (first === undefined) return parts.length === 1 ? { value: parts[0]!.number, check: true, hasUnit: false } : null;
-  // The same amount in a second unit is fine.
-  return { value: first, check: check || bare > 0 || amounts.some((one) => Math.abs(one - first) > first * 0.02), hasUnit: true };
+  if (!first) return parts.length === 1 ? { value: parts[0]!.number, check: true, hasUnit: false } : null;
+  // The same amount in a second unit is fine, and it may be rounded. Two numbers in one unit are two amounts.
+  const differs = amounts.some((one) => amounts.some((other) =>
+    Math.abs(one.value - other.value) > (one.unit === other.unit ? 0 : first.value * 0.02)));
+  return { value: first.value, check: check || bare > 0 || differs, hasUnit: true };
 }
 
 function readBody(page: CopiedPage, field: keyof typeof BODY, isFar: (value: number) => boolean = () => false): Read<number> | null {
@@ -168,13 +181,15 @@ function readDate(page: CopiedPage, today: LocalDate): Read<LocalDate> | null {
 export interface Known { today: LocalDate; last: Measurement | null }
 
 function readMeasurements(page: CopiedPage, { today, last }: Known): MeasurementsDraft {
-  return {
-    kind: 'measurements',
+  const read = {
     date: readDate(page, today),
     heightCm: readBody(page, 'height', (value) => last !== null && Math.abs(value - last.heightCm) > 2),
     weightKg: readBody(page, 'weight', (value) => last !== null && Math.abs(value - last.weightKg) > last.weightKg * 0.1),
     waistCm: readBody(page, 'waist'),
   };
+  const fields = [['date', read.date], ['height', read.heightCm], ['weight', read.weightKg], ['waist', read.waistCm]] as const;
+  const unused = fields.flatMap(([field, value]) => (value === null && words(record(page.result)[field], MOST.value) ? [field] : []));
+  return { kind: 'measurements', ...read, unused };
 }
 
 function readMove(raw: Loose, notes: Loose): PlanMove | null {
@@ -203,15 +218,65 @@ function readMove(raw: Loose, notes: Loose): PlanMove | null {
   return { exerciseId, said, check, sets, reps, holdSeconds, weightKg };
 }
 
-function readPlan(page: CopiedPage): PlanDraft {
-  const notedDays = list(record(page.annotations).days);
-  const days = list(record(page.result).days).map((rawDay, i) => {
-    const [day, notes] = [record(rawDay), record(notedDays[i])];
-    const notedMoves = list(notes.moves);
-    const moves = list(day.moves).flatMap((move, j) => readMove(record(move), record(notedMoves[j])) ?? []);
-    return { label: words(day.label, MOST.words), moves: moves.slice(0, MOST.moves) };
+interface Heading { text: string; key: string; number: number | null; isRest: boolean }
+
+/** Two spellings of one day have the same key, so "1" is "Day 1" and "WED" is "Wednesday". */
+function readHeading(value: unknown): Heading | null {
+  const text = words(value, MOST.words);
+  if (!text) return null;
+  const clean = westernDigits(text).toLowerCase();
+  const number = numberIn(clean);
+  return { text, key: weekdayIn(clean) ?? (number === null ? clean : `Day ${number}`), number, isRest: isRest(clean) };
+}
+
+const DAY_NAMES = /^(?:Day \d+|[A-Z][a-z]+day)$/;
+const parts = (value: unknown): string[] =>
+  typeof value === 'string' ? value.slice(0, MOST.text).split(/[|\n]/).filter((part) => /\p{L}/u.test(part)) : [];
+
+/** The days on the page that have no exercise in the table. The service can end a list too early and say nothing. */
+function findEmptyDays(headings: Heading[], found: Heading[], hasAllLines: boolean): string[] {
+  const left = found.map(({ key }) => key);
+  const alone = headings.filter(({ key, isRest: isFree }) => {
+    const at = left.indexOf(key);
+    if (at >= 0) left.splice(at, 1);
+    return at < 0 && !isFree;
   });
-  return { kind: 'plan', days: days.filter(({ moves }) => moves.length > 0).slice(0, MOST.days) };
+  // A heading that was read in two ways is one day. That counts only when no line is missing.
+  const spare = hasAllLines ? left.length : 0;
+  const missing = alone.slice(spare).map(({ key }) => (DAY_NAMES.test(key) ? key : ''));
+  // From "Day 1" and "Day 3" it is plain that there is a Day 2, even when its heading was not read.
+  const numbers = [...headings, ...found].flatMap(({ key, number }) => (key.startsWith('Day ') && number !== null ? [number] : []));
+  const [least, most] = [Math.min(...numbers), Math.max(...numbers)];
+  const gaps = most - least < MOST.days ? Array.from({ length: Math.max(0, most - least) }, (_, i) => least + i).filter((day) => !numbers.includes(day)) : [];
+  return [...new Set([...missing, ...gaps.map((day) => `Day ${day}`)])].slice(0, MOST.days);
+}
+
+function readPlan(page: CopiedPage): PlanDraft {
+  const [result, annotations] = [record(page.result), record(page.annotations)];
+  const headings = parts(result.headings).flatMap((part) => readHeading(part) ?? []);
+  const notes = list(annotations.rows);
+  const days: { heading: Heading | null; moves: PlanMove[] }[] = [];
+  list(result.rows).forEach((raw, i) => {
+    const [row, note] = [record(raw), record(notes[i])];
+    const move = readMove(row, note);
+    if (!move) return;
+    const heading = readHeading(row.day);
+    const day = days.at(-1);
+    if (day && (heading ?? day.heading)?.key === day.heading?.key) {
+      // Under which day it belongs is a guess when its own is not there.
+      day.moves.push(heading || !day.heading ? move : { ...move, check: true });
+    } else days.push({ heading, moves: [move] });
+  });
+  const found = days.flatMap(({ heading }) => heading ?? []);
+  const [lines, moves] = [parts(result.lines).length, days.reduce((sum, day) => sum + day.moves.length, 0)];
+  const labelOf = (heading: Heading | null) => (heading && /^\W*\p{Nd}+\W*$/u.test(heading.text) ? heading.key : (heading?.text ?? ''));
+  return {
+    kind: 'plan',
+    days: days.slice(0, MOST.days).map((day) => ({ label: labelOf(day.heading), moves: day.moves.slice(0, MOST.moves) })),
+    emptyDays: findEmptyDays(headings, found, lines > 0 && lines <= moves),
+    hasMore: lines > moves,
+    isCut: days.length > MOST.days || days.some((day) => day.moves.length > MOST.moves),
+  };
 }
 
 /** The draft for one page, or null when nothing on it can be used. It never throws. */
@@ -222,6 +287,22 @@ export function readPage(kind: DocumentKind, page: CopiedPage, known: Known): Do
   }
   const draft = readMeasurements(page, known);
   return draft.heightCm || draft.weightKg || draft.waistCm ? draft : null;
+}
+
+const join = (names: string[]): string => names.join(', ').replace(/, ([^,]+)$/, ' and $1');
+
+/** What the page has and the draft does not, in words. A loss must never be silent, so every place that shows a draft shows these. */
+export function draftNotes(draft: DocumentDraft): string[] {
+  if (draft.kind === 'measurements') {
+    return draft.unused.length > 0 ? [`We could not use the ${join(draft.unused)} on this page. Please fill it in yourself.`] : [];
+  }
+  const { emptyDays, hasMore, isCut } = draft;
+  return [
+    ...(emptyDays.length > 0 ? [`We found no exercises for ${join(emptyDays.map((day) => day || 'another day'))}. Please check the page.`] : []),
+    // A missing day already says it.
+    ...(hasMore && emptyDays.length === 0 ? ['We may have missed some exercises. Please check the page.'] : []),
+    ...(isCut ? [`We can take ${MOST.days} days, and ${MOST.moves} exercises a day. We left out the rest of the page.`] : []),
+  ];
 }
 
 /** By the first bytes, because the name and the header of a file can say anything. */
@@ -245,16 +326,20 @@ export const DOCUMENT_SCHEMAS: Record<DocumentKind, object> = {
   measurements: { type: 'object', properties: {
     date: text('The date on which the body was measured.'), height: text('Body height.'), weight: text('Body weight.'), waist: text('Waist size.'),
   } },
-  plan: { type: 'object', properties: { days: {
-    type: 'array', description: 'One item for each training day, in the order of the page. A page without days is one item.', items: { type: 'object', properties: {
-      label: text('The heading of the day, such as Monday or Day 1.'),
-      moves: { type: 'array', description: 'One item for each exercise of the day, in the order of the page.', items: { type: 'object', properties: {
-        name: text('Only the name of the exercise, without its numbers.'),
-        sets: count('How many sets. In "3 x 8" it is 3.'),
-        reps: count('How many repetitions in one set. In "3 x 8" it is 8.'),
-        seconds: count('How many seconds to hold in one set. In "30 sec x 2" it is 30, and the sets are 2.'),
+  // A list can end too early without a word, and a list inside a list did. So it is one flat table, and the two texts
+  // before it are there to compare it with.
+  plan: { type: 'object', properties: {
+    headings: { type: 'string', description: 'Every day heading on the page, copied as written and separated by |. Null if there is none.' },
+    lines: { type: 'string', description: 'Every line of the page that has an exercise, from the first to the last, copied as written and separated by |.' },
+    rows: {
+      type: 'array', description: 'One row for every exercise on the whole page, under all day headings, from the first to the last.', items: { type: 'object', properties: {
+        day: { type: 'string', description: 'The day heading above the exercise, as written. Null if there is none.' },
+        name: { type: 'string', description: 'Only the name of the exercise, without its numbers, as written.' },
+        sets: count('How many sets. In 3 x 8 it is 3.'),
+        reps: count('Repetitions in one set. In 3 x 8 it is 8.'),
+        seconds: count('Seconds to hold in one set. In 30 sec x 2 it is 30, and the sets are 2.'),
         weight: text('The weight to lift.'),
-      } } },
-    } },
-  } } },
+      } },
+    },
+  } },
 };

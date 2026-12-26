@@ -14,6 +14,7 @@ create table public.profiles (
   profile     jsonb,
   consents    jsonb not null default '{}'::jsonb,
   rest_until  timestamptz,                          -- after an urgent pain report
+  own_plan    jsonb,                                -- a plan of their own, from paper
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
@@ -34,7 +35,8 @@ create table public.workouts (
   log         jsonb,
   created_at  timestamptz not null,
   done_at     timestamptz,
-  unique (user_id, id)                              -- so that sets and calls can only belong to the same person's workout
+  own_day     smallint check (own_day between 0 and 6),   -- which day of their own plan it is
+  unique (user_id, id)                              -- so that a set can only belong to the same person's workout
 );
 create index workouts_user_date on public.workouts (user_id, local_date);
 
@@ -56,7 +58,7 @@ create table public.set_results (
   focus_fault   text,
   rules_version text,
   quality       jsonb,
-  foreign key (user_id, workout_id) references public.workouts (user_id, id) on delete cascade
+  foreign key (user_id, workout_id) references public.workouts (user_id, id)
 );
 create index set_results_user_time on public.set_results (user_id, ended_at);
 create index set_results_workout on public.set_results (workout_id);
@@ -82,7 +84,7 @@ create table public.calls (
   id                uuid primary key,
   seq               bigint generated always as identity,
   user_id           uuid not null references public.profiles (user_id) on delete cascade,
-  workout_id        uuid not null,
+  workout_id        uuid not null,                  -- without a reference: a call can outlive its old workout by some hours
   kind              text not null check (kind in ('pre_workout', 'reminder', 'post_workout')),
   due_at            timestamptz not null,
   state             text not null check (state in
@@ -103,8 +105,7 @@ create table public.calls (
   events            jsonb not null default '[]'::jsonb,
   replaced_by       uuid,
   mistake_id        uuid,                           -- the form point it brought up
-  coach_line        jsonb,                          -- a checked sentence about the last workout
-  foreign key (user_id, workout_id) references public.workouts (user_id, id) on delete cascade
+  coach_line        jsonb                           -- a checked sentence about the last workout
 );
 create index calls_user_due on public.calls (user_id, due_at);
 create index calls_live on public.calls (state, due_at) where state in ('scheduled', 'ringing', 'in_call');
@@ -176,35 +177,30 @@ create function private.compact(j jsonb) returns jsonb
 language sql immutable parallel safe set search_path = ''
 as $$ select coalesce(jsonb_object_agg(key, value) filter (where value <> 'null'::jsonb), '{}'::jsonb) from jsonb_each(j) $$;
 
--- Calls due before this stay in their table, but the app no longer sees them, so nothing may wait for them either.
-create function private.oldest_call(p_now timestamptz) returns timestamptz
-language sql immutable parallel safe set search_path = ''
-as $$ select p_now - interval '14 days' $$;
-
 -- Whole user document. SECURITY INVOKER: row-level security decides what comes back.
--- `p_now` is only for tests with a fixed date.
-create function public.load_user_doc(p_user_id uuid, p_now timestamptz default now()) returns jsonb
+-- Everything the person has: the app itself removes what is old, so the tables and the document are always the same.
+create function public.load_user_doc(p_user_id uuid) returns jsonb
 language sql stable security invoker set search_path = ''
 as $$
   select private.compact(jsonb_build_object(
     'schema', 1, 'version', p.version, 'userId', p.user_id, 'kind', p.kind, 'persona', p.persona,
-    'createdAt', private.iso(p.created_at), 'restUntil', private.iso(p.rest_until)))
+    'createdAt', private.iso(p.created_at), 'restUntil', private.iso(p.rest_until), 'ownPlan', p.own_plan))
     || jsonb_build_object(
     'profile', p.profile, 'consents', p.consents,
     'workouts', coalesce((select jsonb_agg(private.compact(jsonb_build_object(
         'id', w.id, 'date', w.local_date, 'startAt', private.iso(w.start_at), 'state', w.state, 'type', w.type,
         'virtualPt', w.virtual_pt, 'movedFrom', w.moved_from, 'reason', w.reason,
         'createdAt', private.iso(w.created_at), 'doneAt', private.iso(w.done_at),
-        'items', w.items, 'log', w.log))
+        'items', w.items, 'log', w.log, 'ownDay', w.own_day))
         order by w.seq)
-      from public.workouts w where w.user_id = p_user_id and w.local_date >= (p_now at time zone 'UTC')::date - 60), '[]'::jsonb),
+      from public.workouts w where w.user_id = p_user_id), '[]'::jsonb),
     'sets', coalesce((select jsonb_agg(private.compact(jsonb_build_object(
         'id', s.id, 'workoutId', s.workout_id, 'exerciseId', s.exercise_id, 'variant', s.variant, 'source', s.source,
         'startedAt', private.iso(s.started_at), 'endedAt', private.iso(s.ended_at), 'reps', s.reps,
         'holdSeconds', s.hold_seconds, 'weightKg', s.weight_kg, 'perRep', s.per_rep, 'faultyReps', s.faulty_reps,
         'focusFault', s.focus_fault, 'rulesVersion', s.rules_version, 'quality', s.quality))
         order by s.seq)
-      from public.set_results s where s.user_id = p_user_id and s.ended_at >= p_now - interval '60 days'), '[]'::jsonb),
+      from public.set_results s where s.user_id = p_user_id), '[]'::jsonb),
     'mistakes', coalesce((select jsonb_agg(jsonb_build_object(
         'id', m.id, 'exerciseId', m.exercise_id, 'fault', m.fault, 'state', m.state,
         'firstSeenAt', private.iso(m.first_seen_at), 'lastSeenAt', private.iso(m.last_seen_at),
@@ -221,7 +217,7 @@ as $$
         'interactionId', c.interaction_id, 'outcome', c.outcome, 'replacedBy', c.replaced_by,
         'mistakeId', c.mistake_id, 'coachLine', c.coach_line, 'events', c.events))
         order by c.seq)
-      from public.calls c where c.user_id = p_user_id and c.due_at >= private.oldest_call(p_now)), '[]'::jsonb),
+      from public.calls c where c.user_id = p_user_id), '[]'::jsonb),
     'devices', coalesce((select jsonb_agg(private.compact(jsonb_build_object(
         'id', d.id, 'endpoint', d.endpoint, 'keys', d.keys, 'platform', d.platform,
         'createdAt', private.iso(d.created_at), 'lastOkAt', private.iso(d.last_ok_at), 'failures', d.failures,
@@ -261,10 +257,10 @@ begin
   order by p.user_id for update;
 
   if p_expected = 0 then
-    insert into public.profiles (user_id, kind, persona, version, profile, consents, rest_until, created_at)
+    insert into public.profiles (user_id, kind, persona, version, profile, consents, rest_until, own_plan, created_at)
     values (p_user_id, p_changes ->> 'kind', p_changes ->> 'persona', 1,
             nullif(p_changes -> 'profile', 'null'::jsonb), coalesce(p_changes -> 'consents', '{}'::jsonb),
-            (p_changes ->> 'restUntil')::timestamptz,
+            (p_changes ->> 'restUntil')::timestamptz, nullif(p_changes -> 'ownPlan', 'null'::jsonb),
             coalesce((p_changes ->> 'createdAt')::timestamptz, now()))
     on conflict (user_id) do nothing;
     get diagnostics n = row_count;
@@ -275,29 +271,31 @@ begin
       version = version + 1, updated_at = now(),
       profile  = case when p_changes ? 'profile'  then nullif(p_changes -> 'profile', 'null'::jsonb) else profile end,
       consents = case when p_changes ? 'consents' then p_changes -> 'consents' else consents end,
-      rest_until = case when p_changes ? 'restUntil' then (p_changes ->> 'restUntil')::timestamptz else rest_until end
+      rest_until = case when p_changes ? 'restUntil' then (p_changes ->> 'restUntil')::timestamptz else rest_until end,
+      own_plan = case when p_changes ? 'ownPlan'  then nullif(p_changes -> 'ownPlan', 'null'::jsonb) else own_plan end
     where user_id = p_user_id and version = p_expected
     returning version into v;
     if v is null then return 0; end if;
   end if;
 
   insert into public.workouts as t (id, user_id, local_date, start_at, state, type, items, virtual_pt, moved_from, reason,
-                                    log, created_at, done_at)
+                                    log, created_at, done_at, own_day)
   select x.id, p_user_id, x.date, x."startAt", x.state, x.type, x.items, coalesce(x."virtualPt", false), x."movedFrom",
-         x.reason, x.log, x."createdAt", x."doneAt"
+         x.reason, x.log, x."createdAt", x."doneAt", x."ownDay"
   from rows from (jsonb_to_recordset(coalesce(p_changes -> 'workouts', '[]'::jsonb)) as (
     id uuid, date date, "startAt" timestamptz, state text, type text, items jsonb, "virtualPt" boolean, "movedFrom" uuid,
-    reason text, log jsonb, "createdAt" timestamptz, "doneAt" timestamptz)) with ordinality as x
+    reason text, log jsonb, "createdAt" timestamptz, "doneAt" timestamptz, "ownDay" smallint)) with ordinality as x
   order by x.ordinality
   on conflict (id) do update set
     local_date = excluded.local_date, start_at = excluded.start_at, state = excluded.state, type = excluded.type,
     items = excluded.items, virtual_pt = excluded.virtual_pt, moved_from = excluded.moved_from, reason = excluded.reason,
-    log = excluded.log, created_at = excluded.created_at, done_at = excluded.done_at
+    log = excluded.log, created_at = excluded.created_at, done_at = excluded.done_at,
+    own_day = excluded.own_day
   where t.user_id = p_user_id;
   get diagnostics n = row_count;
   touched := touched + n;
 
-  insert into public.set_results (id, user_id, workout_id, exercise_id, variant, source, started_at, ended_at, reps,
+  insert into public.set_results as s (id, user_id, workout_id, exercise_id, variant, source, started_at, ended_at, reps,
                                   hold_seconds, weight_kg, per_rep, faulty_reps, focus_fault, rules_version, quality)
   select x.id, p_user_id, x."workoutId", x."exerciseId", x.variant, x.source, x."startedAt", x."endedAt", x.reps,
          x."holdSeconds", x."weightKg", coalesce(x."perRep", '[]'::jsonb), coalesce(x."faultyReps", '{}'::jsonb),
@@ -307,7 +305,8 @@ begin
     "endedAt" timestamptz, reps integer, "holdSeconds" double precision, "weightKg" double precision, "perRep" jsonb, "faultyReps" jsonb,
     "focusFault" text, "rulesVersion" text, quality jsonb)) with ordinality as x
   order by x.ordinality
-  on conflict (id) do nothing;                       -- a set never changes after it is saved
+  -- A saved set never changes, except that its single reps go after a few days.
+  on conflict (id) do update set per_rep = excluded.per_rep where s.user_id = p_user_id;
   -- Its ID comes from the phone, so it could be one that somebody else has.
   if exists (
     select 1 from public.set_results s join jsonb_array_elements(coalesce(p_changes -> 'sets', '[]'::jsonb)) x
@@ -374,6 +373,17 @@ begin
     id = excluded.id, user_id = excluded.user_id, keys = excluded.keys, platform = excluded.platform,
     created_at = excluded.created_at, last_ok_at = excluded.last_ok_at, failures = excluded.failures, last_status = excluded.last_status;
 
+  -- What the app has removed because it is old. Sets go before the workout they belong to.
+  delete from public.set_results s
+  where s.user_id = p_user_id
+    and s.id in (select e::uuid from jsonb_array_elements_text(coalesce(p_changes -> 'removedSets', '[]'::jsonb)) e);
+  delete from public.calls c
+  where c.user_id = p_user_id
+    and c.id in (select e::uuid from jsonb_array_elements_text(coalesce(p_changes -> 'removedCalls', '[]'::jsonb)) e);
+  delete from public.workouts w
+  where w.user_id = p_user_id
+    and w.id in (select e::uuid from jsonb_array_elements_text(coalesce(p_changes -> 'removedWorkouts', '[]'::jsonb)) e);
+
   delete from public.push_devices d
   where d.user_id = p_user_id
     and d.id in (select e::uuid from jsonb_array_elements_text(coalesce(p_changes -> 'removedDevices', '[]'::jsonb)) e);
@@ -388,10 +398,9 @@ language sql stable security invoker set search_path = ''
 as $$
   select coalesce(array_agg(d.user_id order by d.since), '{}') from (
     select c.user_id, min(c.due_at) as since from public.calls c
-    where c.due_at >= private.oldest_call(p_now)
-      and ((c.state = 'scheduled' and c.due_at <= p_now)
-        or (c.state = 'ringing' and coalesce(c.ringing_at, c.due_at) <= p_now - p_ring_timeout)
-        or (c.state = 'in_call' and c.answered_at <= p_now - p_call_timeout))
+    where (c.state = 'scheduled' and c.due_at <= p_now)
+       or (c.state = 'ringing' and coalesce(c.ringing_at, c.due_at) <= p_now - p_ring_timeout)
+       or (c.state = 'in_call' and c.answered_at <= p_now - p_call_timeout)
     group by c.user_id order by min(c.due_at) limit p_limit
   ) d
 $$;
@@ -468,8 +477,7 @@ language sql stable security invoker set search_path = ''
 as $$ select coalesce(sum(coalesce(settled_minutes, reserved_minutes)), 0) from public.voice_usage $$;
 
 revoke execute on all functions in schema public, private from public, anon, authenticated;
-grant execute on function private.iso(timestamptz), private.compact(jsonb), private.oldest_call(timestamptz),
-  public.load_user_doc(uuid, timestamptz) to authenticated, service_role;
+grant execute on function private.iso(timestamptz), private.compact(jsonb), public.load_user_doc(uuid) to authenticated, service_role;
 grant execute on function public.commit_user_doc(uuid, bigint, jsonb), public.due_users(timestamptz, interval, interval, integer),
   public.reserve_minutes(uuid, uuid, integer, date, timestamptz, integer, integer, integer, integer),
   public.check_minutes(uuid, integer, date, timestamptz, integer, integer, integer, integer),
