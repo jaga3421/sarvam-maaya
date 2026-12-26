@@ -29,6 +29,19 @@
       "if_it_fails": "Stop that exercise now. If it still hurts, see a doctor or a physiotherapist. If you have chest pain, feel faint or cannot catch your breath, get medical help now. In India, dial 112."
     },
     {
+      "name": "save_and_advise",
+      "when": "During conversation",
+      "description": "Only when the call style is \"short\". Saves the sets and reps and how the person feels, and gives the answer to say: how to rest tonight and what comes tomorrow. Call it when they have finished telling both, never while they are still speaking. Call it again if they correct a number.",
+      "curl": "curl -X POST 'https://YOUR_DOMAIN/api/hooks/voice/save-and-advise' -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_VOICE_HOOK_SECRET' -d '{\"call_token\":\"{{call_token}}\",\"sets_and_reps\":\"\",\"feeling\":\"\"}'",
+      "filled_by_the_agent": {
+        "sets_and_reps": "Everything the person said about their exercises, in their own words, with every number they said, such as: three sets of plank for 30 seconds and three sets of 12 glute bridges. Never add a number. Empty if they said nothing about it",
+        "feeling": "What the person said about how they feel and how hard it was, in their own words, such as: tired but good, it was hard. Empty if they said nothing about it"
+      },
+      "max_wait_seconds": 5,
+      "response_template": "Result ok={{ok}}. Tell the person: {{say}}",
+      "if_it_fails": "Take it easy tonight and sleep well. Your next workout is in the app."
+    },
+    {
       "name": "call_ended",
       "when": "on_end",
       "description": "Sends what was said about the workout when the call is over.",
