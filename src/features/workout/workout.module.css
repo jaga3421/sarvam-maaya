@@ -26,7 +26,7 @@ main.view[class] { max-width: none; }
 .cue { font-size: 1.375rem; font-weight: 700; line-height: 1.3; }
 .steps[lang], .cue[lang], .focus [lang] { line-height: 1.5; overflow-wrap: anywhere; }
 .language { display: grid; justify-items: start; color: var(--ink-soft); }
-.language button { margin-left: -0.75rem; }
+.language button { margin-left: max(-0.75rem, -20px); }
 .soft { color: var(--ink-soft); }
 .check { display: flex; align-items: center; gap: 0.875rem; min-height: 3.5rem; font-weight: 600; }
 .check input { flex: none; width: 1.75rem; height: 1.75rem; accent-color: var(--ink); }
@@ -81,4 +81,9 @@ main.view[class] { max-width: none; }
   .target b { font-size: 4rem; }
   .always { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
 }
-@container (max-width: 15rem) { .reps > div { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 15rem) {
+  .reps > div { grid-template-columns: minmax(0, 1fr); }
+  /* Words of other scripts are long. A step must not get taller than what is left of the screen below the bar on top. */
+  .steps[lang] { padding-left: 0; list-style-position: inside; font-size: 1.0625rem; line-height: 1.4; }
+  .steps[lang] li { padding-left: 0; }
+}
