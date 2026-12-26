@@ -208,6 +208,48 @@ test("settings: when switching off fails, nothing is sent by itself", async ({ p
   expect(await sentCount(page)).toBe(0);
 });
 
+test("settings: switched off while switching on is still being saved, off is what counts", async ({ page }) => {
+  const { plan, toggle } = await openSlowSettings(page, async (go) => { await later(2_000); await go(); });
+  const isGiven = async () => ((await (await page.request.get("/api/v1/profile")).json()) as ProfileView).consents.documents?.granted;
+  const asked: boolean[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/consents")) asked.push((request.postDataJSON() as { granted: boolean }).granted);
+  });
+  await toggle.click();
+  await expect.poll(isGiven).toBe(false);
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await button(page, "Use this PDF").click();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(plan.getByRole("status")).toHaveText(STOPPED, { timeout: 500 });
+  await expect.poll(() => asked, { timeout: 8_000 }).toEqual([false, true, false]);
+  await later(3_000);
+  expect(await isGiven()).toBe(false);
+  await expect(toggle).not.toBeChecked();
+  expect(await sentCount(page)).toBe(0);
+
+  // Two taps before the page could draw the first one give it once.
+  await toggle.evaluate((input: HTMLInputElement) => { input.click(); input.click(); });
+  await later(5_000);
+  expect(asked.slice(3).filter((granted) => granted).length).toBeLessThanOrEqual(1);
+  expect(await isGiven()).toBe(false);
+  await expect(toggle).not.toBeChecked();
+});
+
+test("settings: when switching on and then off both fail, the switch stays off", async ({ page }) => {
+  let isCut = false;
+  const { toggle } = await openSlowSettings(page, async (go, stop) => { await later(1_000); await (isCut ? stop() : go()); });
+  const saved = page.waitForResponse("**/api/v1/consents");
+  await toggle.click();
+  await saved;
+  isCut = true;
+  await toggle.click();
+  await toggle.click();
+  await expect(page.getByText("We could not connect.")).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+});
+
 test("settings: switched off while the page is being sent, the request ends and nothing is shown", async ({ page }) => {
   const { plan, toggle } = await openSlowSettings(page, (go) => go());
   let asked = 0;

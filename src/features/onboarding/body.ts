@@ -3,7 +3,7 @@ import type { MeasurementsDraft, Read } from "@/contracts/documents";
 import type { LocalDate } from "@/domain/types";
 
 // The numbers of the body on a form, when a photo can fill them in too. What somebody typed is never replaced without
-// a tap. The numbers that a form starts with do not count as typed.
+// a tap. The saved numbers that the form in Settings starts with do not count as typed.
 
 export const NUMBERS = ["heightCm", "weightKg", "waistCm"] as const;
 export type BodyField = (typeof NUMBERS)[number] | "measuredOn";

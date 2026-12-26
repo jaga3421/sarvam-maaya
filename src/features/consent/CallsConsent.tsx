@@ -6,6 +6,7 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Sheet } from "@/components/ui/Sheet";
 import { announce } from "@/components/ui/Status";
 import { RETENTION_TEXT } from "@/domain/notices";
+import type { Consents } from "@/domain/types";
 import { ApiError, api } from "../api";
 import { ONLY_WHILE_OPEN, turnOn } from "../push/Notifications";
 import styles from "./consent.module.css";
@@ -16,10 +17,12 @@ interface Props {
   onClose: () => void;
   /** Answered, and a yes is saved. The sheet stays open until the page closes it or leaves. */
   onAnswer: (granted: boolean) => void;
+  /** A yes is saved. Comes before `onAnswer`, which waits for the question about notifications. */
+  onSaved?: (consents: Consents) => void;
 }
 
 /** Asks whether the coach may call. Only a tap on "Yes" agrees. */
-export function CallsConsent({ open, onClose, onAnswer }: Props) {
+export function CallsConsent({ open, onClose, onAnswer, onSaved }: Props) {
   const [saving, setSaving] = useState(false);
   // The consent is saved and the browser is still asking about notifications. Some browsers never get an answer.
   const [asking, setAsking] = useState(false);
@@ -41,7 +44,8 @@ export function CallsConsent({ open, onClose, onAnswer }: Props) {
     setSaving(true);
     setError(null);
     try {
-      await api.setConsent({ kind: "calls", granted: true });
+      const { consents } = await api.setConsent({ kind: "calls", granted: true });
+      onSaved?.(consents);
       setAsking(true);
       finish(await notifications);
     } catch (reason) {

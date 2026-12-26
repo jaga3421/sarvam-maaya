@@ -156,6 +156,8 @@ test("sign-in and setup", async ({ page }) => {
   await page.getByLabel("Your name").fill("Meena");
   await next("you", "I am 18 or older");
   await expect(heading(page, "Your body")).toBeVisible();
+  await page.getByLabel("Height, in cm", { exact: true }).fill("162");
+  await page.getByLabel("Weight, in kg", { exact: true }).fill("64");
   await next("body");
   await next("experience", "I am new to this");
   await next("kit", "Dumbbells");
