@@ -14,6 +14,7 @@ import { Saved } from "../log/Saved";
 import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { sendPain } from "../pain/send";
+import { STILL_SAVING, STOPPED_TITLE, type Stopped, useStopped } from "../stopped";
 import { resumeUnsent } from "../unsent";
 import { StartWorkout } from "../workout/StartWorkout";
 import { Workout } from "../workout/Workout";
@@ -45,6 +46,8 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
   const [seenCall, setSeenCall] = useState<Id | null>(null);
   const byVoice = call?.pain?.urgent && call.id !== stoppedCall && call.id !== seenCall ? call.pain : null;
   const shown = pain ?? byVoice;
+  const stopped = useStopped(owner, "call" in state ? state.call.workout.id : "workout" in state ? state.workout?.id : undefined);
+  const isStoppedHere = !!call && (stoppedCall === call.id || call.pain?.urgent === true);
 
   const refresh = async (id: Id) => {
     const now = await api.getCall(id);
@@ -58,7 +61,7 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
       dispatch({ type: "stopped" });
     }
     // The report changes the plan, and the call may be over by now, so the page reads it again.
-    const saved = sendPain(owner, { ...told, source: "call" }, () => void refresh(id).catch(() => {}));
+    const saved = sendPain(owner, { ...told, source: "call" }, call!.workout.id, () => void refresh(id).catch(() => {}));
     // Urgent advice does not wait for the connection.
     if (!told.urgent) await saved;
     setPain(told);
@@ -91,7 +94,16 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
     </>
   );
 
+  /** Stopped, but the server may still offer it. The workout and the log say it in their own words where it happened. */
+  function isHeldBack() {
+    if (stopped === "no") return false;
+    if (state.view === "ended") return !isStoppedHere;
+    if (state.view === "workout" || state.view === "log") return stopped !== "mine";
+    return state.view === "idle" || state.view === "incoming";
+  }
+
   function view() {
+    if (isHeldBack()) return <HeldBack stopped={stopped} />;
     switch (state.view) {
       case "loading":
         return (
@@ -158,9 +170,21 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
           </>
         );
       case "ended":
-        return <Ended key={`${state.call.id}${state.how}`} state={state} isStopped={stoppedCall === state.call.id || state.call.pain?.urgent === true} reload={reload} onStart={train} />;
+        return <Ended key={`${state.call.id}${state.how}`} state={state} isStopped={isStoppedHere} reload={reload} onStart={train} />;
     }
   }
+}
+
+function HeldBack({ stopped }: { stopped: Stopped }) {
+  return (
+    <main className={styles.after}>
+      <FocusHeading>{STOPPED_TITLE}</FocusHeading>
+      {stopped === "saving" && <p role="status" className={styles.outcome}>{STILL_SAVING}</p>}
+      <div className={styles.afterActions}>
+        <GoHome />
+      </div>
+    </main>
+  );
 }
 
 function Idle({ workout, note, restUntil, onStart }: { workout: WorkoutCard | null; note: string; restUntil: string | null; onStart: (workout: WorkoutView) => void }) {

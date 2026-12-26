@@ -134,6 +134,27 @@ describe("a day", () => {
     expect(outcome(await call(start, cookie, { id, body: { virtualPt: true } }))).toEqual([409, "WORKOUT_CLOSED"]);
     expect(outcome(await call(sets, cookie, { id, body: setOf(id) }))).toEqual([409, "WORKOUT_CLOSED"]);
   });
+  it("stop closes a started workout, and a full urgent report still counts after it", async () => {
+    const cookie = await signIn();
+    const { id } = (await homeOf(cookie)).next!;
+    await call(start, cookie, { id, body: { virtualPt: true } });
+    const stopped = await call(decision, cookie, { id, body: { action: "stop" } });
+    expect([stopped.status, stopped.body.state]).toEqual([200, "skipped"]);
+    expect(JSON.stringify(stopped.body)).not.toContain("pain");
+    expect(await call(decision, cookie, { id, body: { action: "stop" } })).toEqual(stopped);
+    expect((await call(live, cookie)).body).toMatchObject({ workout: null, restUntil: null });
+    expect(outcome(await call(decision, cookie, { id: "unknown", body: { action: "stop" } }))).toEqual([404, "NOT_FOUND"]);
+
+    const injuries = async () => ((await call(readProfile, cookie)).body.profile as Profile).injuries;
+    const before = await injuries();
+    await call(pain, cookie, { body: { area: "other", urgent: true, source: "set" } });
+    expect((await homeOf(cookie)).restUntil).toMatch(/^tomorrow at /);
+    expect((await injuries()).length).toBe(before.length + 1);
+    // The other way round, the stop changes nothing.
+    const rested = await homeOf(cookie);
+    expect((await call(decision, cookie, { id, body: { action: "stop" } })).body.home).toEqual(rested);
+    expect(((await call(workout, cookie, { id })).body as WorkoutView).reason).toBe("user_skipped");
+  });
   it("does not start, count or log a workout of a later day", async () => {
     const cookie = await signIn();
     const before = await homeOf(cookie);

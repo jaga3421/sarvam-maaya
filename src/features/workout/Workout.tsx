@@ -106,7 +106,7 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
   // Where the bar at the bottom scrolls away, the way to safety stays at the top. The styles show one of the two.
   const safety = <div className={styles.safety}>{hurts}</div>;
   const report = async (told: Pain) => {
-    const saved = sendPain(owner, { ...told, exerciseId, source: "set" }, () => void refresh());
+    const saved = sendPain(owner, { ...told, exerciseId, source: "set" }, workout.id, () => void refresh());
     // Urgent advice does not wait for the connection.
     if (told.urgent) close();
     else {

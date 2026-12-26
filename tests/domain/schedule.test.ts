@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { claimCall } from '@/domain/calls';
 import { DomainError } from '@/domain/errors';
 import { fillPlan } from '@/domain/plan';
-import { applyDecision, resolveStart, type Decision } from '@/domain/schedule';
+import { applyDecision, resolveStart, type Decision, type Stop } from '@/domain/schedule';
 import { toInstant } from '@/domain/time';
 import type { Call, CallKind, UserDoc, Workout } from '@/domain/types';
 import { ctxAt, docOf, NOW, profileOf } from './build';
@@ -53,7 +53,7 @@ describe('resolveStart', () => {
 
 const plan = fillPlan(docOf(), ctxAt());
 const first = plan.workouts[0];
-const decide = (doc: UserDoc, decision: Decision, now = NOW, workoutId = first.id) =>
+const decide = (doc: UserDoc, decision: Decision | Stop, now = NOW, workoutId = first.id) =>
   applyDecision(doc, ctxAt(now), { workoutId, decision });
 const callsOf = (doc: UserDoc, workoutId: string, kind?: CallKind) =>
   doc.calls.filter((call) => call.workoutId === workoutId && (!kind || call.kind === kind));
@@ -83,6 +83,23 @@ describe('confirm and skip', () => {
     for (const decision of [{ action: 'confirm' }, { action: 'skip' }, TOMORROW, today('16:00')] as Decision[]) {
       expect(errorOf(() => decide(doc, decision)).code).toBe('WORKOUT_CLOSED');
     }
+  });
+  it('stop closes a workout, also a started one, and says nothing about why', () => {
+    for (const state of ['planned', 'confirmed', 'in_progress'] as const) {
+      const before = withFirst(plan, { state });
+      const { doc, result } = decide(before, { action: 'stop' });
+      const id = result.workoutId;
+      expect(before.calls.some((item) => item.workoutId === id && item.state === 'scheduled')).toBe(true);
+      expect(doc.workouts.find((item) => item.id === id)).toMatchObject({ state: 'skipped', reason: 'user_skipped' });
+      expect(doc.calls.filter((item) => item.workoutId === id && ['scheduled', 'ringing'].includes(item.state))).toEqual([]);
+      expect([doc.restUntil, doc.profile!.injuries]).toEqual([plan.restUntil, plan.profile!.injuries]);
+    }
+  });
+  it.each(['done', 'moved', 'skipped'] as const)('stop leaves a %s workout as it is', (state) => {
+    const doc = withFirst(plan, { state });
+    const after = decide(doc, { action: 'stop' });
+    expect(after.doc).toEqual(doc);
+    expect(after.result.state).toBe(state);
   });
   it('needs a profile and a known workout', () => {
     expect(errorOf(() => decide(docOf(null), { action: 'skip' })).code).toBe('PROFILE_NEEDED');

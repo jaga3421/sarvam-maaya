@@ -150,14 +150,14 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     const saves = asking?.saves ?? false;
     if (told.urgent) {
       // Nothing waits for this, and nothing else is saved.
-      void sendPain(owner, { ...told, source: "log" });
+      void sendPain(owner, { ...told, source: "log" }, workout.id);
       clearProgress(workout.id);
     } else {
       const read = readRows(rows);
       // The log goes first, because the report can take the moves out of a workout that was only planned, or close it.
       const both = async () => {
         if (saves && read.wrong.length === 0 && read.entries.length > 0) await save();
-        await sendPain(owner, { ...told, source: "log" });
+        await sendPain(owner, { ...told, source: "log" }, workout.id);
       };
       await soon(both());
     }

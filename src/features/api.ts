@@ -28,6 +28,8 @@ export const api = {
   setConsent: (body: ConsentRequest) => request<ConsentSaved>("POST", "/consents", body),
   getWorkout: (id: Id) => request<WorkoutView>("GET", workout(id)),
   decide: (id: Id, body: Decision) => request<DecisionSaved>("POST", workout(id, "/decision"), body),
+  stop: (id: Id, owner: string) =>
+    request<DecisionSaved>("POST", workout(id, "/decision"), { action: "stop" }, { keepalive: true, staysHere: true, owner }),
   changeType: (id: Id, body: TypeRequest) => request<WorkoutView>("POST", workout(id, "/type"), body),
   startWorkout: (id: Id, body: StartRequest) => request<WorkoutView>("POST", workout(id, "/start"), body),
   sendSet: (id: Id, body: SetResult) => request<SetSaved>("POST", workout(id, "/sets"), body),

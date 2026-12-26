@@ -4,7 +4,7 @@ import { DomainError } from "@/domain/errors";
 import { confirmLog as applyLog } from "@/domain/log";
 import { currentMistake, recordSet as applySet } from "@/domain/mistakes";
 import { changeType as applyType, startWorkout } from "@/domain/plan";
-import { applyDecision, type Decision } from "@/domain/schedule";
+import { applyDecision, type Decision, type Stop } from "@/domain/schedule";
 import { addMinutes } from "@/domain/time";
 import type { Id, SetResult } from "@/domain/types";
 import type { Actor } from "@/ports/store";
@@ -13,7 +13,7 @@ import { homeView, needProfile, workoutView } from "./views";
 
 const DAY_MINUTES = 24 * 60;
 
-export const decide = (deps: Deps, actor: Actor, input: { workoutId: Id; decision: Decision }): Promise<DecisionSaved> =>
+export const decide = (deps: Deps, actor: Actor, input: { workoutId: Id; decision: Decision | Stop }): Promise<DecisionSaved> =>
   change(deps, actor, (doc, ctx) => {
     const { doc: next, result } = applyDecision(doc, ctx, input);
     return { doc: next, result: { ...result, home: homeView(next, ctx.now) } };

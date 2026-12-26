@@ -360,6 +360,12 @@ describe("update_workout", () => {
     expect((await callOf(person)).events.map(({ action }) => action)).toEqual(["update_workout", "update_workout", "update_workout"]);
   });
 
+  it("takes no \"stop\" from the agent, which belongs to the app", async () => {
+    const person = await talking();
+    expect((await hook(app.update, { call_token: person.token, action: "stop" })).body.ok).toBe(false);
+    expect((await call(app.status, person.cookie, person.id)).body.call.workout.state).not.toBe("skipped");
+  });
+
   it("never says that a workout is saved after pain has stopped it", async () => {
     const person = await talking();
     await move(person.token, { time: "16:00" });
