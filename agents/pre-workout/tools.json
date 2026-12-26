@@ -4,7 +4,7 @@
     {
       "name": "update_workout",
       "when": "During conversation",
-      "description": "Saves what the person decided about today's workout time. Call it once they agree to the time, after they say yes to a new time you repeated, or when they say no to training today and tomorrow. Never say it is saved before this replies.",
+      "description": "Saves what the person decided about today's workout time. Call it once they agree to the time, straight away when they clearly said both the day and the time of a new one, after a yes to a new time that you had to repeat, or when they say no to training today and tomorrow. Never say it is saved before this replies.",
       "curl": "curl -X POST 'https://YOUR_DOMAIN/api/hooks/voice/update-workout' -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_VOICE_HOOK_SECRET' -d '{\"call_token\":\"{{call_token}}\",\"action\":\"confirm\",\"day\":\"\",\"time\":\"\",\"in_minutes\":\"\"}'",
       "filled_by_the_agent": {
         "action": "confirm, move or skip",
@@ -13,7 +13,7 @@
         "in_minutes": "Whole number of minutes from now such as 60, only for words like 'in one hour', or empty"
       },
       "max_wait_seconds": 8,
-      "response_template": "Result ok={{ok}}. Tell the person: {{say}}",
+      "response_template": "Result ok={{ok}}. Note for you, not to be read out: {{say}}",
       "if_it_fails": "I could not save that. You can change it in the app."
     },
     {

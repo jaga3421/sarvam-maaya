@@ -1,6 +1,7 @@
-import type { FirstCallFacts, SecondCallFacts } from './facts';
+import { STOPPED, type FirstCallFacts, type SecondCallFacts } from './facts';
 import { LANGUAGE_NAMES } from './library/names';
-import type { LanguageCode } from './types';
+import { epochDay, localDate } from './time';
+import type { Call, Instant, LanguageCode, UserDoc } from './types';
 
 const MAX_NAME = 30;
 const MAX_WORDS = 3;
@@ -15,28 +16,55 @@ export function nameForVoice(typed: string): string {
   return /\p{L}/u.test(name) ? name : 'there';
 }
 
-/** The agent may speak only these. Every other language starts in English until it has been tested. */
+/** The agent may speak only these and English. Every other language starts in English until it has been tested. */
 const GREETINGS: Partial<Record<LanguageCode, (name: string) => string>> = {
-  en: (name) => `Hi ${name}, this is Maaya, your AI workout coach. Is this a good time?`,
   ta: (name) => `Hi ${name}, நான் Maaya, உங்க AI workout coach. இப்போ பேசலாமா?`,
   hi: (name) => `Hi ${name}, मैं Maaya, आपकी AI workout coach. अभी बात कर सकते हैं?`,
 };
 
 /** After a workout that was done. Hindi keeps its other greeting until a speaker has written one. */
 const AFTER: typeof GREETINGS = {
-  en: (name) => `Hi ${name}, this is Maaya. How are you after the workout?`,
   ta: (name) => `Hi ${name}, நான் Maaya. Workout முடிஞ்சு எப்படி இருக்கீங்க?`,
 };
+
+type Greet = (name: string) => string;
+/** Several for each moment, so that two calls in a row do not begin alike. Only in English, for the same reason as below. */
+const IN_ENGLISH: Record<'before' | 'done' | 'missed' | 'stopped', [Greet, ...Greet[]]> = {
+  before: [
+    (name) => `Hi ${name}, this is Maaya, your AI workout coach. Is this a good time?`,
+    (name) => `Hi ${name}, Maaya here, your AI coach. How are you doing today?`,
+    (name) => `Hello ${name}, it is Maaya, your AI coach. How is your day going?`,
+  ],
+  done: [
+    (name) => `Hi ${name}, this is Maaya. How are you after the workout?`,
+    (name) => `Hi ${name}, Maaya here. How did it go today?`,
+    (name) => `Hello ${name}, it is Maaya. How are you feeling now?`,
+  ],
+  missed: [
+    (name) => `Hi ${name}, this is Maaya, your AI coach. How was your day?`,
+    (name) => `Hello ${name}, Maaya here, your AI coach. How are things today?`,
+  ],
+  stopped: [(name) => `Hi ${name}, this is Maaya, your AI coach. Is it okay to talk for a minute?`],
+};
+
+/** Which greeting it is the turn of: another one than in the last call of the day, and than on the day before. */
+export function greetingTurn(doc: UserDoc, now: Instant, call: Pick<Call, 'id' | 'kind'>): number {
+  const tz = doc.profile?.timeZone ?? 'UTC';
+  const today = localDate(now, tz);
+  const before = doc.calls.filter(({ id, kind, answeredAt }) => id !== call.id && kind === call.kind && answeredAt && localDate(answeredAt, tz) === today);
+  return epochDay(today) + before.length;
+}
 
 /** The short call asks at once. Only in English, because no speaker has written another one. */
 const shortGreeting = (name: string, day: string): string =>
   `Hi ${name}, this is Maaya. How was your day, and which sets and reps did you do${day === 'none' ? '' : ` on ${day}`}?`;
 
-export function voiceWords(facts: FirstCallFacts | SecondCallFacts, code: LanguageCode) {
+export function voiceWords(facts: FirstCallFacts | SecondCallFacts, code: LanguageCode, turn = 0) {
   const name = nameForVoice(facts.user_name);
   const language = GREETINGS[code] ? code : 'en';
-  const isDone = 'workout_status' in facts && facts.workout_status === 'done';
+  const status = 'workout_status' in facts ? facts.workout_status : null;
   const isShort = 'call_style' in facts && facts.call_style === 'short';
-  const greet = (isDone && AFTER[language]) || GREETINGS[language]!;
+  const english = IN_ENGLISH[status === null ? 'before' : status === 'done' ? 'done' : status === STOPPED ? 'stopped' : 'missed'];
+  const greet = (status === 'done' && AFTER[language]) || GREETINGS[language] || english[turn % english.length]!;
   return { languageName: LANGUAGE_NAMES[language], greeting: isShort ? shortGreeting(name, facts.day_name) : greet(name), variables: { ...facts, user_name: name } };
 }

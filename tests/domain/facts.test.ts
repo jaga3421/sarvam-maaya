@@ -17,6 +17,9 @@ const yesterday = workoutOn('yesterday', '2026-12-25', doneLog([
   { exerciseId: 'push_up', variant: 'knee', sets: [{ reps: 10 }, { reps: 10 }] }, { exerciseId: 'squat', sets: [{ reps: 8 }, { reps: 8 }] }]));
 const next = workoutOn('next', '2026-12-28', { items: [item('warrior_2', 1, { holdSeconds: 20, eachSide: true })] });
 
+/** Without our own fixed steps for each move, which name elbows and knees for everybody alike. */
+const withoutSteps = (all: Record<string, string>) => Object.fromEntries(Object.entries(all).filter(([name]) => !name.startsWith('how_')));
+
 const docWith = (workouts: Workout[], changes: Partial<UserDoc> = {}) => docOf(profileOf(), { workouts, ...changes });
 const facts = (doc: UserDoc, kind: CallKind, now = NOW, workoutId = 'today'): Record<string, string> => {
   const call: Call = { id: 'call', workoutId, kind, dueAt: now, state: 'ringing', attempt: 1, origin: 'plan', events: [] };
@@ -30,7 +33,9 @@ describe('the first call', () => {
       last_status: 'done', last_summary: 'Yesterday: knee push-ups 2 sets of 10, squats 2 sets of 8',
       today_plan: 'Knee push-ups 2 sets of 10, squats 2 sets of 8, glute bridges 2 sets of 10, plank 2 holds of 15 seconds',
       today_start: 'today at 7:00 PM', form_point: 'none', form_cue: 'none', form_trend: 'none',
-      meal_tip: 'none', stretch_tip: 'none',
+      meal_tip: 'none', stretch_tip: 'none', recent_workouts: 'Yesterday: calisthenics',
+      how_1: expect.stringMatching(/^Knee push-ups: .+\./), how_2: expect.stringMatching(/^Squats: /), how_3: expect.stringMatching(/^Glute bridges: /),
+      how_4: expect.stringMatching(/^Plank: /), how_5: 'none',
     });
   });
   it('speaks about the workout of the call, also when it is tomorrow\u2019s', () => {
@@ -62,7 +67,7 @@ describe('a workout that pain ended', () => {
   const told = (date: string, source: 'log' | 'setup' = 'log') => ({ profile: profileOf({ injuries: [{ ...injury('knee'), since: date, source }] }) });
   const said = (doc: UserDoc, kind: CallKind = 'pre_workout', id = 'today') => {
     const all = facts(doc, kind, NOW, id);
-    expect(JSON.stringify(all)).not.toMatch(/pain|hurt|knee(?! push)|injur/i);
+    expect(JSON.stringify(withoutSteps(all))).not.toMatch(/pain|hurt|knee(?! push)|injur/i);
     return kind === 'pre_workout' ? [all.last_status, all.last_summary] : [all.workout_status, all.workout_summary];
   };
   const STOPPED = ['stopped early', 'Yesterday: they stopped early, and that was the right thing to do'];
@@ -108,6 +113,38 @@ describe('the second call', () => {
   it('knows when nothing was logged and nothing is next', () => {
     expect(facts(docWith([today]), 'post_workout', evening)).toMatchObject({
       workout_status: 'not_logged', workout_summary: 'none', next_plan: 'none', next_start: 'none' });
+  });
+});
+
+describe('what the person can ask about', () => {
+  const evening = '2026-12-26T14:30:00.000Z';
+  const reps = (count: number, variant: 'knee' | 'full' = 'knee') => ({ exerciseId: 'push_up', variant, sets: [{ reps: count }, { reps: count }] });
+  const on = (date: string, count: number, more: Partial<Workout> = {}) => workoutOn(date, date, { ...doneLog([reps(count)]), ...more });
+  const felt = on('2026-12-23', 8, { log: { ...doneLog([reps(8)]).log!, felt: 'right' } });
+  it('knows the workouts of the last seven days, the newest first, without notes', () => {
+    const doc = docWith([on('2026-12-18', 5), on('2026-12-19', 6), felt, yesterday, today]);
+    const { recent_workouts } = facts(doc, 'pre_workout');
+    expect(recent_workouts).toBe('Yesterday: calisthenics; Wednesday: calisthenics, felt about right; Saturday 19 December: calisthenics');
+  });
+  it('knows the last amounts of today\u2019s moves, and never of another kind of the same move', () => {
+    const done = { ...today, ...doneLog([reps(12)]) };
+    const last = (...before: Workout[]) => facts(docWith([...before, done]), 'post_workout', evening).last_same;
+    expect(last(on('2026-12-21', 6), felt)).toBe('Wednesday: knee push-ups 2 sets of 8');
+    expect(last(on('2026-12-21', 6, doneLog([reps(6, 'full')])))).toBe('none');
+    expect(last(on('2026-12-21', 6, { reason: 'pain' }))).toBe('none');
+  });
+  it('gets steps for the moves that were done, each once, within the length limit', () => {
+    const done = { ...today, ...doneLog([reps(12), reps(10), { exerciseId: 'plank', sets: [{ holdSeconds: 15 }] }]) };
+    expect(facts(docWith([done]), 'post_workout', evening)).toMatchObject({ how_1: expect.stringMatching(/^Knee push-ups: .+\.$/), how_2: expect.stringMatching(/^Plank: .+\.$/), how_3: 'none' });
+    for (const { id, steps } of EXERCISES) expect(`${spokenName(id)}: ${steps.join(' ')}`.length, id).toBeLessThanOrEqual(240);
+  });
+  it('hears nothing about the moves after pain, even when ideas are there', () => {
+    const set = recordSet(docWith([yesterday, today]), ctxAt(), pushUps('today', 10, { 'pushup.shallow': 4 }));
+    expect(facts(set, 'post_workout', evening).form_trend).toBe('new');
+    const doc = { ...set, workouts: [yesterday, { ...today, ...doneLog([reps(5)]), reason: 'pain' as const }] };
+    const call: Call = { id: 'call', workoutId: 'today', kind: 'post_workout', dueAt: NOW, state: 'ringing', attempt: 1, origin: 'plan', events: [] };
+    const none = Object.fromEntries(['form_point', 'form_cue', 'form_trend', 'meal_tip', 'recovery_tip', 'how_1', 'recent_workouts', 'last_same'].map((name) => [name, 'none']));
+    expect(buildFacts(doc, ctxAt(evening), call, '', { eats: 'Eats vegetarian.', food: ['Poha.'], stretches: ['Rest.'] })).toMatchObject({ workout_status: 'stopped early', ...none });
   });
 });
 
@@ -162,7 +199,7 @@ describe('limits', () => {
     expect(all[0]).toEqual(['user_name', 'Asha K']);
   });
   it('never holds body data, injuries, notes or the user ID', () => {
-    const text = all.map(([, value]) => value).join(' | ');
+    const text = all.filter(([name]) => !name.startsWith('how_')).map(([, value]) => value).join(' | ');
     expect(text).not.toMatch(/83\.7|191|97|77|\bkg\b|elbow|secret|injur/i);
   });
   it('can say every move', () => {

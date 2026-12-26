@@ -19,6 +19,12 @@ const facts: FirstCallFacts = {
   // Written for each real call. This ticket belongs to none.
   meal_tip: "none",
   stretch_tip: "none",
+  how_1: "Knee push-ups: Knees on the floor, hands under your shoulders. Lower your chest until your elbows are well bent. Push back up until your arms are straight.",
+  how_2: "none",
+  how_3: "none",
+  how_4: "none",
+  how_5: "none",
+  recent_workouts: "Yesterday: calisthenics, felt about right",
 };
 
 export const SAMPLE_TICKET: VoiceTicket = {

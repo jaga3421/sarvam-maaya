@@ -33,6 +33,13 @@ The data policy (1 day) and the secret `VOICE_HOOK_SECRET` count for the whole w
 | `next_start` | none |
 | `recovery_tip` | none |
 | `meal_tip` | none |
+| `how_1` | none |
+| `how_2` | none |
+| `how_3` | none |
+| `how_4` | none |
+| `how_5` | none |
+| `recent_workouts` | none |
+| `last_same` | none |
 | `call_style` | normal |
 | `day_name` | none |
 | `short_answer` | none |
@@ -50,7 +57,7 @@ Turn **Include in context** on for every variable except `call_token`.
 
 ## 4. Greeting and instructions
 
-1. **Greeting:** `Hi {{user_name}}, this is Maaya. How are you after the workout?` The app sends its own greeting for each call: this one after a workout that is logged, and "Is this a good time?" on a day without one or after a workout that pain ended. A short call begins with `Hi {{user_name}}, this is Maaya. How was your day, and which sets and reps did you do on {{day_name}}?`
+1. **Greeting:** `Hi {{user_name}}, this is Maaya. How are you after the workout?` The app sends its own greeting for each call: in English one of three in turn after a workout that is logged, one of two on a day without one, and "Is it okay to talk for a minute?" after a workout that pain ended. A short call begins with `Hi {{user_name}}, this is Maaya. How was your day, and which sets and reps did you do on {{day_name}}?`
 2. **Instructions:** paste all of `instructions.md`, and check that every variable and every `tool:` name became a chip.
 
 ## 5. Settings
@@ -60,13 +67,13 @@ As for the first agent, except:
 | Setting | Value |
 |---|---|
 | Voice | The same as the first agent, so that it is one coach |
-| Nudge quiet callers | On. After 8 seconds: `Are you still there?` After 8 more: `Shall I tell you what is next?` Then **Generate translations** |
+| Nudge quiet callers | On. After 12 seconds: `Take your time, I am listening.` After 12 more: `Shall we leave it here for today?` Then **Generate translations** |
 | Max call length | 4 minutes |
-| Eagerness to respond | One step more patient than Normal **[check]**. People stop to think while they list their sets, and the coach must not take that for the end |
+| Eagerness to respond | Relaxed: the step after Balanced. People stop to think while they list their sets, and the coach must not take that for the end |
 | Sound sensitivity | Medium. On a loudspeaker the coach can hear itself: if it stops in the middle of a sentence, choose the step below |
 | Words while a tool runs | None, if the dashboard offers it **[check]** |
 
-The nudges stay at 8 seconds and 8 more. The slowest tool of the short call answers after about 3 seconds, so no nudge falls into it.
+The nudges come after 12 seconds and 12 more. The slowest tool of the short call answers after about 3 seconds, so no nudge falls into it.
 
 ## 6. Tools
 

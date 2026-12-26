@@ -12,7 +12,7 @@
         "time": "24-hour HH:MM such as 07:00, only if they named a time for tomorrow, or empty"
       },
       "max_wait_seconds": 8,
-      "response_template": "Result ok={{ok}}. Tell the person: {{say}}",
+      "response_template": "Result ok={{ok}}. Note for you, not to be read out: {{say}}",
       "if_it_fails": "I could not save that. You can change it in the app."
     },
     {
