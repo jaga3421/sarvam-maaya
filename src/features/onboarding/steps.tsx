@@ -42,7 +42,7 @@ function AboutYou({ draft, problems, change }: Props) {
         label="Language"
         hint={CHECKED_LANGUAGES.includes(draft.code)
           ? "The coach speaks this on calls. The screens stay in English."
-          : `Calls and screens are in English for now. A speaker still has to check what the coach says in ${LANGUAGE_NAMES[draft.code]}.`}
+          : `Calls and screens are in English for now. A speaker still has to check what the coach says in ${LANGUAGE_NAMES[draft.code]}. How to do each move is in it already, if we have it.`}
         value={draft.code}
         error={problems.code}
         onChange={(event) => change({ code: event.target.value as LanguageCode })}

@@ -116,11 +116,16 @@ describe("a workout", () => {
     expect(workout.focus).toEqual({
       exerciseId: "push_up", fault: "pushup.shallow", cue: "Lower your chest until your elbows are well bent",
       point: "3 of 10 push-ups were not deep enough", state: "open", rate: 0.3,
+      own: { cue: expect.stringMatching(/\p{Script=Tamil}/u), point: expect.stringMatching(/^(?=.*\b3\b)(?=.*\b10\b).*push-ups/) },
     });
+    expect(workout.ownLanguage).toEqual({ code: "ta", name: "Tamil", isChecked: false });
+    expect(workout.items.every(({ own, steps }) => own?.steps.length === steps.length)).toBe(true);
     expect(workout.restSeconds).toBe(60);
     expect(workout.leftOut).toEqual([{ name: "Reverse lunge", why: "For later: a harder move" }]);
     const ravi = await enter("not_a_beginner");
     const regular = await getWorkout(deps, ravi, await nextId(ravi));
+    expect(regular).not.toHaveProperty("ownLanguage");
+    expect(regular.items.some((item) => item.own)).toBe(false);
     expect(regular.items.every((item) => item.formCheck === "off")).toBe(true);
     expect(regular.restSeconds).toBe(90);
   });

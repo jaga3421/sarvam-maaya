@@ -44,6 +44,8 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
   /** The moves that hurt. They leave at once, also before the server has answered. */
   const [hurting, setHurting] = useState<string[]>([]);
   const [isStopped, setStopped] = useState(false);
+  /** Kept from move to move. */
+  const [isEnglish, setEnglish] = useState(false);
   useWakeLock(isOpen && !isStopped);
 
   const { sets: savedSets } = workout;
@@ -154,6 +156,9 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
         key={exerciseId}
         move={move}
         focus={workout.focus}
+        ownLanguage={workout.ownLanguage}
+        isEnglish={isEnglish}
+        onEnglish={setEnglish}
         set={count + 1}
         isSettled={isSettled}
         isOtherSide={progress.firstSide !== null}

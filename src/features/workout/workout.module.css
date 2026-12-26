@@ -24,6 +24,9 @@ main.view[class] { max-width: none; }
 .steps li { padding-left: 0.25rem; }
 .steps li::marker { font-weight: 800; }
 .cue { font-size: 1.375rem; font-weight: 700; line-height: 1.3; }
+.steps[lang], .cue[lang], .focus [lang] { line-height: 1.5; overflow-wrap: anywhere; }
+.language { display: grid; justify-items: start; color: var(--ink-soft); }
+.language button { margin-left: -0.75rem; }
 .soft { color: var(--ink-soft); }
 .check { display: flex; align-items: center; gap: 0.875rem; min-height: 3.5rem; font-weight: 600; }
 .check input { flex: none; width: 1.75rem; height: 1.75rem; accent-color: var(--ink); }

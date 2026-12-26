@@ -12,6 +12,10 @@ const MOST_REPS = 200;
 interface Props {
   move: MoveView;
   focus: WorkoutView["focus"];
+  /** The language of the person, when there are translations in it. */
+  ownLanguage: WorkoutView["ownLanguage"];
+  isEnglish: boolean;
+  onEnglish: (isEnglish: boolean) => void;
   /** From 1. */
   set: number;
   /** False for a moment after the view changed, when a second tap must do nothing. */
@@ -27,8 +31,13 @@ interface Props {
 }
 
 /** One move: what to do, how, and the button for the set that is on. */
-export function Move({ move, focus, set, isSettled, isOtherSide, tellsOff, header, footer, onReps, onHold }: Props) {
-  const { name, sets, reps, holdSeconds, eachSide, weightKg, steps, cue, formCheck } = move;
+export function Move({ move, focus, ownLanguage, isEnglish, onEnglish, set, isSettled, isOtherSide, tellsOff, header, footer, onReps, onHold }: Props) {
+  const { name, sets, reps, holdSeconds, eachSide, weightKg, formCheck } = move;
+  const own = ownLanguage && move.own;
+  const { steps, cue } = own && !isEnglish ? own : move;
+  const lang = own && !isEnglish ? ownLanguage.code : undefined;
+  const mistake = focus?.exerciseId === move.exerciseId ? focus : null;
+  const said = lang && mistake?.own ? mistake.own : mistake;
   const isHold = holdSeconds !== undefined;
   return (
     <main className={styles.view}>
@@ -42,16 +51,22 @@ export function Move({ move, focus, set, isSettled, isOtherSide, tellsOff, heade
             <small>Set {set} of {sets}{weightKg !== undefined && ` · ${weightKg} kg`}</small>
           </span>
         </p>
-        {focus?.exerciseId === move.exerciseId && (
+        {said && (
           <section className={styles.focus} aria-label="Last time">
             <p>Last time</p>
-            <p>{focus.point}. <strong>{focus.cue}.</strong></p>
+            <p lang={said === mistake ? undefined : lang}>{said.point}. <strong>{said.cue}.</strong></p>
           </section>
         )}
-        <ol className={styles.steps}>
+        <ol className={styles.steps} lang={lang}>
           {steps.map((step) => <li key={step}>{step}</li>)}
         </ol>
-        <p className={styles.cue}>{cue}</p>
+        <p className={styles.cue} lang={lang}>{cue}</p>
+        {own && (
+          <div className={styles.language}>
+            {lang && !ownLanguage.isChecked && <p>Translated by a computer. No speaker has checked it yet.</p>}
+            <Button tone="quiet" onClick={() => onEnglish(!isEnglish)}>Show in {isEnglish ? ownLanguage.name : "English"}</Button>
+          </div>
+        )}
         <FormCheck state={formCheck} tellsOff={tellsOff} />
       </div>
       <div className={styles.bottom}>
