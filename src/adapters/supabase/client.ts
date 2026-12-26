@@ -1,7 +1,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { DomainError } from "@/domain/errors";
 import type { Id } from "@/domain/types";
-import { type AuthConfig, connectVisitor, type CookieStore, timedFetch } from "../auth/session";
+import { timedFetch } from "../auth/fetch";
+import { type AuthConfig, connectVisitor, type CookieStore } from "../auth/session";
 
 /** All that the stores need: our functions in the database. */
 export interface Db { call(name: string, args: Record<string, unknown>): Promise<unknown> }
@@ -21,7 +22,7 @@ export class SupabaseError extends Error {
   }
 }
 
-/** A call is sent once. A lost reply must not make the client save the same change twice, and it repeats only reads. */
+/** A call is sent once, apart from reading a person (see auth/fetch.ts). A lost reply must not save the same change twice. */
 async function callWith(client: SupabaseClient, name: string, args: Record<string, unknown>) {
   const { data, error } = await client.rpc(name, args);
   return { data: data as unknown, code: error && (error.code || "no answer") };
