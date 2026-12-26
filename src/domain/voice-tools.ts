@@ -4,15 +4,14 @@ import type { Ctx } from './ctx';
 import { DomainError } from './errors';
 import { LIMITS } from './limits';
 import { painWords } from './pain-words';
-import { reportPain } from './safety';
+import { AREAS, reportPain } from './safety';
 import { applyDecision, type Decision, type DecisionResult } from './schedule';
 import { addMinutes, sayWhen } from './time';
 import type { BodyArea, Call, CallEvent, CallOutcome, Id, UserDoc, Workout } from './types';
 
 // What the voice agent may do during a call. A language model fills these values in, so nothing in them is trusted.
 
-const AREAS: readonly string[] = ['neck', 'shoulder', 'elbow', 'wrist', 'back', 'hip', 'knee', 'ankle', 'other'] satisfies BodyArea[];
-const isArea = (text: string): text is BodyArea => AREAS.includes(text);
+const isArea = (text: string): text is BodyArea => (AREAS as readonly string[]).includes(text);
 const MAX_VALUE = 200;
 const MAX_FEELING = 120;
 
@@ -70,6 +69,8 @@ export function sayRefused(error: unknown, decision: Decision): ToolReply | null
       const isSoon = decision.action === 'move' && 'inMinutes' in decision.to && decision.to.inMinutes < LIMITS.minLeadMinutes;
       return refuse(isSoon ? `That is too soon. Offer a time at least ${LIMITS.minLeadMinutes} minutes from now.` : 'That is too far away. Offer today or tomorrow.');
     }
+    case 'RESTING':
+      return refuse(`This person is resting until ${String(error.details?.until)}. Offer a time after that.`);
     case 'WORKOUT_CLOSED':
       return refuse('This workout is already closed. It can be changed in the app.');
     case 'CONFLICT':

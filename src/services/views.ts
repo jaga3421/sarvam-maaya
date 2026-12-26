@@ -4,7 +4,9 @@ import { currentWorkout, isResting } from "@/domain/calls";
 import { DomainError } from "@/domain/errors";
 import { EXERCISES } from "@/domain/library/exercises";
 import { FAULTS } from "@/domain/library/faults";
+import { howTo } from "@/domain/library/how-to";
 import { LIMITS } from "@/domain/limits";
+import { waitsForConfirm } from "@/domain/log";
 import { currentMistake, sessionOf } from "@/domain/mistakes";
 import { leftOut } from "@/domain/plan";
 import { insight, streak, weekOf } from "@/domain/progress";
@@ -38,10 +40,10 @@ function workoutCard(workout: Workout, profile: Profile, now: Instant): WorkoutC
 }
 
 function moveView(item: PlannedMove, profile: Profile): MoveView {
-  const move = moveOf(item.exerciseId);
+  const words = howTo(item, profile.equipment);
   // The camera arrives in handoff 3. Until then nothing is "available".
   return {
-    ...item, name: nameOf(item), steps: move?.steps ?? [], cue: move?.cue ?? "",
+    ...item, name: nameOf(item), steps: words?.steps ?? [], cue: words?.cue ?? "",
     formCheck: profile.experience === "regular" ? "off" : "not_yet",
   };
 }
@@ -65,7 +67,7 @@ export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutV
     restSeconds: profile.experience === "regular" ? LIMITS.restSecondsRegular : LIMITS.restSeconds,
     ...(workout.reason && { reason: workout.reason }),
     sets: doc.sets.filter((set) => set.workoutId === workoutId)
-      .map(({ id, exerciseId, source, reps, holdSeconds, faultyReps }) => ({ id, exerciseId, source, reps, holdSeconds, faultyReps })),
+      .map(({ id, exerciseId, source, reps, holdSeconds, weightKg, faultyReps }) => ({ id, exerciseId, source, reps, holdSeconds, weightKg, faultyReps })),
     leftOut: leftOut(profile, workout.type),
   };
 }
@@ -86,6 +88,11 @@ export function callCard(doc: UserDoc, call: Call, now: Instant): CallCard | nul
 export const activeCall = (doc: UserDoc): Call | undefined =>
   doc.calls.find((call) => call.state === "in_call") ?? doc.calls.find((call) => call.state === "ringing");
 
+/** The call in which the coach heard of something urgent, while the rest lasts. The person may have left it by then. */
+export const urgentCallId = (doc: UserDoc, now: Instant): Id | null =>
+  (isResting(doc, now) && doc.calls.findLast(({ outcome }) =>
+    outcome?.pain?.urgent && (outcome.source === "tool" || outcome.source === "hook"))?.id) || null;
+
 /** Open workouts, soonest first. One left open from last night comes before today's. */
 const activeWorkouts = (doc: UserDoc): Workout[] =>
   doc.workouts.filter((workout) => ["planned", "confirmed", "in_progress"].includes(workout.state))
@@ -103,14 +110,19 @@ function missedCall(doc: UserDoc, now: Instant, timeZone: string): string | null
 const restOf = (doc: UserDoc, { timeZone }: Profile, now: Instant): string | null =>
   isResting(doc, now) ? sayWhen(doc.restUntil!, now, timeZone) : null;
 
+/** The workout of yesterday that home asks about. */
+const unconfirmed = (doc: UserDoc, now: Instant): Workout | undefined => doc.workouts.findLast((workout) => waitsForConfirm(doc, workout, now));
+
 export function homeView(doc: UserDoc, now: Instant): HomeView {
   const profile = needProfile(doc);
   const [next, ...later] = activeWorkouts(doc).map((workout) => workoutCard(workout, profile, now));
   const call = activeCall(doc);
+  const past = unconfirmed(doc, now);
   return {
     serverNow: now, timeZone: profile.timeZone, displayName: profile.displayName, demo: doc.kind !== "real",
     next: next ?? null, upcoming: later.slice(0, UPCOMING),
     streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now), insight: insight(doc),
+    toConfirm: past ? { id: past.id, hasSets: past.state === "done" } : null,
     restUntil: restOf(doc, profile, now),
     hasInjury: profile.injuries.some((injury) => !injury.cleared),
     missedCall: missedCall(doc, now, profile.timeZone),
@@ -128,12 +140,14 @@ export function liveView(doc: UserDoc, now: Instant): LiveView {
   const call = activeCall(doc);
   const card = call ? callCard(doc, call, now) : null;
   const restUntil = restOf(doc, profile, now);
+  const past = unconfirmed(doc, now);
+  const toConfirm = past ? workoutView(doc, past.id, now) : null;
   if (card) {
-    return { call: card, workout: workoutView(doc, card.workout.id, now), show: card.state === "ringing" ? "incoming" : "call", restUntil };
+    return { call: card, workout: workoutView(doc, card.workout.id, now), show: card.state === "ringing" ? "incoming" : "call", restUntil, toConfirm };
   }
   const today = localDate(now, profile.timeZone);
   const workout = activeWorkouts(doc).find((item) => item.date <= today);
-  return { call: null, workout: workout ? workoutView(doc, workout.id, now) : null, show: workout ? "workout" : "idle", restUntil };
+  return { call: null, workout: workout ? workoutView(doc, workout.id, now) : null, show: workout ? "workout" : "idle", restUntil, toConfirm };
 }
 
 export const profileView = ({ profile, consents, kind, devices }: UserDoc): ProfileView => ({

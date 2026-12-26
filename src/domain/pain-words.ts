@@ -39,6 +39,17 @@ const URGENT = [
   /(?<![a-z])(?:pass|black)(?:ed|es|ing)?[ -]?out(?![a-z])/,
   /स(?:ाँ|ां)स.{0,25}(?:नही|तकलीफ|दिक्कत|परेशानी|मुश्किल|फूल)/, /(?<![a-z])saa?ns.{0,25}(?:nahi|takleef|dikkat|ph(?:oo?|u)l|fool)/,
   /மயக்க/, /மூச்ச/, /चक्कर/,
+  // Dizzy or nearly fainting, in other words. "Thalai suthi" and "sar ghumao" are neck circles, so the endings matter.
+  /(?<![a-z])(?:gidd(?:y|iness)|wooz(?:y|iness)|vertigo|unconscious|behosh|mayang)[a-z]*/,
+  /(?<![a-z])(?:head|room|everything) (?:(?:is|was|started|starts|kept|keeps|felt) ){0,2}(?:spinning|spins|spun)(?![a-z])/,
+  /(?<![a-z])(?:vision|eyes|everything) (?:(?:is|was|went|goes|got|gets|turned|going|getting|all) ){1,2}(?:black|dark)(?![a-z])/,
+  /(?<![a-z])kann(?:a|ai|aiya|u)?(?: [a-z]+){0,2} ?katt?(?:udh?u|uth?u|uchu|ichu|ura|ara)/,
+  /(?<![a-z])kann?(?:a|ai|u)?(?: [a-z]+){0,2} ?irutt?(?!h)[a-z]*/,
+  /(?<![a-z])thal(?:a|ai)(?: [a-z]+){0,2} ?su(?:(?:th){1,2}|tt?h?r)(?:udh?u|uth?u|uchu|al|ura|ara)/,
+  /(?<![a-z])kiru ?kiru/,
+  /கண்ண?[ைு]?(?:க்)? ?கட்டு/, /கண்ண?[ைு]? ?இருட்ட/, /தலை(?:ச்)? ?(?:சுத்து[தறச]|சுற்று[தகவ]|சு(?:ற்ற|த்த)ல்)/, /கிறு ?கிறு/, /மயங்க/,
+  /(?<![a-z])s[ai]r (?:[a-z]+ ){0,2}?gh(?:oo|u)m(?!a)/, /(?<![a-z])a?ankh?on (?:ke|k) (?:saa?mne|aa?ge) andh/,
+  /(?<!\p{L})(?:सिर|सर) (?:\p{L}[\p{L}\p{M}]* ){0,2}?घूम/u, /आ(?:ँ|ं)खों के (?:सामने|आगे) अ(?:ँ|ं)धेर/, /बेहोश/,
 ];
 
 /** Cues for good form, not reports. "My chest" or "chest tightness" would be a report, so they are not here. */

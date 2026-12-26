@@ -103,7 +103,7 @@ describe("live", () => {
     expect((await getLive(deps, actor)).show).toBe("call");
     const other = await enter();
     await decide(deps, other, { workoutId: await nextId(other), decision: { action: "skip" } });
-    expect(await getLive(deps, other)).toEqual({ show: "idle", call: null, workout: null, restUntil: null });
+    expect(await getLive(deps, other)).toEqual({ show: "idle", call: null, workout: null, restUntil: null, toConfirm: null });
   });
 });
 

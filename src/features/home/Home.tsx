@@ -7,6 +7,10 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { HomeView } from "@/contracts/calls";
+import { hasKeptSets } from "../workout/storage";
+import { PainAdvice } from "../pain/PainAdvice";
+import { URGENT } from "../pain/seen";
+import { ReportNote } from "../pain/ReportNote";
 import { STILL_SAVING, STOPPED_TITLE, useIsStopping, useStopped } from "../stopped";
 import { resumeUnsent } from "../unsent";
 import { CallCoach } from "./CallCoach";
@@ -19,7 +23,7 @@ import { dayOf, shortDay, splitWhen } from "./words";
 const momentOf = ({ next, serverNow, timeZone }: HomeView): string => `${dayOf(serverNow, timeZone)} ${next?.id} ${next?.startAt}`;
 
 export function Home({ owner }: { owner: string }) {
-  const { home, problem, isRetrying, retry, refresh, accept } = useHome();
+  const { home, problem, isRetrying, retry, refresh, accept, urgentCall, closeUrgent } = useHome();
   const [news, setNews] = useState({ text: "", about: "" });
   // A call that ended just before may still have its answers to save.
   useEffect(() => resumeUnsent(owner, accept), [owner, accept]);
@@ -38,6 +42,7 @@ export function Home({ owner }: { owner: string }) {
     retry();
   };
 
+  if (urgentCall) return <PainAdvice pain={URGENT} onClose={closeUrgent} onStop={null} />;
   if (!home) {
     return (
       <main ref={main} tabIndex={-1} className={styles.home} aria-busy={!problem}>
@@ -93,10 +98,20 @@ export function Home({ owner }: { owner: string }) {
         )}
       </div>
 
+      <ReportNote />
+
       {home.missedCall && !home.activeCall && (
         <Banner>
           <p>The coach called you {home.missedCall}.</p>
         </Banner>
+      )}
+
+      {home.toConfirm && (home.toConfirm.hasSets || hasKeptSets(home.toConfirm.id)) && (
+        <section className={styles.next}>
+          <h2>Did you finish yesterday?</h2>
+          <p>Your sets from yesterday are here. Check them and save your workout.</p>
+          <Link href="/app/live?log=yesterday" className={styles.start}>Check yesterday’s sets</Link>
+        </section>
       )}
 
       {stopped === "no" ? (

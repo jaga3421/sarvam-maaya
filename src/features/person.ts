@@ -13,12 +13,19 @@ export function rememberPerson(owner: string): void {
   } catch { /* then only the server's own check is left */ }
 }
 
+/** Pain reports that the server does not have yet. See pain/kept.ts. */
+export const REPORTS = "maaya.reports";
+/** The last call whose urgent advice was read here. See pain/seen.ts. */
+export const SEEN = "maaya.seen";
+
 /** Call it when a person leaves and when the next one has signed in. */
 export function forgetPerson(): void {
   try {
     localStorage.removeItem(PERSON);
     localStorage.removeItem(UNSENT);
     localStorage.removeItem(STOPPED);
+    localStorage.removeItem(REPORTS);
+    localStorage.removeItem(SEEN);
   } catch { /* then nothing was kept either */ }
 }
 

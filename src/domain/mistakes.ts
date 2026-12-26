@@ -2,6 +2,7 @@ import type { Ctx } from './ctx';
 import { DomainError } from './errors';
 import { FAULT_ORDER, FAULTS } from './library/faults';
 import { LIMITS } from './limits';
+import { assertRested } from './rest';
 import { assertDayHasCome, assertMistakeTransition, assertWorkoutTransition } from './transitions';
 import type { FaultCode, Id, Mistake, MistakeState, SetResult, UserDoc } from './types';
 
@@ -15,6 +16,7 @@ export function recordSet(doc: UserDoc, ctx: Ctx, sent: SetResult): UserDoc {
   if (!workout) throw new DomainError('NOT_FOUND');
   if (workout.state !== 'in_progress') assertWorkoutTransition(workout.state, 'in_progress');
   assertDayHasCome(doc, workout, ctx.now);
+  if (workout.state !== 'in_progress') assertRested(doc, ctx.now, ctx.now);
 
   const set: SetResult = { ...sent, faultyReps: countFaults(sent) };
   const next: UserDoc = {
@@ -24,6 +26,15 @@ export function recordSet(doc: UserDoc, ctx: Ctx, sent: SetResult): UserDoc {
       : doc.workouts.map((item) => item === workout ? { ...item, state: 'in_progress' } : item),
   };
   return isChecked(set) ? { ...next, mistakes: updateMistakes(next, ctx, set) } : next;
+}
+
+/** Takes back a typed set of an open workout. Anything else stays, and a set that is not there is no error. */
+export function removeSet(doc: UserDoc, { workoutId, setId }: { workoutId: Id; setId: Id }): UserDoc {
+  const workout = doc.workouts.find((item) => item.id === workoutId);
+  if (!workout) throw new DomainError('NOT_FOUND');
+  if (workout.state !== 'in_progress') return doc;
+  const sets = doc.sets.filter((set) => set.id !== setId || set.workoutId !== workoutId || set.source !== 'typed');
+  return sets.length === doc.sets.length ? doc : { ...doc, sets };
 }
 
 const isChecked = (set: SetResult): boolean => set.source === 'camera' || set.source === 'simulated';

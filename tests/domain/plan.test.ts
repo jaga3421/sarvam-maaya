@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fillPlan, leftOut, pickMoves, rebuildPlan, typeFor } from '@/domain/plan';
 import { addDays, localDate, weekday } from '@/domain/time';
-import type { BodyArea, Goal, PlannedMove, Profile, UserDoc } from '@/domain/types';
+import type { BodyArea, Equipment, Goal, PlannedMove, Profile, UserDoc, Weekday } from '@/domain/types';
 import { ctxAt, docOf, injury, NOW, profileOf, weighing } from './build';
 
 const MONDAY = '2026-12-28';
@@ -10,14 +10,14 @@ const say = (item: PlannedMove) =>
 const movesOn = (profile: Profile, date: string) => pickMoves(profile, typeFor(profile, date)).map(say);
 
 const NEW_MON = ['push_up knee 2x6', 'squat 2x8', 'glute_bridge 2x10', 'plank 2x15s'];
-const NEW_TUE = ['goblet_squat 2x8', 'bent_over_row 2x8', 'floor_press 2x8', 'curl 2x8'];
-const NEW_FRI = ['cat_cow 2x8', 'downward_dog 2x15s', 'warrior_2 1x20s each', 'tree_pose 1x15s each'];
+const NEW_WED = ['goblet_squat 2x8', 'bent_over_row 2x8', 'floor_press 2x8', 'curl 2x8'];
+const NEW_TUE = ['cat_cow 2x8', 'downward_dog 2x15s', 'warrior_2 1x20s each', 'tree_pose 1x15s each'];
 
 describe('the worked people', () => {
   it.each<[string, Partial<Profile>, string[], string[], string[]]>([
-    ['new', {}, NEW_MON, NEW_TUE, NEW_FRI],
-    ['new, dumbbells removed', { equipment: ['mat'] }, NEW_MON, NEW_MON, NEW_FRI],
-    ['new, 95 kg', weighing(95), ['push_up wall 2x6', ...NEW_MON.slice(1)], NEW_TUE, NEW_FRI],
+    ['new', {}, NEW_MON, NEW_WED, NEW_TUE],
+    ['new, dumbbells removed', { equipment: ['mat'] }, NEW_MON, NEW_MON, NEW_TUE],
+    ['new, 95 kg', weighing(95), ['push_up wall 2x6', ...NEW_MON.slice(1)], NEW_WED, NEW_TUE],
     ['returning', { experience: 'returning' },
       ['push_up knee 3x8', 'squat 3x10', 'glute_bridge 3x10', 'plank 3x20s'],
       ['goblet_squat 3x8', 'bent_over_row 3x10', 'floor_press 3x8', 'curl 3x10'],
@@ -27,18 +27,18 @@ describe('the worked people', () => {
       ['goblet_squat 3x12', 'bent_over_row 3x12', 'floor_press 3x10', 'curl 3x12', 'shoulder_press 3x10'],
       ['cat_cow 2x12', 'downward_dog 3x30s', 'warrior_2 2x30s each', 'tree_pose 2x30s each', 'childs_pose 2x45s']],
     ['new, knee injury', { injuries: [injury('knee')] },
-      ['push_up knee 2x6', 'glute_bridge 2x10', 'cat_cow 2x8', 'plank 2x15s'],
+      ['push_up wall 2x6', 'glute_bridge 2x10', 'plank 2x15s', 'downward_dog 2x15s'],
       ['bent_over_row 2x8', 'floor_press 2x8', 'curl 2x8', 'glute_bridge 2x10'],
-      ['cat_cow 2x8', 'downward_dog 2x15s', 'glute_bridge 2x10', 'plank 2x15s']],
+      ['downward_dog 2x15s', 'glute_bridge 2x10', 'plank 2x15s']],
     ['new, wrist injury', { injuries: [injury('wrist')] },
       ['plank 2x15s', 'squat 2x8', 'glute_bridge 2x10', 'tree_pose 1x15s each'],
-      ['goblet_squat 2x8', 'bent_over_row 2x8', 'glute_bridge 2x10', 'squat 2x8'],
+      ['goblet_squat 2x8', 'bent_over_row 2x8', 'glute_bridge 2x10', 'tree_pose 1x15s each'],
       ['childs_pose 1x30s', 'warrior_2 1x20s each', 'tree_pose 1x15s each', 'glute_bridge 2x10']],
-  ])('%s', (_, changes, monday, tuesday, friday) => {
+  ])('%s', (_, changes, monday, wednesday, others) => {
     const profile = profileOf(changes);
     expect(movesOn(profile, MONDAY)).toEqual(monday);
-    expect(movesOn(profile, '2026-12-29')).toEqual(tuesday);
-    expect(movesOn(profile, '2027-01-01')).toEqual(friday);
+    expect(movesOn(profile, '2026-12-30')).toEqual(wednesday);
+    for (const date of ['2026-12-29', '2026-12-31', '2027-01-02']) expect(movesOn(profile, date)).toEqual(others);
   });
   it('puts the owned weight on resistance moves only', () => {
     const items = pickMoves(profileOf({ loadKg: 3, injuries: [injury('wrist')] }), 'resistance');
@@ -50,18 +50,57 @@ describe('the worked people', () => {
   });
 });
 
+/** Written out by hand, and not read from the library: what nobody should do when this hurts. */
+const UNSAFE: Record<Exclude<BodyArea, 'other'>, string[]> = {
+  neck: ['cat_cow', 'shoulder_press'],
+  shoulder: ['push_up', 'plank', 'warrior_2', 'downward_dog', 'shoulder_press', 'bent_over_row', 'floor_press'],
+  elbow: ['push_up', 'plank', 'curl', 'shoulder_press', 'floor_press'],
+  wrist: ['push_up', 'downward_dog', 'cat_cow', 'curl', 'shoulder_press', 'floor_press'],
+  back: ['glute_bridge', 'plank', 'bent_over_row', 'goblet_squat'],
+  hip: ['squat', 'glute_bridge', 'reverse_lunge', 'warrior_2', 'goblet_squat'],
+  knee: ['squat', 'reverse_lunge', 'warrior_2', 'tree_pose', 'cat_cow', 'childs_pose', 'goblet_squat', 'push_up knee'],
+  ankle: ['squat', 'reverse_lunge', 'warrior_2', 'tree_pose', 'goblet_squat'],
+};
+describe.each(Object.keys(UNSAFE) as (keyof typeof UNSAFE)[])('with a painful %s', (area) => {
+  const kits: Equipment[][] = [[], ['mat', 'dumbbells'], ['band'], ['bottles_backpack', 'chair']];
+  it.each(['new', 'returning', 'regular'] as const)('someone %s gets no move that loads it, whatever the type and the equipment', (experience) => {
+    for (const type of ['calisthenics', 'yoga', 'resistance'] as const) for (const equipment of kits) for (const weightKg of [64, 95]) {
+      const items = pickMoves(profileOf({ experience, equipment, injuries: [injury(area)], ...weighing(weightKg) }), type);
+      expect(items.length).toBeGreaterThan(0);
+      const names = items.flatMap(({ exerciseId, variant }) => [exerciseId, `${exerciseId} ${variant}`]);
+      expect(names.filter((name) => UNSAFE[area].includes(name)), `${type} ${equipment}`).toEqual([]);
+      expect(names).not.toEqual(expect.arrayContaining(['squat', 'goblet_squat']));
+    }
+  });
+});
+
 describe('typeFor', () => {
   const week = (changes: Partial<Profile>) => Array.from({ length: 7 }, (_, i) => addDays(MONDAY, i))
     .filter((date) => !(changes.restDays ?? [7]).includes(weekday(date)))
     .map((date) => typeFor(profileOf(changes), date)[0]).join('');
-  it.each<[Goal, string]>([['strength', 'crcryc'], ['stamina', 'cycrcy'], ['mobility', 'ycyryc'], ['habit', 'cyrcyr']])(
+  it.each<[Goal, string]>([['strength', 'cyrycy'], ['stamina', 'cycyry'], ['mobility', 'ycyryc'], ['habit', 'cyrycy']])(
     '%s', (goal, order) => expect(week({ goals: [goal] })).toBe(order));
-  it('counts training days, not calendar days', () => {
-    expect(week({ restDays: [1, 3] })).toBe('crcry');
+  it('never puts two strength days beside each other, also from Sunday to Monday, for every goal and all rest days', () => {
+    for (const goal of ['strength', 'stamina', 'mobility', 'habit'] as Goal[]) for (let set = 0; set < 127; set++) {
+      const restDays = ([1, 2, 3, 4, 5, 6, 7] as Weekday[]).filter((day) => set & (1 << (day - 1)));
+      for (const equipment of [['dumbbells'], []] as Equipment[][]) {
+        const profile = profileOf({ goals: [goal], restDays, equipment });
+        // Two weeks, so that the step to the next Monday is in it.
+        const isStrength = Array.from({ length: 14 }, (_, i) => addDays(MONDAY, i))
+          .map((date) => !restDays.includes(weekday(date)) && typeFor(profile, date) !== 'yoga');
+        const together = isStrength.filter((now, i) => now && isStrength[i + 1]);
+        expect(together, `${goal}, rest on ${restDays}`).toEqual([]);
+      }
+    }
+  });
+  it('gives strength on the first day after a rest day, and the type that waited', () => {
+    expect(week({ restDays: [1, 3] })).toBe('crycy');
+    expect(week({ restDays: [2, 4, 6, 7] })).toBe('crc');
+    expect(week({ restDays: [] })).toBe('cyrycyy');
   });
   it('uses calisthenics when there is nothing to lift', () => {
-    expect(week({ goals: ['habit'], equipment: ['mat', 'chair'] })).toBe('cyccyc');
-    expect(week({ goals: ['habit'], equipment: ['band'] })).toBe('cyrcyr');
+    expect(week({ goals: ['habit'], equipment: ['mat', 'chair'] })).toBe('cycycy');
+    expect(week({ goals: ['habit'], equipment: ['band'] })).toBe('cyrycy');
   });
 });
 
@@ -73,8 +112,9 @@ describe('fillPlan', () => {
   it('plans seven days without the rest day', () => {
     expect(doc.workouts.map((workout) => workout.date)).toEqual(
       ['2026-12-26', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01']);
-    expect(doc.workouts[0]).toMatchObject({ startAt: '2026-12-26T13:30:00.000Z', state: 'planned', type: 'calisthenics', virtualPt: true });
-    expect(doc.workouts[2].virtualPt).toBe(false);
+    expect(doc.workouts[0]).toMatchObject({ startAt: '2026-12-26T13:30:00.000Z', state: 'planned', type: 'yoga', virtualPt: false });
+    expect(doc.workouts.map(({ type }) => type[0]).join('')).toBe('ycyryc');
+    expect(doc.workouts[1].virtualPt).toBe(true);
   });
   it('adds the calls whose time is still ahead', () => {
     const due = (index: number) => doc.calls.filter((call) => call.workoutId === doc.workouts[index].id).map((call) => [call.kind, call.dueAt]);
@@ -114,13 +154,13 @@ describe('rebuildPlan', () => {
     const next = rebuild({ injuries: [injury('knee')] });
     expect(next.workouts.map(({ id, type, startAt }) => [id, type, startAt])).toEqual(
       doc.workouts.map(({ id, type, startAt }) => [id, type, startAt]));
-    expect(next.workouts[0].items.map(say)).toEqual(['push_up knee 2x6', 'glute_bridge 2x10', 'cat_cow 2x8', 'plank 2x15s']);
+    expect(next.workouts[1].items.map(say)).toEqual(['push_up wall 2x6', 'glute_bridge 2x10', 'plank 2x15s', 'downward_dog 2x15s']);
     expect(next.calls).toEqual(doc.calls);
   });
   it('turns resistance into calisthenics when the equipment is gone', () => {
     const next = rebuild({ equipment: ['mat'] });
-    expect(next.workouts[2]).toMatchObject({ id: doc.workouts[2].id, type: 'calisthenics' });
-    expect(next.workouts[2].items.map(say)).toEqual(NEW_MON);
+    expect(next.workouts[3]).toMatchObject({ id: doc.workouts[3].id, type: 'calisthenics' });
+    expect(next.workouts[3].items.map(say)).toEqual(NEW_MON);
   });
   it('skips a new rest day, cancels its calls, and fills a day that is free again', () => {
     const next = rebuild({ restDays: [1] });
@@ -128,6 +168,30 @@ describe('rebuildPlan', () => {
     expect(monday).toMatchObject({ state: 'skipped', reason: 'no_slot' });
     expect(next.calls.filter((call) => call.workoutId === monday.id).map((call) => call.state)).toEqual(['cancelled', 'cancelled', 'cancelled']);
     expect(next.workouts.some((workout) => workout.date === '2026-12-27' && workout.state === 'planned')).toBe(true);
+  });
+  it('gives planned workouts their type again after new rest days, so that no strength days meet, also over Sunday', () => {
+    const sets = Array.from({ length: 127 }, (_, set) => ([1, 2, 3, 4, 5, 6, 7] as Weekday[]).filter((day) => set & (1 << (day - 1))));
+    // On a Monday the seven days end with Sunday. On a Thursday they go over it.
+    for (const now of ['2026-12-28T15:00:00.000Z', '2026-12-31T15:00:00.000Z']) for (const goal of ['strength', 'habit'] as Goal[]) {
+      for (const old of [[], [1], [7], [2, 4, 6]] as Weekday[][]) for (const restDays of sets) {
+        const was = profileOf({ goals: [goal], restDays: old });
+        // The start of today has passed, so every workout here is from tomorrow on.
+        const start = fillPlan(docOf(was), ctxAt(now));
+        const next = rebuildPlan({ ...start, profile: profileOf({ goals: [goal], restDays }) }, ctxAt(now), was);
+        const strength = active(next).filter(({ type }) => type !== 'yoga').map(({ date }) => date);
+        expect(strength.filter((date) => strength.includes(addDays(date, 1))), `${goal}: ${old} to ${restDays}`).toEqual([]);
+      }
+    }
+  });
+  it('keeps the type of today and of a confirmed workout after new rest days, and every type without them', () => {
+    // Saturday today, and Monday agreed. Both would get another type if they were planned anew.
+    const other = { ...doc, workouts: doc.workouts.map((workout, i) => i === 0 ? { ...workout, type: 'resistance' as const }
+      : i === 1 ? { ...workout, type: 'yoga' as const, state: 'confirmed' as const } : workout) };
+    const types = (from: UserDoc) => Object.fromEntries(active(from).map(({ date, type }) => [date, type[0]]));
+    expect(types(rebuild({ restDays: [2] }, other))).toEqual(
+      { '2026-12-26': 'r', '2026-12-27': 'y', '2026-12-28': 'y', '2026-12-30': 'r', '2026-12-31': 'y', '2027-01-01': 'c' });
+    const chosen = { ...doc, workouts: doc.workouts.map((workout) => ({ ...workout, type: 'yoga' as const })) };
+    expect(Object.values(types(rebuild({ workoutTime: '20:00', restDays: [7] }, chosen)))).toEqual(Array(6).fill('y'));
   });
   it('keeps a workout the user put on a rest day, at the time they chose', () => {
     const chosen = { ...doc, workouts: doc.workouts.map((workout, i) =>

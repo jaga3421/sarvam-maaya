@@ -8,6 +8,7 @@ import { announce } from "@/components/ui/Status";
 import type { PersonaId } from "@/domain/types";
 import { forgetPerson } from "../person";
 import { ApiError } from "../request";
+import { clearProgress } from "../workout/storage";
 import { signIn } from "./api";
 import styles from "./login.module.css";
 
@@ -37,6 +38,7 @@ export function PersonCards({ cards, busyText }: Props) {
       const { next } = await signIn.start({ persona });
       // Other tabs may still be sending something for the person before.
       forgetPerson();
+      clearProgress();
       startOpening(() => router.replace(next));
       setSending(false);
     } catch (reason) {

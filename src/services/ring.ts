@@ -1,4 +1,4 @@
-import type { CallCard, CallCreated, CreateCall } from "@/contracts/calls";
+import type { ActiveCall, CallCreated, CreateCall } from "@/contracts/calls";
 import { askForCall, claimCall, claimLostCall } from "@/domain/calls";
 import { applyPushResults, type PushResult } from "@/domain/devices";
 import { DomainError } from "@/domain/errors";
@@ -6,7 +6,7 @@ import { addSeconds } from "@/domain/time";
 import type { Device, Id } from "@/domain/types";
 import type { Actor } from "@/ports/store";
 import { change, type Deps } from "./deps";
-import { activeCall, callCard } from "./views";
+import { activeCall, callCard, urgentCallId } from "./views";
 
 export interface Rang { rang: boolean; /** How many devices took the push. */ pushed: number }
 
@@ -23,12 +23,15 @@ export const createCall = (deps: Deps, actor: Actor, input: CreateCall): Promise
     return { doc: next, result: { call: callCard(next, result, ctx.now)! } };
   });
 
-/** The call that rings or runs. A ring that got lost on the way starts here, once somebody looks. */
-export const getActive = (deps: Deps, actor: Actor): Promise<{ call: CallCard | null }> =>
+/**
+ * The call that rings or runs. A ring that got lost on the way starts here, once somebody looks, unless `canRing` is
+ * false because the page would not show it.
+ */
+export const getActive = (deps: Deps, actor: Actor, { canRing = true } = {}): Promise<ActiveCall> =>
   change(deps, actor, (doc, ctx) => {
-    const next = claimLostCall(doc, ctx);
+    const next = canRing ? claimLostCall(doc, ctx) : doc;
     const call = activeCall(next);
-    return { doc: next, result: { call: call ? callCard(next, call, ctx.now) : null } };
+    return { doc: next, result: { call: call ? callCard(next, call, ctx.now) : null, urgentCallId: urgentCallId(next, ctx.now) } };
   });
 
 /**

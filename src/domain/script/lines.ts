@@ -1,5 +1,10 @@
+import type { LanguageCode } from '@/domain/types';
+
 // What the scripted coach says. Each function gives one or more whole sentences.
 // Tamil is not here: a speaker has to check those lines first. Until then everyone hears English.
+
+/** The languages in which a speaker has checked the lines. */
+export const CHECKED_LANGUAGES: readonly LanguageCode[] = ['en'];
 
 export const LINES = {
   hello: (name: string) => `Hi ${name}, this is Maaya, your AI coach.`,

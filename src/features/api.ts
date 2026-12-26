@@ -1,5 +1,5 @@
 import type {
-  AnswerRequest, CallCard, CallCreated, CallStatus, CallTicket, ConnectedRequest, CreateCall, FinishRequest,
+  ActiveCall, AnswerRequest, CallCreated, CallStatus, CallTicket, ConnectedRequest, CreateCall, FinishRequest,
   FinishSaved, HomeView, Line, LiveView, RespondRequest, RespondSaved, WorkoutView,
 } from "@/contracts/calls";
 import type { DocumentKind, DocumentTest } from "@/contracts/documents";
@@ -10,7 +10,7 @@ import type {
   DecisionSaved, LogRequest, LogSaved, PainRequest, PainSaved, SetSaved, StartRequest, TypeRequest,
 } from "@/contracts/workouts";
 import type { Decision } from "@/domain/schedule";
-import type { Id, SetResult } from "@/domain/types";
+import type { Id, Instant, SetResult } from "@/domain/types";
 import { request } from "./request";
 
 export { ApiError } from "./request";
@@ -38,11 +38,14 @@ export const api = {
   setConsent: (body: ConsentRequest) => request<ConsentSaved>("POST", "/consents", body),
   getWorkout: (id: Id) => request<WorkoutView>("GET", workout(id)),
   decide: (id: Id, body: Decision) => request<DecisionSaved>("POST", workout(id, "/decision"), body),
-  stop: (id: Id, owner: string) =>
-    request<DecisionSaved>("POST", workout(id, "/decision"), { action: "stop" }, { keepalive: true, staysHere: true, owner }),
+  stop: (id: Id, owner: string, restFrom?: Instant) =>
+    request<DecisionSaved>("POST", workout(id, "/decision"), { action: "stop", ...(restFrom && { restFrom }) }, { keepalive: true, staysHere: true, owner }),
   changeType: (id: Id, body: TypeRequest) => request<WorkoutView>("POST", workout(id, "/type"), body),
   startWorkout: (id: Id, body: StartRequest) => request<WorkoutView>("POST", workout(id, "/start"), body),
-  sendSet: (id: Id, body: SetResult) => request<SetSaved>("POST", workout(id, "/sets"), body),
+  sendSet: (id: Id, body: SetResult, owner?: string) =>
+    request<SetSaved>("POST", workout(id, "/sets"), body, owner ? { keepalive: true, staysHere: true, owner } : {}),
+  removeSet: (id: Id, setId: Id, owner: string) =>
+    request<WorkoutView>("DELETE", workout(id, `/sets/${encodeURIComponent(setId)}`), undefined, { keepalive: true, staysHere: true, owner }),
   sendLog: (id: Id, body: LogRequest) => request<LogSaved>("POST", workout(id, "/log"), body),
   parseNote: (id: Id, recording: Blob, signal: AbortSignal) =>
     request<LogDraft>("POST", `/logs/parse?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
@@ -54,7 +57,8 @@ export const api = {
   testPage: (kind: DocumentKind, file: Blob, signal: AbortSignal) =>
     request<DocumentTest>("POST", `/lab/document?kind=${kind}`, file, { limitMs: TEST_PAGE_LIMIT_MS, signal }),
   createCall: (body: CreateCall) => request<CallCreated>("POST", "/calls", body),
-  getActiveCall: () => request<{ call: CallCard | null }>("GET", "/calls/active"),
+  /** `canRing` is false for a page that would not show a ring, so that looking starts none. */
+  getActiveCall: ({ canRing = true } = {}) => request<ActiveCall>("GET", canRing ? "/calls/active" : "/calls/active?ring=0"),
   getCall: (id: Id) => request<CallStatus>("GET", call(id)),
   respond: (id: Id, body: RespondRequest) => request<RespondSaved>("POST", call(id, "/respond"), body),
   answer: (id: Id, body: AnswerRequest) => request<CallTicket>("POST", call(id, "/answer"), body),

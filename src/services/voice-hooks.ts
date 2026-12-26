@@ -13,7 +13,7 @@ export type HookBody = Record<string, unknown>;
 
 const MAX_TOKEN = 100;
 
-/** Finds the person through the token alone, then runs the rule on that one call. */
+/** Finds the person through the token alone, then runs the rule on that one call. Any of them can bring news of a pain. */
 async function onCall<T>(
   deps: Deps & VoiceDeps, body: HookBody, rule: (doc: UserDoc, ctx: Ctx, call: Call) => { doc: UserDoc; result: T }, orClosed = false,
 ): Promise<T> {
@@ -23,7 +23,7 @@ async function onCall<T>(
   const found = await deps.store.findByToken(hash);
   if (!found) throw new DomainError("NOT_FOUND");
   return change(deps, { kind: "system", userId: found.userId, reason: "voice_hook" }, (doc, ctx) =>
-    rule(doc, ctx, callOfToken(doc, ctx, { callId: found.callId, hash, orClosed })));
+    rule(doc, ctx, callOfToken(doc, ctx, { callId: found.callId, hash, orClosed })), { mustSave: true });
 }
 
 /** A refusal is a normal reply, because the agent has to say it. */

@@ -1,7 +1,9 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { HomeView } from "@/contracts/calls";
+import type { Id } from "@/domain/types";
 import { api, ApiError } from "../api";
+import { isSeen, markSeen } from "../pain/seen";
 
 const REFRESH_MS = 60_000;
 /** A ring lasts 60 seconds, and without notifications this page is the only one to show it. */
@@ -70,13 +72,22 @@ export function useHome() {
     };
   }, [refresh]);
 
+  /** The call in which the coach saved an urgent report that this person has not read about here. */
+  const [urgentCall, setUrgentCall] = useState<Id | null>(null);
+  const closeUrgent = () => {
+    if (urgentCall) markSeen(urgentCall);
+    setUrgentCall(null);
+  };
+
   const isLooking = useRef(false);
   const lookForRing = useEffectEvent(async () => {
     if (isLooking.current || document.visibilityState !== "visible" || !navigator.onLine) return;
     isLooking.current = true;
     try {
-      const { call } = await api.getActiveCall();
-      if (call?.id !== home?.activeCall?.id || call?.state !== home?.activeCall?.state) await refresh();
+      const { call, urgentCallId } = await api.getActiveCall();
+      const isNews = !!urgentCallId && urgentCallId !== urgentCall && !isSeen(urgentCallId);
+      if (isNews) setUrgentCall(urgentCallId);
+      if (isNews || call?.id !== home?.activeCall?.id || call?.state !== home?.activeCall?.state) await refresh();
     } catch {
       // The next look is a few seconds away.
     }
@@ -98,5 +109,5 @@ export function useHome() {
     return () => clearTimeout(timer);
   }, [ringLeft, refresh]);
 
-  return { home, problem, isRetrying, retry, refresh, accept };
+  return { home, problem, isRetrying, retry, refresh, accept, urgentCall, closeUrgent };
 }

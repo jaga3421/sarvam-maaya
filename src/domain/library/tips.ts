@@ -1,7 +1,7 @@
 import { epochDay } from '@/domain/time';
 import type { BodyArea, FoodPreference, LocalDate, Profile } from '@/domain/types';
 
-export interface Tip { id: string; text: string; foods?: FoodPreference[]; loads?: BodyArea[] }
+export interface Tip { id: string; text: string; foods?: FoodPreference[]; loads?: BodyArea[]; /** Only on a day with this move. */ move?: string }
 
 export const MEAL_BEFORE: Tip[] = [
   { id: 'banana', text: 'A banana a while before you train is easy on the stomach.' },
@@ -19,7 +19,7 @@ export const MEAL_AFTER: Tip[] = [
 export const STRETCH: Tip[] = [
   { id: 'warm_up', text: 'Take two minutes to warm up slowly before the first set.' },
   { id: 'shoulder_rolls', text: 'Roll your shoulders slowly before you start.', loads: ['shoulder', 'neck'] },
-  { id: 'wrist_circles', text: 'Circle your wrists a few times before push-ups.', loads: ['wrist'] },
+  { id: 'wrist_circles', text: 'Circle your wrists a few times before push-ups.', loads: ['wrist'], move: 'push_up' },
   { id: 'march', text: 'March on the spot for a minute to warm up.', loads: ['knee', 'hip', 'ankle'] },
 ];
 export const RECOVERY: Tip[] = [
@@ -29,11 +29,14 @@ export const RECOVERY: Tip[] = [
   { id: 'easy_walk', text: 'A short, easy walk this evening will feel good.', loads: ['knee', 'hip', 'ankle'] },
 ];
 
-/** The tip for that date, among those that fit the person's food preference and open injuries. */
-export function pickTip(list: readonly Tip[], profile: Pick<Profile, 'food' | 'injuries'>, date: LocalDate): Tip {
+/** The tip for that date, among those that fit the person's food preference, open injuries and the moves of the workout. */
+export function pickTip(
+  list: readonly Tip[], profile: Pick<Profile, 'food' | 'injuries'>, date: LocalDate, moves: readonly { exerciseId: string }[] = [],
+): Tip {
   const hurt = new Set(profile.injuries.filter((injury) => !injury.cleared).map((injury) => injury.area));
   const fits = list.filter((tip) =>
     (!tip.foods || profile.food === 'none' || tip.foods.includes(profile.food))
-    && !tip.loads?.some((area) => hurt.has(area)));
+    && !tip.loads?.some((area) => hurt.has(area))
+    && (!tip.move || moves.some(({ exerciseId }) => exerciseId === tip.move)));
   return fits[epochDay(date) % fits.length];
 }

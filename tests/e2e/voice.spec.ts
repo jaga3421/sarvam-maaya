@@ -373,3 +373,33 @@ test("losing the connection while answering says so, lets the microphone go, and
   await expect(page.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible();
   expect(await openMicrophones(page)).toBe(0);
 });
+
+for (const place of ["home", "a started workout"]) test(`an urgent report that comes after the call shows the advice once on ${place}`, async ({ page }) => {
+  const { sarvam } = await talking(page);
+  let { next } = await read<HomeView>(page, "/home");
+  // Late in the evening the workout is already tomorrow's, and cannot be started yet.
+  if (!next!.when.startsWith("today")) {
+    ({ home: { next } } = await send<{ home: HomeView }>(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } }));
+  }
+  await button(page, "End call").click();
+  await expect(heading(page, "Call ended")).toBeVisible();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page.getByText("Hi Asha")).toBeVisible();
+  if (place !== "home") {
+    await page.getByRole("link", { name: "Start workout", exact: true }).click();
+    await expect(page.getByLabel("Reps done", { exact: true })).toBeVisible();
+  }
+  await tool(page, sarvam, "report-pain", { area: "chest" });
+  await expect(heading(page, "Get help now")).toBeVisible({ timeout: 6_000 });
+  await expect(page.getByRole("link", { name: "Call 112" })).toBeVisible();
+  await shot(page, `late-${place === "home" ? "home" : "workout"}`);
+  await button(page, "Close").click();
+  if (place === "home") await expect(page.getByText("Hi Asha")).toBeVisible();
+  else await expect(heading(page, "Your workout is stopped.")).toBeVisible();
+  await page.goto("/app/home");
+  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Start workout", exact: true })).toHaveCount(0);
+  // Long enough for another look.
+  await page.waitForTimeout(6_000);
+  await expect(heading(page, "Get help now")).toHaveCount(0);
+});

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
 import type { MoveView, WorkoutView } from "@/contracts/calls";
+import type { Id } from "@/domain/types";
 import { api, ApiError } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { advance, type DoneSet, type Progress } from "./progress";
-import { clearProgress, readProgress, writeProgress } from "./storage";
+import { sendSets } from "./send-sets";
+import { readProgress, writeProgress } from "./storage";
 
 const LOOK_EVERY_MS = 15_000;
 
@@ -11,10 +13,11 @@ const LOOK_EVERY_MS = 15_000;
  * The workout and the progress in it. Starts it on the server, and then looks now and then whether something closed
  * or changed it elsewhere, such as an urgent pain report in another tab.
  */
-export function useWorkout(first: WorkoutView) {
+export function useWorkout(owner: string, first: WorkoutView) {
   const [workout, setWorkout] = useState(first);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [isLater, setLater] = useState(false);
+  const [isResting, setResting] = useState(false);
   const [progress, dispatch] = useReducer(advance, first, (view): Progress => advance(readProgress(view.id), { type: "synced", workout: view }));
   const { id } = first;
   const isStarted = useRef(false);
@@ -39,6 +42,7 @@ export function useWorkout(first: WorkoutView) {
       const code = error instanceof ApiError ? error.code : null;
       if (code === "NOT_SIGNED_IN") return;   // the API client is already on its way to the sign-in page
       if (code === "INVALID_INPUT") return setLater(true);
+      if (code === "RESTING") return setResting(true);
       if (code === "WORKOUT_CLOSED") {
         // The next look asks how it was closed. Until then nothing more can be done in it.
         isStarted.current = true;
@@ -50,9 +54,30 @@ export function useWorkout(first: WorkoutView) {
     }
   }, [id, first.virtualPt, accept]);
 
-  const isOpen = ["planned", "confirmed", "in_progress"].includes(workout.state) && !isLater;
-  // A closed workout cannot be logged any more, so its numbers have no use.
-  useEffect(() => (isOpen ? writeProgress(id, progress) : clearProgress(id)), [id, progress, isOpen]);
+  const isOpen = ["planned", "confirmed", "in_progress"].includes(workout.state) && !isLater && !isResting;
+  // They stay when the workout is closed: whoever trained until the day ended can still confirm it on home.
+  useEffect(() => {
+    if (isOpen) writeProgress(id, progress);
+  }, [id, progress, isOpen]);
+
+  // Every set goes to the server when it is done. Each look at the server shows what is still missing there.
+  const latest = useRef(progress);
+  const isSending = useRef(false);
+  const refused = useRef(new Set<Id>());
+  /** What the server has, with what was sent since the last look, so that it can be taken back at once. */
+  const known = useRef(new Set<Id>());
+  useEffect(() => {
+    latest.current = progress;
+    if (!isOpen || isSending.current) return;
+    isSending.current = true;
+    workout.sets.forEach((set) => known.current.add(set.id));
+    void sendSets(owner, id, known.current, refused.current, () => latest.current)
+      .then((hasRemoved) => {
+        isSending.current = false;
+        // Without any set the type can change again.
+        if (hasRemoved) void refresh();
+      });
+  }, [owner, id, progress, workout.sets, isOpen, refresh]);
 
   const look = useEffectEvent(() => {
     if (document.visibilityState === "visible" && isOpen) void refresh();
@@ -72,7 +97,10 @@ export function useWorkout(first: WorkoutView) {
   }, []);
 
   /** Adds a set, and starts the rest that may follow it. */
-  const save = (move: MoveView, set: DoneSet) => dispatch({ type: "set", move, set, now: Date.now(), restSeconds: workout.restSeconds });
+  const save = (move: MoveView, set: DoneSet) => {
+    const now = Date.now();
+    dispatch({ type: "set", move, set: { ...set, key: crypto.randomUUID(), at: now }, now, restSeconds: workout.restSeconds });
+  };
 
   /** For an urgent report, which closes the workout also when the server has not heard of it yet. */
   const close = () => {
@@ -80,5 +108,5 @@ export function useWorkout(first: WorkoutView) {
     setWorkout((old) => ({ ...old, state: "skipped", reason: "pain" }));
   };
 
-  return { workout, progress, dispatch, save, problem, isLater, isOpen, accept, refresh, close };
+  return { workout, progress, dispatch, save, problem, isLater, isResting, isOpen, accept, refresh, close };
 }

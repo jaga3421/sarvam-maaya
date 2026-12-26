@@ -7,6 +7,6 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
   const owner = await ownerOfVisitor();
   if (place !== "/app/home" || !owner) redirect(place ?? "/login");
   const { call, start, log } = await searchParams;
-  const wants = log === "1" ? "log" : start === "1" ? "workout" : null;
+  const wants = log === "yesterday" ? "yesterday" : log === "1" ? "log" : start === "1" ? "workout" : null;
   return <Live owner={owner} callId={typeof call === "string" ? call : null} wants={wants} />;
 }

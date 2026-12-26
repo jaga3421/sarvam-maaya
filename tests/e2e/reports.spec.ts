@@ -1,0 +1,180 @@
+import { randomUUID } from "node:crypto";
+import { expect, type Page, test } from "./test";
+import type { HomeView, WorkoutView } from "@/contracts/calls";
+import type { ProfileView } from "@/contracts/profile";
+
+// A pain report changes the plan whatever happens to the connection or the page, and the rest after an urgent one holds.
+
+test.describe.configure({ timeout: 90_000 });
+test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
+
+const origin = () => ({ origin: test.info().project.use.baseURL! });
+const post = (page: Page, path: string, data: unknown) => page.context().request.post(`/api/v1${path}`, { data, headers: origin() });
+async function send<T>(page: Page, path: string, data: unknown): Promise<T> {
+  const response = await post(page, path, data);
+  expect(response.ok(), `${path}: ${response.status()}`).toBe(true);
+  return (await response.text().then((text) => (text ? JSON.parse(text) : null))) as T;
+}
+const read = async <T>(page: Page, path: string): Promise<T> => (await page.context().request.get(`/api/v1${path}`)).json() as Promise<T>;
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const link = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
+const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
+const injuries = async (page: Page) => (await read<ProfileView>(page, "/profile")).profile!.injuries;
+const stateOf = async (page: Page, id: string) => (await read<WorkoutView>(page, `/workouts/${id}`)).state;
+const kept = (page: Page, key = "maaya.reports") => page.evaluate((name) => JSON.parse(localStorage.getItem(name) ?? "null"), key);
+const TAKEN_OUT = "I have taken out the moves that load your knee.";
+const WAITING = "Your report is not saved yet";
+
+async function today(page: Page): Promise<string> {
+  await send(page, "/invite", { code: "test-invite" });
+  await send(page, "/session", { persona: "sample_beginner" });
+  await send(page, "/consents", { kind: "calls", granted: true });
+  let { next } = await read<HomeView>(page, "/home");
+  if (!next!.when.startsWith("today")) {
+    ({ home: { next } } = await send<{ home: HomeView }>(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } }));
+  }
+  return next!.id;
+}
+/** Nothing gets through to these paths until the function it gives back is called. See stopped.spec.ts. */
+async function cut(page: Page, paths = "pain|decision") {
+  await page.addInitScript((names) => {
+    const real = window.fetch;
+    window.fetch = (input, init) =>
+      sessionStorage.getItem("test.mended") || !new RegExp(`/(${names})$`).test(String(input)) ? real(input, init) : Promise.reject(new TypeError("cut"));
+  }, paths);
+  return () => page.evaluate(() => sessionStorage.setItem("test.mended", "1"));
+}
+async function say(page: Page, urgent: "Yes" | "No") {
+  await button(page, "Something hurts").click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("radio", { name: "Knee" }).check();
+  await sheet.getByRole("radio", { name: urgent, exact: true }).check();
+  await sheet.getByRole("button", { name: "Continue" }).click();
+}
+async function train(page: Page) {
+  await page.goto("/app/live?start=1");
+  await expect(page.getByLabel("Reps done", { exact: true })).toBeVisible();
+}
+
+test("knee pain told offline changes the plan from the next page, and then leaves the device", async ({ page }) => {
+  await today(page);
+  const mend = await cut(page);
+  await train(page);
+  await say(page, "No");
+  await expect(heading(page, "Take care of it")).toBeVisible();
+  await expect(page.getByText(WAITING)).toBeVisible();
+  await expect(page.getByText(TAKEN_OUT)).toHaveCount(0);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/report-waiting-${page.viewportSize()!.width}.png` });
+  const [report, ...more] = await kept(page);
+  expect(more).toEqual([]);
+  expect(report).toMatchObject({ owner: expect.any(String), area: "knee", at: expect.any(String) });
+  expect(Object.keys(report).filter((key) => !["owner", "area", "at", "exerciseId"].includes(key))).toEqual([]);
+
+  await page.goto("/app/home");
+  await expect(page.getByText(WAITING)).toBeVisible();
+  expect(await injuries(page)).toEqual([]);
+  await mend();
+  await page.goto("/app/home");
+  await expect.poll(() => kept(page)).toBeNull();
+  await expect(page.getByText(WAITING)).toHaveCount(0);
+  expect(await injuries(page)).toMatchObject([{ area: "knee", cleared: false }]);
+  const { next } = await read<HomeView>(page, "/home");
+  expect(next!.moves.map(({ name }) => name)).not.toContain("Squat");
+});
+
+test("the page says that moves are taken out once the server has the report", async ({ page }) => {
+  await today(page);
+  const mend = await cut(page);
+  await train(page);
+  await say(page, "No");
+  await expect(page.getByText(WAITING)).toBeVisible();
+  await mend();
+  await expect(page.getByText(TAKEN_OUT)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(WAITING)).toHaveCount(0);
+  expect(await kept(page)).toBeNull();
+});
+
+test("urgent pain told offline starts the rest from the next page, and nothing starts, moves or rings in it", async ({ page }) => {
+  const id = await today(page);
+  const mend = await cut(page);
+  await train(page);
+  const before = Date.now();
+  await say(page, "Yes");
+  await expect(heading(page, "Get help now")).toBeVisible();
+  const [stop] = await kept(page, "maaya.stopped");
+  expect(stop).toEqual({ owner: expect.any(String), workoutId: id, restFrom: expect.any(String) });
+  expect(Date.parse(stop.restFrom)).toBeGreaterThanOrEqual(before);
+  expect(await kept(page)).toBeNull();
+
+  await page.goto("/app/home");
+  await expect(heading(page, "Your workout is stopped.")).toBeVisible();
+  await mend();
+  await page.goto("/app/home");
+  await expect.poll(() => kept(page, "maaya.stopped")).toBeNull();
+  const home = await read<HomeView>(page, "/home");
+  expect(home.restUntil).toMatch(/^tomorrow at /);
+  expect(home.activeCall).toBeNull();
+  expect(await stateOf(page, id)).toBe("skipped");
+  for (const name of ["Start workout", "I did train"]) await expect(link(page, name)).toHaveCount(0);
+  if (home.next) {
+    const moved = await post(page, `/workouts/${home.next.id}/decision`, { action: "move", to: { inMinutes: 5 } });
+    expect([moved.status(), (await moved.json()).error.code]).toEqual([409, "RESTING"]);
+  }
+  expect((await post(page, `/workouts/${id}/start`, { virtualPt: true })).ok()).toBe(false);
+});
+
+test("an urgent report does not wait behind another request", async ({ page }) => {
+  await today(page);
+  await train(page);
+  // A mild report that never gets an answer.
+  await page.route("**/api/v1/pain", (route) => (route.request().postDataJSON().urgent ? route.continue() : undefined));
+  await say(page, "No");
+  await expect(heading(page, "Take care of it")).toBeVisible({ timeout: 15_000 });
+  await button(page, "Continue without that move").click();
+  const sent = page.waitForResponse((response) => response.url().endsWith("/pain") && response.ok(), { timeout: 5_000 });
+  await say(page, "Yes");
+  await sent;
+  expect((await read<HomeView>(page, "/home")).restUntil).toMatch(/^tomorrow at /);
+});
+
+test("in the log, a save that fails does not keep the report from being sent", async ({ page }) => {
+  await today(page);
+  await page.goto("/app/live?log=1");
+  await expect(heading(page, "How did it go?")).toBeVisible();
+  await page.route("**/log", () => {});
+  await page.getByRole("textbox", { name: "Squat, set 1, reps" }).fill("8");
+  await page.getByRole("textbox", { name: "Note (optional)" }).fill("My knee hurts a bit");
+  await button(page, "Confirm and save").click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("radio", { name: "No", exact: true }).check();
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await expect.poll(async () => (await injuries(page)).map(({ area }) => area), { timeout: 5_000 }).toEqual(["knee"]);
+});
+
+test("a report with an ended session says so and leaves nothing behind", async ({ page }) => {
+  await today(page);
+  await train(page);
+  await page.route("**/api/v1/pain", (route) =>
+    route.fulfill({ status: 401, json: { error: { code: "NOT_SIGNED_IN", message: "Sign in.", retryable: false } } }));
+  await say(page, "No");
+  await expect(page.getByText("You are signed out, so your report was not saved. Sign in and report it again.")).toBeVisible();
+  await expect(page.getByText(TAKEN_OUT)).toHaveCount(0);
+  expect(await kept(page)).toBeNull();
+});
+
+test("a report of somebody else, or one older than 48 hours, is never sent", async ({ page }) => {
+  await today(page);
+  await page.goto("/app/home");
+  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await page.evaluate(() => {
+    const owner = localStorage.getItem("maaya.person");
+    localStorage.setItem("maaya.reports", JSON.stringify([
+      { owner: "somebody-else", area: "knee", at: new Date().toISOString() },
+      { owner, area: "hip", at: new Date(Date.now() - 49 * 3_600_000).toISOString() },
+    ]));
+  });
+  await page.reload();
+  await expect.poll(() => kept(page)).toBeNull();
+  await page.waitForTimeout(1_000);
+  expect(await injuries(page)).toEqual([]);
+});

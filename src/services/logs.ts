@@ -1,5 +1,5 @@
 import { DomainError } from "@/domain/errors";
-import { assertDayHasCome, assertWorkoutTransition } from "@/domain/transitions";
+import { assertCanLog } from "@/domain/log";
 import type { Id } from "@/domain/types";
 import { type HeardNote, type LogDraft, noteLanguage, type NoteType, OUTPUT_RULES, readNote, vocabularyOf } from "@/domain/voice-note";
 import type { Dictate } from "@/ports/dictate";
@@ -24,8 +24,7 @@ export async function parseVoiceNote(
     const profile = needProfile(doc);
     const workout = doc.workouts.find((item) => item.id === workoutId);
     if (!workout) throw new DomainError("NOT_FOUND");
-    assertWorkoutTransition(workout.state, "done");
-    assertDayHasCome(doc, workout, now);
+    assertCanLog(doc, workout, now);
     return { doc, result: { items: workout.items, language: noteLanguage(profile.language) } };
   });
   if (audio.length === 0) throw new DomainError("UNSUPPORTED_MEDIA");

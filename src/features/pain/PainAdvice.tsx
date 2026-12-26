@@ -8,6 +8,8 @@ import { useSettled } from "@/components/ui/useSettled";
 import { painText } from "@/domain/safety";
 import { type Problem, problemOf } from "../home/useHome";
 import type { Pain } from "./PainQuestions";
+import { ReportNote } from "./ReportNote";
+import { useReportState } from "./send";
 import styles from "./pain.module.css";
 
 interface Props {
@@ -20,6 +22,7 @@ interface Props {
 /** What to do now, over the whole screen. The words are fixed and need no connection. */
 export function PainAdvice({ pain: { area, urgent }, onClose, onStop }: Props) {
   // The advice takes the place of "Continue", and a second tap there must not close it unread.
+  const isSaved = useReportState() === "saved";
   const isSettled = useSettled("advice");
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -39,7 +42,8 @@ export function PainAdvice({ pain: { area, urgent }, onClose, onStop }: Props) {
   return (
     <main className={`${styles.advice} ${urgent ? styles.urgent : ""}`}>
       <FocusHeading>{urgent ? "Get help now" : "Take care of it"}</FocusHeading>
-      <p role="alert">{painText(area, urgent)}</p>
+      <p role="alert">{painText(area, urgent, isSaved)}</p>
+      <ReportNote />
       <div>
         {problem && <ErrorNote error={problem} />}
         {urgent ? (

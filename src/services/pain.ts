@@ -8,4 +8,4 @@ export const report = (deps: Deps, actor: Actor, input: PainRequest): Promise<Pa
   change(deps, actor, (doc, ctx) => {
     const { doc: next, result } = reportPain(doc, ctx, input);
     return { doc: next, result: { ...result, home: homeView(next, ctx.now) } };
-  });
+  }, { mustSave: true });

@@ -526,6 +526,17 @@ describe("report_pain", () => {
     expect((await callOf(person)).outcome).toEqual({ pain: { area: "other", urgent: true }, source: "tool" });
   });
 
+  it("during the rest the coach may not move a workout into it, and is told until when", async () => {
+    const person = await talking();
+    await edit(person, (doc) => ({ ...doc, restUntil: "2026-12-26T12:30:00.000Z" }));
+    const { version } = await docOf(person);
+    expect(await move(person.token, { time: "16:00" })).toEqual({
+      status: 200, body: { ok: false, say: "This person is resting until today at 6:00 PM. Offer a time after that.", start: "" },
+    });
+    expect((await docOf(person)).version).toBe(version);
+    expect((await move(person.token, { time: "20:00" })).body).toMatchObject({ ok: true, start: "today at 8:00 PM" });
+  });
+
   it("counts when it arrives just after the person hung up", async () => {
     const person = await talking();
     await call(app.finish, person.cookie, person.id, { by: "user", seconds: 20 });
@@ -548,6 +559,19 @@ describe("report_pain", () => {
     expect((await call(app.live, person.cookie)).body).toMatchObject({ call: null, workout: null, restUntil: expect.stringMatching(/^tomorrow at /) });
     later(24 * 60 * 60);
     expect(await pain()).toBeUndefined();
+  });
+
+  it("the look for a ring names the call while the rest lasts, for an urgent report only", async () => {
+    const person = await talking();
+    const urgent = async () => (await call(app.active, person.cookie)).body.urgentCallId;
+    await hook(app.pain, { call_token: person.token, area: "knee" });
+    expect(await urgent()).toBeNull();
+    await call(app.finish, person.cookie, person.id, { by: "user", seconds: 20 });
+    later(20);
+    await hook(app.pain, { call_token: person.token, area: "chest" });
+    expect(await urgent()).toBe(person.id);
+    later(24 * 60 * 60);
+    expect(await urgent()).toBeNull();
   });
 
   it("an urgent report after a mild one counts, and a mild one never hides it", async () => {

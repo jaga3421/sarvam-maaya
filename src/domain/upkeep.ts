@@ -2,6 +2,7 @@ import { isResting } from './calls';
 import type { Ctx } from './ctx';
 import { LIMITS } from './limits';
 import { fillPlan } from './plan';
+import { shorten } from './shorten';
 import { applyNextTargets } from './targets';
 import { addDays, addMinutes, addSeconds, localDate, localTime } from './time';
 import type { Call, LogEntry, SetResult, UserDoc, Workout } from './types';
@@ -14,7 +15,7 @@ const LATE_SESSION_ENDS = '03:00';
  * object when there is nothing to do, so that nothing is saved.
  */
 export function normalise(doc: UserDoc, ctx: Ctx, { retry }: { retry: boolean }): UserDoc {
-  return fillPlan(tidyCalls(closePastWorkouts(doc, ctx), ctx, retry), ctx);
+  return shorten(fillPlan(tidyCalls(closePastWorkouts(doc, ctx), ctx, retry), ctx), ctx.now);
 }
 
 function closePastWorkouts(doc: UserDoc, ctx: Ctx): UserDoc {
