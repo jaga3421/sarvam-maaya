@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { HomeView } from "@/contracts/calls";
+import { hasKeptSets } from "../workout/storage";
 import { PainAdvice } from "../pain/PainAdvice";
 import { URGENT } from "../pain/seen";
 import { ReportNote } from "../pain/ReportNote";
@@ -103,6 +104,14 @@ export function Home({ owner }: { owner: string }) {
         <Banner>
           <p>The coach called you {home.missedCall}.</p>
         </Banner>
+      )}
+
+      {home.toConfirm && (home.toConfirm.hasSets || hasKeptSets(home.toConfirm.id)) && (
+        <section className={styles.next}>
+          <h2>Did you finish yesterday?</h2>
+          <p>Your sets from yesterday are here. Check them and save your workout.</p>
+          <Link href="/app/live?log=yesterday" className={styles.start}>Check yesterday’s sets</Link>
+        </section>
       )}
 
       {stopped === "no" ? (

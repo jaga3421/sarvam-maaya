@@ -28,6 +28,15 @@ export function recordSet(doc: UserDoc, ctx: Ctx, sent: SetResult): UserDoc {
   return isChecked(set) ? { ...next, mistakes: updateMistakes(next, ctx, set) } : next;
 }
 
+/** Takes back a typed set of an open workout. Anything else stays, and a set that is not there is no error. */
+export function removeSet(doc: UserDoc, { workoutId, setId }: { workoutId: Id; setId: Id }): UserDoc {
+  const workout = doc.workouts.find((item) => item.id === workoutId);
+  if (!workout) throw new DomainError('NOT_FOUND');
+  if (workout.state !== 'in_progress') return doc;
+  const sets = doc.sets.filter((set) => set.id !== setId || set.workoutId !== workoutId || set.source !== 'typed');
+  return sets.length === doc.sets.length ? doc : { ...doc, sets };
+}
+
 const isChecked = (set: SetResult): boolean => set.source === 'camera' || set.source === 'simulated';
 
 function countFaults(set: SetResult): Partial<Record<FaultCode, number>> {

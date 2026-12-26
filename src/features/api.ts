@@ -42,7 +42,10 @@ export const api = {
     request<DecisionSaved>("POST", workout(id, "/decision"), { action: "stop", ...(restFrom && { restFrom }) }, { keepalive: true, staysHere: true, owner }),
   changeType: (id: Id, body: TypeRequest) => request<WorkoutView>("POST", workout(id, "/type"), body),
   startWorkout: (id: Id, body: StartRequest) => request<WorkoutView>("POST", workout(id, "/start"), body),
-  sendSet: (id: Id, body: SetResult) => request<SetSaved>("POST", workout(id, "/sets"), body),
+  sendSet: (id: Id, body: SetResult, owner?: string) =>
+    request<SetSaved>("POST", workout(id, "/sets"), body, owner ? { keepalive: true, staysHere: true, owner } : {}),
+  removeSet: (id: Id, setId: Id, owner: string) =>
+    request<WorkoutView>("DELETE", workout(id, `/sets/${encodeURIComponent(setId)}`), undefined, { keepalive: true, staysHere: true, owner }),
   sendLog: (id: Id, body: LogRequest) => request<LogSaved>("POST", workout(id, "/log"), body),
   parseNote: (id: Id, recording: Blob, signal: AbortSignal) =>
     request<LogDraft>("POST", `/logs/parse?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),

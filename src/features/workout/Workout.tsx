@@ -36,7 +36,7 @@ const amountOf = ({ reps, holdSeconds, eachSide }: MoveView): string =>
  * may use the router, a Link or the history. Give it the workout's ID as its key.
  */
 export function Workout({ owner, workout: first, onFinish }: Props) {
-  const { workout, progress, dispatch, save, problem, isLater, isResting, isOpen, accept, refresh, close } = useWorkout(first);
+  const { workout, progress, dispatch, save, problem, isLater, isResting, isOpen, accept, refresh, close } = useWorkout(owner, first);
   const [holdStart, setHoldStart] = useState<number | null>(null);
   const [asking, setAsking] = useState<"pain" | "type" | null>(null);
   /** What was reported, and the move that was on then. The server may have taken it out of the list since. */

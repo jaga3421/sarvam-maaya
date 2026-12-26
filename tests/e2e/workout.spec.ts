@@ -77,8 +77,10 @@ test("a whole workout, move by move, to its end", async ({ page }) => {
   }
   await expect(heading(page, "How did it go?")).toBeVisible();
   await expect(page.getByLabel("Knee push-up, set 2, reps")).toHaveValue("10");
-  // Nothing is saved before the log is confirmed.
-  expect((await read<WorkoutView>(page, `/workouts/${workout.id}`)).sets).toEqual([]);
+  // Every set is on the server, once, and the workout is not done before the log is confirmed.
+  const planned = workout.items.flatMap(({ exerciseId, sets }) => Array.from({ length: sets }, () => exerciseId));
+  await expect.poll(async () => (await read<WorkoutView>(page, `/workouts/${workout.id}`)).sets.map(({ exerciseId }) => exerciseId)).toEqual(planned);
+  expect(await stateOf(page, workout)).toBe("in_progress");
 });
 
 test("a reload keeps the sets and the rest", async ({ page }) => {
@@ -97,7 +99,7 @@ test("a reload keeps the sets and the rest", async ({ page }) => {
   await button(page, "Skip rest").click();
   await expect(button(page, "Set 2 done")).toBeVisible();
   const saved = await page.evaluate((id) => localStorage.getItem(`maaya.workout.${id}`), workout.id);
-  expect(JSON.parse(saved!).done.push_up).toEqual([{ reps: 7, variant: "knee" }]);
+  expect(JSON.parse(saved!).done.push_up).toEqual([{ reps: 7, variant: "knee", key: expect.any(String), at: expect.any(Number) }]);
 });
 
 test("finishing early can be taken back, and home offers to continue", async ({ page }) => {
@@ -319,7 +321,7 @@ test("a hold on each side counts as one set, also after a reload between the sid
   await page.clock.runFor(3_000 + 5_500);
   await button(page, "Stop").click();
   // The shorter side counts.
-  expect(await done()).toEqual([{ holdSeconds: 5 }]);
+  expect(await done()).toMatchObject([{ holdSeconds: 5 }]);
 });
 
 const progressOf = (page: Page, { id }: WorkoutView) =>
@@ -568,6 +570,8 @@ async function eachView(page: Page, name: string, check: (where: string) => Prom
   await expect(button(page, "Skip rest")).toBeEnabled();
   await check(`${name}-rest`);
   await button(page, "Take back set 1").click();
+  await expect(button(page, "Change type")).toBeVisible();
+  await expect.poll(async () => (await read<WorkoutView>(page, `/workouts/${id}`)).sets).toEqual([]);
   const yoga = await send<WorkoutView>(page, `/workouts/${id}/type`, { type: "yoga" });
   await page.reload();
   for (const { name: before } of yoga.items.slice(0, yoga.items.findIndex(({ holdSeconds }) => holdSeconds !== undefined))) {

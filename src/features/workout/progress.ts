@@ -1,8 +1,11 @@
 import type { MoveView, WorkoutView } from "@/contracts/calls";
 import type { Id, LoggedSet, PushUpVariant } from "@/domain/types";
 
-/** A set that was done. One that a camera or the test page has already saved has an ID. */
-export type DoneSet = LoggedSet & { id?: Id; variant?: PushUpVariant };
+/**
+ * A set that was done. One that a camera or the test page has saved has an `id` and cannot be changed. A typed one has
+ * a `key`, which is its ID on the server, and the time `at` which it was done, in milliseconds.
+ */
+export type DoneSet = LoggedSet & { id?: Id; key?: Id; at?: number; variant?: PushUpVariant };
 /** The sets of each move, by exercise. */
 export type DoneSets = Record<string, DoneSet[]>;
 
@@ -11,6 +14,8 @@ export interface Progress {
   done: DoneSets;
   /** The moves of the sets that were done here, one for each set, the newest last. */
   order: string[];
+  /** The keys of typed sets that were taken back, so that the server drops them too. */
+  undone: Id[];
   skipped: string[];
   /** The rest between two sets ends then, in milliseconds. */
   restUntil: number | null;
@@ -29,7 +34,7 @@ export type ProgressEvent =
   | { type: "synced"; workout: Pick<WorkoutView, "sets"> }
   | { type: "restart" };
 
-export const START: Progress = { done: {}, order: [], skipped: [], restUntil: null, firstSide: null };
+export const START: Progress = { done: {}, order: [], undone: [], skipped: [], restUntil: null, firstSide: null };
 
 export const setsOf = ({ done }: Progress, exerciseId: string): DoneSet[] => done[exerciseId] ?? [];
 
@@ -85,22 +90,30 @@ export function advance(progress: Progress, event: ProgressEvent): Progress {
       if (exerciseId === undefined) return progress;
       const sets = setsOf(progress, exerciseId);
       const last = sets.findLastIndex(({ id }) => id === undefined);
+      const key = sets[last]?.key;
       return {
-        ...progress, done: { ...progress.done, [exerciseId]: sets.filter((_, i) => i !== last) }, order: progress.order.slice(0, -1), restUntil: null,
+        ...progress, ...(key && { undone: [...progress.undone, key] }), done: { ...progress.done, [exerciseId]: sets.filter((_, i) => i !== last) }, order: progress.order.slice(0, -1), restUntil: null,
       };
     }
     case "synced": {
-      const checked = event.workout.sets.filter((set) => (set.source === "camera" || set.source === "simulated")
-        && !setsOf(progress, set.exerciseId).some(({ id }) => id === set.id));
-      if (checked.length === 0) return progress;
+      const isKnown = (set: WorkoutView["sets"][number]) =>
+        progress.undone.includes(set.id) || setsOf(progress, set.exerciseId).some(({ id, key }) => id === set.id || key === set.id);
+      const others = event.workout.sets.filter((set) => !isKnown(set));
+      if (others.length === 0) return progress;
       const done = { ...progress.done };
-      for (const { id, exerciseId, reps, holdSeconds } of checked) {
-        done[exerciseId] = [...(done[exerciseId] ?? []), { id, ...(reps !== undefined && { reps }), ...(holdSeconds !== undefined && { holdSeconds }) }];
+      for (const { id, exerciseId, source, reps, holdSeconds, weightKg } of others) {
+        const isChecked = source === "camera" || source === "simulated";
+        const set: DoneSet = {
+          ...(isChecked ? { id } : { key: id }), ...(reps !== undefined && { reps }), ...(holdSeconds !== undefined && { holdSeconds }),
+          ...(weightKg !== undefined && { weightKg }),
+        };
+        // A typed one from another page goes first, because "Take back" means the last one that was done here.
+        done[exerciseId] = isChecked ? [...(done[exerciseId] ?? []), set] : [set, ...(done[exerciseId] ?? [])];
       }
       return { ...progress, done };
     }
     case "restart":
-      return START;
+      return { ...START, undone: progress.undone };
   }
 }
 
