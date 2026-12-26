@@ -28,10 +28,15 @@ const AFTER: typeof GREETINGS = {
   ta: (name) => `Hi ${name}, நான் Maaya. Workout முடிஞ்சு எப்படி இருக்கீங்க?`,
 };
 
+/** The short call asks at once. Only in English, because no speaker has written another one. */
+const shortGreeting = (name: string, day: string): string =>
+  `Hi ${name}, this is Maaya. How was your day, and which sets and reps did you do${day === 'none' ? '' : ` on ${day}`}?`;
+
 export function voiceWords(facts: FirstCallFacts | SecondCallFacts, code: LanguageCode) {
   const name = nameForVoice(facts.user_name);
   const language = GREETINGS[code] ? code : 'en';
   const isDone = 'workout_status' in facts && facts.workout_status === 'done';
+  const isShort = 'call_style' in facts && facts.call_style === 'short';
   const greet = (isDone && AFTER[language]) || GREETINGS[language]!;
-  return { languageName: LANGUAGE_NAMES[language], greeting: greet(name), variables: { ...facts, user_name: name } };
+  return { languageName: LANGUAGE_NAMES[language], greeting: isShort ? shortGreeting(name, facts.day_name) : greet(name), variables: { ...facts, user_name: name } };
 }

@@ -1,6 +1,6 @@
 import { sarvamLanguageModel } from "@/adapters/sarvam/language-model";
 import { ideasIn, problemWithFood, problemWithStretch, type RawTips, type TipFacts } from "@/domain/tips";
-import type { FoodPreference } from "@/domain/types";
+import type { BodyArea, FoodPreference } from "@/domain/types";
 import type { LanguageModel } from "@/ports/language-model";
 import { writeTips } from "@/services/language";
 
@@ -15,6 +15,11 @@ const WORKOUTS = {
   calisthenics: [move("knee push-ups", "2 sets of 10"), move("squats", "2 sets of 8"), move("plank", "2 holds of 15 seconds")],
   yoga: [move("Warrior II", "1 hold of 20 seconds each side"), move("tree pose", "1 hold of 15 seconds each side"), move("downward dog", "2 holds of 15 seconds")],
   resistance: [move("curls", "2 sets of 8"), move("bent-over rows", "2 sets of 8"), move("goblet squats", "2 sets of 8")],
+};
+const USES: Record<keyof typeof WORKOUTS, BodyArea[]> = {
+  abs: ["back", "shoulder", "elbow", "hip"], push: ["shoulder", "elbow", "wrist", "neck"], legs: ["knee", "hip", "ankle", "back"],
+  calisthenics: ["shoulder", "elbow", "wrist", "knee", "hip", "ankle", "back"], yoga: ["knee", "shoulder", "ankle", "hip", "wrist"],
+  resistance: ["back", "elbow", "wrist", "shoulder", "knee", "hip", "ankle"],
 };
 type Case = [when: TipFacts["when"], type: keyof typeof WORKOUTS, now: string, startsAt: string, minutes: number, food: FoodPreference];
 const CASES: Case[] = [
@@ -33,13 +38,14 @@ export async function main(env: Record<string, string | undefined>): Promise<num
     return 1;
   }
   const real = sarvamLanguageModel(key);
-  const cases = CASES.slice(Number(env.FROM ?? 0), Number(env.TO ?? CASES.length));
+  // ONLY=0,3,5 asks for these alone.
+  const cases = env.ONLY ? env.ONLY.split(",").map((at) => CASES[Number(at)]!) : CASES;
   let requests = 0;
   for (const [when, type, now, startsAt, minutes, food] of cases) {
     const recent = { food: [] as string[], stretches: [] as string[] };
     // The second call must not repeat the first.
     for (let turn = 1; turn <= Number(env.TURNS ?? 2); turn++) {
-      const facts: TipFacts = { when, type, now, startsAt, minutes, food, moves: WORKOUTS[type], recent: structuredClone(recent) };
+      const facts: TipFacts = { when, type, now, startsAt, minutes, food, moves: WORKOUTS[type], uses: USES[type], recent: structuredClone(recent) };
       let [input, raw] = ["", { food: [], stretches: [] } as RawTips];
       const model: LanguageModel = { ask: async (question) => {
         input = question.input;
@@ -50,7 +56,7 @@ export async function main(env: Record<string, string | undefined>): Promise<num
       const startedAt = performance.now();
       requests++;
       const held = await writeTips(model, facts).catch(() => null);
-      console.log(`\n${when} ${type} ${food}, ${minutes} min, call ${turn}: ${Math.round(performance.now() - startedAt)} ms, ${held ? `${held.food.length} food, ${held.stretches.length} stretches` : "no reply"}\n  ${input}`);
+      console.log(`\n${when} ${type} ${food}, ${minutes} min, call ${turn}: ${Math.round(performance.now() - startedAt)} ms, ${held ? `told ${JSON.stringify([held.food, held.stretches].map((tips) => tips.map((tip) => tip.say)))}` : "no reply"}\n  ${input}`);
       for (const tip of raw.food) console.log(`  food     ${problemWithFood(tip, facts) ?? "ok"}: ${tip.name}: ${tip.say}`);
       for (const tip of raw.stretches) console.log(`  stretch  ${problemWithStretch(tip) ?? "ok"}: ${tip.name}: ${tip.say} [${tip.loads.join()}]`);
       recent.food.push(...raw.food.map(({ name }) => name));

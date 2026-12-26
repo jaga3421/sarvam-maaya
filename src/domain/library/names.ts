@@ -5,7 +5,7 @@ const SPOKEN: Record<string, string> = {
   push_up: 'push-ups', squat: 'squats', glute_bridge: 'glute bridges', plank: 'plank', reverse_lunge: 'reverse lunges',
   warrior_2: 'Warrior II', tree_pose: 'tree pose', downward_dog: 'downward dog', cat_cow: 'cat-cow',
   childs_pose: 'child\u2019s pose', curl: 'curls', shoulder_press: 'shoulder presses', bent_over_row: 'bent-over rows',
-  goblet_squat: 'goblet squats', floor_press: 'floor presses',
+  goblet_squat: 'goblet squats', floor_press: 'floor presses', crunch: 'crunches', sit_up: 'sit-ups', leg_raise: 'leg raises',
 };
 
 export function spokenName(exerciseId: string, variant?: PushUpVariant): string {

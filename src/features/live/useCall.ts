@@ -2,7 +2,7 @@ import { type Dispatch, type RefObject, useEffect, useRef, useState } from "reac
 import type { CallCard, CallTicket } from "@/contracts/calls";
 import type { Choice, Effect, Step } from "@/contracts/script";
 import type { Decision } from "@/domain/schedule";
-import type { CallOutcome } from "@/domain/types";
+import type { CallOutcome, LanguageCode } from "@/domain/types";
 import { type CallSession, startSession } from "@/live/call-session";
 import { ClipPlayer } from "@/live/clip-player";
 import { HURTS, type ScriptedEngine, scriptedEngine } from "@/live/engines/scripted";
@@ -18,6 +18,9 @@ import type { LiveEvent } from "./state";
 
 type Answered = Partial<CallOutcome>;
 
+/** Apart from the page, because the voice package is large and only a live call needs it. */
+const loadLiveEngine = () => import("@/live/engines/voice-agent");
+
 const REFRESH_MS = 3_000;
 /** What was said last can be saved a moment after the call. */
 const LAST_LOOK_MS = 30_000;
@@ -25,6 +28,8 @@ const LAST_LOOK_MS = 30_000;
 export interface Talk {
   /** A live coach listens. The scripted one waits for taps. */
   isLive: boolean;
+  /** Of the person, while the scripted coach speaks. */
+  language: LanguageCode;
   isMuted: boolean;
   startedAt: number;
   isWrappingUp: boolean;
@@ -39,7 +44,7 @@ export interface Talk {
   problem: string;
 }
 const SILENT: Talk = {
-  isLive: false, isMuted: false, startedAt: 0, isWrappingUp: false, mic: "granted", fallback: undefined, step: null, coach: "", you: "", asking: null, isActing: false, problem: "",
+  isLive: false, language: "en", isMuted: false, startedAt: 0, isWrappingUp: false, mic: "granted", fallback: undefined, step: null, coach: "", you: "", asking: null, isActing: false, problem: "",
 };
 
 export function decisionWord(decision: Decision): NonNullable<CallOutcome["decision"]> {
@@ -81,6 +86,11 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
   useEffect(() => {
     if (call) workoutId.current = call.workout.id;
   }, [call]);
+  // The time in which it rings is enough for the files of a live call, also on a slow phone network.
+  const willBeLive = call?.state === "ringing" && call.usesMic === true;
+  useEffect(() => {
+    if (willBeLive) loadLiveEngine().then(({ loadVoicePackage }) => loadVoicePackage()).catch(() => {});
+  }, [willBeLive]);
   // Closing the page and going back to another one both end the call. Nothing may listen or speak after that.
   useEffect(() => {
     const leave = () => {
@@ -196,8 +206,7 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
       }),
       async engineFor(ticket) {
         if (ticket.engine === "voice_agent") {
-          // Loaded only for a live call, because its voice package is large.
-          const { voiceAgentEngine } = await import("@/live/engines/voice-agent");
+          const { voiceAgentEngine } = await loadLiveEngine();
           live.current = voiceAgentEngine();
           return live.current;
         }
@@ -233,7 +242,10 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
         letGo(mic);
         watch.start();
         stopWatching.current = watch.stop;
-        update({ isLive: ticket.engine === "voice_agent", startedAt: Date.now(), fallback: ticket.fallbackReason, mic: mic.state });
+        update({
+          isLive: ticket.engine === "voice_agent", ...(ticket.engine === "scripted" && { language: ticket.language }),
+          startedAt: Date.now(), fallback: ticket.fallbackReason, mic: mic.state,
+        });
         dispatch({ type: "live" });
       },
       wrapUp: () => update({ isWrappingUp: true }),

@@ -26,7 +26,7 @@ export type WorkoutState = 'planned' | 'confirmed' | 'in_progress' | 'done' | 'm
 export type MistakeState = 'open' | 'improving' | 'fixed';
 export type EngineKind = 'voice_agent' | 'press_to_talk' | 'scripted';
 export type SetSource = 'camera' | 'simulated' | 'voice' | 'typed';
-export type PersonaId = 'sample_beginner' | 'skipped_yesterday' | 'fresh_start' | 'not_a_beginner';
+export type PersonaId = 'sample_beginner' | 'skipped_yesterday' | 'fresh_start' | 'not_a_beginner' | 'after_abs_day';
 
 export interface Measurement { date: LocalDate; heightCm: number; weightKg: number; waistCm?: number }
 export interface Injury { id: Id; area: BodyArea; since: LocalDate; cleared: boolean; source: 'setup' | 'call' | 'log' | 'set';
@@ -67,7 +67,7 @@ export interface PlannedMove {
 }
 /** A move of the person's own plan. Which push-up it is, and which side, is for our rules to say. */
 export interface OwnMove { exerciseId: string; sets: number; reps?: number; holdSeconds?: number; weightKg?: number }
-export interface PlanDay { items: OwnMove[] }
+export interface PlanDay { items: OwnMove[]; /** Such as "Push day". */ name?: string }
 /** A plan from paper. Its days come in turn on the training days, the first one on the first training day from `since`. */
 export interface OwnPlan {
   days: PlanDay[]; since: LocalDate;
@@ -112,7 +112,7 @@ export interface CallOutcome {
   source: 'tool' | 'hook' | 'pulled' | 'client_transcript' | 'taps';
 }
 export interface CallEvent {
-  at: Instant; action: 'link' | 'update_workout' | 'report_pain' | 'call_ended';
+  at: Instant; action: 'link' | 'update_workout' | 'report_pain' | 'save_and_advise' | 'call_ended';
   key: string; response: Record<string, unknown>;
   /** How an update left the workout. Its reply may be given again only while this is still so. */
   left?: string;

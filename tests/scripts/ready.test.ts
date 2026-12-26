@@ -20,7 +20,10 @@ it("is content when everything is there, and names each setting once", async () 
   const { code, lines, lineOf } = await run(GOOD);
   expect([code, lines.at(-1)]).toEqual([0, "All settings are there."]);
   for (const name of Object.keys(GOOD)) expect(lineOf(name)).toEqual([`${name} set`]);
-  expect(lineOf("SARVAM_FAKE")).toEqual(["SARVAM_FAKE not set, the default is fine"]);
+  for (const name of ["SARVAM_FAKE", "LAB_ENABLED"]) expect(lineOf(name)).toEqual([`${name} not set, the default is fine`]);
+  // These two are not in the environment, so nothing here can see them.
+  expect(lines.at(-2)).toMatch(/vault.*app_url and cron_secret/);
+  expect((await run({ ...GOOD, LAB_ENABLED: "0" })).lineOf("LAB_ENABLED")).toEqual(["LAB_ENABLED set"]);
 });
 
 it.each(Object.keys(GOOD))("fails without %s, and names only that", async (name) => {
@@ -35,7 +38,7 @@ it.each([
   ["APP_ORIGIN", "http://app.example", "must be an https address that others can reach"], ["APP_ORIGIN", "https://localhost:3000", "must be an https address that others can reach"],
   ["KV_REST_API_URL", "http://redis.example", "must be an https address"], ["KV_REST_API_URL", "http://127.0.0.1:8079", "must be an https address that others can reach"],
   ["NEXT_PUBLIC_SUPABASE_URL", "db.example", "must be an https address"], ["SESSION_SECRET", "short", "must be at least 32 random bytes"],
-  ["SARVAM_PRE_AGENT_VERSION", "latest", "must be a whole number"], ["LAB_ENABLED", "yes", "must be 0 or 1"],
+  ["SARVAM_PRE_AGENT_VERSION", "latest", "must be a whole number"], ["LAB_ENABLED", "yes", "must be 0 online"], ["LAB_ENABLED", "1", "must be 0 online"],
   ["STORE", "memory", "must be supabase online"], ["RING", "after", "must be cron online"], ["SARVAM_FAKE", "1", "must be 0 online"], ["ENGINE_POST", "scripted", "must be voice_agent online"],
 ])("says which rule %s breaks with %s", async (name, value, rule) => {
   const { code, lineOf } = await run({ ...GOOD, [name]: value });

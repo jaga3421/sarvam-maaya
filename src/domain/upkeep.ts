@@ -1,4 +1,5 @@
 import { isResting } from './calls';
+import { keepDemoToday } from './demo';
 import type { Ctx } from './ctx';
 import { LIMITS } from './limits';
 import { fillPlan } from './plan';
@@ -15,7 +16,7 @@ const LATE_SESSION_ENDS = '03:00';
  * object when there is nothing to do, so that nothing is saved.
  */
 export function normalise(doc: UserDoc, ctx: Ctx, { retry }: { retry: boolean }): UserDoc {
-  return shorten(fillPlan(tidyCalls(closePastWorkouts(doc, ctx), ctx, retry), ctx), ctx.now);
+  return shorten(fillPlan(tidyCalls(closePastWorkouts(keepDemoToday(doc, ctx.now), ctx), ctx, retry), ctx), ctx.now);
 }
 
 function closePastWorkouts(doc: UserDoc, ctx: Ctx): UserDoc {

@@ -3,7 +3,7 @@ import type {
   SpeechRequest,
 } from "@/contracts/calls";
 import type { Script } from "@/contracts/script";
-import { answerCall, connectCall, finishCall, hasLink, mayHaveTalked, mostMinutes, putOff } from "@/domain/answered";
+import { answerCall, connectCall, finishCall, hasLink, mayHaveTalked, MINUTES_WITHOUT_COACH, mostMinutes, putOff } from "@/domain/answered";
 import { readyLine } from "@/domain/coach-line";
 import { DomainError } from "@/domain/errors";
 import { buildFacts, raisedMistake } from "@/domain/facts";
@@ -89,9 +89,10 @@ export async function answer(
       const tips = readyTips(doc, ctx, call);
       const facts = buildFacts(doc, ctx, call, line.own, tips);
       const shared = { callId, kind: call.kind, maxSeconds: mostMinutes(call.kind) * 60 };
+      const language = needProfile(doc).language.code;
       if (token && version !== undefined && call.engine === "voice_agent") {
         const agent = {
-          slot: call.kind === "post_workout" ? "post" as const : "pre" as const, version, userIdentifier: callId, callToken: token.value, ...voiceWords(facts, needProfile(doc).language.code),
+          slot: call.kind === "post_workout" ? "post" as const : "pre" as const, version, userIdentifier: callId, callToken: token.value, ...voiceWords(facts, language),
         };
         return { doc: next, result: { ...shared, engine: "voice_agent" as const, agent } };
       }
@@ -100,9 +101,10 @@ export async function answer(
       const script = buildScript(call, facts, mistake ? mistakeTopic(mistake) : "", line.english, tips);
       const signed = ({ lang, display, speech }: PlainLine): Line => ({ lang, display, speech, sig: deps.lines.sign({ lang, speech }) });
       const ready: Script = { ...script, steps: script.steps.map((step) => ({ ...step, say: step.say.map(signed) })) };
-      return { doc: next, result: { ...shared, ...(reason && { fallbackReason: reason }), engine: "scripted" as const, script: ready } };
+      return { doc: next, result: { ...shared, ...(reason && { fallbackReason: reason }), engine: "scripted" as const, language, script: ready } };
     });
-    if (ticket.engine === "scripted" && isUsed) await deps.usage.release(callId);
+    // Without `fallbackFrom` another window may be talking on that line, so all its minutes stay counted.
+    if (ticket.engine === "scripted" && isUsed) await (fallbackFrom ? deps.usage.settle(callId, MINUTES_WITHOUT_COACH) : deps.usage.release(callId));
     else if (ticket.engine === "scripted" && (token || before.was === "voice_agent")) await deps.usage.settle(callId, 0);
     return ticket;
   } catch (error) {

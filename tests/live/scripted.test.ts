@@ -20,7 +20,7 @@ const script: Script = {
     { id: "bye", say: [line("Bye")], choices: [], next: null },
   ],
 };
-const TICKET: CallTicket = { callId: "c", kind: "pre_workout", maxSeconds: 180, engine: "scripted", script };
+const TICKET: CallTicket = { callId: "c", kind: "pre_workout", maxSeconds: 180, engine: "scripted", language: "en", script };
 const CLIP = { duration: 1 } as AudioBuffer;
 
 function setUp(options: { clip?: AudioBuffer | null; load?: ScriptHost["load"]; hasPlayer?: boolean } = {}) {

@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { EXERCISES } from '@/domain/library/exercises';
 import { howTo } from '@/domain/library/how-to';
 import { FILL, SLOTS } from '@/domain/plan';
+import type { Equipment, PushUpVariant } from '@/domain/types';
 
 const ids = EXERCISES.map((move) => move.id);
 
 describe('exercises', () => {
-  it('has 15 moves with unique IDs', () => {
-    expect(ids).toHaveLength(15);
-    expect(new Set(ids).size).toBe(15);
+  it('has 18 moves with unique IDs', () => {
+    expect(ids).toHaveLength(18);
+    expect(new Set(ids).size).toBe(18);
   });
   it.each(EXERCISES)('$id: base amounts are inside min and max, and the texts are short', (move) => {
     for (const [, amount] of Object.values(move.base)) {

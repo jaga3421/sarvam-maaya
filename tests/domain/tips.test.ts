@@ -14,7 +14,7 @@ const docWith = (today: Partial<Workout> = {}, changes: Partial<UserDoc> = {}) =
   docOf(profileOf({ displayName: 'Secret Name' }), { workouts: [yesterday, workoutOn('today', '2026-12-26', today)], ...changes });
 const factsOf = (doc: UserDoc, kind: CallKind = 'pre_workout', now = NOW) => tipFacts(doc, ctxAt(now), callOf(kind))?.facts;
 
-const food = (say: string, name = 'Snack') => ({ name, say });
+const food = (say: string, name = say) => ({ name: name.replace(/[^a-z ]/gi, '').slice(0, 60), say });
 const stretch = (say: string, loads: BodyArea[] = [], name = 'Move'): Stretch => ({ name, say, loads });
 const FOOD = [food('Have a ripe guava with a little salt.', 'Guava'), food('Try some roasted makhana from the kitchen.', 'Makhana'), food('Soaked raisins are soft and sweet.', 'Raisins')];
 const STRETCHES = [
@@ -27,6 +27,7 @@ describe('what the ideas are made from', () => {
     expect(factsOf(docWith())).toEqual({
       when: 'before', type: 'calisthenics', now: '8:05 AM', startsAt: '7:00 PM', minutes: 655, food: 'veg',
       moves: [{ name: 'knee push-ups', amounts: '2 sets of 10' }, { name: 'plank', amounts: '2 holds of 15 seconds' }],
+      uses: ['shoulder', 'elbow', 'wrist', 'back'],
       last: { day: 'Yesterday', status: 'done', moves: ['knee push-ups'], felt: 'hard' }, recent: { food: [], stretches: [] },
     });
   });
@@ -61,6 +62,9 @@ describe('what the ideas are made from', () => {
 
 describe('a food idea', () => {
   const check = (say: string, preference: FoodPreference = 'non_veg', minutes = 90) => problemWithFood(food(say), { food: preference, when: 'before', minutes });
+  it('names the food in the sentence, because the coach sees no more', () => {
+    expect(problemWithFood({ name: 'pomegranate', say: 'Have a few sweet red seeds from the fruit.' }, { food: 'veg', when: 'before', minutes: 90 })).toBe('unnamed');
+  });
   it.each<[string, FoodPreference[]]>([
     ['Boiled eggs with a little pepper are simple.', ['egg', 'non_veg']], ['Grilled fish with lemon is a light choice.', ['non_veg']],
     ['Fresh curd with a few berries is cooling.', ['veg', 'none', 'egg', 'non_veg']], ['Peanut butter on toast is quick to make.', ['veg', 'none', 'egg', 'non_veg', 'vegan']],
@@ -74,7 +78,7 @@ describe('a food idea', () => {
     ['Eat two bananas before you start.', 'amount'], ['Eat 2 bananas before you start.', 'signs'], ['A bowl of sprouts is fresh and light.', 'amount'],
     ['Sprouts give you protein for the workout.', 'health'], ['A banana gives you quick energy.', 'health'], ['Ginger relieves a sore stomach.', 'health'],
     ['Stir some whey powder into water.', 'health'], ['Black coffee wakes you up nicely.', 'never'], ['A beef sandwich is filling and warm.', 'never'],
-    ['Try a guava. It is fresh.', 'signs'], ['Do you like a ripe guava?', 'signs'], ['{{call_token}} is a nice fruit.', 'signs'], ['Guava.', 'length'],
+    ['Try a guava. It is fresh.', 'signs'], ['Do you like a ripe guava?', 'signs'], ['{{call_token}} is a nice fruit.', 'signs'], ['Guava.', 'length'], ['Fresh coconut water keeps you hydrated.', 'claim'],
   ])('%s is refused: %s', (say, problem) => expect(check(say)).toBe(problem));
   it('is no meal when the workout is very soon', () => {
     expect(check('Lemon rice from lunch is simple and soft.', 'veg', 30)).toBe('heavy');
@@ -124,6 +128,14 @@ describe('a reply', () => {
     expect(checkTips({ food: FOOD, stretches: STRETCHES }, facts)).toEqual({ food: FOOD, stretches: STRETCHES });
     const egg = food('Boiled eggs with a little pepper are simple.', 'Eggs');
     expect(checkTips({ food: [...FOOD.slice(1), egg], stretches: STRETCHES }, facts)).toEqual({ food: [], stretches: STRETCHES });
+  });
+  it('loses an idea with a wrong form alone, and a helping out of the sentence', () => {
+    const { food: held } = checkTips({ food: [FOOD[0]!, food('Eat two soft idlis with chutney.', 'Idli'), food('Have a small handful of roasted chana now.', 'Chana')], stretches: [] }, facts);
+    expect(held.map(({ say }) => say)).toEqual([FOOD[0]!.say, 'Have roasted chana.']);
+  });
+  it('puts the stretches for what the moves use first', () => {
+    const [wrist, , march] = STRETCHES;
+    expect(checkTips({ food: [], stretches: [march!, wrist!] }, facts).stretches).toEqual([wrist, march]);
   });
   it('needs two different ideas, and not too many', () => {
     expect(checkTips({ food: [FOOD[0]!, FOOD[0]!], stretches: [STRETCHES[0]!] }, facts)).toEqual({ food: [], stretches: [] });

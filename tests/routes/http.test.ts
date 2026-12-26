@@ -93,14 +93,14 @@ it("maps a known refusal, with its details", async () => {
 
 it("hides an unknown error from the visitor, and its message from the log", async () => {
   const broken = route({ name: "/broken", signedIn: false }, async () => {
-    throw new TypeError("private words");
+    throw new TypeError("zebra words");
   });
-  const response = await broken(new Request(`${ORIGIN}/api/v1/broken?token=private`), context);
+  const response = await broken(new Request(`${ORIGIN}/api/v1/broken?token=zebra`), context);
   expect(response.status).toBe(500);
-  expect(await response.text()).not.toContain("private");
+  expect(await response.text()).not.toContain("zebra");
   expect(lines()).toHaveLength(1);
   expect(lines()[0]).toMatchObject({ code: "INTERNAL", cause: "TypeError", at: expect.stringContaining("http.test.ts") });
-  expect(JSON.stringify(lines())).not.toContain("private");
+  expect(JSON.stringify(lines())).not.toContain("zebra");
 });
 
 it("writes one line with only safe fields", async () => {

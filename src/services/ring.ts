@@ -1,5 +1,6 @@
 import type { ActiveCall, CallCreated, CreateCall } from "@/contracts/calls";
 import { askForCall, claimCall, claimLostCall } from "@/domain/calls";
+import { newTake } from "@/domain/demo";
 import { applyPushResults, type PushResult } from "@/domain/devices";
 import { DomainError } from "@/domain/errors";
 import { addSeconds, sayClock } from "@/domain/time";
@@ -22,7 +23,8 @@ const NO_RING: Rang = { rang: false, pushed: 0 };
 export const createCall = (deps: Deps, actor: Actor, input: CreateCall): Promise<CallCreated> =>
   change(deps, actor, (doc, ctx) => {
     const { doc: next, result } = askForCall(doc, ctx, input);
-    return { doc: next, result: { call: callCard(next, result, ctx.now)! } };
+    const ready = input.kind === "post_workout" ? newTake(next, result.workoutId) : next;
+    return { doc: ready, result: { call: callCard(ready, result, ctx.now)! } };
   });
 
 /**

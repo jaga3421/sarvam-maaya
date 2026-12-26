@@ -34,7 +34,7 @@
       "description": "Only when the call style is \"short\". Saves the sets and reps and how the person feels, and gives the answer to say: how to rest tonight and what comes tomorrow. Call it when they have finished telling both, never while they are still speaking. Call it again if they correct a number.",
       "curl": "curl -X POST 'https://YOUR_DOMAIN/api/hooks/voice/save-and-advise' -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_VOICE_HOOK_SECRET' -d '{\"call_token\":\"{{call_token}}\",\"sets_and_reps\":\"\",\"feeling\":\"\"}'",
       "filled_by_the_agent": {
-        "sets_and_reps": "Everything the person said about their exercises, in their own words, with every number they said, such as: three sets of plank for 30 seconds and three sets of 12 glute bridges. Never add a number. Empty if they said nothing about it",
+        "sets_and_reps": "Everything the person said about their exercises, in their own words, with every number they said, such as: three sets of 15 crunches and three planks of 30 seconds. Never add a number. Empty if they said nothing about it",
         "feeling": "What the person said about how they feel and how hard it was, in their own words, such as: tired but good, it was hard. Empty if they said nothing about it"
       },
       "max_wait_seconds": 5,

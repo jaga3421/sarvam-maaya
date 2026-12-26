@@ -47,15 +47,18 @@ it("every tool that is named exists, at the address and with the secret of the f
   const named = [...instructions.matchAll(/tool:(\w+)/g)].map((match) => match[1]!);
   expect(tools.map(({ name }) => name)).toEqual(expect.arrayContaining(named));
   const head = ({ name, curl }: Tool) => [name, curl.split(" -d ")[0]];
-  expect(tools.map(head)).toEqual(toolsOf("pre").map(head));
+  const own = tools.find(({ name }) => name === "save_and_advise")!;
+  expect(tools.filter((tool) => tool !== own).map(head)).toEqual(toolsOf("pre").map(head));
+  expect(own.curl).toContain(tools[0]!.curl.split(" -d ")[0]!.replace("update-workout", "save-and-advise"));
 });
 
 it("the bodies hold just the fields that the app reads", () => {
-  const [update, pain, ended] = tools.map(bodyOf);
+  const [update, pain, advise, ended] = tools.map(bodyOf);
   expect(Object.keys(update!)).toEqual(["call_token", "action", "day", "time", "in_minutes"]);
   expect(readUpdate(update!)).toEqual({ decision: { action: "move", to: { day: "tomorrow" } } });
   expect(pain).toEqual({ call_token: "{{call_token}}", area: "other", urgent: "no" });
   expect(readPain(pain!)).toEqual({ area: "other", urgent: false });
+  expect(advise).toEqual({ call_token: "{{call_token}}", sets_and_reps: "", feeling: "" });
   const { call_token, interaction_id: _, seconds: __, ...told } = ended!;
   expect(call_token).toBe("{{call_token}}");
   expect(told).toEqual({ felt: "{{felt}}", pain_area: "{{pain_area}}", question: "{{question}}" });

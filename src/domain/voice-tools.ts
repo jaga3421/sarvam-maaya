@@ -1,13 +1,15 @@
 import { mergeOutcome, saveFelt } from './answered';
 import { currentWorkout } from './calls';
 import type { Ctx } from './ctx';
+import { isShortCall } from './demo';
 import { DomainError } from './errors';
 import { LIMITS } from './limits';
 import { painWords } from './pain-words';
 import { AREAS, reportPain } from './safety';
 import { applyDecision, type Decision, type DecisionResult } from './schedule';
 import { addMinutes, sayWhen } from './time';
-import type { BodyArea, Call, CallEvent, CallOutcome, Felt, Id, UserDoc, Workout } from './types';
+import { applyNextTargets } from './targets';
+import type { BodyArea, Call, CallEvent, CallOutcome, Felt, Id, LogEntry, UserDoc, Workout } from './types';
 
 // What the voice agent may do during a call. A language model fills these values in, so nothing in them is trusted.
 
@@ -164,6 +166,33 @@ export function painByVoice(
       doc: next, response: { ok: true, say: result.text },
       outcome: { ...mergeOutcome(call.outcome, { pain, source: 'tool' }), source: 'tool' },
     };
+  });
+}
+
+export interface SaidReply { ok: boolean; say: string }
+
+/** The workout of a short call. Everybody else confirms their log on the screen, so for them this tool does nothing. */
+export function shortWorkout(doc: UserDoc, call: Call): Workout | null {
+  const workout = call.kind === 'post_workout' ? doc.workouts.find(({ id }) => id === call.workoutId) : undefined;
+  return workout && isShortCall(doc, workout) ? workout : null;
+}
+
+/** The answer that this call has already got for the same words. */
+export const saidBefore = (call: Call, key: string): SaidReply | null => {
+  const latest = call.events.findLast(({ action }) => action === 'save_and_advise');
+  return latest?.key === key ? latest.response as unknown as SaidReply : null;
+};
+
+/** Saves what was told in a short call. Told again, with a correction, it takes the place of the first. */
+export function saveByVoice(
+  doc: UserDoc, ctx: Ctx, call: Call, { key, entries, felt, say }: { key: string; entries: LogEntry[]; felt: Felt | null; say: string },
+): { doc: UserDoc; result: SaidReply } {
+  return once(doc, ctx, call, 'save_and_advise', key, () => {
+    const workout = shortWorkout(doc, call);
+    if (!workout) throw new DomainError('WORKOUT_CLOSED');
+    const next = entries.length === 0 ? doc : applyNextTargets({ ...doc, workouts: doc.workouts.map((item) => (item === workout
+      ? { ...workout, log: { entries, ...(felt && { felt }), source: 'voice' as const, confirmedAt: ctx.now } } : item)) }, workout.id);
+    return { doc: next, response: { ok: true, say }, ...(felt && { outcome: { ...call.outcome, felt, source: 'tool' as const } }) };
   });
 }
 

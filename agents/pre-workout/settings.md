@@ -136,18 +136,19 @@ If you change a field name here, the app no longer understands it. The fields an
 
 3. Put them in the site's environment settings on Vercel, and in `.env.local` for a local run. Set `LAB_ENABLED=1` too, and leave `SARVAM_FAKE` empty. Then deploy again, or restart the local server.
 4. Open `/app/lab/voice` on the phone. It lists by name anything that is still missing.
-5. After T1 has passed, let real calls go live: set `ENGINE_PRE=voice_agent` and `VOICE_ENABLED=1`, and deploy again. Then run T2 on the same page. To switch every live call off at once, set `VOICE_ENABLED=0`: people then get the short scripted call.
+5. After T1 has passed, let real calls go live: set `ENGINE_PRE=voice_agent` and `VOICE_ENABLED=1`, and deploy again. Then run T2 on the same page. When the tests are done, set `LAB_ENABLED=0` on the site: `pnpm ready` asks for it. To switch every live call off at once, set `VOICE_ENABLED=0`: people then get the short scripted call.
 
 | Limit | Value |
 |---|---|
 | One call | 3 minutes |
-| One person a day | 10 minutes, so three calls |
+| One person a day | 40 minutes, so 13 calls |
 | At the same moment | 4 calls |
-| The whole app, until it is changed | 190 minutes, or `VOICE_BUILD_LIMIT_MINUTES` |
+| The whole app in one day | 300 minutes |
+| The whole app, until it is changed | 1000 minutes, or `VOICE_BUILD_LIMIT_MINUTES` |
 
-Every live call counts as 3 minutes until `call_ended` reports a shorter length. So that tool must run after every call.
+Every live call counts as 3 minutes until `call_ended` reports a shorter length. So that tool must run after every call. A call that got its line but no coach counts as 1 minute.
 
-Over a limit, and while any value from the table above is missing, the scripted call takes over. Nobody sees an error.
+Over a limit, and while any value from the table above is missing, the scripted call takes over. The screen then says why, and that this call cannot hear the person.
 
 The API docs accept an ID either as a short name or as a UUID. They do not say this for the address that opens a web call **[check]**. If the test says the voice service did not answer, try the other form.
 

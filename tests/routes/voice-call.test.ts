@@ -145,7 +145,7 @@ describe("answer", () => {
   });
 
   it.each([
-    ["denied", "mic"], ["missing", "mic"], ["not_asked", undefined],
+    ["denied", "mic"], ["missing", "mic"], ["not_asked", "failed"],
   ])("with a microphone that is %s it is the script", async (mic, reason) => {
     const ticket = await answerIt(await ringing(), { mic });
     expect([ticket.engine, ticket.fallbackReason]).toEqual(["scripted", reason]);
@@ -179,7 +179,7 @@ describe("answer", () => {
 describe("caps and settings", () => {
   const room = (userId: string, count: number, minutesEach: number, date = "2026-12-26") => Promise.all(Array.from({ length: count }, (_, i) =>
     app.getStores().usage.reserve({
-      userId, callId: `other-${i}`, minutes: minutesEach, date, now: new Date().toISOString(), caps: { daily: 500, appDay: 500, build: 500, live: 50 },
+      userId, callId: `other-${i}`, minutes: minutesEach, date, now: new Date().toISOString(), caps: { daily: 2_000, appDay: 2_000, build: 2_000, live: 50 },
     })));
 
   it("the card promises the microphone only while a live call is possible", async () => {
@@ -191,9 +191,9 @@ describe("caps and settings", () => {
   });
 
   it.each<[string, (person: Person) => Promise<unknown>]>([
-    ["daily", ({ userId }) => room(userId, 1, 8)],
-    ["app_day", () => room("someone", 1, 58)],
-    ["build", () => room("someone", 1, 188, "2026-12-25")],
+    ["daily", ({ userId }) => room(userId, 1, 38)],
+    ["app_day", () => room("someone", 1, 298)],
+    ["build", () => room("someone", 1, 998, "2026-12-25")],
     ["live", () => room("someone", 4, 1)],
   ])("the %s cap leads to the script and to no question about the microphone", async (word, fill) => {
     const person = await ringing();
@@ -205,17 +205,17 @@ describe("caps and settings", () => {
     expect(await minutes()).toBe(before);
   });
 
-  it("two people answer at once with room for one in the 60 minutes of the day, and the next day there is room again", async () => {
+  it("two people answer at once with room for one in the 300 minutes of the day, and the next day there is room again", async () => {
     const [one, two] = [await ringing(), await ringing()];
-    await room("someone", 1, 55);
+    await room("someone", 1, 295);
     const tickets = await Promise.all([answerIt(one), answerIt(two)]);
     expect(tickets.map((ticket) => ticket.fallbackReason ?? ticket.engine).sort()).toEqual(["app_day", "voice_agent"]);
-    expect(await minutes()).toBe(58);
+    expect(await minutes()).toBe(298);
     const [winner, loser] = tickets[0]!.engine === "voice_agent" ? [one, two] : [two, one];
     // It never connected, so its minutes come back, and the other can go live.
     await call(app.finish, winner.cookie, winner.id, { by: "user", seconds: 0 });
     await call(app.finish, loser.cookie, loser.id, { by: "user", seconds: 0 });
-    expect(await minutes()).toBe(55);
+    expect(await minutes()).toBe(295);
     expect((await answerIt(await ringAgain(loser))).engine).toBe("voice_agent");
     expect(await card(await ringAgain(winner))).toBeUndefined();
     vi.setSystemTime("2026-12-26T18:30:00.000Z"); // midnight in India
@@ -224,7 +224,7 @@ describe("caps and settings", () => {
 
   it("says why also when the page did not ask for the microphone", async () => {
     const person = await ringing();
-    await room(person.userId, 1, 8);
+    await room(person.userId, 1, 38);
     expect(await answerIt(person, { mic: "not_asked" })).toMatchObject({ engine: "scripted", fallbackReason: "daily" });
   });
 
@@ -257,6 +257,11 @@ describe("caps and settings", () => {
 
 describe("minutes", () => {
   const claim = ({ userId }: Person) => app.claimVoiceLink(app.getDeps(), { kind: "user", userId }, "pre");
+  /** What this person has talked earlier today. */
+  const used = ({ userId }: Person, count: number) => app.getStores().usage.reserve({
+    userId, callId: "earlier", minutes: count, date: new Date(Date.now() + 5.5 * 60 * 60_000).toISOString().slice(0, 10), now: new Date().toISOString(),
+    caps: { daily: 500, appDay: 500, build: 500, live: 50 },
+  });
   const end = (person: Person, seconds: number) => call(app.finish, person.cookie, person.id, { by: "user", seconds });
 
   it.each([["0", 1], ["1", 1], ["60", 1], [61, 2], ["175", 3], ["9000", 3]])("the voice service says %s seconds, and that counts %i", async (seconds, used) => {
@@ -282,6 +287,7 @@ describe("minutes", () => {
   });
   it("whatever the page says, a call with a link keeps its minutes, so the day comes to its end", async () => {
     let person = await ringing();
+    await used(person, 31);
     const engines: string[] = [];
     for (let i = 0; i < 5; i++) {
       const { engine } = await answerIt(person);
@@ -291,12 +297,13 @@ describe("minutes", () => {
       person = await ringAgain(person);
     }
     expect(engines).toEqual(["voice_agent", "voice_agent", "voice_agent", "scripted", "scripted"]);
-    expect(await minutes()).toBe(9);
+    expect(await minutes()).toBe(40);
   });
   // At these times it is the day before, or the day after, in the new zone.
   it.each([["Pacific/Pago_Pago", NOW], ["Pacific/Kiritimati", "2026-12-26T11:00:00.000Z"]])("the day stays the same day after a move to %s", async (timeZone, now) => {
     vi.setSystemTime(now);
     let person = await ringing();
+    await used(person, 31);
     for (let i = 0; i < 3; i++) {
       expect((await answerIt(person)).engine).toBe("voice_agent");
       await claim(person);
@@ -306,7 +313,7 @@ describe("minutes", () => {
     }
     expect(await card(person)).toBeUndefined();
     expect(await answerIt(person)).toMatchObject({ engine: "scripted", fallbackReason: "daily" });
-    expect(await minutes()).toBe(9);
+    expect(await minutes()).toBe(40);
   });
   it("a call over midnight gives its minutes back to the day it began", async () => {
     vi.setSystemTime("2026-12-26T18:29:00.000Z"); // 11:59 PM in India
@@ -327,19 +334,22 @@ describe("minutes", () => {
     }
     expect(await minutes()).toBe(18);
   });
-  it("stepping down to the script after a link keeps the minutes too", async () => {
+  it("stepping down to the script after a link counts one minute, so that saying it again and again comes to an end too", async () => {
     const person = await ringing();
     await answerIt(person);
     await claim(person);
     expect((await answerIt(person, { mic: "granted", fallbackFrom: "voice_agent" })).engine).toBe("scripted");
-    expect(await minutes()).toBe(3);
-    // Its live place is free again, so others are not held up.
-    const release = vi.spyOn(app.getStores().usage, "release");
-    const other = await ringing();
-    await answerIt(other);
-    await claim(other);
-    await answerIt(other, { mic: "granted", fallbackFrom: "voice_agent" });
-    expect(release).toHaveBeenCalledWith(other.id);
+    expect(await minutes()).toBe(1);
+    await end(person, 40);
+    expect(await minutes()).toBe(1);
+    // Their live places are free again, so nobody is held up.
+    for (let i = 0; i < 5; i++) {
+      const other = await ringing();
+      expect((await answerIt(other)).engine).toBe("voice_agent");
+      await claim(other);
+      await answerIt(other, { mic: "granted", fallbackFrom: "voice_agent" });
+    }
+    expect(await minutes()).toBe(6);
   });
   it("answering again gives no second link, only the script", async () => {
     const person = await ringing();

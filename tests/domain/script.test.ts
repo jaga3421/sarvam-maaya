@@ -14,7 +14,7 @@ const FIRST: FirstCallFacts = {
 const SECOND: SecondCallFacts = {
   user_name: 'Asha', local_now: 'x', language_style: 'x', workout_status: 'done', workout_summary: 'x', next_plan: 'x',
   next_start: 'tomorrow at 7:00 PM', form_point: FIRST.form_point, form_cue: FIRST.form_cue, form_trend: 'same',
-  meal_tip: 'x', recovery_tip: 'x',
+  meal_tip: 'x', recovery_tip: 'x', call_style: 'normal', day_name: 'none', short_answer: 'none',
 };
 const TIPS: ReadyTips = { eats: 'Eats vegetarian.', food: ['Drink some water.', 'Not said.'], stretches: ['Roll your ankles.', 'Not said.'] };
 const first = (changes: Partial<FirstCallFacts> = {}, tips = TIPS) => buildScript({ kind: 'pre_workout' }, { ...FIRST, ...changes }, 'push-up depth', '', tips);

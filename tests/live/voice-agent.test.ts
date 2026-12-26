@@ -19,6 +19,7 @@ class FakeAudio {
   static micError: Error | null = null;
   static waitForMic: Promise<void> = Promise.resolve();
   isOpen = false;
+  outputGain = 0;
   start = async (_onSound: unknown) => {
     await FakeAudio.waitForMic;
     if (FakeAudio.micError) throw FakeAudio.micError;
@@ -77,7 +78,7 @@ class FakeAgent {
 
 vi.mock("@sarvam/voice-agents-sdk/browser", () => ({
   ConversationAgent: class { constructor(options: Options) { return new FakeAgent(options); } },
-  BrowserAudioInterface: class { constructor() { return new FakeAudio(); } },
+  BrowserAudioInterface: class { constructor(_rate: number, options: { outputGain: number }) { return Object.assign(new FakeAudio(), options); } },
   AgentState: { CONNECTED: "connected", LISTENING: "listening", SPEAKING: "speaking" },
   InteractionType: { CALL: "call" },
 }));
@@ -231,11 +232,11 @@ it("says when the microphone is refused, before or after the call is connected",
   expect(late.on.ended).toHaveBeenCalledExactlyOnceWith({ by: "error", reason: "mic" });
 });
 
-it("gives up after 10 seconds, and closes a line or a microphone that opens later", async () => {
+it("gives up after 20 seconds, and closes a line or a microphone that opens later", async () => {
   let give = () => {};
   FakeAgent.link = () => new Promise((resolve) => (give = resolve));
   const { on, outcome, agent } = await begin();
-  await vi.advanceTimersByTimeAsync(9_999);
+  await vi.advanceTimersByTimeAsync(19_999);
   expect(outcome).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(1);
   expect(outcome).toHaveBeenCalledExactlyOnceWith("timeout");
@@ -252,7 +253,7 @@ it("gives up after 10 seconds, and closes a line or a microphone that opens late
   let answer = () => {};
   FakeAudio.waitForMic = new Promise((resolve) => (answer = resolve));
   const slowMic = await begin();
-  await vi.advanceTimersByTimeAsync(10_000);
+  await vi.advanceTimersByTimeAsync(20_000);
   answer();
   await settle();
   expect(slowMic.outcome).toHaveBeenCalledExactlyOnceWith("timeout");
@@ -277,12 +278,12 @@ it("a line that closes before the call is connected is a failed start", async ()
   expect(on.ended).not.toHaveBeenCalled();
 });
 
-it("counts only once the coach speaks, and gives up on one who stays silent for 8 seconds", async () => {
+it("counts only once the coach speaks, and gives up on one who stays silent for 12 seconds", async () => {
   const { on, outcome, agent } = await begin();
-  await vi.advanceTimersByTimeAsync(9_000);
+  await vi.advanceTimersByTimeAsync(19_000);
   agent.connect({ isSilent: true });
   await agent.options.transcriptCallback({ role: "user", content: "Hello?" });
-  await vi.advanceTimersByTimeAsync(7_999);
+  await vi.advanceTimersByTimeAsync(11_999);
   expect(on.connected).not.toHaveBeenCalled();
   expect(outcome).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(1);
@@ -293,7 +294,7 @@ it("counts only once the coach speaks, and gives up on one who stays silent for 
 
   const late = await begin();
   late.agent.connect({ isSilent: true });
-  await vi.advanceTimersByTimeAsync(7_999);
+  await vi.advanceTimersByTimeAsync(11_999);
   await late.agent.options.transcriptCallback({ role: "bot", content: "Hi Asha" });
   await vi.advanceTimersByTimeAsync(60_000);
   expect(late.outcome).toHaveBeenCalledExactlyOnceWith("started");
@@ -407,5 +408,18 @@ it("keeps the SDK out of the console during a call, also when two calls overlap"
     expect(print.mock.calls).toEqual([["back"]]);
   } finally {
     console.error = realError;
+  }
+});
+
+it.each([
+  ["an iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)", 5, 1.5], ["an Android phone", "Mozilla/5.0 (Linux; Android 15; Pixel 9)", 5, 1.5],
+  ["an iPad", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5, 1.5], ["a Mac", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0, 1],
+  ["a Windows laptop with a touch screen", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", 10, 1],
+])("on %s the coach is as loud as it should be", async (_, userAgent, maxTouchPoints, gain) => {
+  vi.stubGlobal("navigator", { userAgent, maxTouchPoints });
+  try {
+    expect((await live()).agent.options.audioInterface.outputGain).toBe(gain);
+  } finally {
+    vi.unstubAllGlobals();
   }
 });
