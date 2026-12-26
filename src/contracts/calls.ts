@@ -56,7 +56,7 @@ export interface Line {
 /** What the browser gets when a call is answered. press_to_talk joins this type only if it is ever built. */
 export type CallTicket = {
   callId: Id; kind: CallKind; maxSeconds: number;
-  fallbackReason?: "mic" | "daily" | "build" | "live" | "off" | "failed";
+  fallbackReason?: "mic" | "daily" | "app_day" | "build" | "live" | "off" | "failed";
 } & ({
   engine: "voice_agent";
   agent: {

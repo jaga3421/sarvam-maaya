@@ -47,7 +47,7 @@ describe.skipIf(!url || !token)("redis", () => {
     await store.create(doc);
     await store.linkToken(call.tokenHash!, { userId: doc.userId, callId: call.id }, 1_800);
     await usage.reserve({
-      userId: doc.userId, callId: call.id, minutes: 3, date: "2026-12-26", now: AT, caps: { daily: 10, build: 190, live: 4 },
+      userId: doc.userId, callId: call.id, minutes: 3, date: "2026-12-26", now: AT, caps: { daily: 10, appDay: 500, build: 190, live: 4 },
     });
     await rate.hit("invite", "someone", 600);
 
@@ -57,6 +57,7 @@ describe.skipIf(!url || !token)("redis", () => {
       [`token:${call.tokenHash}`]: 1_800,
       "usage:total": -1,
       [`usage:day:2026-12-26:${doc.userId}`]: 3 * day,
+      "usage:app-day:2026-12-26": 3 * day,
       "usage:live": -1,
       [`usage:call:${call.id}`]: 3 * day,
       "rate:invite:someone": 600,
@@ -70,6 +71,7 @@ describe.skipIf(!url || !token)("redis", () => {
     };
     await check();
     await usage.settle(call.id, 2);
+    expect(await redis.get(`${prefix}usage:app-day:2026-12-26`)).toBe(2);
     // Redis drops a sorted set when its last member leaves.
     delete expected["usage:live"];
     expect(await redis.exists(`${prefix}usage:live`)).toBe(0);

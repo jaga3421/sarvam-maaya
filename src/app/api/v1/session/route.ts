@@ -3,7 +3,7 @@ import { DomainError } from "@/domain/errors";
 import { getDeps } from "@/server/container";
 import { seal, setCookie } from "@/server/cookies";
 import { empty, json, route } from "@/server/http";
-import { countForAddress } from "@/server/limits";
+import { countForAddress, countNewPerson } from "@/server/limits";
 import { isInvited } from "@/server/session";
 import { startSession } from "@/services/session";
 
@@ -13,6 +13,7 @@ export const POST = route({ name, signedIn: false, body: SessionRequest }, async
   if (!(await isInvited(request))) throw new DomainError("FORBIDDEN");
   // Each new person has limits of their own, so making new ones has a limit too.
   await countForAddress(request, "sessions");
+  await countNewPerson();
   const { userId, next } = await startSession(getDeps(), body.persona);
   const response = json({ next } satisfies SessionStarted, 201);
   response.headers.append("Set-Cookie", setCookie(request, "maaya_session", seal({ uid: userId })));

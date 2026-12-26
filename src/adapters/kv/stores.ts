@@ -68,26 +68,28 @@ export function kvUsageStore(kv: Kv, prefix = KEY_PREFIX): UsageStore {
   const total = `${prefix}usage:total`;
   const live = `${prefix}usage:live`;
   const dayKey = (date: string, userId: Id) => `${prefix}usage:day:${date}:${userId}`;
+  const appDayKey = (date: string) => `${prefix}usage:app-day:${date}`;
   const callKey = (callId: Id) => `${prefix}usage:call:${callId}`;
 
   return {
     async check({ userId, minutes, date, now, caps }) {
-      const args = [wholeMinutes(minutes), Math.floor(Date.parse(now) / 1000), caps.daily, caps.build, caps.live];
-      return (await kv.eval(CHECK, [total, dayKey(date, userId), live], args.map(String))) as ReserveResult;
+      const args = [wholeMinutes(minutes), Math.floor(Date.parse(now) / 1000), caps.daily, caps.build, caps.live, caps.appDay];
+      return (await kv.eval(CHECK, [total, dayKey(date, userId), live, appDayKey(date)], args.map(String))) as ReserveResult;
     },
     async reserve({ userId, callId, minutes: asked, date, now, caps }) {
       const minutes = wholeMinutes(asked);
       const nowSeconds = Math.floor(Date.parse(now) / 1000);
       const record = JSON.stringify({ userId, date, minutes, settled: false });
-      const args = [callId, minutes, nowSeconds, liveUntil(nowSeconds, minutes), caps.daily, caps.build, caps.live, record];
-      return (await kv.eval(RESERVE, [total, dayKey(date, userId), live, callKey(callId)], args.map(String))) as ReserveResult;
+      const args = [callId, minutes, nowSeconds, liveUntil(nowSeconds, minutes), caps.daily, caps.build, caps.live, record, caps.appDay];
+      const keys = [total, dayKey(date, userId), live, callKey(callId), appDayKey(date)];
+      return (await kv.eval(RESERVE, keys, args.map(String))) as ReserveResult;
     },
     async settle(callId, minutes) {
-      // Read first only to learn the day key. The script reads the record again and decides.
+      // Read first only to learn the day keys. The script reads the record again and decides.
       const json = await kv.get(callKey(callId));
       if (json === null) return;
       const { date, userId } = JSON.parse(json) as { date: string; userId: Id };
-      await kv.eval(SETTLE, [total, dayKey(date, userId), live, callKey(callId)], [callId, String(wholeMinutes(minutes))]);
+      await kv.eval(SETTLE, [total, dayKey(date, userId), live, callKey(callId), appDayKey(date)], [callId, String(wholeMinutes(minutes))]);
     },
     async release(callId) {
       await kv.eval(RELEASE, [live], [callId]);

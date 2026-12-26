@@ -149,7 +149,7 @@ export function storeContract(name: string, makeStores: () => Promise<{ store: U
   });
 
   describe(`${name}: usage`, () => {
-    const caps = { daily: 10, build: 190, live: 4 };
+    const caps = { daily: 10, appDay: 500, build: 190, live: 4 };
     const request = (change: Partial<Reservation> = {}): Reservation => ({
       userId: randomUUID(), callId: randomUUID(), minutes: 3, date: "2026-12-26", now: AT, caps, ...change,
     });
@@ -183,7 +183,7 @@ export function storeContract(name: string, makeStores: () => Promise<{ store: U
 
     it("C13 check gives the same words as reserve and takes nothing", async () => {
       const { usage } = await makeStores();
-      const caps = { daily: 6, build: 9, live: 2 };
+      const caps = { daily: 6, appDay: 500, build: 9, live: 2 };
       const [one, two] = [randomUUID(), randomUUID()];
       const ask = (change: Partial<Reservation> = {}) => usage.check(request({ userId: one, minutes: 3, caps, ...change }));
       expect([await ask(), await ask(), await usage.totalMinutes()]).toEqual(["ok", "ok", 0]);
@@ -193,6 +193,31 @@ export function storeContract(name: string, makeStores: () => Promise<{ store: U
       await usage.reserve(request({ userId: two, minutes: 3, caps }));
       expect(await ask()).toBe("live");
       expect(await ask({ now: "2026-12-26T02:30:00.000Z" })).toBe("ok");
+    });
+
+    it("C13 stops everybody at the minutes of one day, and gives back to the day the call began", async () => {
+      const { usage } = await makeStores();
+      const small = { ...caps, appDay: 7 };
+      const first = request({ minutes: 4, caps: small });
+      expect(await usage.reserve(first)).toBe("ok");
+      expect(await usage.check(request({ minutes: 4, caps: small }))).toBe("app_day");
+      expect(await usage.reserve(request({ minutes: 4, caps: small }))).toBe("app_day");
+      expect(await usage.reserve(request({ minutes: 3, caps: small }))).toBe("ok");
+      expect(await usage.reserve(request({ minutes: 1, caps: small }))).toBe("app_day");
+      expect(await usage.reserve(request({ minutes: 7, caps: small, date: "2026-12-27" }))).toBe("ok");
+      // One minute was used, so three of the first day are free again, and none of the second.
+      await usage.settle(first.callId, 1);
+      expect(await usage.check(request({ minutes: 4, caps: small }))).toBe("app_day");
+      expect(await usage.check(request({ minutes: 1, caps: small, date: "2026-12-27" }))).toBe("app_day");
+      expect(await usage.reserve(request({ minutes: 3, caps: small }))).toBe("ok");
+    });
+
+    it("C16 parallel reservations never pass the minutes of one day", async () => {
+      const { usage } = await makeStores();
+      const results = await Promise.all(Array.from({ length: 8 }, () => usage.reserve(request({ caps: { ...caps, live: 50, appDay: 10 } }))));
+      expect(results.filter((result) => result === "ok")).toHaveLength(3);
+      expect(results.filter((result) => result === "app_day")).toHaveLength(5);
+      expect(await usage.totalMinutes()).toBe(9);
     });
 
     it("C14 the same call reserves once", async () => {
@@ -241,7 +266,7 @@ export function storeContract(name: string, makeStores: () => Promise<{ store: U
 
     it("C15 a call settled at 0 can reserve again, and every cap is checked", async () => {
       const { usage } = await makeStores();
-      const call = request({ caps: { daily: 4, build: 4, live: 1 } });
+      const call = request({ caps: { daily: 4, appDay: 500, build: 4, live: 1 } });
       expect(await usage.reserve(call)).toBe("ok");
       await usage.settle(call.callId, 0);
       await usage.settle(call.callId, 0);
