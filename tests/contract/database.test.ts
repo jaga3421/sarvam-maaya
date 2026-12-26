@@ -137,13 +137,12 @@ describe.skipIf(!socket)("database", () => {
         id: call.id, workoutId: other.id, kind: "post_workout", dueAt: later, state: "failed", attempt: 2, origin: "later", engine: "voice_agent",
         ringingAt: later, answeredAt: later, connectedAt: later, endedAt: later, endedBy: "timeout", endReason: "other", tokenHash: id,
         tokenExpiresAt: later, interactionId: "other", replacedBy: call.id, mistakeId: id, outcome: { source: "hook" }, events: [],
+        coachLine: { madeFrom: "n", own: "b", english: "c" },
       } satisfies Required<Call>,
       devices: {
         id, endpoint: device.endpoint, keys: { p256dh: "b", auth: "c" }, platform: "ios", createdAt: later, lastOkAt: later, failures: 3, lastStatus: 500,
       } satisfies Required<Device>,
     };
-    // The type gains this field with the language model part.
-    Object.assign(changed.calls, { coachLine: { madeFrom: "n", own: "b", english: "c" } });
     /** All that a save of an existing item leaves as it is. */
     const FIXED = { workouts: ["id"], mistakes: ["id"], calls: ["id"], devices: ["endpoint"] };
     const before = { workouts: workout, mistakes: mistake, calls: call, devices: device };

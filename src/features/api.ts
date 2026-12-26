@@ -5,6 +5,7 @@ import type {
 import type { DocumentKind, DocumentTest } from "@/contracts/documents";
 import type { DictateTest, LogDraft } from "@/contracts/logs";
 import type { PainNoteReply } from "@/contracts/notes";
+import type { ReadingRequest, SecondReading } from "@/contracts/reading";
 import type { ConsentRequest, ConsentSaved, ProfileInput, ProfileSaved, ProfileView } from "@/contracts/profile";
 import type {
   DecisionSaved, LogRequest, LogSaved, PainRequest, PainSaved, SetSaved, StartRequest, TypeRequest,
@@ -52,6 +53,8 @@ export const api = {
   /** Whether these words sound like pain. False without an answer: the log must not wait for it. */
   soundsLikePain: (note: string): Promise<boolean> =>
     request<PainNoteReply>("POST", "/notes/pain", { note: note.slice(0, 2_000) }, { limitMs: PAIN_NOTE_LIMIT_MS }).then(({ ask }) => ask, () => false),
+  /** The model may think for 18 seconds. */
+  rereadNote: (body: ReadingRequest, signal: AbortSignal) => request<SecondReading>("POST", "/logs/reread", body, { limitMs: 24_000, signal }),
   testNote: (id: Id, recording: Blob, signal: AbortSignal) =>
     request<DictateTest>("POST", `/lab/dictate?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
   testPage: (kind: DocumentKind, file: Blob, signal: AbortSignal) =>

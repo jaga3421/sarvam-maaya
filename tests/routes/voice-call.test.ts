@@ -626,6 +626,32 @@ describe("call_ended", () => {
   });
 });
 
+describe("the line of the coach about the last workout", () => {
+  const LINES = { own: "Workout முடிச்சிட்டீங்க, super!", english: "That was a good workout." };
+  const withLine = async (person: Person, change: (key: string) => string = (key) => key) => {
+    const { lineFacts } = await import("@/domain/coach-line");
+    await edit(person, (doc) => ({ ...doc, calls: doc.calls.map((call) => (call.id !== person.id ? call : {
+      ...call, coachLine: { ...LINES, madeFrom: change(lineFacts(doc, { now: NOW, newId: () => "x" }, call)!.key) },
+    })) }));
+  };
+  const saidIn = (ticket: CallTicket) => (ticket.engine === "scripted" ? ticket.script.steps.find(({ id }) => id === "last")!.say : []);
+  it("goes to the live coach in the language of the person, and to the script in English", async () => {
+    const person = await ringing();
+    await withLine(person);
+    expect(((await answerIt(person)) as Voice).agent.variables.last_summary).toContain(`Say: ${LINES.own}`);
+    const script = await answerIt(person, { mic: "granted", fallbackFrom: "voice_agent" });
+    expect(saidIn(script)).toEqual([{ display: LINES.english, speech: LINES.english, lang: "en-IN", sig: expect.any(String) }]);
+  });
+  it("is not said when it is missing or made from other facts", async () => {
+    const [none, old] = [await ringing(), await ringing()];
+    await withLine(old, (key) => `${key} `);
+    for (const person of [none, old]) {
+      expect(((await answerIt(person)) as Voice).agent.variables.last_summary).not.toContain("Say:");
+      expect(saidIn(await answerIt(person, { mic: "granted", fallbackFrom: "voice_agent" }))[0]!.display).toMatch(/^Last time you finished|^The last workout/);
+    }
+  });
+});
+
 describe("the form point", () => {
   const withMistake = (person: Person, state: "open" | "improving" | "fixed") => edit(person, (doc) => ({
     ...doc, mistakes: doc.mistakes.map((mistake) => ({ ...mistake, state, latestRate: state === "fixed" ? 0 : mistake.latestRate })),
