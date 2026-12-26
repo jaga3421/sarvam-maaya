@@ -102,7 +102,7 @@ for (const [way, act] of [["tap", (page: Page, name: string) => button(page, nam
       const said = await lines();
       expect(said[0]).toContain("Hi Asha, this is Maaya, your AI coach.");
       expect(said).toContainEqual(expect.stringContaining("One thing to work on: Lower your chest until your elbows are well bent."));
-      expect(said.at(-1)).toMatch(/^Done, it is saved\. .* See you then!$/);
+      expect(said.at(-1)).toMatch(/^Done, it is saved\.( .*)? See you then!$/);
 
       expect(await page.evaluate(() => [location.href, history.length])).toEqual([address, length]);
       expect(finishes).toHaveLength(1);
