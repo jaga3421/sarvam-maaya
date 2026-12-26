@@ -12,7 +12,17 @@ self.addEventListener('push', (event) => {
   };
   if (n.tag) Object.assign(options, { tag: n.tag, renotify: true });
   // Always show something. Safari takes the subscription away after silent pushes.
-  event.waitUntil(self.registration.showNotification(n.title ?? 'Maaya', options));
+  if (!n.silent) return event.waitUntil(self.registration.showNotification(n.title ?? 'Maaya', options));
+  event.waitUntil((async () => {
+    // Takes the place of an older one without a sound. With a page in view even that is not needed.
+    const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (pages.some((page) => page.visibilityState === 'visible')) {
+      for (const old of await self.registration.getNotifications({ tag: n.tag })) old.close();
+      return;
+    }
+    const { vibrate: _, ...rest } = options;
+    await self.registration.showNotification(n.title ?? 'Maaya', { ...rest, silent: true, renotify: false, requireInteraction: false });
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {

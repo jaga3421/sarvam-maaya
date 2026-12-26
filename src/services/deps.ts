@@ -13,6 +13,8 @@ export interface Deps {
   /** Builds a private copy of a sample person. */
   people: (id: PersonaId, ctx: Ctx) => UserDoc;
   push: PushSender;
+  /** Lets the Android app decline this one call. Without it a ring goes out as a plain notification. */
+  callTicket?: (userId: Id, callId: Id) => string;
   /** Our own address, for links that open from outside the app. */
   appOrigin: string;
   /** Whether a timer rings the calls at their time. Then an unanswered call gets a second try. */

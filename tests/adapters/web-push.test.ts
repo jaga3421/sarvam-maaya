@@ -24,6 +24,12 @@ it("sends the declarative payload, urgent and short-lived", async () => {
   });
 });
 
+it("makes no sound for a ring that is over, and tells nobody's ticket", async () => {
+  sendNotification.mockResolvedValue({ statusCode: 201 });
+  await sender.send(device, { ...message, isOver: true, ring: { ticket: "for the app only" } });
+  expect(JSON.parse(sendNotification.mock.calls[0]![1])).toEqual({ web_push: 8030, notification: { ...message, lang: "en", silent: true } });
+});
+
 it("gives back the status of a refusal, and 0 without an answer", async () => {
   sendNotification.mockRejectedValueOnce(new WebPushError(410)).mockRejectedValueOnce(new Error("Socket timeout"));
   expect(await sender.send(device, message)).toBe(410);

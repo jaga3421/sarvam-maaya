@@ -76,7 +76,12 @@ async function ringing({ isLogged = true, before }: Options = {}) {
   }
   left.length = 0;
   expect((await app.ringNow(app.getDeps(), actor, id)).rang).toBe(true);
-  const answer = async (body: object = { mic: "granted" }) => (await call(app.answer, id, body)) as CallTicket;
+  const answer = async (body: object = { mic: "granted" }) => {
+    const ticket = (await call(app.answer, id, body)) as CallTicket;
+    // That the other devices stop ringing is tested in phone.test.ts.
+    left.length = 0;
+    return ticket;
+  };
   return { id, today, actor, call, read, answer };
 }
 async function hook(handler: Handler, body: object) {

@@ -1,6 +1,8 @@
+import { generateKeyPairSync } from "node:crypto";
 import { expect, it } from "vitest";
-import { ConfigError, readConfig, readPushConfig, readVoiceConfig, readVoiceHookSecret } from "@/server/config";
+import { ConfigError, readConfig, readFcmConfig, readPushConfig, readVoiceConfig, readVoiceHookSecret } from "@/server/config";
 
+const rsaKey = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
 const base = {
   APP_ORIGIN: "http://localhost:3000",
   SESSION_SECRET: "test-only-session-secret-that-is-long-enough-000",
@@ -123,6 +125,20 @@ it("checks push and voice only when they are used", () => {
     "SARVAM_PRE_AGENT_VERSION must be a whole number",
   ]);
   expect(readVoiceConfig({ ...voice, SARVAM_PRE_AGENT_VERSION: "3" }, "pre").agentVersion).toBe(3);
+});
+
+it("reads the account of Firebase only when it is there, and names no value of a broken one", () => {
+  const encode = (value: unknown) => Buffer.from(typeof value === "string" ? value : JSON.stringify(value)).toString("base64");
+  const file = { project_id: "made-up", client_email: "push@made-up.test", private_key: rsaKey };
+  expect(readFcmConfig({})).toBeNull();
+  expect(readFcmConfig({ FCM_SERVICE_ACCOUNT: " " })).toBeNull();
+  expect(readFcmConfig({ FCM_SERVICE_ACCOUNT: encode(file) })).toEqual({ projectId: "made-up", clientEmail: "push@made-up.test", privateKey: rsaKey });
+  const { private_key: _, ...noKey } = file;
+  for (const broken of [JSON.stringify(file), encode("LEAKED"), encode(noKey), encode({ ...file, private_key: "LEAKED" }), encode("null")]) {
+    expect(problems(() => readFcmConfig({ FCM_SERVICE_ACCOUNT: broken }))).toEqual([
+      "FCM_SERVICE_ACCOUNT must be the JSON file of the service account, in base64 on one line",
+    ]);
+  }
 });
 
 it("takes only the voice key for voice, and none with the fakes", () => {

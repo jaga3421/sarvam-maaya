@@ -1,4 +1,4 @@
-import { type Check, ConfigError, readConfig, readPushConfig, readVoiceConfig, readVoiceHookSecret } from "@/server/config";
+import { type Check, ConfigError, readConfig, readFcmConfig, readPushConfig, readVoiceConfig, readVoiceHookSecret } from "@/server/config";
 
 // `pnpm ready`: is every setting there for going online with Supabase and Redis, live calls, push and the timer? It looks
 // only at the environment it is started with, asks no service, and prints names and rules, never a value.
@@ -27,7 +27,7 @@ export function check(env: Env): Check[] {
   const online = { ...env, ...choices };
   const checks: Check[] = [];
   const readers = [
-    () => readConfig(online, checks), () => readPushConfig(online, checks), () => readVoiceConfig(online, "pre", checks),
+    () => readConfig(online, checks), () => readPushConfig(online, checks), () => readFcmConfig(online, checks), () => readVoiceConfig(online, "pre", checks),
     () => readVoiceConfig(online, "post", checks), () => readVoiceHookSecret(online, checks),
   ];
   for (const read of readers) {

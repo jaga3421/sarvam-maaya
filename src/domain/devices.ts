@@ -15,6 +15,19 @@ export function isPushAddress(address: string): boolean {
     && PUSH_HOSTS.some((host) => hostname === host || hostname.endsWith(`.${host}`));
 }
 
+const APP = 'fcm:';
+/** The address of our Android app: the token that Firebase gave it, with this mark in front. */
+export const isAppAddress = (address: string): boolean => address.length <= MAX_ADDRESS_LENGTH && /^fcm:[\w:-]{20,}$/.test(address);
+/** The token alone, as Firebase wants it. */
+export const tokenOf = (address: string): string => address.slice(APP.length);
+/** Firebase encrypts in its own way, so such a device has none. The database wants both names. */
+export const NO_KEYS: Device['keys'] = { p256dh: '', auth: '' };
+
+/** Whether a browser on this device would be a second one on a phone that has our Android app. There is no way to be sure. */
+export const mayBeSamePhone = ({ endpoint, platform }: Pick<Device, 'endpoint' | 'platform'>): boolean => platform === 'android' && !isAppAddress(endpoint);
+/** Apple takes the address away after pushes that show nothing new, so such a device hears only of rings. */
+export const canBeQuiet = (address: string): boolean => new URL(address).hostname !== 'web.push.apple.com';
+
 /** Adds a device, or brings the one with the same address up to date. */
 export function saveDevice(
   doc: UserDoc, ctx: Ctx, sent: Pick<Device, 'endpoint' | 'keys' | 'platform'>,

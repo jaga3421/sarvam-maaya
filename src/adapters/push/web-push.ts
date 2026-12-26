@@ -9,8 +9,8 @@ const TIMEOUT_MS = 8_000;
 const KEEP_SECONDS = 120;
 
 /** The declarative form, which newer iPhones can show even when our service worker fails. */
-export const payloadOf = ({ title, body, navigate, tag }: PushMessage) => ({
-  web_push: 8030, notification: { title, body, lang: "en", navigate, tag, silent: false },
+export const payloadOf = ({ title, body, navigate, tag, isOver }: PushMessage) => ({
+  web_push: 8030, notification: { title, body, lang: "en", navigate, tag, silent: !!isOver },
 });
 
 /** The keys are read at the first push, so a missing one is reported by name and is not held against a device. */

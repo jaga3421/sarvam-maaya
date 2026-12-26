@@ -19,6 +19,8 @@ import { inToday } from "@/services/daily";
 import { createCall, ringNow } from "@/services/ring";
 import { lines, ORIGIN, post, setUpServer } from "./setup";
 
+vi.mock("next/server", () => ({ after: () => {} }));
+
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-12-26T03:30:00.000Z"), toFake: ["Date"] });
   setUpServer();

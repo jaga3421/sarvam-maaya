@@ -20,7 +20,7 @@ it("is content when everything is there, and names each setting once", async () 
   const { code, lines, lineOf } = await run(GOOD);
   expect([code, lines.at(-1)]).toEqual([0, "All settings are there."]);
   for (const name of Object.keys(GOOD)) expect(lineOf(name)).toEqual([`${name} set`]);
-  for (const name of ["SARVAM_FAKE", "LAB_ENABLED"]) expect(lineOf(name)).toEqual([`${name} not set, the default is fine`]);
+  for (const name of ["SARVAM_FAKE", "LAB_ENABLED", "FCM_SERVICE_ACCOUNT"]) expect(lineOf(name)).toEqual([`${name} not set, the default is fine`]);
   // These two are not in the environment, so nothing here can see them.
   expect(lines.at(-2)).toMatch(/vault.*app_url and cron_secret/);
   expect((await run({ ...GOOD, LAB_ENABLED: "0" })).lineOf("LAB_ENABLED")).toEqual(["LAB_ENABLED set"]);

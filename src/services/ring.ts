@@ -1,7 +1,7 @@
 import type { ActiveCall, CallCreated, CreateCall } from "@/contracts/calls";
 import { askForCall, claimCall, claimLostCall } from "@/domain/calls";
 import { newTake } from "@/domain/demo";
-import { applyPushResults, type PushResult } from "@/domain/devices";
+import { applyPushResults, canBeQuiet, isAppAddress, mayBeSamePhone, type PushResult } from "@/domain/devices";
 import { DomainError } from "@/domain/errors";
 import { addSeconds, sayClock } from "@/domain/time";
 import { claimDue } from "@/domain/timer";
@@ -57,21 +57,47 @@ export async function ringNow(deps: Deps, actor: Actor, callId: Id): Promise<Ran
     throw error;
   }
 
-  return { rang: true, pushed: await pushAll(deps, actor, devices, [ringMessage(deps, callId)]) };
+  return { rang: true, pushed: await pushAll(deps, actor, devices, [ringMessage(deps, actor.userId, callId)]) };
 }
 
-const ringMessage = ({ appOrigin }: Deps, callId: Id): PushMessage =>
-  ({ title: "Coach is calling", body: "Tap to answer.", navigate: `${appOrigin}/app/live?call=${callId}`, tag: callId });
+const ringMessage = ({ appOrigin, callTicket }: Deps, userId: Id, callId: Id): PushMessage => ({
+  title: "Coach is calling", body: "Tap to answer.", navigate: `${appOrigin}/app/live?call=${callId}`, tag: callId,
+  ...(callTicket && { ring: { ticket: callTicket(userId, callId) } }),
+});
 
-/** Sends every message to every device, remembers how it went, and returns how many were taken. */
+/**
+ * Ends the ring on the other devices once somebody has answered it or put it off. Which device that was is not known,
+ * so all of them hear of it.
+ */
+export async function endRing(deps: Deps, userId: Id, callId: Id): Promise<{ told: number }> {
+  const actor: Actor = { kind: "system", userId, reason: "ring" };
+  const devices = await change(deps, actor, (doc) => ({ doc, result: doc.devices.filter(({ endpoint }) => canBeQuiet(endpoint)) }));
+  return { told: await pushAll(deps, actor, devices, [{
+    title: "The coach has stopped calling", body: "You answered or put it off.", navigate: `${deps.appOrigin}/app/home`, tag: callId, isOver: true,
+  }]) };
+}
+
+const isTaken = ({ status }: PushResult): boolean => status >= 200 && status < 300;
+
+/**
+ * Sends every message to every device, remembers how it went, and returns how many were taken. A phone with our Android
+ * app may have a browser that is saved too, and must not ring twice. So Android browsers wait, and get a message only
+ * when no app took it.
+ */
 async function pushAll(deps: Deps, actor: Actor, devices: Device[], messages: PushMessage[]): Promise<number> {
-  const results = await Promise.all(messages.flatMap((message) => devices.map(async ({ id, endpoint, keys }): Promise<PushResult> => ({
+  const send = (message: PushMessage, to: Device[]) => Promise.all(to.map(async ({ id, endpoint, keys }): Promise<PushResult> => ({
     deviceId: id, endpoint, status: await deps.push.send({ endpoint, keys }, message),
-  }))));
+  })));
+  const waiting = devices.some(({ endpoint }) => isAppAddress(endpoint)) ? devices.filter(mayBeSamePhone) : [];
+  const results = (await Promise.all(messages.map(async (message) => {
+    const first = await send(message, devices.filter((device) => !waiting.includes(device)));
+    const hasApp = first.some((result) => isAppAddress(result.endpoint) && isTaken(result));
+    return hasApp ? first : [...first, ...await send(message, waiting)];
+  }))).flat();
   if (results.length > 0) {
     await change(deps, actor, (doc, ctx) => ({ doc: applyPushResults(doc, ctx.now, results), result: null }));
   }
-  return results.filter(({ status }) => status >= 200 && status < 300).length;
+  return results.filter(isTaken).length;
 }
 
 const DUE_AT_ONCE = 50;
@@ -110,7 +136,7 @@ async function ringOne(deps: Deps, userId: Id, onRing: (userId: Id, callId: Id) 
     const wasMissed = new Set(before.calls.filter(({ state }) => state === "missed").map(({ id }) => id));
     return { doc: next, result: {
       messages: [
-        ...(ring ? [ringMessage(deps, ring.id)] : []),
+        ...(ring ? [ringMessage(deps, userId, ring.id)] : []),
         ...reminders.flatMap(({ id, workoutId }): PushMessage[] => {
           const workout = doc.workouts.find((item) => item.id === workoutId);
           if (!workout || !doc.profile) return [];

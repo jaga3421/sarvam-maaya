@@ -1,3 +1,4 @@
+import { createPrivateKey } from "node:crypto";
 import { z } from "zod";
 
 // The only server file that reads process.env. Each reader runs on first use, never at import,
@@ -127,6 +128,26 @@ export function readPushConfig(env: Env, checks?: Check[]) {
   });
 }
 
+/** The file of a service account that Firebase gives out, in base64 on one line. */
+const serviceAccount = z.string().transform((value, ctx) => {
+  try {
+    const file = JSON.parse(Buffer.from(value, "base64").toString("utf8")) as Record<string, unknown>;
+    const [projectId, clientEmail, privateKey] = [file.project_id, file.client_email, file.private_key].map((part) => (typeof part === "string" ? part : ""));
+    if (projectId && clientEmail && privateKey && createPrivateKey(privateKey).asymmetricKeyType === "rsa") return { projectId, clientEmail, privateKey };
+  } catch { /* the rule says it, without what is inside */ }
+  ctx.addIssue({ code: "custom", message: "must be the JSON file of the service account, in base64 on one line" });
+  return z.NEVER;
+});
+
+/** Needed only to ring the Android app. Null without it: then that part is off. */
+export function readFcmConfig(env: Env, checks?: Check[]) {
+  const name = "FCM_SERVICE_ACCOUNT";
+  const r = new Reader(env, checks);
+  if (r.raw(name)) return r.done(r.read(name, serviceAccount));
+  checks?.push({ name, state: "default" });
+  return null;
+}
+
 /** Needed only for a live voice call in that slot. */
 export function readVoiceConfig(env: Env, slot: "pre" | "post", checks?: Check[]) {
   const r = new Reader(env, checks);
@@ -149,6 +170,7 @@ export function readVoiceHookSecret(env: Env, checks?: Check[]): string {
 
 export type Config = ReturnType<typeof readConfig>;
 export type PushConfig = ReturnType<typeof readPushConfig>;
+export type FcmConfig = NonNullable<ReturnType<typeof readFcmConfig>>;
 export type VoiceConfig = ReturnType<typeof readVoiceConfig>;
 
 /** Reads once, on first use. A failed read is not kept. */
@@ -165,5 +187,15 @@ const voice = {
 export const isDevelopment = (): boolean => process.env.NODE_ENV === "development";
 export const getConfig = once(() => readConfig(process.env));
 export const getPushConfig = once(() => readPushConfig(process.env));
+export const getFcmConfig = once(() => readFcmConfig(process.env));
+/** Whether a ring can get to the Android app. A broken setting counts as none, and a push to it names what is wrong. */
+export function canRingApp(): boolean {
+  try {
+    return getFcmConfig() !== null;
+  } catch (error) {
+    if (error instanceof ConfigError) return false;
+    throw error;
+  }
+}
 export const getVoiceConfig = (slot: "pre" | "post"): VoiceConfig => voice[slot]();
 export const getVoiceHookSecret = once(() => readVoiceHookSecret(process.env));

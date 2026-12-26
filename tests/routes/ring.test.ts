@@ -170,12 +170,12 @@ it("shows how the last push went, without the address", async () => {
   await call(remember, cookie, device());
   const { owner, ...shown } = (await call(states, cookie)).body;
   expect(owner).toMatch(/^[\w-]{43}$/);
-  expect(shown).toEqual({ devices: [{ platform: "android", failures: 0 }] });
+  expect(shown).toEqual({ canRingApp: false, devices: [{ platform: "android", failures: 0 }] });
   await call(ask, cookie, { kind: "pre_workout", delaySeconds: 0 });
   const work = later[0]!();
   await vi.advanceTimersByTimeAsync(0);
   await work;
-  expect((await call(states, cookie)).body).toEqual({ owner,
+  expect((await call(states, cookie)).body).toEqual({ owner, canRingApp: false,
     devices: [{ platform: "android", lastStatus: 201, lastOkAt: "2026-12-26T03:30:00.000Z", failures: 0 }],
   });
 });

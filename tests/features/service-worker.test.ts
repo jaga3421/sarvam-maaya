@@ -7,8 +7,9 @@ const ORIGIN = "https://maaya.test";
 type Handler = (event: Record<string, unknown>) => void;
 
 let handlers: Record<string, Handler>;
-let pages: { url: string; postMessage: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn> }[];
+let pages: { url: string; visibilityState?: string; postMessage: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn> }[];
 const showNotification = vi.fn();
+const getNotifications = vi.fn();
 const openWindow = vi.fn();
 const skipWaiting = vi.fn();
 const claim = vi.fn();
@@ -19,7 +20,7 @@ beforeEach(() => {
   pages = [];
   const self = {
     addEventListener: (name: string, handler: Handler) => void (handlers[name] = handler),
-    location: { origin: ORIGIN }, registration: { showNotification }, skipWaiting,
+    location: { origin: ORIGIN }, registration: { showNotification, getNotifications }, skipWaiting,
     clients: { claim, openWindow, matchAll: async () => pages },
   };
   new Function("self", code)(self);
@@ -56,6 +57,22 @@ it("shows a push until someone reacts, and replaces an older one for the same ca
   expect(showNotification).toHaveBeenCalledWith("Coach is calling", expect.objectContaining({
     body: "Tap to answer.", tag: "1", renotify: true, requireInteraction: true, data: { url: CALL },
   }));
+});
+
+it("replaces a ring that is over without a sound, and only closes it when a page is in view", async () => {
+  const data = { json: () => ({ notification: { title: "Over", body: "Done.", tag: "1", silent: true, navigate: CALL } }) };
+  open("/app/home");
+  await fire("push", { data });
+  expect(showNotification).toHaveBeenCalledWith("Over", expect.objectContaining({ tag: "1", silent: true, renotify: false, requireInteraction: false }));
+  expect(showNotification.mock.calls[0]![1]).not.toHaveProperty("vibrate");   // Chrome refuses both together
+
+  showNotification.mockClear();
+  const close = vi.fn();
+  getNotifications.mockResolvedValue([{ close }]);
+  Object.assign(open("/app/live"), { visibilityState: "visible" });
+  await fire("push", { data });
+  expect(getNotifications).toHaveBeenCalledWith({ tag: "1" });
+  expect([close.mock.calls.length, showNotification.mock.calls.length]).toEqual([1, 0]);
 });
 
 it.each([["no data", null], ["text", { json: () => JSON.parse("x") }], ["an empty object", { json: () => ({}) }]])("shows something for a push with %s", async (_, data) => {

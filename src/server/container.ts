@@ -5,12 +5,14 @@ import { kvRateStore, kvUsageStore, kvUserStore } from "@/adapters/kv/stores";
 import { memoryRateStore, memoryUsageStore, memoryUserStore } from "@/adapters/memory/stores";
 import { connectServer, connectSession } from "@/adapters/supabase/client";
 import { supabaseDueStore, supabaseUsageStore, supabaseUserStore } from "@/adapters/supabase/stores";
+import { eitherSender, fcmSender } from "@/adapters/push/fcm";
 import { webPushSender } from "@/adapters/push/web-push";
 import { buildPersona } from "@/dummy/personas";
 import type { RateStore } from "@/ports/rate";
 import type { DueStore, UsageStore, UserStore } from "@/ports/store";
 import type { Deps } from "@/services/deps";
-import { type Config, ConfigError, getConfig, getPushConfig } from "./config";
+import { callTicket } from "./call-ticket";
+import { type Config, ConfigError, getConfig, getFcmConfig, getPushConfig } from "./config";
 
 export interface Stores {
   store: UserStore;
@@ -49,7 +51,8 @@ export const getDeps = (): Deps => ({
   clock: () => new Date().toISOString(),
   ids: () => randomUUID(),
   people: buildPersona,
-  push: webPushSender(getPushConfig),
+  push: eitherSender(webPushSender(getPushConfig), fcmSender(getFcmConfig)),
+  callTicket,
   appOrigin: getConfig().appOrigin,
   hasTimer: getConfig().ring === "cron",
 });
