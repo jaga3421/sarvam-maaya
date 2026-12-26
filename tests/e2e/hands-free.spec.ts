@@ -252,6 +252,8 @@ test("fits small phones and large text, with the main button in view on its side
     }
     const large = await largeText(page);
     await expectReachable(page, `${where}, 200% text`);
+    await toggle(page).scrollIntoViewIfNeeded();
+    await shot(page, `${where}-large`);
     await large.evaluate((style) => (style as unknown as { remove(): void }).remove());
     await page.setViewportSize({ width: 740, height: 360 });
     await expect(button(page, main)).toBeInViewport({ ratio: 1 });

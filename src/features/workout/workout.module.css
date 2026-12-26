@@ -35,7 +35,9 @@ main.view[class] { max-width: none; }
 .handsFree .check { min-height: 3rem; }
 /* Its line is there before it says something, so nothing jumps. */
 .handsFree [role=status] { min-height: 1.5em; }
-.time ~ .handsFree { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 1rem; font-weight: 600; }
+/* What was understood goes below the switch when there is no room for it beside. */
+.time ~ .handsFree { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; font-weight: 600; }
+.time ~ .handsFree [role=status] { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
 .check input { flex: none; width: 1.75rem; height: 1.75rem; accent-color: var(--ink); }
 
 /* Stays in reach while the steps scroll behind it. */
