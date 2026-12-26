@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "./test";
 import type { HomeView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
-import { expectColumn, expectReachable, largeText, SMALL, WINDOWS } from "./layout";
+import { expectColumn, expectReachable, largeText, settled, SMALL, WINDOWS } from "./layout";
 
 test.describe.configure({ timeout: 60_000 });
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
@@ -200,4 +200,22 @@ for (const size of [...WINDOWS, ...SMALL]) test(`settings can be read and reache
   if (SMALL.includes(size)) await largeText(page);
   else await expectColumn(page, "settings");
   await expectReachable(page, "settings");
+});
+
+for (const size of SMALL) test(`the goals fit into their sheet with text of twice the size at ${size.width} x ${size.height}`, async ({ page }) => {
+  await page.setViewportSize(size);
+  await open(page);
+  await largeText(page);
+  await change(page, "Goals");
+  await expect(sheet(page).getByText("Main goal")).toBeVisible();
+  for (const goal of ["Get stronger", "More stamina", "Move more freely", "Build a habit"]) {
+    const box = sheet(page).getByRole("checkbox", { name: goal });
+    if (!(await box.isChecked())) await box.check();
+  }
+  await settled(page);
+  await shot(page, "goals-large");
+  const tooWide = await sheet(page).evaluate((dialog) => [...dialog.querySelectorAll("label")]
+    .filter((label) => label.getBoundingClientRect().right > innerWidth).map((label) => label.textContent));
+  expect(tooWide).toEqual([]);
+  expect(await sheet(page).evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
 });

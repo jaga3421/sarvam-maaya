@@ -52,8 +52,9 @@
 .chip .icon { width: 0; margin-right: 0; opacity: 0; stroke-width: 3; transition: width 0.15s, margin 0.15s, opacity 0.15s; }
 .chip input:checked + span { background: var(--ink); box-shadow: none; color: #fff; }
 .chip input:checked + span .icon { width: 1.125rem; margin-right: 0.4rem; opacity: 1; }
+.chip > span > span { min-width: 0; overflow-wrap: anywhere; }
 .chip input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 3px; }
-.stacked { display: grid; }
+.stacked { display: grid; grid-template-columns: minmax(0, 1fr); }
 .stacked .chip > span { width: 100%; min-height: 3.5rem; border-radius: 1.125rem; }
 
 .sheet { inset: auto 0 0; width: min(100%, 30rem); max-width: none; max-height: min(88dvh, 100%); margin: 0 auto; padding: 0; border: 0; border-radius: 1.75rem 1.75rem 0 0; background: var(--bg); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; }
