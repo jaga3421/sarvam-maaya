@@ -39,7 +39,7 @@ async function openBody(page: Page) {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your body");
 }
 
-test("setup: a photo fills the invented numbers, keeps what is typed while it is read, and marks its own", async ({ page }) => {
+test("setup: a photo fills the empty numbers, keeps what is typed while it is read, and marks its own", async ({ page }) => {
   await openBody(page);
   let isReady = false;
   await page.route("**/documents/result", (route) => (isReady ? route.continue() : route.fulfill({ json: { state: "reading", waitMs: 200 } })));
@@ -76,6 +76,7 @@ test("setup: a photo fills the invented numbers, keeps what is typed while it is
 test("setup: a date that could not be read is asked for", async ({ page }) => {
   await openBody(page);
   await answer(page, { unused: ["date"] });
+  await field(page, "Height, in cm").fill("162");
   await send(page);
   await expect(said(page)).toHaveText(`${DONE} We could not use the date on this page. Please fill it in yourself.`);
   await button(page, "Next").click();

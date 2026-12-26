@@ -12,7 +12,7 @@ const type = (body: Body, field: BodyField, value: number | string | null): Body
 const photo = (body: Body, page: Partial<MeasurementsDraft> = {}): Body => ({ ...body, ...fillIn(body, { ...PAGE, ...page }, TODAY) });
 const values = ({ heightCm, weightKg, waistCm, measuredOn }: Body) => [heightCm, weightKg, waistCm, measuredOn];
 
-it("replaces the invented numbers of the setup, and marks what it filled in", () => {
+it("fills the empty numbers of the setup, and marks what it filled in", () => {
   const body = photo(start);
   expect(values(body)).toEqual([167.6, 64.5, null, "2026-12-12"]);
   expect(noteOf(body, "heightCm")).toEqual({ mark: "From your photo" });
@@ -20,7 +20,7 @@ it("replaces the invented numbers of the setup, and marks what it filled in", ()
   expect(noteOf(body, "waistCm")).toBeNull();
 });
 
-it("never replaces what somebody typed, also the same number as at the start, or an emptied field", () => {
+it("never replaces what somebody typed, or a field that was emptied again", () => {
   for (const typed of [70, 65, null, "7x"]) {
     const body = photo(type(start, "weightKg", typed));
     expect(values(body)).toEqual([167.6, typed, null, "2026-12-12"]);

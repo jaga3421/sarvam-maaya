@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "./test";
-import type { HomeView } from "@/contracts/calls";
+import type { CallCard, HomeView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
-import { expectColumn, expectReachable, largeText, settled, SMALL, WINDOWS } from "./layout";
+import { expectColumn, expectReachable, expectSheetFits, largeText, settled, SMALL, WINDOWS } from "./layout";
 
 test.describe.configure({ timeout: 60_000 });
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
@@ -184,6 +184,47 @@ test("without consent the planned calls go, and home offers it again", async ({ 
   await expect(button(page, "Let the coach call you")).toBeVisible();
 });
 
+test("taking the calls back counts while something else is being saved, and stays after it", async ({ page }) => {
+  await open(page, { calls: true });
+  await button(page, "Add").click();
+  await sheet(page).getByRole("radio", { name: "Knee" }).check();
+  await sheet(page).getByRole("radio", { name: "No", exact: true }).check();
+  await sheet(page).getByRole("button", { name: "Continue" }).click();
+  await button(page, "Okay").click();
+  let isSaved = false;
+  await page.route("**/api/v1/profile", async (route) => {
+    if (route.request().method() === "GET") return route.continue();
+    const response = await route.fetch();
+    await page.waitForTimeout(3_000);
+    isSaved = true;
+    await route.fulfill({ response });
+  });
+  await button(page, "Knee: it feels fine now").click();
+  const consent = page.getByRole("switch", { name: "The coach may call me" });
+  await consent.click();
+  await expect(consent).not.toBeChecked();
+  expect(isSaved).toBe(false);
+  expect(await homeOf(page)).toMatchObject({ callsConsent: false });
+  await expect(page.getByText("Nothing hurts right now.")).toBeVisible();
+  await expect(consent).not.toBeChecked();
+});
+
+test("a saved yes to calls shows, also when the page cannot be read again, and can be taken back", async ({ page }) => {
+  await open(page);
+  let failed = 0;
+  await page.route(/\/api\/v1\/(profile|home)$/, (route) => { failed++; return route.abort(); });
+  const consent = page.getByRole("switch", { name: "The coach may call me" });
+  await consent.click();
+  await sheet(page).getByRole("button", { name: "Yes, call me" }).click();
+  await expect(sheet(page)).toBeHidden();
+  await expect.poll(() => failed).toBeGreaterThan(0);
+  await expect(consent).toBeChecked();
+  expect(await homeOf(page)).toMatchObject({ callsConsent: true });
+  await consent.click();
+  await expect(consent).not.toBeChecked();
+  expect(await homeOf(page)).toMatchObject({ callsConsent: false });
+});
+
 test("a switch that could not be saved stays where it was and says so", async ({ page }) => {
   await open(page, { calls: true });
   await page.route("**/consents", (route) => route.abort());
@@ -327,4 +368,84 @@ for (const size of SMALL) test(`the goals fit into their sheet with text of twic
     .filter((label) => label.getBoundingClientRect().right > innerWidth).map((label) => label.textContent));
   expect(tooWide).toEqual([]);
   expect(await sheet(page).evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
+});
+
+/** A sheet of any page. Closes it again, because the next one is behind it. */
+async function measure(page: Page, name: string) {
+  const where = `${name} at ${page.viewportSize()!.width}`;
+  await expectSheetFits(page, where);
+  await shot(page, `large-${name}`);
+  await sheet(page).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(sheet(page)).toBeHidden();
+}
+const go = async (page: Page, path: string) => {
+  await page.goto(path);
+  await largeText(page);
+};
+
+for (const size of SMALL) test(`every sheet of settings and home fits with text of twice the size at ${size.width} x ${size.height}`, async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize(size);
+  await open(page);
+  const plan = await page.context().request.put("/api/v1/plan", { data: { days: [{ items: [{ exerciseId: "squat", sets: 3, reps: 10 }] }] }, headers: origin() });
+  expect(plan.ok(), await plan.text()).toBe(true);
+  await go(page, "/app/settings");
+  for (const part of ["Name and language", "Weight and height", "Food", "How much you train", "What you have", "Goals", "Times and days"]) {
+    await change(page, part);
+    await measure(page, part.toLowerCase().replaceAll(" ", "-"));
+  }
+  await button(page, "Add").click();
+  await sheet(page).getByRole("button", { name: "Continue" }).click();
+  await measure(page, "pain");
+  await button(page, "Read my plan from a photo").click();
+  await measure(page, "photo");
+  await button(page, "Go back to Maaya’s plan").click();
+  await measure(page, "own-plan");
+  await page.getByRole("switch", { name: "The coach may call me" }).click();
+  await measure(page, "calls");
+  await button(page, "Delete my data").click();
+  await shot(page, "large-delete");
+  await sheet(page).getByRole("button", { name: "Delete everything" }).click();
+  await measure(page, "delete-all");
+
+  await send(page, "/consents", { kind: "calls", granted: true });
+  await go(page, "/app/home");
+  await button(page, "Ring me later").click();
+  await measure(page, "ring-later");
+  await button(page, "Change time").click();
+  await measure(page, "change-time");
+  await button(page, "Skip").click();
+  await measure(page, "skip");
+});
+
+for (const size of SMALL) test(`every sheet of a workout, the log and a call fits with text of twice the size at ${size.width} x ${size.height}`, async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize(size);
+  await open(page, { calls: true });
+  const { next } = await homeOf(page);
+  // Late in the evening the sample person's workout is already tomorrow's.
+  if (!next!.when.startsWith("today")) await send(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } });
+  const { call } = (await (await page.context().request.post("/api/v1/calls", { data: { kind: "pre_workout", delaySeconds: 0 }, headers: origin() })).json()) as { call: CallCard };
+  await expect.poll(async () => (await homeOf(page)).activeCall?.state).toBe("ringing");
+  await go(page, `/app/live?call=${call.id}`);
+  await button(page, "Answer").click();
+  await button(page, "Later today").click({ timeout: 30_000 });
+  await sheet(page).getByRole("button", { name: "Save" }).click();
+  await measure(page, "call-later");
+  await button(page, "Something hurts").click();
+  await measure(page, "call-pain");
+  await button(page, "End call").click();
+  await expect(heading(page, "Call ended")).toBeVisible();
+
+  await go(page, "/app/live?start=1");
+  await button(page, "Change type").click();
+  await measure(page, "type");
+  await page.locator("button:visible", { hasText: "Something hurts" }).first().click();
+  await measure(page, "workout-pain");
+
+  await go(page, "/app/live?log=1");
+  await page.getByRole("textbox", { name: "Squat, set 1, reps" }).fill("8");
+  await page.getByRole("textbox", { name: "Note (optional)" }).fill("My knee hurts a bit");
+  await button(page, "Confirm and save").click();
+  await measure(page, "log-pain");
 });
