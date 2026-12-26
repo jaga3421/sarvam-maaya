@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -13,7 +14,7 @@ import android.webkit.WebView;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
-import com.getcapacitor.WebViewListener;
+import com.getcapacitor.BridgeWebViewClient;
 
 /**
  * The window with the live site in it. It shows over the lock screen only for a call: from the answer until the person
@@ -59,14 +60,20 @@ public class MainActivity extends BridgeActivity {
         else hideFromLock();
         super.onCreate(state);
         if (bridge == null) return;
-        bridge.addWebViewListener(new WebViewListener() {
+        bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
             @Override
-            public void onPageStarted(WebView view) {
-                String path = view.getUrl() == null ? null : Uri.parse(view.getUrl()).getPath();
-                if (CALL_PAGE.equals(path)) return;
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                // A call ends with its page, also when that is only loaded again.
                 setCallOn(false);
+            }
+
+            /** Our pages change the address without a new load, and only this hears of it. */
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                super.doUpdateVisitedHistory(view, url, isReload);
                 // The first page of a fresh start can come before the page of the call.
-                if (!Ringing.isAnswered()) leaveCall();
+                if (!CALL_PAGE.equals(Uri.parse(url).getPath()) && !Ringing.isAnswered()) leaveCall();
             }
         });
     }
