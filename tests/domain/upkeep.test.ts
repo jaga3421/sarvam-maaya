@@ -64,8 +64,8 @@ describe('normalise', () => {
 
   it('gives up a ring after 60 seconds', () => {
     const doc = only({ state: 'ringing', ringingAt: NOW });
-    expect(stateAfter(doc, addSeconds(NOW, 60))).toBe('ringing');
-    expect(stateAfter(doc, addSeconds(NOW, 61))).toBe('missed');
+    expect(stateAfter(doc, addSeconds(NOW, 59))).toBe('ringing');
+    expect(stateAfter(doc, addSeconds(NOW, 60))).toBe('missed');
   });
   it('retries once, and only when asked to', () => {
     const now = addSeconds(NOW, 61);
@@ -76,6 +76,8 @@ describe('normalise', () => {
     expect(tidy(only({ ...ringing, attempt: 2 }), now, true).calls).toHaveLength(1);
     expect(tidy(only({ ...ringing, kind: 'reminder' }), now, true).calls).toHaveLength(1);
     expect(tidy(only(ringing, 'skipped'), now, true).calls).toHaveLength(1);
+    // Seen only hours later, for example after the timer stood still.
+    expect(tidy(only(ringing), addMinutes(NOW, 11), true).calls).toHaveLength(1);
   });
   it('misses a call more than 10 minutes late', () => {
     expect(stateAfter(only({}), addMinutes(NOW, 10))).toBe('scheduled');

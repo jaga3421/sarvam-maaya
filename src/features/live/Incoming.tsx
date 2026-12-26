@@ -25,8 +25,9 @@ export function Incoming({ call, dispatch, onAnswer }: Props) {
     setSaving(choice);
     setProblem("");
     try {
-      const { moved, home } = await api.respond(call.id, { choice });
-      const note = moved ? sayMoved(moved, home.timeZone) : "Okay. Tap Call coach now when you are ready.";
+      const { moved, ringsAt, home } = await api.respond(call.id, { choice });
+      const note = moved ? sayMoved(moved, home.timeZone)
+        : ringsAt ? `Okay. I will call again at ${ringsAt}.` : "Okay. Tap Call coach now when you are ready.";
       dispatch({ type: "putOff", note, workout: home.next });
     } catch (error) {
       setSaving(null);

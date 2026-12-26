@@ -63,8 +63,10 @@ function tidyCalls(doc: UserDoc, ctx: Ctx, retry: boolean): UserDoc {
     const workout = doc.workouts.find((item) => item.id === call.workoutId);
     const unwanted = !!workout && !mayStillRing(call, workout);
 
-    if (call.state === 'ringing' && addSeconds(call.ringingAt ?? call.dueAt, LIMITS.ringSeconds) < ctx.now) {
-      if (retry && !isResting(doc, ctx.now) && call.attempt === 1 && call.kind !== 'reminder' && !unwanted) {
+    if (call.state === 'ringing' && addSeconds(call.ringingAt ?? call.dueAt, LIMITS.ringSeconds) <= ctx.now) {
+      // Nobody wants the second try hours later, when the first one is only looked at then.
+      const isRecent = addMinutes(call.ringingAt ?? call.dueAt, LIMITS.lateRingMinutes) >= ctx.now;
+      if (retry && isRecent && !isResting(doc, ctx.now) && call.attempt === 1 && call.kind !== 'reminder' && !unwanted) {
         added.push({
           id: ctx.newId(), workoutId: call.workoutId, kind: call.kind, state: 'scheduled', attempt: 2, origin: 'retry',
           dueAt: addMinutes(ctx.now, LIMITS.retryAfterMinutes), events: [],
