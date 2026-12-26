@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import type { CallCard } from "@/contracts/calls";
 import type { Choice } from "@/contracts/script";
+import { isPhoneApp } from "../push/phone";
 import { Coach } from "./Coach";
 import styles from "./live.module.css";
 import { sayNotLive } from "./not-live";
@@ -97,7 +98,8 @@ function NotLive({ talk: { mic, fallback, language }, onTryLive }: { talk: Talk;
       {isRefused ? (
         <details>
           <summary lang={lang}>{text}</summary>
-          <p>On iPhone: Settings, Apps, your browser, Microphone. On Android: tap the icon beside the address.</p>
+          <p>{isPhoneApp() ? "Open the settings of your phone: Apps, Maaya, Permissions, Microphone."
+            : "On iPhone: Settings, Apps, your browser, Microphone. On Android: tap the icon beside the address."}</p>
         </details>
       ) : <p role="status" lang={lang}>{text}</p>}
       {again && <button type="button" lang={lang} className={styles.option} onClick={onTryLive}>{again}</button>}

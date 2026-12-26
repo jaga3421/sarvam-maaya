@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { ApiError, currentPerson } from "../request";
 import { listenForInstall } from "./install";
+import { isPhoneApp, watchPhone } from "./phone";
 import { repair } from "./subscription";
 
 const AGAIN_MS = 10_000;
@@ -19,11 +20,12 @@ export function ServiceWorkerSetup() {
   const isLive = path === "/app/live";
 
   useEffect(() => {
-    // Without a worker the app still works, only without notifications.
-    navigator.serviceWorker?.register("/sw.js").catch(() => {});
+    // Without a worker the app still works, only without notifications. Our Android app has its own way for those.
+    if (!isPhoneApp()) navigator.serviceWorker?.register("/sw.js").catch(() => {});
   }, []);
 
   useEffect(() => listenForInstall(), []);
+  useEffect(() => watchPhone(), []);
 
   // Only signed-in pages have somebody to save it for.
   useEffect(() => {

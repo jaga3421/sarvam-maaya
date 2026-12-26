@@ -11,6 +11,7 @@ import { hasKeptSets } from "../workout/storage";
 import { PainAdvice } from "../pain/PainAdvice";
 import { URGENT } from "../pain/seen";
 import { ReportNote } from "../pain/ReportNote";
+import { InstallNote } from "../push/InstallNote";
 import { STILL_SAVING, STOPPED_TITLE, useIsStopping, useStopped } from "../stopped";
 import { UNSAVED_INSIDE } from "../unsaved";
 import { UnsavedNote } from "../UnsavedNote";
@@ -134,6 +135,7 @@ export function Home({ owner }: { owner: string }) {
         </section>
       )}
       <Week home={home} />
+      <InstallNote canPutOff />
 
       <section className={styles.note}>
         <h2>Form note</h2>

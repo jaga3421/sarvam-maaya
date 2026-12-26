@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/Button";
 import { announce } from "@/components/ui/Status";
 import { useApi } from "../useApi";
 import { deviceKind, mustInstallFirst } from "./browser";
-import { askPermission, permission, subscribe } from "./subscription";
+import { askPhone, isPhoneApp } from "./phone";
+import { askPermission, onPermission, permission, subscribe } from "./subscription";
 import styles from "./push.module.css";
 
 export const ONLY_WHILE_OPEN = "Notifications are off, so the coach can only ring while the app is open.";
@@ -22,14 +23,12 @@ export async function turnOn(person: string | null): Promise<boolean> {
   }
 }
 
-const never = () => () => {};
-
 /** Says that the coach cannot ring a locked phone yet, and what to do about it. */
 export function Notifications({ onReady }: { onReady: () => void }) {
   const { owner } = useApi();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const state = useSyncExternalStore(never, permission, () => null);
+  const state = useSyncExternalStore(onPermission, permission, () => null);
 
   const start = async () => {
     setBusy(true);
@@ -46,13 +45,18 @@ export function Notifications({ onReady }: { onReady: () => void }) {
   const connect = useEffectEvent(() => {
     if (permission() === "granted") subscribe(owner).then(onReady, () => setFailed(true));
   });
-  useEffect(() => connect(), []);
+  useEffect(() => connect(), [state]);
 
-  if (state === null) return null;
+  if (state === null || state === "asking") return null;
   return (
     <div className={styles.off}>
       <p>The coach can only ring while the app is open.</p>
-      {state === "denied" && <p>{howToAllow()}</p>}
+      {state === "denied" && (isPhoneApp() ? (
+        <>
+          <p>Notifications are blocked.</p>
+          <Button tone="plain" onClick={() => void askPhone("openSettings", { what: "notifications" })}>Allow them in the phone’s settings</Button>
+        </>
+      ) : <p>{howToAllow()}</p>)}
       {state === "unsupported" && mustInstallFirst() && (
         <p>To be called on a locked phone, tap the Share button, choose “Add to Home Screen”, and open Maaya from its icon.</p>
       )}

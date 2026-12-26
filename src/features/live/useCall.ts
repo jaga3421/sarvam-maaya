@@ -13,6 +13,7 @@ import { problemOf } from "../home/useHome";
 import { sayMoved } from "../home/words";
 import { sendFinish } from "../unsent";
 import { askForMicrophone, letGo, type Microphone, NOT_ASKED } from "./microphone";
+import { usePhoneCall } from "./phone-call";
 import type { LiveEvent } from "./state";
 import { useApi } from "../useApi";
 
@@ -269,9 +270,22 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
     }, stop);
   };
 
+  const hangUp = () => {
+    if (session.current) return session.current.hangUp();
+    // Still waiting for the microphone, so nobody has answered yet.
+    wanted.current?.abort();
+    wanted.current = null;
+    setBusy(false);
+    drop();
+  };
+  usePhoneCall(isBusy, isBusy && talk.isLive, hangUp);
+
   return {
     talk,
-    /** Call it inside the tap: browsers allow sound and ask for the microphone only then. */
+    /**
+     * Call it inside the tap: browsers allow sound and ask for the microphone only then. Our Android app needs no tap,
+     * and there the person has answered on the phone's own screen.
+     */
     answer(ringing: CallCard) {
       // A second tap can come before the page has changed.
       if (wanted.current) return;
@@ -303,14 +317,7 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
       if (told) session.current?.hangUp({ ...told, source: "taps" });
       else coach.setMuted(isMuted.current);
     },
-    hangUp() {
-      if (session.current) return session.current.hangUp();
-      // Still waiting for the microphone, so nobody has answered yet.
-      wanted.current?.abort();
-      wanted.current = null;
-      setBusy(false);
-      drop();
-    },
+    hangUp,
     /** The answer to the open question, or null when it was closed without one. */
     answerQuestion,
   };

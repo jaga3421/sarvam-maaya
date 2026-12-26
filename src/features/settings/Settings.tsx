@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
@@ -25,9 +25,10 @@ import { PainAdvice } from "../pain/PainAdvice";
 import { AREA_LABELS, type Pain, PainQuestions } from "../pain/PainQuestions";
 import { ReportNote } from "../pain/ReportNote";
 import { sendPain } from "../pain/send";
-import { useInstall } from "../push/install";
+import { InstallNote } from "../push/InstallNote";
 import { Notifications } from "../push/Notifications";
-import { permission } from "../push/subscription";
+import { PhoneSteps } from "../push/PhoneSteps";
+import { isReadyHere, onPermission, permission } from "../push/subscription";
 import { resumeUnsent } from "../unsent";
 import { hasLostResistance, type Part, withCleared } from "./edit";
 import { DeleteEverything } from "./DeleteEverything";
@@ -261,7 +262,8 @@ export function Settings({ owner }: { owner: string }) {
 
       <Section title="Notifications">
         <Ringing isReady={view.devices.length > 0} onReady={() => void load()} />
-        <Install />
+        <PhoneSteps />
+        <InstallNote />
       </Section>
 
       <Section title="Demo">
@@ -324,17 +326,7 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 );
 
 function Ringing({ isReady, onReady }: { isReady: boolean; onReady: () => void }) {
-  if (isReady && permission() === "granted") return <p>Notifications are on. The coach can ring this device when the app is closed.</p>;
+  const state = useSyncExternalStore(onPermission, permission, () => null);
+  if (isReadyHere(isReady) && state === "granted") return <p>Notifications are on. The coach can ring this device when the app is closed.</p>;
   return <Notifications onReady={onReady} />;
-}
-
-function Install() {
-  const install = useInstall();
-  if (!install) return null;
-  return (
-    <>
-      <p>You can also put Maaya beside your other apps.</p>
-      <Button tone="plain" onClick={() => void install()}>Install Maaya</Button>
-    </>
-  );
 }

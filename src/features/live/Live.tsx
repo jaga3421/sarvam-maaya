@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { FocusHeading } from "@/components/ui/FocusHeading";
@@ -28,6 +28,7 @@ import { Incoming } from "./Incoming";
 import styles from "./live.module.css";
 import { canTrain, type Wants } from "./state";
 import { PickTime } from "./PickTime";
+import { useAnswered } from "./phone-call";
 import { decisionWord, useCall } from "./useCall";
 import { useLive } from "./useLive";
 
@@ -43,6 +44,15 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
   const meter = useRef<HTMLDivElement>(null);
   const reload = () => void load(call?.id ?? null);
   const { talk, answer, choose, hurts, toggleMute, hangUp, answerQuestion } = useCall({ owner, call, dispatch, reload, meter });
+  const ringing = state.view === "incoming" ? state.call : null;
+  const { isAnswered, use } = useAnswered(ringing?.id ?? null);
+  const answerAtOnce = useEffectEvent(() => {
+    use();
+    if (ringing) answer(ringing);
+  });
+  useEffect(() => {
+    if (isAnswered) answerAtOnce();
+  }, [isAnswered]);
   const [pain, setPain] = useState<Pain | null>(null);
   const [stoppedCall, setStoppedCall] = useState<Id | null>(null);
   /** The scripted call that was left for another try at a live one. */
@@ -155,22 +165,11 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
       case "saved":
         return <Saved logged={state.logged} />;
       case "incoming":
+        // Answered outside of this page, or the phone has not said yet. Either way nothing may ring here.
+        if (isAnswered !== false) return <Connecting usesMic={state.call.usesMic} onHangUp={hangUp} />;
         return <Incoming key={state.call.id} call={state.call} dispatch={dispatch} onAnswer={() => answer(state.call)} />;
       case "connecting":
-        return (
-          <main className={`${styles.dark} ${styles.incoming}`}>
-            <div className={styles.who}>
-              <FocusHeading>Connecting to your coach…</FocusHeading>
-              {state.call.usesMic && <p>This can take up to half a minute. Speak when you hear the coach.</p>}
-            </div>
-            <Coach isRinging />
-            <div className={styles.answers}>
-              <button type="button" className={styles.end} onClick={hangUp}>
-                End call
-              </button>
-            </div>
-          </main>
-        );
+        return <Connecting usesMic={state.call.usesMic} onHangUp={hangUp} />;
       case "call":
         return (
           <>
@@ -189,6 +188,23 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
         return <Ended key={`${state.call.id}${state.how}`} state={state} isStopped={isStoppedHere} isAgain={leftCall === state.call.id} reload={reload} onStart={train} />;
     }
   }
+}
+
+function Connecting({ usesMic, onHangUp }: { usesMic?: boolean; onHangUp: () => void }) {
+  return (
+    <main className={`${styles.dark} ${styles.incoming}`}>
+      <div className={styles.who}>
+        <FocusHeading>Connecting to your coach…</FocusHeading>
+        {usesMic && <p>This can take up to half a minute. Speak when you hear the coach.</p>}
+      </div>
+      <Coach isRinging />
+      <div className={styles.answers}>
+        <button type="button" className={styles.end} onClick={onHangUp}>
+          End call
+        </button>
+      </div>
+    </main>
+  );
 }
 
 function HeldBack({ stopped }: { stopped: Stopped }) {

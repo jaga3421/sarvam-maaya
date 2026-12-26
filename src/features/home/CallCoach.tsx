@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Sheet } from "@/components/ui/Sheet";
@@ -11,6 +11,8 @@ import { unlockSound } from "@/live/sound";
 import { type Api, ApiError } from "../api";
 import { CallsConsent } from "../consent/CallsConsent";
 import { Notifications } from "../push/Notifications";
+import { PhoneSteps } from "../push/PhoneSteps";
+import { isReadyHere, onPermission, permission } from "../push/subscription";
 import styles from "./home.module.css";
 import { type Problem, problemOf } from "./useHome";
 import { useApi } from "../useApi";
@@ -31,6 +33,9 @@ export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => 
   const api = useApi();
   // Then it is about the workout that is done, and there is time to put the phone down.
   const isShort = home.shortCall !== undefined;
+  // Read again whenever the phone changes its answer.
+  useSyncExternalStore(onPermission, permission, () => null);
+  const canRing = isReadyHere(home.pushReady);
   const [asking, setAsking] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -99,7 +104,7 @@ export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => 
         <Countdown
           key={coming.callId}
           {...coming}
-          canLock={home.pushReady}
+          canLock={canRing}
           onRing={() => {
             setComing(null);
             onChange();
@@ -117,7 +122,7 @@ export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => 
         </div>
       )}
       {problem && <ErrorNote error={problem} />}
-      {!home.pushReady && <Notifications onReady={onChange} />}
+      {canRing ? <PhoneSteps /> : <Notifications onReady={onChange} />}
 
       <Sheet open={choosing} title="When should the coach ring?" onClose={() => setChoosing(false)}>
         {LATER.map(({ delay, text }) => <Button key={delay} tone="plain" onClick={() => void call(delay)}>{text}</Button>)}
