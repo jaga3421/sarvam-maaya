@@ -102,7 +102,7 @@ export function readConfig(env: Env, checks?: Check[]) {
     enginePre: r.read("ENGINE_PRE", engine, { fallback: "scripted" }),
     enginePost: r.read("ENGINE_POST", engine, { fallback: "scripted" }),
     voiceEnabled: r.read("VOICE_ENABLED", flag, { fallback: "0" }),
-    voiceBuildLimitMinutes: r.read("VOICE_BUILD_LIMIT_MINUTES", count, { fallback: "190" }),
+    voiceBuildLimitMinutes: r.read("VOICE_BUILD_LIMIT_MINUTES", count, { fallback: "1000" }),
     labEnabled: r.read("LAB_ENABLED", flag, { fallback: "0" }),
     supabase:
       store === "supabase"

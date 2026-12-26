@@ -39,7 +39,7 @@ main.dark[class] { max-width: none; }
 .bar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; }
 .dark .bar h1 { font-size: 1.375rem; }
 .timer { display: flex; gap: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.note { color: var(--call-ink); }
+.note { display: grid; justify-items: start; gap: 0.75rem; color: var(--call-ink); }
 .note summary { min-height: 3rem; padding: 0.7rem 0; font-weight: 600; cursor: pointer; }
 .said { display: grid; flex: 1 0 auto; align-content: center; gap: 0.5rem; }
 .said p { overflow-wrap: anywhere; }

@@ -85,7 +85,7 @@ Add the four tools from `tools.json` as for the first agent. The addresses and t
 | Limit | Value |
 |---|---|
 | One call | 4 minutes |
-| One person a day | 10 minutes for both calls together |
+| One person a day | 40 minutes for both calls together |
 
 To switch only this call back to the short version, set `ENGINE_POST=scripted`. While a value is missing, over a limit, or when the service does not answer, the short version plays by itself.
 

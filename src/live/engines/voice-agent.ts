@@ -15,11 +15,20 @@ export class VoiceStartError extends Error {
 
 const STOP_WAIT_MS = 2_000;
 /** From the open line to the first word. A coach who stays silent is no call, and the script can still take over. [TUNE] */
-const FIRST_WORD_MS = 8_000;
+const FIRST_WORD_MS = 12_000;
 const REFRESH_AGAIN_MS = 1_500;
 const LONGEST_GOODBYE_MS = 10_000;
 // Speech rarely has a mean level above a quarter of the largest possible one.
 const LEVEL_GAIN = 4;
+
+/** A phone's loudspeaker is quiet at the normal volume. The package itself advises 1.5 to 2 there. [TUNE] */
+const PHONE_GAIN = 1.5;
+
+/** An iPad calls itself a Mac, but has a touch screen. */
+const isPhone = (): boolean => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+/** The voice package is large, so it is loaded while the phone rings. Tried again at the start of the call when that failed. */
+export const loadVoicePackage = () => import("@sarvam/voice-agents-sdk/browser");
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -112,10 +121,10 @@ export function voiceAgentEngine({ lab = false }: { lab?: boolean } = {}): CallE
       on.state("connecting");
 
       const run = async () => {
-        const sdk = await import("@sarvam/voice-agents-sdk/browser");
+        const sdk = await loadVoicePackage();
         if (isOver()) return;
 
-        const audio = new sdk.BrowserAudioInterface(16000);
+        const audio = new sdk.BrowserAudioInterface(16000, { outputGain: isPhone() ? PHONE_GAIN : 1 });
         const [startAudio, playAudio, interrupt] = [audio.start.bind(audio), audio.output.bind(audio), audio.interrupt.bind(audio)];
         // The SDK reports a refused microphone to nobody, so it is caught here.
         audio.start = async (onSound) => {

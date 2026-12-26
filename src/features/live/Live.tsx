@@ -8,6 +8,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { WorkoutCard, WorkoutView } from "@/contracts/calls";
 import type { Id } from "@/domain/types";
+import { unlockSound } from "@/live/sound";
 import { api } from "../api";
 import { Log } from "../log/Log";
 import { Saved } from "../log/Saved";
@@ -43,6 +44,8 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
   const { talk, answer, choose, hurts, toggleMute, hangUp, answerQuestion } = useCall({ owner, call, dispatch, reload, meter });
   const [pain, setPain] = useState<Pain | null>(null);
   const [stoppedCall, setStoppedCall] = useState<Id | null>(null);
+  /** The scripted call that was left for another try at a live one. */
+  const [leftCall, setLeftCall] = useState<Id | null>(null);
   // An urgent report that the coach saved. The call goes on behind it, because the coach may still be speaking.
   const [seenCall, setSeenCall] = useState<Id | null>(null);
   const byVoice = call?.pain?.urgent && call.id !== stoppedCall && call.id !== seenCall ? call.pain : null;
@@ -73,6 +76,13 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
     await api.decide(call!.workout.id, { action: "skip" });
     dispatch({ type: "stopped" });
     await refresh(call!.id);
+  };
+
+  const tryLive = (id: Id) => {
+    // This tap also lets the next ring make a sound.
+    unlockSound();
+    setLeftCall(id);
+    hangUp();
   };
 
   const train = (workout: WorkoutView) => dispatch({ type: "train", workout });
@@ -150,6 +160,7 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
           <main className={`${styles.dark} ${styles.incoming}`}>
             <div className={styles.who}>
               <FocusHeading>Connecting to your coach…</FocusHeading>
+              {state.call.usesMic && <p>This can take up to half a minute. Speak when you hear the coach.</p>}
             </div>
             <Coach isRinging />
             <div className={styles.answers}>
@@ -164,7 +175,7 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
           <>
             <CallView
               call={state.call} news={state.news} talk={talk} meter={meter}
-              onChoose={choose} onHurts={() => void hurts()} onMute={toggleMute} onHangUp={hangUp}
+              onChoose={choose} onHurts={() => void hurts()} onMute={toggleMute} onHangUp={hangUp} onTryLive={() => tryLive(state.call.id)}
             />
             <Sheet keepHistory open={talk.asking === "time"} title="Later today" onClose={() => answerQuestion(null)}>
               {talk.asking === "time" && (
@@ -174,7 +185,7 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
           </>
         );
       case "ended":
-        return <Ended key={`${state.call.id}${state.how}`} state={state} isStopped={isStoppedHere} reload={reload} onStart={train} />;
+        return <Ended key={`${state.call.id}${state.how}`} state={state} isStopped={isStoppedHere} isAgain={leftCall === state.call.id} reload={reload} onStart={train} />;
     }
   }
 }

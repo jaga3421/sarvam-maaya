@@ -7,8 +7,10 @@ type Env = Record<string, string | undefined>;
 
 /** Online these have one right choice. The rules for all other names are in config.ts. */
 const CHOICES: Env = {
-  STORE: "supabase", RING: "cron", INVITE_REQUIRED: "1", SARVAM_FAKE: "0", ENGINE_PRE: "voice_agent", ENGINE_POST: "voice_agent", VOICE_ENABLED: "1",
+  STORE: "supabase", RING: "cron", INVITE_REQUIRED: "1", SARVAM_FAKE: "0", LAB_ENABLED: "0", ENGINE_PRE: "voice_agent", ENGINE_POST: "voice_agent", VOICE_ENABLED: "1",
 };
+/** Not set, they already have the right choice. */
+const FINE_WITHOUT = ["SARVAM_FAKE", "LAB_ENABLED"];
 /** config.ts also takes addresses on this machine, for tests. */
 const ADDRESSES = ["APP_ORIGIN", "KV_REST_API_URL", "NEXT_PUBLIC_SUPABASE_URL"];
 
@@ -42,7 +44,7 @@ export function check(env: Env): Check[] {
     if (choice !== undefined) {
       if (value === choice) return { name, state: "set" };
       if (value !== undefined) return { name, state: "malformed", rule: `must be ${choice} online` };
-      return name === "SARVAM_FAKE" ? { name, state: "default" } : { name, state: "missing", rule: `must be ${choice} online` };
+      return FINE_WITHOUT.includes(name) ? { name, state: "default" } : { name, state: "missing", rule: `must be ${choice} online` };
     }
     if (state === "set" && ADDRESSES.includes(name) && !isOnline(value!)) return { name, state: "malformed", rule: "must be an https address that others can reach" };
     return item;
@@ -55,6 +57,7 @@ const WORDS: Record<Check["state"], string> = { set: "set", default: "not set, t
 export async function main(env: Env, print: (line: string) => void = console.log): Promise<number> {
   const checks = check(env);
   for (const { name, state, rule } of checks) print(`${name.padEnd(38)}${WORDS[state]}${rule ? `: ${rule}` : ""}`);
+  print("Look yourself: the Supabase vault needs the two secrets app_url and cron_secret, or no call rings by itself.");
   const wrong = checks.filter(({ state }) => state === "missing" || state === "malformed");
   print(wrong.length === 0 ? "All settings are there." : `Not ready: ${wrong.length} of ${checks.length} settings need a change.`);
   return wrong.length === 0 ? 0 : 1;

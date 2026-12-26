@@ -82,7 +82,7 @@ export type CallTicket = {
     userIdentifier: Id;                              // the call's ID, never the user's
     languageName: string; greeting: string; variables: Record<string, string>; callToken: string;
   };
-} | { engine: "scripted"; script: Script });
+} | { engine: "scripted"; /** The one the person has chosen. The script itself is in English. */ language: LanguageCode; script: Script });
 export type VoiceTicket = Extract<CallTicket, { engine: "voice_agent" }>;
 
 export interface CallStatus { call: CallCard; workout: WorkoutView; home: HomeView }
