@@ -1,5 +1,5 @@
 import { api } from "./api";
-import { forgetPerson } from "./person";
+import { forgetPerson, markLeftovers } from "./person";
 import { forget } from "./push/subscription";
 import { clearProgress } from "./workout/storage";
 
@@ -15,5 +15,6 @@ export async function leave(): Promise<void> {
   await api.endSession();
   clearProgress();
   forgetPerson();
+  markLeftovers();   // another tab can still write its progress after this
   window.location.assign("/login");   // a full load, so nothing of this session stays in memory
 }

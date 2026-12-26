@@ -75,8 +75,11 @@ export type CallTicket = {
 export type VoiceTicket = Extract<CallTicket, { engine: "voice_agent" }>;
 
 export interface CallStatus { call: CallCard; workout: WorkoutView; home: HomeView }
-/** `moved` is set after "tomorrow". `when` is null when no new call was planned. */
-export interface RespondSaved { when: string | null; moved: DecisionResult | null; home: HomeView }
+/**
+ * `moved` is set after "tomorrow". `when` is null when no new call was planned. `ringsAt` is the clock time at which the
+ * coach rings by itself, or null when it does not.
+ */
+export interface RespondSaved { when: string | null; ringsAt: string | null; moved: DecisionResult | null; home: HomeView }
 export interface FinishSaved { call: CallCard; home: HomeView }
 
 export const RespondRequest = z.strictObject({ choice: z.enum(["later", "tomorrow"]) });

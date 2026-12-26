@@ -1,0 +1,33 @@
+.settings { gap: 1.25rem; padding-bottom: 3rem; }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+.top a { display: grid; place-items: center; min-height: 3rem; padding-inline: 0.5rem; color: inherit; font-weight: 700; text-underline-offset: 0.25em; }
+
+.section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: 1.25rem 20px; border-radius: 1.75rem; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+/* The longest word still fits with very large text. */
+.section h2 { font: 800 min(1.375rem, 10vw)/1.1 var(--font-display), system-ui, sans-serif; font-stretch: 88%; }
+.section h3 { font: inherit; font-weight: 700; }
+.section :is(p, h2, h3, button) { overflow-wrap: anywhere; }
+.section button { padding-inline: min(1.5rem, 4vw); }
+.rows { margin: 0; padding: 0; list-style: none; }
+.rows li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding-block: 0.75rem; border-top: 1px solid var(--line); }
+.rows li:last-child { padding-bottom: 0; }
+.rows li > :first-child { flex: 1 1 9rem; min-width: 0; }
+.rows button { flex: 0 1 auto; padding-inline: min(1.125rem, 4vw); }
+/* Always on the page, so that screen readers hear the change. An empty one takes no room. */
+.news:empty { margin-top: -1rem; }
+
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3rem; font-weight: 700; cursor: pointer; }
+.switch input { flex: none; position: relative; width: 3.5rem; height: 2rem; margin: 0; border: 2px solid var(--line-strong); border-radius: 1rem; background: var(--card); appearance: none; cursor: pointer; transition: background-color 0.15s; }
+.switch input::before { content: ""; position: absolute; top: 50%; left: 0.25rem; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--line-strong); translate: 0 -50%; transition: left 0.15s, background-color 0.15s; }
+.switch input:checked { border-color: var(--good); background: var(--good); }
+.switch input:checked::before { left: calc(100% - 1.5rem); background: #fff; }
+
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .switch input, .switch input::before { transition: none; }
+}
+@media (forced-colors: active) {
+  .switch input { appearance: auto; }
+  .switch input::before { content: none; }
+}

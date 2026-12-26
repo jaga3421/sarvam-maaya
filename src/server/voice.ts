@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { fakeVoiceLinks } from "@/adapters/sarvam/fake";
 import { sarvamVoiceLinks } from "@/adapters/sarvam/voice-link";
 import { sarvamVoiceResults } from "@/adapters/sarvam/voice-results";
@@ -8,6 +8,7 @@ import type { VoiceLink } from "@/ports/voice";
 import type { ResultDeps } from "@/services/call-results";
 import type { VoiceDeps } from "@/services/voice";
 import type { HookBody } from "@/services/voice-hooks";
+import { hasBearer } from "./bearer";
 import { ConfigError, getConfig, getVoiceConfig, getVoiceHookSecret } from "./config";
 import { getDeps, getStores } from "./container";
 import { empty, json, readBody, route } from "./http";
@@ -74,13 +75,7 @@ export function getResultDeps(): ResultDeps {
 /** The largest honest request is a few hundred bytes. */
 const HOOK_BYTES = 4_096;
 
-function isAgent(request: Request): boolean {
-  const secret = setting(getVoiceHookSecret);
-  const given = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
-  if (!secret || !given) return false;
-  // Hashed first, so that both sides have one length and the time says nothing.
-  return timingSafeEqual(createHash("sha256").update(given).digest(), createHash("sha256").update(secret).digest());
-}
+const isAgent = (request: Request): boolean => hasBearer(request, setting(getVoiceHookSecret));
 
 /** A route that only the voice agent may call. Nothing of the body is read before the secret fits. */
 export const voiceHook = (name: string, work: (deps: ReturnType<typeof getVoiceDeps>, body: HookBody) => Promise<object | void>) =>

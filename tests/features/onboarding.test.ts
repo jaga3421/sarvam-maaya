@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HomeView, WorkoutCard } from "@/contracts/calls";
-import { checkStep, type Draft, emptyDraft, firstWrong, pick, problemsOf, stepOf, toProfile, withRestDays } from "@/features/onboarding/draft";
+import { checkStep, type Draft, emptyDraft, firstWrong, pick, problemsOf, stepOf, toProfile, withRestDays, withSent } from "@/features/onboarding/draft";
 import { planDays, reasons } from "@/features/onboarding/week";
 import { injury, NOW, profileOf } from "../domain/build";
 
@@ -48,6 +48,21 @@ it("makes the request, without what does not apply", () => {
   const none = toProfile({ ...full, kit: ["nothing"] }, NOW);
   expect(none).toMatchObject({ equipment: [], injuries: [] });
   expect(none).not.toHaveProperty("loadKg");
+});
+
+it("closes an area that was sent before and is not chosen any more, and keeps the day of one that still is", () => {
+  const first: Draft = { ...full, hurts: ["knee", "wrist"] };
+  const sent = withSent(first, NOW);
+  const later = "2026-12-27T03:30:00.000Z";
+  expect(sent).toEqual([{ area: "knee", since: "2026-12-26" }, { area: "wrist", since: "2026-12-26" }]);
+  expect(toProfile({ ...first, sent }, later).injuries).toEqual(toProfile(first, NOW).injuries);
+  const changed: Draft = { ...full, hurts: ["knee"], sent };
+  expect(toProfile(changed, later).injuries).toEqual([
+    { area: "knee", since: "2026-12-26", cleared: false, source: "setup" }, { area: "wrist", since: "2026-12-26", cleared: true, source: "setup" },
+  ]);
+  // The answer to that can get lost too, so the next request says it again.
+  const none: Draft = { ...full, sent: withSent(changed, later) };
+  expect(toProfile(none, later).injuries.map(({ area, cleared }) => [area, cleared])).toEqual([["wrist", true], ["knee", true]]);
 });
 
 it("keeps the weekly goal within the training days", () => {
