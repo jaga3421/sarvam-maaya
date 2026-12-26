@@ -103,17 +103,18 @@ async function pushAll(deps: Deps, actor: Actor, devices: Device[], messages: Pu
 const DUE_AT_ONCE = 50;
 const SIDE_BY_SIDE = 10;
 
-export interface RangDue { users: number; rang: number; reminded: number; missed: number; failed: number }
+export interface RangDue { users: number; rang: number; /** How many pushes a device took, for rings and reminders. */ pushed: number; reminded: number; missed: number; failed: number }
 
 /** Rings and reminds everybody whose time has come. The trouble of one person goes to `onError` and stops nobody else. `onRing` hears of each ring at once. */
 export async function ringDue(deps: Deps & { due: DueStore }, onError: (error: unknown) => void, onRing: (userId: Id, callId: Id) => void = () => {}): Promise<RangDue> {
   const waiting = await deps.due.dueUsers(deps.clock(), DUE_AT_ONCE);
-  const sum: RangDue = { users: waiting.length, rang: 0, reminded: 0, missed: 0, failed: 0 };
+  const sum: RangDue = { users: waiting.length, rang: 0, pushed: 0, reminded: 0, missed: 0, failed: 0 };
   const next = async (): Promise<void> => {
     for (let userId = waiting.shift(); userId !== undefined; userId = waiting.shift()) {
       try {
         const done = await ringOne(deps, userId, onRing);
         sum.rang += done.rang;
+        sum.pushed += done.pushed;
         sum.reminded += done.reminded;
         sum.missed += done.missed;
       } catch (error) {
@@ -129,7 +130,7 @@ export async function ringDue(deps: Deps & { due: DueStore }, onError: (error: u
 }
 
 /** Saved before any push goes out, as in `ringNow`. Of two runs at once, the slower one finds nothing left to ring. */
-async function ringOne(deps: Deps, userId: Id, onRing: (userId: Id, callId: Id) => void): Promise<Pick<RangDue, "rang" | "reminded" | "missed">> {
+async function ringOne(deps: Deps, userId: Id, onRing: (userId: Id, callId: Id) => void): Promise<Omit<RangDue, "users" | "failed">> {
   const actor: Actor = { kind: "system", userId, reason: "timer" };
   const { messages, devices, ringId, ...done } = await change(deps, actor, (doc, ctx, before) => {
     const { doc: next, result: { ring, reminders } } = claimDue(doc, ctx);
@@ -149,8 +150,7 @@ async function ringOne(deps: Deps, userId: Id, onRing: (userId: Id, callId: Id) 
     } };
   });
   if (ringId) onRing(userId, ringId);
-  if (messages.length > 0) await pushAll(deps, actor, devices, messages);
-  return done;
+  return { ...done, pushed: messages.length > 0 ? await pushAll(deps, actor, devices, messages) : 0 };
 }
 
 const sleep = (seconds: number) => new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));

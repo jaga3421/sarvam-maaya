@@ -67,9 +67,9 @@ describe("the table of times", () => {
   it("rings twice, five minutes apart, and then gives up", async () => {
     const actor = await person({});
     const missed = async () => (await getHome(deps, actor)).missedCall;
-    expect(await run(at(-1))).toEqual({ users: 0, rang: 0, reminded: 0, missed: 0, failed: 0 });
+    expect(await run(at(-1))).toEqual({ users: 0, rang: 0, pushed: 0, reminded: 0, missed: 0, failed: 0 });
 
-    expect(await run(EIGHT)).toEqual({ users: 1, rang: 1, reminded: 0, missed: 0, failed: 0 });
+    expect(await run(EIGHT)).toEqual({ users: 1, rang: 1, pushed: 1, reminded: 0, missed: 0, failed: 0 });
     expect(await states(actor)).toEqual([[1, "ringing", EIGHT]]);
     const first = (await read(actor)).calls[0]!.id;
     expect(sent).toEqual([{ userId: actor.userId, stateThen: "ringing", message: {
@@ -125,9 +125,15 @@ describe("runs and people", () => {
     deps.store = { ...store, update: (actor, change) =>
       actor.userId === people[0]!.userId ? Promise.reject(new Error("broken")) : update(actor, change) };
     deps.due = { dueUsers: async (time, limit) => [...await store.dueUsers(time, limit), "gone"] };
-    expect(await run(EIGHT)).toEqual({ users: 4, rang: 2, reminded: 0, missed: 0, failed: 1 });
+    expect(await run(EIGHT)).toEqual({ users: 4, rang: 2, pushed: 2, reminded: 0, missed: 0, failed: 1 });
     expect(errors).toEqual([new Error("broken")]);
     expect(sent.map(({ userId }) => userId).toSorted()).toEqual([people[1]!.userId, people[2]!.userId].toSorted());
+  });
+  it("tells a ring that a device took from one that nobody heard", async () => {
+    await person({});
+    const { send } = deps.push;
+    deps.push = { send: async (...all) => (await send(...all), 410) };
+    expect(await run(EIGHT)).toMatchObject({ rang: 1, pushed: 0 });
   });
   it("takes 50 people in a run, and the others in the next one", async () => {
     for (let i = 0; i < 53; i++) await person({});
