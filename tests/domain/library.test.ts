@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { EXERCISES } from '@/domain/library/exercises';
+import { howTo } from '@/domain/library/how-to';
 import { MEAL_AFTER, MEAL_BEFORE, pickTip, RECOVERY, STRETCH } from '@/domain/library/tips';
 import { FILL, SLOTS } from '@/domain/plan';
-import type { BodyArea, FoodPreference, Injury } from '@/domain/types';
+import type { BodyArea, Equipment, FoodPreference, Injury, PushUpVariant } from '@/domain/types';
 
 const ids = EXERCISES.map((move) => move.id);
 
@@ -16,12 +17,35 @@ describe('exercises', () => {
       expect(amount).toBeGreaterThanOrEqual(move.min);
       expect(amount).toBeLessThanOrEqual(move.max);
     }
-    for (const step of move.steps) expect(step.length).toBeLessThanOrEqual(60);
-    expect(move.cue.length).toBeLessThanOrEqual(40);
+    for (const { steps, cue } of [move, ...Object.values(move.byVariant ?? {}), ...(move.withBand ? [move.withBand] : [])]) {
+      for (const step of steps) expect(step.length, step).toBeLessThanOrEqual(60);
+      expect(cue.length).toBeLessThanOrEqual(40);
+    }
   });
   it('has every move that the plan slots and the fill list use', () => {
     const used = [...Object.values(SLOTS).flat(2), ...FILL];
     expect(ids).toEqual(expect.arrayContaining(used));
+  });
+});
+
+describe('howTo', () => {
+  const words = (exerciseId: string, owned: Equipment[], variant?: PushUpVariant) => {
+    const { steps, cue } = howTo({ exerciseId, variant }, owned)!;
+    return [...steps, cue].join(' ');
+  };
+  it('explains each push-up as it is done', () => {
+    expect(words('push_up', [], 'wall')).toMatch(/^Face a wall/);
+    expect(words('push_up', [], 'wall')).not.toMatch(/floor/);
+    expect(words('push_up', [], 'knee')).toMatch(/^Knees on the floor/);
+    expect(words('push_up', [], 'full')).toMatch(/body in one straight line/);
+  });
+  it('says where the band goes, and speaks of weights only to someone who has them', () => {
+    for (const move of EXERCISES.filter(({ equipment }) => equipment.includes('band'))) {
+      expect(words(move.id, ['mat', 'band'])).toMatch(/^Stand on the band/);
+      expect(words(move.id, ['band'])).not.toMatch(/weight/i);
+      expect(words(move.id, ['band', 'dumbbells'])).not.toMatch(/band/);
+      expect(words(move.id, ['bottles_backpack'])).not.toMatch(/band/);
+    }
   });
 });
 
@@ -36,16 +60,22 @@ describe('pickTip', () => {
     const veg = person('veg');
     expect(pickTip(MEAL_BEFORE, veg, date).id).toBe('poha');
     expect(pickTip(MEAL_AFTER, veg, date).id).toBe('curd_fruit');
-    expect(pickTip(STRETCH, veg, date).id).toBe('shoulder_rolls');
+    expect(pickTip(STRETCH, veg, date, [{ exerciseId: 'push_up' }]).id).toBe('shoulder_rolls');
     expect(pickTip(RECOVERY, veg, date).id).toBe('chest_stretch');
   });
   it('leaves out tips that load an open injury', () => {
     const knee = person('veg', 'knee');
-    expect(pickTip(STRETCH, knee, date).id).toBe('wrist_circles');
+    expect(pickTip(STRETCH, knee, date, [{ exerciseId: 'push_up' }]).id).toBe('wrist_circles');
     expect(pickTip(RECOVERY, knee, date).id).toBe('calf_stretch');
   });
+  it('speaks of push-ups only on a day that has them', () => {
+    const on = (moves: string[]) => Array.from({ length: 12 }, (_, i) =>
+      pickTip(STRETCH, person('veg'), `2026-12-${i + 10}`, moves.map((exerciseId) => ({ exerciseId }))).id);
+    expect(on(['plank', 'push_up'])).toContain('wrist_circles');
+    expect(on(['plank', 'cat_cow'])).not.toContain('wrist_circles');
+  });
   it('ignores a cleared injury', () => {
-    expect(pickTip(STRETCH, person('veg', 'knee', true), date).id).toBe('shoulder_rolls');
+    expect(pickTip(STRETCH, person('veg', 'knee', true), date, [{ exerciseId: 'push_up' }]).id).toBe('shoulder_rolls');
   });
 
   const seen = (food: FoodPreference) => new Set(

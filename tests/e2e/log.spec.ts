@@ -464,14 +464,14 @@ for (const works of [true, false]) test(`pain advice does not wait for a slow se
   await button(page, "Okay").click();
   await expect(button(page, "Saving…")).toBeInViewport();
   await expect(button(page, "Saving…")).toHaveAttribute("aria-busy", "true");
-  // The report waits for the log.
-  expect(sent).toEqual(["log"]);
+  // The report goes beside the log, which has no answer yet.
+  expect(sent.toSorted()).toEqual(["log", "pain"]);
+  await expect.poll(async () => (await read<ProfileView>(page, "/profile")).profile!.injuries.length).toBe(1);
   release();
   if (!works) {
     await expect(page.getByText("We could not connect.")).toBeInViewport();
     await expect(box(page, "Squat, set 1, reps")).toHaveValue("8");
     await expect(box(page, "Note (optional)")).toHaveValue("My knee hurts a bit");
-    await expect.poll(() => sent.at(-1)).toBe("pain");
     isBroken = false;
     await button(page, "Confirm and save").click();
   }

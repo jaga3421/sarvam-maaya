@@ -19,7 +19,7 @@ export interface Letter {
   /** The server has it. */
   onDone?: () => void;
   /** It will never be saved, because the server refused it or somebody else signed in. */
-  onLost?: () => void;
+  onLost?: (error?: ApiError) => void;
 }
 interface Item extends Letter { tried: () => void }
 
@@ -30,7 +30,9 @@ let items: Item[] = [];
 let trouble: Trouble = "none";
 let isRunning = false;
 let isLeaving = false;
-let wake = () => {};
+const waiting = new Set<() => void>();
+/** Under way beside the queue. */
+const urgent = new Set<Item>();
 const listeners = new Set<() => void>();
 
 function setTrouble(next: Trouble): void {
@@ -39,13 +41,48 @@ function setTrouble(next: Trouble): void {
   listeners.forEach((tell) => tell());
 }
 
-async function attempt({ owner, send }: Item): Promise<"done" | "lost" | "later"> {
-  if (!mayBePerson(owner)) return "lost";
+interface Result { is: "done" | "lost" | "later"; error?: ApiError }
+
+async function attempt({ owner, send }: Item): Promise<Result> {
+  if (!mayBePerson(owner)) return { is: "lost" };
   try {
     await send();
-    return "done";
+    return { is: "done" };
   } catch (error) {
-    return error instanceof ApiError && !error.retryable ? "lost" : "later";
+    return error instanceof ApiError && !error.retryable ? { is: "lost", error } : { is: "later" };
+  }
+}
+
+function settle(item: Item, { is, error }: Result): void {
+  item.tried();
+  if (is === "done") item.onDone?.();
+  else item.onLost?.(error);
+}
+
+/** Until the time has passed, or the connection is back. */
+const pause = (wait: number) => new Promise<void>((resolve) => {
+  const go = () => {
+    clearTimeout(timer);
+    waiting.delete(go);
+    resolve();
+  };
+  const timer = setTimeout(go, wait);
+  waiting.add(go);
+});
+const wake = () => [...waiting].forEach((go) => go());
+const waitAfter = (tries: number) => (tries < QUICK_TRIES ? AGAIN_MS : LATER_MS);
+
+/** Sends one that waits for no other. */
+async function runAlone(item: Item): Promise<void> {
+  urgent.add(item);
+  for (let tries = 1; ; tries++) {
+    const result = await attempt(item);
+    if (result.is !== "later") {
+      urgent.delete(item);
+      return settle(item, result);
+    }
+    item.tried();
+    await pause(waitAfter(tries));
   }
 }
 
@@ -57,37 +94,32 @@ async function run(): Promise<void> {
     const slow = setTimeout(() => setTrouble("trying"), SLOW_MS);
     const result = await attempt(item);
     clearTimeout(slow);
-    if (result === "later") {
+    if (result.is === "later") {
       // Whoever waits for a first try has waited long enough, also behind another one.
       items.forEach(({ tried }) => tried());
       setTrouble("trying");
-      const wait = ++tries < QUICK_TRIES ? AGAIN_MS : LATER_MS;
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, wait);
-        wake = () => {
-          clearTimeout(timer);
-          resolve();
-        };
-      });
+      await pause(waitAfter(++tries));
       continue;
     }
     tries = 0;
     items = items.filter((other) => other !== item);
-    item.tried();
-    if (result === "done") item.onDone?.();
-    else item.onLost?.();
-    if (items.length === 0) setTrouble(result === "lost" ? "lost" : "none");
+    settle(item, result);
+    if (items.length === 0) setTrouble(result.is === "lost" ? "lost" : "none");
   }
   isRunning = false;
 }
 
-/** Resolves after the first try or 3 seconds, whatever came of it. `isFirst` puts it before what still waits. */
-export function post(letter: Letter, { isFirst = false } = {}): Promise<void> {
+/**
+ * Resolves after the first try or 3 seconds, whatever came of it. `isAlone` sends it at once, beside everything else,
+ * for what must not wait. It says itself how it went, so `useTrouble` is not about it.
+ */
+export function post(letter: Letter, { isAlone = false } = {}): Promise<void> {
   return new Promise((tried) => {
     const item: Item = { ...letter, tried };
     // A server that never answers must not hold up what the person has to read next.
     setTimeout(tried, SLOW_MS);
-    items = isFirst ? [item, ...items] : [...items, item];
+    if (isAlone && !isLeaving) return void runAlone(item);
+    items = [...items, item];
     if (trouble === "lost") setTrouble("none");
     // A closing page has no time to wait for its turn.
     if (isLeaving) return void attempt(item);
@@ -100,7 +132,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("online", () => wake());
   window.addEventListener("pagehide", () => {
     isLeaving = true;
-    for (const item of items) void attempt(item);
+    for (const item of [...urgent, ...items]) void attempt(item);
   });
   // The browser can show a closed page again.
   window.addEventListener("pageshow", () => {

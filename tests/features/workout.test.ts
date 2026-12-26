@@ -3,7 +3,8 @@ import { SetRequest } from "@/contracts/workouts";
 import type { MoveView } from "@/contracts/calls";
 import { simulatedSet } from "@/features/lab/simulated-set";
 import { advance, currentMove, hasBegun, holdAt, lastSet, lastSkipped, type Progress, setsOf, START } from "@/features/workout/progress";
-import { clearProgress, readProgress, writeProgress } from "@/features/workout/storage";
+import { markLeftovers } from "@/features/person";
+import { clearProgress, dropLeftovers, hasKeptSets, readProgress, writeProgress } from "@/features/workout/storage";
 
 const move = (exerciseId: string, more: Partial<MoveView> = {}): MoveView =>
   ({ exerciseId, name: exerciseId, sets: 2, reps: 10, eachSide: false, steps: [], cue: "", formCheck: "not_yet", ...more }) as MoveView;
@@ -45,14 +46,23 @@ it("forgets the first side when the move is skipped or its set is done", () => {
   expect(done(side, PLANK).firstSide).toBeNull();
 });
 
-it("takes over a checked set once, and never a typed one", () => {
+it("takes over a set that another page saved once, and a typed one stays editable", () => {
   const sets = [
     { id: "a", exerciseId: "push_up", source: "simulated" as const, reps: 10 },
     { id: "b", exerciseId: "push_up", source: "typed" as const, reps: 9 },
   ];
   const synced = advance(START, { type: "synced", workout: { sets } as never });
-  expect(synced.done).toEqual({ push_up: [{ id: "a", reps: 10 }] });
+  expect(synced.done).toEqual({ push_up: [{ key: "b", reps: 9 }, { id: "a", reps: 10 }] });
   expect(advance(synced, { type: "synced", workout: { sets } as never })).toBe(synced);
+});
+
+it("knows its own set again, and never brings back one that was taken back", () => {
+  const mine = advance(START, { type: "set", move: PUSH, set: { reps: 10, key: "k", at: NOW }, now: NOW, restSeconds: 60 });
+  const sets = [{ id: "k", exerciseId: "push_up", source: "typed" as const, reps: 10 }];
+  expect(advance(mine, { type: "synced", workout: { sets } as never })).toBe(mine);
+  const undone = advance(mine, { type: "undo" });
+  expect(undone.undone).toEqual(["k"]);
+  expect(advance(undone, { type: "synced", workout: { sets } as never })).toBe(undone);
 });
 
 it("times a hold by the clock: three seconds to get ready, then the target", () => {
@@ -86,10 +96,16 @@ it("keeps the progress of one workout, and starts over when it is damaged", () =
   }
 });
 
-it("drops other workouts, clears what is over, and leaves the rest of the storage alone", () => {
+it("keeps another workout until it is too old to confirm, clears what is over, and leaves the rest of the storage alone", () => {
   kept.set("something.else", "x");
-  writeProgress("of-somebody-else", done(START, PUSH));
+  const clock = vi.spyOn(Date, "now").mockReturnValue(NOW);
+  writeProgress("yesterday", done(START, PUSH));
+  writeProgress("mine", START);
+  expect(hasKeptSets("yesterday")).toBe(true);
+  expect(hasKeptSets("mine")).toBe(false);
+  clock.mockReturnValue(NOW + 49 * 3_600_000);
   writeProgress("mine", done(START, PUSH));
+  clock.mockRestore();
   expect([...kept.keys()]).toEqual(["something.else", "maaya.workout.mine"]);
   clearProgress("mine");
   expect([...kept.keys()]).toEqual(["something.else"]);
@@ -98,9 +114,24 @@ it("drops other workouts, clears what is over, and leaves the rest of the storag
   expect([...kept.keys()]).toEqual(["something.else"]);
 });
 
+it("a new person never gets what the one before left, whichever comes first: reading, asking or writing", () => {
+  for (const use of [() => readProgress("w1"), () => hasKeptSets("w1"), () => writeProgress("w2", START)]) {
+    kept.clear();
+    writeProgress("w1", done(START, PUSH));
+    markLeftovers();
+    use();
+    expect(readProgress("w1")).toEqual(START);
+    expect([...kept.keys()].filter((key) => key !== "maaya.workout.w2")).toEqual([]);
+  }
+  // Only once: what the new person does stays, also when the sign-in page gets to it late.
+  writeProgress("w1", done(START, PUSH));
+  dropLeftovers();
+  expect(hasKeptSets("w1")).toBe(true);
+});
+
 it("reads back numbers and IDs only", () => {
   kept.set("maaya.workout.w1", JSON.stringify({ done: { push_up: [{ reps: 7, id: "a", variant: "knee", note: "my knee hurts", weightKg: "5" }] }, skipped: ["plank", 3], restUntil: "x", note: "pain" }));
-  expect(readProgress("w1")).toEqual({ done: { push_up: [{ reps: 7, id: "a", variant: "knee" }] }, order: [], skipped: ["plank"], restUntil: null, firstSide: null });
+  expect(readProgress("w1")).toEqual({ done: { push_up: [{ reps: 7, id: "a", variant: "knee" }] }, order: [], undone: [], skipped: ["plank"], restUntil: null, firstSide: null });
 });
 
 it("works without storage", () => {

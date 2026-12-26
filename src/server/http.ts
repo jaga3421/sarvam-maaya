@@ -13,6 +13,7 @@ const ERRORS: Record<ErrorCode, [status: number, message: string, retryable?: tr
   CONSENT_NEEDED: [403, "Turn on coach calls first."],
   NOT_FOUND: [404, "We could not find that."],
   PROFILE_NEEDED: [409, "Finish setting up first."],
+  RESTING: [409, "You are resting now. Choose a time after the rest."],
   WORKOUT_CLOSED: [409, "This workout is already closed."],
   CALL_CLOSED: [409, "This call has ended."],
   CALL_BUSY: [409, "A call is already in progress."],

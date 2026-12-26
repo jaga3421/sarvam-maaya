@@ -10,9 +10,10 @@ import { POST as decision } from "@/app/api/v1/workouts/[id]/decision/route";
 import { POST as log } from "@/app/api/v1/workouts/[id]/log/route";
 import { GET as workout } from "@/app/api/v1/workouts/[id]/route";
 import { POST as sets } from "@/app/api/v1/workouts/[id]/sets/route";
+import { DELETE as takeBack } from "@/app/api/v1/workouts/[id]/sets/[setId]/route";
 import { POST as start } from "@/app/api/v1/workouts/[id]/start/route";
 import { POST as type } from "@/app/api/v1/workouts/[id]/type/route";
-import type { HomeView, WorkoutView } from "@/contracts/calls";
+import type { HomeView, LiveView, WorkoutView } from "@/contracts/calls";
 import type { Profile } from "@/domain/types";
 import { getStores } from "@/server/container";
 import { seal } from "@/server/cookies";
@@ -178,6 +179,82 @@ describe("a day", () => {
     const rested = await homeOf(cookie);
     expect((await call(decision, cookie, { id, body: { action: "stop" } })).body.home).toEqual(rested);
     expect(((await call(workout, cookie, { id })).body as WorkoutView).reason).toBe("user_skipped");
+  });
+  it("a workout with sets is still there the next morning, is asked about, and can be confirmed once", async () => {
+    const cookie = await signIn();
+    const before = await homeOf(cookie);
+    const { id } = before.next!;
+    expect(before.toConfirm).toBeNull();
+    const typed = { ...setOf(id), source: "typed", perRep: [] };
+    for (let time = 0; time < 2; time++) expect((await call(sets, cookie, { id, body: typed })).status).toBe(200);
+    expect(((await call(workout, cookie, { id })).body as WorkoutView).sets).toHaveLength(1);
+
+    vi.setSystemTime(new Date("2026-12-27T02:30:00.000Z"));
+    const morning = await homeOf(cookie);
+    expect(morning.toConfirm).toEqual({ id, hasSets: true });
+    expect(morning.streak.current).toBe(before.streak.current + 1);
+    const { toConfirm } = (await call(live, cookie)).body as LiveView;
+    expect(toConfirm).toMatchObject({ id, state: "done", sets: [{ id: typed.id, reps: 10 }] });
+    const saved = await call(log, cookie, { id, body: { ...LOG, felt: "hard" } });
+    expect(saved.body).toMatchObject({ postCallId: null, log: { felt: "hard", entries: LOG.entries }, home: { toConfirm: null, streak: morning.streak } });
+    expect((await call(log, cookie, { id, body: LOG })).body.log.felt).toBe("hard");
+  });
+  it("sets that never arrived can be confirmed the next morning too, but not a day later", async () => {
+    const [cookie, late] = [await signIn(), await signIn()];
+    const before = await homeOf(cookie);
+    const { id } = before.next!;
+    const { id: lateId } = (await homeOf(late)).next!;
+    vi.setSystemTime(new Date("2026-12-27T02:30:00.000Z"));
+    expect((await homeOf(cookie)).toConfirm).toEqual({ id, hasSets: false });
+    const saved = await call(log, cookie, { id, body: LOG });
+    expect(saved.body.home).toMatchObject({ toConfirm: null, streak: { current: before.streak.current + 1 } });
+    vi.setSystemTime(new Date("2026-12-28T02:30:00.000Z"));
+    expect((await homeOf(late)).toConfirm?.id).not.toBe(lateId);
+    expect(outcome(await call(log, late, { id: lateId, body: LOG }))).toEqual([409, "WORKOUT_CLOSED"]);
+  });
+  it("a typed set can be taken back, and twice is no error", async () => {
+    const cookie = await signIn();
+    const { id } = (await homeOf(cookie)).next!;
+    const typed = { ...setOf(id), source: "typed", perRep: [] };
+    await call(sets, cookie, { id, body: typed });
+    const remove = async () => {
+      const request = new Request(`${ORIGIN}/api/v1/x`, { method: "DELETE", headers: { cookie, origin: ORIGIN } });
+      const response = await takeBack(request, { params: Promise.resolve({ id, setId: typed.id }) });
+      return [response.status, ((await response.json()) as WorkoutView).sets];
+    };
+    expect(await remove()).toEqual([200, []]);
+    expect(await remove()).toEqual([200, []]);
+  });
+  it("a stop with a rest starts 24 hours from the report, names no cause, and nothing starts or moves inside them", async () => {
+    const cookie = await signIn();
+    const { id } = (await homeOf(cookie)).next!;
+    await call(start, cookie, { id, body: { virtualPt: true } });
+    vi.setSystemTime(new Date("2026-12-26T05:30:00.000Z"));
+    const stopped = await call(decision, cookie, { id, body: { action: "stop", restFrom: "2026-12-26T03:30:00.000Z" } });
+    expect([stopped.status, stopped.body.state]).toEqual([200, "skipped"]);
+    const rested = await homeOf(cookie);
+    expect(rested.restUntil).toBe("tomorrow at 9:00 AM");
+    const { injuries } = (await call(readProfile, cookie)).body.profile as Profile;
+    expect(injuries.some(({ area }) => area === "other")).toBe(false);
+    // Again, and with a time that cannot be: the rest stays, or is counted from now at the latest.
+    await call(decision, cookie, { id, body: { action: "stop", restFrom: "2026-12-26T03:30:00.000Z" } });
+    expect((await homeOf(cookie)).restUntil).toBe(rested.restUntil);
+
+    const { next } = rested;
+    const refused = await call(decision, cookie, { id: next!.id, body: { action: "move", to: { inMinutes: 60 } } });
+    expect(outcome(refused)).toEqual([409, "RESTING"]);
+    expect(refused.body.error).toMatchObject({ retryable: false, details: { until: "tomorrow at 9:00 AM" } });
+    await call(decision, cookie, { id, body: { action: "stop", restFrom: "2027-01-26T03:30:00.000Z" } });
+    expect((await homeOf(cookie)).restUntil).toBe("tomorrow at 11:00 AM");
+  });
+  it("a report that arrives late counts from its own time, and a time that is no time is refused", async () => {
+    const cookie = await signIn();
+    vi.setSystemTime(new Date("2026-12-27T01:30:00.000Z"));
+    await call(pain, cookie, { body: { area: "knee", urgent: true, source: "log", at: "2026-12-26T03:30:00.000Z" } });
+    expect((await homeOf(cookie)).restUntil).toBe("today at 9:00 AM");
+    const { injuries } = (await call(readProfile, cookie)).body.profile as Profile;
+    expect(injuries.find(({ area }) => area === "knee")).toMatchObject({ since: "2026-12-26" });
+    expect(outcome(await call(pain, cookie, { body: { area: "knee", urgent: true, source: "log", at: "yesterday" } }))).toEqual([400, "INVALID_INPUT"]);
   });
   it("does not start, count or log a workout of a later day", async () => {
     const cookie = await signIn();

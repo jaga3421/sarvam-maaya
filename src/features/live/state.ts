@@ -3,8 +3,8 @@ import type { Problem } from "../home/useHome";
 import type { Logged } from "../log/Log";
 import type { DoneSets } from "../workout/progress";
 
-/** What the page was opened for: "Start workout" or "I did train" on home. */
-export type Wants = "workout" | "log" | null;
+/** What the page was opened for: "Start workout", "I did train", or the workout of yesterday on home. */
+export type Wants = "workout" | "log" | "yesterday" | null;
 
 /** What /app/live shows. The address stays the same in all of them. */
 export type LiveState =
@@ -65,7 +65,9 @@ export function reduce(state: LiveState, event: LiveEvent): LiveState {
       // Asked for before a tap on Answer or Start. It must not hide a call or a workout that is on.
       if (["connecting", "call", "workout", "log"].includes(state.view)) return state;
       const { live, named, wants } = event;
-      if (wants && live.workout && canTrain(live.workout)) {
+      if (wants === "yesterday") {
+        if (live.toConfirm) return { view: "log", workout: live.toConfirm, done: null };
+      } else if (wants && live.workout && canTrain(live.workout)) {
         return wants === "log" ? { view: "log", workout: live.workout, done: null } : { view: "workout", workout: live.workout };
       }
       if (live.call) return live.show === "incoming" ? { view: "incoming", call: live.call } : closed(live.call);

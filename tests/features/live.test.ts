@@ -7,7 +7,7 @@ import { INITIAL, isBetweenCalls, type LiveEvent, type LiveState, reduce, type W
 const workout: WorkoutCard = {
   id: "w", date: "2026-12-26", startAt: "2026-12-26T13:30:00.000Z", when: "today at 7:00 PM", state: "planned", type: "yoga", moves: [] };
 const call = (state: CallState, changes: Partial<CallCard> = {}): CallCard => ({ id: "c", kind: "pre_workout", state, workout, ...changes });
-const live = (card: CallCard | null): LiveView => ({ call: card, workout: null, show: card ? (card.state === "ringing" ? "incoming" : "call") : "idle", restUntil: null });
+const live = (card: CallCard | null): LiveView => ({ call: card, workout: null, show: card ? (card.state === "ringing" ? "incoming" : "call") : "idle", restUntil: null, toConfirm: null });
 const run = (...events: LiveEvent[]): LiveState => events.reduce(reduce, INITIAL);
 const loaded = (card: CallCard | null, named: CallCard | null = card): LiveEvent => ({ type: "loaded", live: live(card), named });
 const ringing = loaded(call("ringing"));
@@ -29,7 +29,7 @@ it.each<[CallState, string]>([
 it("opens a workout only when asked to, or when it is under way", () => {
   const view = (changes: Partial<WorkoutView>) => ({ ...workout, items: [], sets: [], leftOut: [], virtualPt: false, restSeconds: 60, ...changes });
   const open = (changes: Partial<WorkoutView>, wants: Wants, named: CallCard | null = null) =>
-    run({ type: "loaded", live: { call: null, workout: view(changes), show: "workout", restUntil: null }, named, wants }).view;
+    run({ type: "loaded", live: { call: null, workout: view(changes), show: "workout", restUntil: null, toConfirm: null }, named, wants }).view;
   expect(open({}, null)).toBe("idle");
   expect(open({}, "workout")).toBe("workout");
   expect(open({}, "log")).toBe("log");

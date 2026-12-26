@@ -25,8 +25,9 @@ export function targetFromLogs(
   const same = (item: { exerciseId: string; variant?: PushUpVariant }) =>
     item.exerciseId === move.id && item.variant === variant;
   let last: { startAt: string; sets: number; amount: number } | undefined;
-  for (const { state, log, items, startAt } of workouts) {
-    if (state !== 'done' || !log || (last && startAt <= last.startAt)) continue;
+  for (const { state, reason, log, items, startAt } of workouts) {
+    // What was done on the way to a pain says nothing about the next target.
+    if (state !== 'done' || reason === 'pain' || !log || (last && startAt <= last.startAt)) continue;
     const planned = items.find(same);
     const entry = log.entries.find(same);
     if (!planned || !entry) continue;

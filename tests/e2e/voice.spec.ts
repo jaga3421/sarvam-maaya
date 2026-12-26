@@ -64,10 +64,11 @@ test("the coach talks, and a new time appears without a tap", async ({ page }) =
   expect(sarvam.headers[0]).not.toHaveProperty("x-lab");
   expect(sarvam.messages[0]).toMatchObject({ agent_variables: { user_name: "Asha", form_trend: expect.any(String) } });
   await expect(page.getByText("No microphone")).toBeHidden();
-  sarvam.send({ type: "server.event.transcription", role: "user", content: "In one hour please" });
-  await expect(page.getByText("You: In one hour please")).toBeVisible();
+  sarvam.send({ type: "server.event.transcription", role: "user", content: "In an hour and a half please" });
+  await expect(page.getByText("You: In an hour and a half please")).toBeVisible();
 
-  const first = await tool(page, sarvam, "update-workout", { action: "move", in_minutes: "60" });
+  // Not 60: in the evening the workout of the sample person already is in one hour, and nothing would move.
+  const first = await tool(page, sarvam, "update-workout", { action: "move", in_minutes: "90" });
   await expect(page.getByText(`Moved to ${first.start}`)).toBeVisible({ timeout: 4_000 });
   const second = await tool(page, sarvam, "update-workout", { action: "move", in_minutes: "120" });
   await expect(page.getByText(`Moved to ${second.start}`)).toBeVisible({ timeout: 4_000 });
@@ -372,4 +373,34 @@ test("losing the connection while answering says so, lets the microphone go, and
   // The voice service is not there, so it is the script, which does not listen.
   await expect(page.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible();
   expect(await openMicrophones(page)).toBe(0);
+});
+
+for (const place of ["home", "a started workout"]) test(`an urgent report that comes after the call shows the advice once on ${place}`, async ({ page }) => {
+  const { sarvam } = await talking(page);
+  let { next } = await read<HomeView>(page, "/home");
+  // Late in the evening the workout is already tomorrow's, and cannot be started yet.
+  if (!next!.when.startsWith("today")) {
+    ({ home: { next } } = await send<{ home: HomeView }>(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } }));
+  }
+  await button(page, "End call").click();
+  await expect(heading(page, "Call ended")).toBeVisible();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page.getByText("Hi Asha")).toBeVisible();
+  if (place !== "home") {
+    await page.getByRole("link", { name: "Start workout", exact: true }).click();
+    await expect(page.getByLabel("Reps done", { exact: true })).toBeVisible();
+  }
+  await tool(page, sarvam, "report-pain", { area: "chest" });
+  await expect(heading(page, "Get help now")).toBeVisible({ timeout: 6_000 });
+  await expect(page.getByRole("link", { name: "Call 112" })).toBeVisible();
+  await shot(page, `late-${place === "home" ? "home" : "workout"}`);
+  await button(page, "Close").click();
+  if (place === "home") await expect(page.getByText("Hi Asha")).toBeVisible();
+  else await expect(heading(page, "Your workout is stopped.")).toBeVisible();
+  await page.goto("/app/home");
+  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Start workout", exact: true })).toHaveCount(0);
+  // Long enough for another look.
+  await page.waitForTimeout(6_000);
+  await expect(heading(page, "Get help now")).toHaveCount(0);
 });

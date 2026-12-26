@@ -56,7 +56,7 @@ export function Move({ move, focus, set, isSettled, isOtherSide, tellsOff, heade
       </div>
       <div className={styles.bottom}>
         {isHold ? (
-          <Button className={styles.go} busy={!isSettled} onClick={onHold}>{isOtherSide ? "Other side" : "Start hold"}</Button>
+          <div className={styles.main}><Button className={styles.go} busy={!isSettled} onClick={onHold}>{isOtherSide ? "Other side" : "Start hold"}</Button></div>
         ) : (
           <Reps key={`${move.exerciseId}${set}`} set={set} target={reps ?? 0} eachSide={eachSide} isSettled={isSettled} onDone={onReps} />
         )}
@@ -80,7 +80,7 @@ function Reps({ set, target, eachSide, isSettled, onDone }: { set: number; targe
         <Stepper label={eachSide ? "Reps done on each side" : "Reps done"} value={reps} min={0} max={MOST_REPS} onChange={setReps}
           error={isWrong ? `Enter a whole number from 0 to ${MOST_REPS}.` : null} />
       </div>
-      <Button className={styles.go} busy={!isSettled} onClick={done}>Set {set} done</Button>
+      <div className={styles.main}><Button className={styles.go} busy={!isSettled} onClick={done}>Set {set} done</Button></div>
     </>
   );
 }

@@ -69,6 +69,20 @@ it.each(['sample_beginner', 'skipped_yesterday'] as const)('%s has one shallow p
   expect(next.items[0]).toMatchObject({ exerciseId: 'push_up', variant: 'knee', sets: 2, reps: 10 });
 });
 
+it('on every weekday today has push-ups, and no strength day from today on is beside another one', () => {
+  for (const id of SAMPLES) for (let ahead = 0; ahead < 7; ahead++) {
+    const today = addDays(TODAY, ahead);
+    const doc = buildPersona(id, { now: toInstant(today, '09:00', 'Asia/Kolkata'), newId: () => randomUUID() });
+    const planned = doc.workouts.filter(({ state }) => state === 'planned');
+    expect(planned[0]).toMatchObject({ date: today, type: 'calisthenics' });
+    expect(planned[0]!.items[0]).toMatchObject({ exerciseId: 'push_up' });
+    const strength = planned.filter(({ type }) => type !== 'yoga').map(({ date }) => date);
+    expect(strength.filter((date) => strength.includes(addDays(date, 1))), `${id} on ${today}`).toEqual([]);
+    expect(planned.map(({ date }) => date)).toHaveLength(6);
+    if (id !== 'not_a_beginner') expect(doc.mistakes).toMatchObject([{ state: 'open', fault: 'pushup.shallow' }]);
+  }
+});
+
 it('Ravi has no form records, and a fresh start has nothing', () => {
   expect(build('not_a_beginner')).toMatchObject({ sets: [], mistakes: [], kind: 'sample' });
   expect(build('fresh_start')).toMatchObject({ kind: 'fresh', profile: null, workouts: [], sets: [], calls: [] });

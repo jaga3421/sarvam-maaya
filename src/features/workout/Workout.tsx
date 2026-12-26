@@ -36,7 +36,7 @@ const amountOf = ({ reps, holdSeconds, eachSide }: MoveView): string =>
  * may use the router, a Link or the history. Give it the workout's ID as its key.
  */
 export function Workout({ owner, workout: first, onFinish }: Props) {
-  const { workout, progress, dispatch, save, problem, isLater, isOpen, accept, refresh, close } = useWorkout(first);
+  const { workout, progress, dispatch, save, problem, isLater, isResting, isOpen, accept, refresh, close } = useWorkout(owner, first);
   const [holdStart, setHoldStart] = useState<number | null>(null);
   const [asking, setAsking] = useState<"pain" | "type" | null>(null);
   /** What was reported, and the move that was on then. The server may have taken it out of the list since. */
@@ -75,7 +75,7 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
       />
     );
   }
-  if (!isOpen || isStopped) return <Closed workout={workout} isLater={isLater} isStopped={isStopped} />;
+  if (!isOpen || isStopped) return <Closed workout={workout} isLater={isLater} isResting={isResting} isStopped={isStopped} />;
   if (!move) return <main className={styles.view} aria-busy="true" />;
 
   const { exerciseId, holdSeconds, weightKg, eachSide } = move;
@@ -103,7 +103,7 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
       <div className={styles.low}>{hurts}</div>
     </div>
   );
-  // Where the bar at the bottom scrolls away, the way to safety stays at the top. The styles show one of the two.
+  // Where the bar at the bottom holds only the main button, the way to safety stays at the top. The styles show one of the two.
   const safety = <div className={styles.safety}>{hurts}</div>;
   const report = async (told: Pain) => {
     const saved = sendPain(owner, { ...told, exerciseId, source: "set" }, workout.id, () => void refresh());
@@ -134,7 +134,7 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
       <Rest top={safety} key={restUntil} until={restUntil} next={`set ${count + 1} of ${move.sets}, ${amountOf(move)}`} onOver={() => dispatch({ type: "rested" })}>
         {takeBack}
         <div className={styles.bottom}>
-          <Button tone="plain" className={styles.go} busy={!isSettled} onClick={() => dispatch({ type: "rested" })}>Skip rest</Button>
+          <div className={styles.main}><Button tone="plain" className={styles.go} busy={!isSettled} onClick={() => dispatch({ type: "rested" })}>Skip rest</Button></div>
           {always}
         </div>
       </Rest>
@@ -143,7 +143,7 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
     view = (
       <Hold top={safety} key={holdStart} name={move.name} seconds={holdSeconds} startedAt={holdStart} onOver={held} actions={(seconds) => (
         <div className={styles.bottom}>
-          <Button tone="plain" className={styles.go} busy={!isSettled} onClick={() => held(seconds)}>Stop</Button>
+          <div className={styles.main}><Button tone="plain" className={styles.go} busy={!isSettled} onClick={() => held(seconds)}>Stop</Button></div>
           {always}
         </div>
       )} />
@@ -213,8 +213,9 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
   );
 }
 
-function Closed({ workout, isLater, isStopped }: { workout: WorkoutView; isLater: boolean; isStopped: boolean }) {
+function Closed({ workout, isLater, isResting, isStopped }: { workout: WorkoutView; isLater: boolean; isResting: boolean; isStopped: boolean }) {
   const [title, text] = isLater ? ["Not yet", `This workout is ${workout.when}. You can start it on that day.`]
+    : isResting ? ["Rest now", "You are resting, so this workout cannot start yet."]
     : isStopped ? ["Stopped for today", "Nothing was logged. Take care of yourself."]
       : workout.state === "done" ? ["Workout done", "This workout is already logged."]
         : workout.reason === "pain" ? ["Workout stopped", "You told us that something hurts, so rest today."]

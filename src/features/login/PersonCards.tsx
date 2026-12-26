@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { announce } from "@/components/ui/Status";
 import type { PersonaId } from "@/domain/types";
-import { forgetPerson } from "../person";
+import { forgetPerson, markLeftovers } from "../person";
 import { ApiError } from "../request";
 import { signIn } from "./api";
 import styles from "./login.module.css";
@@ -37,6 +37,10 @@ export function PersonCards({ cards, busyText }: Props) {
       const { next } = await signIn.start({ persona });
       // Other tabs may still be sending something for the person before.
       forgetPerson();
+      markLeftovers();
+      // Loaded only now, because a stranger must not get that script. Nothing waits for it: with the mark, the first page
+      // that reads the old progress drops it.
+      void import("../workout/storage").then(({ dropLeftovers }) => dropLeftovers(), () => {});
       startOpening(() => router.replace(next));
       setSending(false);
     } catch (reason) {

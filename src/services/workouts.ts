@@ -2,7 +2,7 @@ import type { WorkoutView } from "@/contracts/calls";
 import type { DecisionSaved, LogRequest, LogSaved, SetSaved, StartRequest, TypeRequest } from "@/contracts/workouts";
 import { DomainError } from "@/domain/errors";
 import { confirmLog as applyLog } from "@/domain/log";
-import { currentMistake, recordSet as applySet } from "@/domain/mistakes";
+import { currentMistake, recordSet as applySet, removeSet as applyRemoval } from "@/domain/mistakes";
 import { changeType as applyType, startWorkout } from "@/domain/plan";
 import { applyDecision, type Decision, type Stop } from "@/domain/schedule";
 import { addMinutes } from "@/domain/time";
@@ -43,6 +43,12 @@ export const recordSet = (deps: Deps, actor: Actor, { workoutId, set }: { workou
       doc: next,
       result: { mistake: currentMistake(next, [set.exerciseId]) ?? null, workout: workoutView(next, workoutId, ctx.now) },
     };
+  });
+
+export const removeSet = (deps: Deps, actor: Actor, input: { workoutId: Id; setId: Id }): Promise<WorkoutView> =>
+  change(deps, actor, (doc, ctx) => {
+    const next = applyRemoval(doc, input);
+    return { doc: next, result: workoutView(next, input.workoutId, ctx.now) };
   });
 
 export const confirmLog = (deps: Deps, actor: Actor, { workoutId, log }: { workoutId: Id; log: LogRequest }): Promise<LogSaved> =>

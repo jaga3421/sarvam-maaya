@@ -1,14 +1,14 @@
 import { useSyncExternalStore } from "react";
 import type { HomeView } from "@/contracts/calls";
-import type { Id } from "@/domain/types";
+import type { Id, Instant } from "@/domain/types";
 import { api } from "./api";
 import { post } from "./outbox";
 import { mayBePerson, STOPPED } from "./person";
 
 // Workouts that were stopped here and that the server may not know about yet. The browser keeps only which ones, and
-// never why. Until the server has closed such a workout, no page may offer it or ring for it.
+// since when the person must rest, and never why. Until the server has closed such a workout, no page may offer it or ring for it.
 
-interface Kept { owner: string; workoutId: Id }
+interface Kept { owner: string; workoutId: Id; restFrom?: Instant }
 
 /** What this page knows. A stopped workout never opens again, so it stays in here after it is saved. */
 const known = new Map<Id, { owner: string; isMine: boolean }>();
@@ -33,9 +33,9 @@ function keep(change: (kept: Kept[]) => Kept[]): void {
 }
 
 /** Remembers it before anything is sent, because the page can close at any moment. */
-export function keepStopped(owner: string, workoutId: Id): void {
+export function keepStopped(owner: string, workoutId: Id, restFrom: Instant): void {
   // A person who has left must not leave this behind for the next one.
-  if (mayBePerson(owner)) keep((kept) => [...kept.filter((item) => item.workoutId !== workoutId), { owner, workoutId }]);
+  if (mayBePerson(owner)) keep((kept) => [...kept.filter((item) => item.workoutId !== workoutId), { owner, workoutId, restFrom }]);
   known.set(workoutId, { owner, isMine: true });
   tellAll();
 }
@@ -46,7 +46,7 @@ export function settleStopped(workoutId: Id): void {
   tellAll();
 }
 
-export function sendStop(owner: string, workoutId: Id, onSaved?: (home: HomeView) => void): void {
+export function sendStop(owner: string, workoutId: Id, restFrom?: Instant, onSaved?: (home: HomeView) => void): void {
   if (sending.has(workoutId)) return;
   sending.add(workoutId);
   let home: HomeView | undefined;
@@ -56,21 +56,21 @@ export function sendStop(owner: string, workoutId: Id, onSaved?: (home: HomeView
   };
   void post({
     owner,
-    send: async () => void ({ home } = await api.stop(workoutId, owner)),
+    send: async () => void ({ home } = await api.stop(workoutId, owner, restFrom)),
     onDone() {
       settle();
       if (home) onSaved?.(home);
     },
     onLost: settle,
-  }, { isFirst: true });
+  }, { isAlone: true });
 }
 
 /** Sends what an earlier page left behind. What this page keeps still has its full report on the way. */
 export function resumeStopped(owner: string, onSaved?: (home: HomeView) => void): void {
   const kept = readKept();
   if (kept.some((item) => item.owner !== owner)) keep((all) => all.filter((item) => item.owner === owner));
-  for (const { owner: whose, workoutId } of kept) {
-    if (whose === owner && !known.get(workoutId)?.isMine) sendStop(owner, workoutId, onSaved);
+  for (const { owner: whose, workoutId, restFrom } of kept) {
+    if (whose === owner && !known.get(workoutId)?.isMine) sendStop(owner, workoutId, restFrom, onSaved);
   }
 }
 

@@ -184,7 +184,7 @@ describe("a day of rest after an urgent report", () => {
 
 describe("the active call", () => {
   it("is null, then the ringing one", async () => {
-    expect(await getActive(deps, actor)).toEqual({ call: null });
+    expect(await getActive(deps, actor)).toEqual({ call: null, urgentCallId: null });
     const { id } = await ask();
     await ringNow(deps, actor, id);
     expect((await getActive(deps, actor)).call).toMatchObject({ id, state: "ringing", ringEndsAt: addSeconds(MORNING, 60) });

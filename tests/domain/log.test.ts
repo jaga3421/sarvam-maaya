@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { confirmLog } from '@/domain/log';
-import { recordSet } from '@/domain/mistakes';
+import { recordSet, removeSet } from '@/domain/mistakes';
 import { fillPlan } from '@/domain/plan';
 import { streak } from '@/domain/progress';
 import { toInstant } from '@/domain/time';
 import type { Call, UserDoc } from '@/domain/types';
 import { normalise } from '@/domain/upkeep';
-import { ctxAt, docOf, profileOf, pushUps } from './build';
+import { ctxAt, docOf, planWithPushUps, profileOf, pushUps, workoutOn } from './build';
 
 const at = (date: string, time: string) => toInstant(date, time, 'Asia/Kolkata');
-const plan = fillPlan(docOf(), ctxAt());
+const plan = planWithPushUps();
 const { id } = plan.workouts[0];
 const log = {
   entries: [{ exerciseId: 'push_up', variant: 'knee' as const, sets: [{ reps: 6 }, { reps: 6 }] }],
@@ -50,6 +50,50 @@ describe('confirmLog', () => {
     const quiet = confirm({ ...plan, calls: [], consents: {} }, now);
     expect(quiet.result.postCallId).toBeNull();
     expect(quiet.doc.calls).toEqual([]);
+  });
+  describe('the next day', () => {
+    const morning = at('2026-12-27', '08:00');
+    const closed = (doc: UserDoc, now = morning) => normalise(doc, ctxAt(now), { retry: false });
+    const { reps: _reps, ...set } = pushUps(id, 6, {});
+    const trained = recordSet(plan, ctxAt(at('2026-12-26', '20:00')), { ...set, source: 'typed', reps: 6, perRep: [] });
+    it('takes the log of a workout that was closed without its sets, and the streak counts', () => {
+      const lost = closed({ ...plan, workouts: [workoutOn('old', '2026-12-25', { state: 'done' }), ...plan.workouts] });
+      expect(streak(lost.workouts).current).toBe(0);
+      const saved = confirm(lost, morning);
+      const workout = saved.doc.workouts.find((item) => item.id === id)!;
+      expect(workout).toMatchObject({ state: 'done', log });
+      expect(workout).not.toHaveProperty('reason');
+      expect(streak(saved.doc.workouts).current).toBe(2);
+      // Nobody rings about yesterday.
+      expect(saved.result.postCallId).toBeNull();
+      expect(calls(saved.doc).filter(([, state]) => state === 'scheduled' || state === 'ringing')).toEqual([]);
+    });
+    it('takes the place of a log that was made from the sets, once', () => {
+      const fromSets = closed(trained);
+      expect(fromSets.workouts[0]).toMatchObject({ state: 'done', log: { source: 'sets' } });
+      const saved = confirm(fromSets, morning).doc;
+      expect(saved.workouts[0]!.log).toMatchObject(log);
+      const other = confirmLog(saved, ctxAt(morning), { workoutId: id, log: { ...log, felt: 'hard' } });
+      expect(other.doc).toBe(saved);
+    });
+    it('is only for yesterday, and not for a workout the person skipped', () => {
+      const later = at('2026-12-28', '08:00');
+      expect(() => confirm(closed(plan, later), later)).toThrow('WORKOUT_CLOSED');
+      const fromSets = closed(trained, later);
+      expect(confirm(fromSets, later).doc).toBe(fromSets);
+      const skipped = { ...plan, workouts: plan.workouts.map((item) => (item.id === id ? { ...item, state: 'skipped' as const, reason: 'user_skipped' as const } : item)) };
+      expect(() => confirm(closed(skipped), morning)).toThrow('WORKOUT_CLOSED');
+    });
+  });
+  it('takes back a typed set, and only in an open workout', () => {
+    const checked = recordSet(plan, ctxAt(now), pushUps(id, 6, {}));
+    const typed = recordSet(checked, ctxAt(now), { ...pushUps(id, 6, {}), id: 'typed', source: 'typed', perRep: [] });
+    const back = removeSet(typed, { workoutId: id, setId: 'typed' });
+    expect(back.sets).toEqual(checked.sets);
+    expect(removeSet(back, { workoutId: id, setId: 'typed' })).toBe(back);
+    expect(removeSet(checked, { workoutId: id, setId: checked.sets[0]!.id })).toBe(checked);
+    const { doc: over } = confirm(typed, now);
+    expect(removeSet(over, { workoutId: id, setId: 'typed' })).toBe(over);
   });
   it('refuses a skipped or unknown workout', () => {
     const skipped = { ...plan, workouts: plan.workouts.map((workout) => ({ ...workout, state: 'skipped' as const })) };

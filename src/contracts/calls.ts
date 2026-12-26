@@ -22,7 +22,7 @@ export interface WorkoutView extends WorkoutCard {
   focus?: { exerciseId: string; fault: FaultCode; cue: string; point: string; state: MistakeState; rate: number };
   restSeconds: number;
   reason?: Workout["reason"];                     // why it was closed
-  sets: { id: Id; exerciseId: string; source: SetSource; reps?: number; holdSeconds?: number; faultyReps: Partial<Record<FaultCode, number>> }[];
+  sets: { id: Id; exerciseId: string; source: SetSource; reps?: number; holdSeconds?: number; weightKg?: number; faultyReps: Partial<Record<FaultCode, number>> }[];
   leftOut: { name: string; why: string }[];       // "Needs dumbbells", "You told us your knee hurts"
 }
 export interface CallCard {
@@ -38,13 +38,20 @@ export interface HomeView {
   streak: { current: number; best: number };
   week: { done: number; goal: number; days: { date: LocalDate; mark: DayMark }[] };
   insight: { text: string; trend: MistakeState | "none" };
+  /**
+   * The workout of yesterday when nobody confirmed it. Without sets the server took it for skipped, and only the sets
+   * on the device can say otherwise.
+   */
+  toConfirm: { id: Id; hasSets: boolean } | null;
   /** The end of the 24 hours of rest after an urgent report, such as "tomorrow at 3:00 PM". */
   restUntil: string | null; hasInjury: boolean;
   /** When the last ring went unanswered, such as "today at 7:05 PM". Only today, and only while it still matters. */
   missedCall: string | null;
   activeCall: CallCard | null; pushReady: boolean; callsConsent: boolean;
 }
-export interface LiveView { call: CallCard | null; workout: WorkoutView | null; show: "incoming" | "call" | "workout" | "idle"; restUntil: string | null }
+/** `urgentCallId`: the coach saved an urgent report in that call, so the page shows the fixed advice, once. */
+export interface ActiveCall { call: CallCard | null; urgentCallId: Id | null }
+export interface LiveView { call: CallCard | null; workout: WorkoutView | null; show: "incoming" | "call" | "workout" | "idle"; restUntil: string | null; toConfirm: WorkoutView | null }
 
 export interface Line {
   display: string;                 // shown on screen

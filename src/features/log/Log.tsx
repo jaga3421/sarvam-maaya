@@ -15,7 +15,7 @@ import { NOTE_CHECK_TEXT } from "@/domain/notices";
 import { painWords } from "@/domain/pain-words";
 import type { BodyArea, Felt } from "@/domain/types";
 import { unlockSound } from "@/live/sound";
-import { api, ApiError } from "../api";
+import { api } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { GoHome } from "../live/actions";
 import { PainAdvice } from "../pain/PainAdvice";
@@ -140,6 +140,8 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     return { isEmpty: draft.problem === "empty" };
   };
 
+  // The day closed it before it was confirmed.
+  const isPast = workout.state === "done" || (workout.state === "skipped" && workout.reason === "day_passed");
   const canSkip = workout.state === "planned" || workout.state === "confirmed";
   const canGoOn = done !== null && currentMove(workout.items, progress) !== -1;
   // The last tap in the workout can have been a wrong one, and it led here.
@@ -177,7 +179,6 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
       setBusy(false);
     } catch (error) {
       setProblem(problemOf(error));
-      if (error instanceof ApiError && error.code === "WORKOUT_CLOSED") clearProgress(workout.id);
       setBusy(false);
     }
   };
@@ -243,12 +244,9 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
       clearProgress(workout.id);
     } else {
       const read = readRows(rows);
-      // The log goes first, because the report can take the moves out of a workout that was only planned, or close it.
-      const both = async () => {
-        if (saves && read.wrong.length === 0 && unknown.length === 0 && read.entries.length > 0) await save();
-        await sendPain(owner, { ...told, source: "log" }, workout.id);
-      };
-      await soon(both());
+      const isReady = saves && read.wrong.length === 0 && unknown.length === 0 && read.entries.length > 0;
+      // Side by side, so that neither can keep the other from being saved. The server takes them in any order.
+      await soon(Promise.all([sendPain(owner, { ...told, source: "log" }, workout.id), isReady && save()]));
     }
     setReporting(false);
     setAsking(null);
@@ -325,6 +323,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     <main className={page}>
       <form ref={form} onSubmit={confirm} noValidate>
         <FocusHeading>How did it go?</FocusHeading>
+        {isPast && <p>This is your workout from yesterday.</p>}
         <p>Check your numbers. Leave a set empty if you did not do it.</p>
         <VoiceNote
           isBlocked={isAway || isBusy || isChecking}

@@ -31,7 +31,7 @@ export function ChangeType({ workout, onChanged, onStale }: Props) {
   const [isRefused, setRefused] = useState(false);
 
   const choose = async (type: WorkoutType) => {
-    // The sets of another tab are not on the server before its log is.
+    // The sets of another tab may not be on the server yet.
     if (hasBegun(readProgress(workout.id))) {
       return setProblem({ message: "You have begun this workout in another tab, so its type cannot change any more.", retryable: false });
     }
