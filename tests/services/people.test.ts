@@ -235,11 +235,15 @@ describe("profile", () => {
     const cleared = await saveProfile(deps, actor, input(profile, { injuries: [{ ...injuries[0], cleared: true }] }));
     expect(cleared.profile.injuries).toEqual([{ ...injuries[0], cleared: true }]);
   });
-  it("lets go of an injury from setup that is no longer named", async () => {
+  it("closes an injury from setup only when it is told to, and keeps one that the request does not name", async () => {
     const actor = await enter("fresh_start");
     const setup = { id: "", area: "wrist", since: "2026-12-26", cleared: false, source: "setup" } as const;
-    await saveProfile(deps, actor, input(profileOf({ injuries: [setup] })));
-    expect((await saveProfile(deps, actor, input(profileOf()))).profile.injuries).toEqual([]);
+    const { injuries } = (await saveProfile(deps, actor, input(profileOf({ injuries: [setup] })))).profile;
+    // The same setup once more, and one that was made before.
+    expect((await saveProfile(deps, actor, input(profileOf({ injuries: [setup] })))).profile.injuries).toEqual(injuries);
+    expect((await saveProfile(deps, actor, input(profileOf()))).profile.injuries).toEqual(injuries);
+    const closed = await saveProfile(deps, actor, input(profileOf({ injuries: [{ ...setup, cleared: true }] })));
+    expect(closed.profile.injuries).toEqual([{ ...injuries[0], cleared: true }]);
   });
 });
 

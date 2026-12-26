@@ -107,6 +107,27 @@ describe.skipIf(!url || !token)("redis", () => {
     expect(await redis.hget(`${prefix}user:${doc.userId}`, "v")).toBe(1);
   });
 
+  it("keeps only counters after an erase, and they end by themselves", async () => {
+    const prefix = `${run}erase:`;
+    const { store, usage, rate } = make(prefix);
+    const redis = inspector();
+    const doc = fullDoc();
+    const { userId } = doc;
+    await store.create(doc);
+    for (const { id, tokenHash } of doc.calls) if (tokenHash) await store.linkToken(tokenHash, { userId, callId: id }, 1_800);
+    const [call] = doc.calls;
+    await usage.reserve({ userId, callId: call!.id, minutes: 3, date: "2026-12-26", now: AT, caps: { daily: 10, appDay: 500, build: 190, live: 4 } });
+    await rate.hit("ring", userId, 600);
+    await store.erase({ kind: "user", userId });
+
+    const keys = await redis.keys(`${prefix}*`);
+    // A minute that was used stays used, or deleting would give new ones.
+    expect(keys.map((key) => key.slice(prefix.length)).toSorted()).toEqual([
+      `rate:ring:${userId}`, "usage:app-day:2026-12-26", `usage:call:${call!.id}`, `usage:day:2026-12-26:${userId}`, "usage:live", "usage:total",
+    ]);
+    for (const key of keys.filter((one) => !/usage:(live|total)$/.test(one))) expect(await redis.ttl(key), key).toBeGreaterThan(0);
+  });
+
   it("never puts the command or its data in an error", async () => {
     const kv = connectKv(connection);
     const error = await kv.eval("not a script", ["private-key"], ["private-value"]).catch((reason: unknown) => reason);

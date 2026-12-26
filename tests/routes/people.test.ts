@@ -318,6 +318,26 @@ describe("a day", () => {
     expect(past.body.error).toMatchObject({ code: "TIME_PAST", details: { suggestion: "today at 4:00 PM" } });
     expect(outcome(await call(decision, cookie, { id, body: { action: "move", to: { inMinutes: 2000 } } }))).toEqual([422, "TIME_RANGE"]);
   });
+  it("pain reported in settings outlives a save with the older profile, and only \"it feels fine\" brings the moves back", async () => {
+    const cookie = await signIn();
+    const older = withoutIds((await call(readProfile, cookie)).body.profile);
+    const moves = async () => {
+      const { next, upcoming } = await homeOf(cookie);
+      return [next!, ...upcoming].flatMap((workout) => workout.moves.map(({ name }) => name));
+    };
+    expect(await moves()).toContain("Squat");
+    await call(pain, cookie, { body: { area: "knee", urgent: false, source: "setup" } });
+    const { injuries } = (await call(readProfile, cookie)).body.profile as Profile;
+    expect(injuries.filter(({ cleared }) => !cleared)).toMatchObject([{ area: "knee", source: "setup" }]);
+    for (const body of [older, { ...older, displayName: "Meera" }]) {
+      const saved = await call(saveProfile, cookie, { method: "PUT", body });
+      expect((saved.body.profile as Profile).injuries).toEqual(injuries);
+      expect(await moves()).not.toContain("Squat");
+    }
+    const fine = { ...older, injuries: withoutIds({ ...older, injuries } as Profile).injuries.map((injury) => ({ ...injury, cleared: true })) };
+    await call(saveProfile, cookie, { method: "PUT", body: fine });
+    expect(await moves()).toContain("Squat");
+  });
   it("takes a profile, names wrong fields, and needs one for the dashboard", async () => {
     const cookie = await signIn("fresh_start");
     expect(outcome(await call(home, cookie))).toEqual([409, "PROFILE_NEEDED"]);

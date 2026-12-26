@@ -10,12 +10,14 @@ import type { ProfileSaved } from "@/contracts/profile";
 import { capitalise } from "@/domain/text";
 import { ApiError, api } from "../api";
 import { CallsConsent } from "../consent/CallsConsent";
-import { type Draft, firstWrong, type Problems, problemsOf, stepOf, toProfile } from "./draft";
+import { type Draft, firstWrong, type Problems, problemsOf, stepOf, toProfile, withSent } from "./draft";
 import { planDays, reasons } from "./week";
 import styles from "./onboarding.module.css";
 
 interface Props {
   draft: Draft;
+  /** Before each request, because its answer can get lost. */
+  onSend: (sent: Draft["sent"]) => void;
   onChange: () => void;
   /** An answer cannot be saved as it is. */
   onWrong: (step: number, problems: Problems) => void;
@@ -23,7 +25,7 @@ interface Props {
 }
 
 /** Saves the answers and shows the plan made from them. Saving the same answers again changes nothing. */
-export function PlanView({ draft, onChange, onWrong, onDone }: Props) {
+export function PlanView({ draft, onSend, onChange, onWrong, onDone }: Props) {
   const [saved, setSaved] = useState<ProfileSaved | null>(null);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
   const [asking, setAsking] = useState(false);
@@ -32,6 +34,7 @@ export function PlanView({ draft, onChange, onWrong, onDone }: Props) {
     const now = new Date().toISOString();
     const wrong = firstWrong(draft, now);
     if (wrong) return onWrong(wrong.step, wrong.problems);
+    onSend(withSent(draft, now));
     try {
       const reply = await api.saveProfile(toProfile(draft, now));
       if (isWanted()) setSaved(reply);

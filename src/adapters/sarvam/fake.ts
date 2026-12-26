@@ -2,6 +2,7 @@ import { DomainError } from "@/domain/errors";
 import type { Dictate } from "@/ports/dictate";
 import type { DocumentReader } from "@/ports/documents";
 import type { PainSense } from "@/ports/pain-sense";
+import type { LanguageModel } from "@/ports/language-model";
 import type { Speech } from "@/ports/speech";
 import type { VoiceLinks } from "@/ports/voice";
 
@@ -49,6 +50,13 @@ const PAGES = {
 export const fakeDocuments: DocumentReader = {
   start: async (_, kind) => ({ jobId: `fake-${kind}` }),
   read: async (jobId) => ({ state: "done", ...PAGES[jobId === "fake-plan" ? "plan" : "measurements"] }),
+};
+
+/** Never answers, so the coach says the fixed words and a note is read once. */
+export const fakeLanguageModel: LanguageModel = {
+  ask: async () => {
+    throw new DomainError("UPSTREAM");
+  },
 };
 
 const RATE = 8_000;

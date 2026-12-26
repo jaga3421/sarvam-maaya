@@ -36,3 +36,6 @@
 .sets b { font-variant-numeric: tabular-nums; }
 .streak { font-size: 1.25rem; font-weight: 600; }
 .streak strong { font: 850 3.5rem/0.9 var(--font-display), system-ui, sans-serif; }
+
+/* While it saves, and for the moment after a note in which it ignores a tap. */
+.confirm[aria-disabled] { opacity: 0.7; }

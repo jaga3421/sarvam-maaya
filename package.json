@@ -18,6 +18,7 @@
     "test:e2e": "node scripts/browser-tests.mts",
     "sarvam:check": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/run.mjs /scripts/sarvam-check.ts",
     "sarvam:notes": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/run.mjs /scripts/pain-notes.ts",
+    "sarvam:llm": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/run.mjs /scripts/sarvam-llm.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
   },
   "dependencies": {

@@ -8,6 +8,7 @@
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; font-weight: 700; font-size: 1.125rem; }
 .top p { min-width: 0; overflow-wrap: anywhere; }
 .demo { padding: 0.15rem 0.75rem; border-radius: 1rem; background: var(--tint); font-size: 1rem; font-weight: 600; }
+.settings { display: grid; place-items: center; min-height: 3rem; padding-inline: 0.25rem; color: inherit; font-size: 1.0625rem; text-underline-offset: 0.25em; }
 /* Always on the page, so that screen readers hear the change. An empty one takes no room. */
 .alert:empty { margin-top: -1.25rem; }
 .retry { justify-self: start; margin: 0 0 -0.5rem -0.75rem; }
