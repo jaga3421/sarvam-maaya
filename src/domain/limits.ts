@@ -1,3 +1,6 @@
+/** The day of every limit, the same for everybody. Never the time zone of the person. */
+export const LIMIT_ZONE = 'Asia/Kolkata';
+
 export const LIMITS = {
   planDays: 7,
   minutesPreCall: 3,

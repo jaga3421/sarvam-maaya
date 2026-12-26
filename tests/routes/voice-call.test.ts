@@ -90,6 +90,13 @@ const minutes = () => app.getStores().usage.totalMinutes();
 const move = (token: string, more: object) => hook(app.update, { call_token: token, action: "move", ...more });
 const whenOf = async ({ cookie, id }: Person) => (await call(app.status, cookie, id)).body.call.workout.when;
 
+/** Whether the page may ask for the microphone. */
+const card = async ({ cookie }: Person) => {
+  const [live, active] = [(await call(app.live, cookie)).body.call, (await call(app.active, cookie)).body.call];
+  expect(live.usesMic).toBe(active.usesMic);
+  return live.usesMic as true | undefined;
+};
+
 describe("answer", () => {
   it("gives a live call with facts, a reserved place and a token of which only the hash is kept", async () => {
     const person = await ringing();
@@ -167,11 +174,6 @@ describe("answer", () => {
 });
 
 describe("caps and settings", () => {
-  const card = async ({ cookie }: Person) => {
-    const [live, active] = [(await call(app.live, cookie)).body.call, (await call(app.active, cookie)).body.call];
-    expect(live.usesMic).toBe(active.usesMic);
-    return live.usesMic as true | undefined;
-  };
   const room = (userId: string, count: number, minutesEach: number) => Promise.all(Array.from({ length: count }, (_, i) =>
     app.getStores().usage.reserve({
       userId, callId: `other-${i}`, minutes: minutesEach, date: "2026-12-26", now: new Date().toISOString(), caps: { daily: 500, build: 500, live: 50 },
@@ -269,6 +271,33 @@ describe("minutes", () => {
     }
     expect(engines).toEqual(["voice_agent", "voice_agent", "voice_agent", "scripted", "scripted"]);
     expect(await minutes()).toBe(9);
+  });
+  // At these times it is the day before, or the day after, in the new zone.
+  it.each([["Pacific/Pago_Pago", NOW], ["Pacific/Kiritimati", "2026-12-26T11:00:00.000Z"]])("the day stays the same day after a move to %s", async (timeZone, now) => {
+    vi.setSystemTime(now);
+    let person = await ringing();
+    for (let i = 0; i < 3; i++) {
+      expect((await answerIt(person)).engine).toBe("voice_agent");
+      await claim(person);
+      await end(person, 0);
+      if (i === 2) await edit(person, (doc) => ({ ...doc, profile: { ...doc.profile!, timeZone } }));
+      person = await ringAgain(person);
+    }
+    expect(await card(person)).toBeUndefined();
+    expect(await answerIt(person)).toMatchObject({ engine: "scripted", fallbackReason: "daily" });
+    expect(await minutes()).toBe(9);
+  });
+  it("a call over midnight gives its minutes back to the day it began", async () => {
+    vi.setSystemTime("2026-12-26T18:29:00.000Z"); // 11:59 PM in India
+    const person = await talking();
+    const left = (date: string) => app.getStores().usage.check({
+      userId: person.userId, minutes: 3, date, now: new Date().toISOString(), caps: { daily: 5, build: 500, live: 50 },
+    });
+    expect([await left("2026-12-26"), await left("2026-12-27")]).toEqual(["daily", "ok"]);
+    later(120);
+    await hook(app.ended, { call_token: person.token, seconds: "60" });
+    expect([await left("2026-12-26"), await left("2026-12-27")]).toEqual(["ok", "ok"]);
+    expect(await minutes()).toBe(1);
   });
   it("a call that is over does not hold up others, also when the voice service never says so", async () => {
     for (let i = 0; i < 6; i++) {
