@@ -17,6 +17,8 @@ export interface MoveView {
 }
 export interface WorkoutCard {
   id: Id; date: LocalDate; startAt: Instant; when: string; state: WorkoutState; type: WorkoutType;
+  /** What the person calls this day of their own plan, such as "Push day". */
+  name?: string;
   /** From the person's own plan, not Maaya's. */
   isOwn?: true;
   moves: { name: string; target: string }[];      // target: "2 × 10", "2 × 15 s each side"
@@ -42,6 +44,8 @@ export interface CallCard {
 export interface HomeView {
   serverNow: Instant; timeZone: string; displayName: string; demo: boolean;
   next: WorkoutCard | null; upcoming: WorkoutCard[];
+  /** For the sample person whose call after the workout is short: the name of the day that is done. */
+  shortCall?: { name: string };
   streak: { current: number; best: number };
   week: { done: number; goal: number; days: { date: LocalDate; mark: DayMark }[] };
   insight: { text: string; trend: MistakeState | "none" };
@@ -119,7 +123,7 @@ export type SpeechRequest = z.infer<typeof SpeechRequest>;
 
 export const CreateCall = z.strictObject({
   kind: z.enum(["pre_workout", "post_workout"]),
-  delaySeconds: z.union([z.literal(0), z.literal(20), z.literal(60), z.literal(120)]),
+  delaySeconds: z.union([z.literal(0), z.literal(5), z.literal(20), z.literal(60), z.literal(120)]),
 });
 export type CreateCall = z.infer<typeof CreateCall>;
 export interface CallCreated { call: CallCard }

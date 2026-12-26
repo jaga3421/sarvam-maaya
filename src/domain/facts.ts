@@ -1,4 +1,5 @@
 import type { Ctx } from './ctx';
+import { dayName, isShortCall, shortAnswer } from './demo';
 import { DomainError } from './errors';
 import { EXERCISES } from './library/exercises';
 import { FAULTS } from './library/faults';
@@ -13,7 +14,8 @@ import type { Call, LanguageChoice, LogEntry, Mistake, PlannedMove, UserDoc, Wor
 
 type SharedFact = 'user_name' | 'local_now' | 'language_style' | 'form_point' | 'form_cue' | 'form_trend' | 'meal_tip';
 type FirstCallFact = SharedFact | 'last_status' | 'last_summary' | 'today_plan' | 'today_start' | 'stretch_tip';
-type SecondCallFact = SharedFact | 'workout_status' | 'workout_summary' | 'next_plan' | 'next_start' | 'recovery_tip';
+type SecondCallFact = SharedFact | 'workout_status' | 'workout_summary' | 'next_plan' | 'next_start' | 'recovery_tip'
+  | 'call_style' | 'day_name' | 'short_answer';
 export type FirstCallFacts = Record<FirstCallFact, string>;
 export type SecondCallFacts = Record<SecondCallFact, string>;
 
@@ -42,9 +44,8 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = ''): 
     ...formFacts(doc, workout),
   };
   if (call.kind === 'post_workout') {
-    const [next] = doc.workouts
-      .filter((item) => item.id !== workout.id && isActive(item) && item.startAt > ctx.now)
-      .sort((a, b) => a.startAt.localeCompare(b.startAt));
+    const next = nextAfter(doc, ctx, workout);
+    const isShort = isShortCall(doc, workout);
     return tidy<SecondCallFact>({
       ...shared,
       workout_status: endedForPain(doc, workout) ? STOPPED : workout.state === 'done' || workout.state === 'skipped' ? workout.state : 'not_logged',
@@ -53,6 +54,9 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = ''): 
       next_start: next ? sayWhen(next.startAt, ctx.now, tz) : NONE,
       meal_tip: pickTip(MEAL_AFTER, profile, today).text,
       recovery_tip: pickTip(RECOVERY, profile, today).text,
+      call_style: isShort ? 'short' : 'normal',
+      day_name: dayName(doc, workout)?.toLowerCase() ?? '',
+      short_answer: isShort ? shortAnswer(doc, next, ctx) : '',
     });
   }
   const last = lastBefore(doc, workout);
@@ -69,6 +73,11 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = ''): 
     stretch_tip: pickTip(STRETCH, profile, today, workout.items).text,
   });
 }
+
+/** The next workout that is still to come. */
+export const nextAfter = (doc: UserDoc, ctx: Pick<Ctx, 'now'>, workout: Workout): Workout | undefined => doc.workouts
+  .filter((item) => item.id !== workout.id && isActive(item) && item.startAt > ctx.now)
+  .sort((a, b) => a.startAt.localeCompare(b.startAt))[0];
 
 /** The workout before this one that was done, that pain ended, or that the person chose to skip. */
 export function lastBefore(doc: UserDoc, workout: Workout): Workout | undefined {
