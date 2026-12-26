@@ -43,6 +43,22 @@ async function shot(page: Page, name: string) {
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${process.env.SHOTS}/live-${name}-${page.viewportSize()!.width}.png` });
 }
+/**
+ * Keeps every line the coach says from now on. With the short sound of the tests a line can be gone within half a
+ * second, which is too quick to look for it on the page.
+ */
+async function linesOf(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const lines: string[] = [];
+    const look = () => {
+      const line = document.querySelector("[role=log] p[tabindex]")?.textContent;
+      if (line && line !== lines.at(-1)) lines.push(line);
+    };
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true });
+    Object.assign(window, { coachLines: lines });
+  });
+  return () => page.evaluate(() => (window as unknown as { coachLines: string[] }).coachLines);
+}
 /** Presses a button the way someone without a pointer does. */
 async function press(page: Page, name: string) {
   for (let i = 0; i < 25; i++) {
@@ -72,15 +88,17 @@ for (const [way, act] of [["tap", (page: Page, name: string) => button(page, nam
       await expect(page.getByText(/^Before your workout, to/)).toBeVisible();
       // A scripted call never listens, so nobody is asked.
       await expect(page.getByText("Uses your microphone.")).toBeHidden();
+      const lines = await linesOf(page);
       await act(page, "Answer");
-      await expect(page.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible();
-      await expect(page.getByText("One thing to work on: Lower your chest until your elbows are well bent.")).toBeVisible({ timeout: 20_000 });
       await expect(button(page, "Yes, that works")).toBeVisible({ timeout: 20_000 });
       await shot(page, `question-${sound.replace(" ", "-")}`);
       await act(page, "Yes, that works");
-      await expect(page.getByText(/^Done, it is saved\. .* See you then!$/)).toBeVisible();
       await expect(heading(page, "Call ended")).toBeVisible({ timeout: 20_000 });
       await expect(page.getByText(/^Workout: to/)).toBeVisible();
+      const said = await lines();
+      expect(said[0]).toContain("Hi Asha, this is Maaya, your AI coach.");
+      expect(said).toContainEqual(expect.stringContaining("One thing to work on: Lower your chest until your elbows are well bent."));
+      expect(said.at(-1)).toMatch(/^Done, it is saved\. .* See you then!$/);
 
       expect(await page.evaluate(() => [location.href, history.length])).toEqual([address, length]);
       expect(finishes).toHaveLength(1);
@@ -103,12 +121,14 @@ for (const [way, act] of [["tap", (page: Page, name: string) => button(page, nam
       await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 30_000 });
       await expect(page.getByText("After your workout", { exact: true })).toBeVisible();
       await expect(button(page, "Tomorrow")).toBeHidden();
+      const lines = await linesOf(page);
       await act(page, "Answer");
-      await expect(page.getByText("Well done, Asha. Workout finished.")).toBeVisible();
       await expect(button(page, "Hard")).toBeVisible({ timeout: 20_000 });
       await act(page, "Hard");
-      await expect(page.getByText(/^Next one is /)).toBeVisible();
       await expect(heading(page, "Call ended")).toBeVisible({ timeout: 25_000 });
+      const said = await lines();
+      expect(said[0]).toContain("Well done, Asha. Workout finished.");
+      expect(said).toContainEqual(expect.stringMatching(/^Next one is /));
       await expect(page.getByText(/^Next workout: /)).toBeVisible();
       expect(page.url()).toBe(address);
     });
