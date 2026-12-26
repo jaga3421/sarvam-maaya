@@ -8,6 +8,7 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { HomeView } from "@/contracts/calls";
+import type { PlanDraft } from "@/contracts/documents";
 import type { ProfileView } from "@/contracts/profile";
 import type { Id, Profile } from "@/domain/types";
 import { api, ApiError } from "../api";
@@ -16,6 +17,8 @@ import { type Problem, problemOf } from "../home/useHome";
 import { aboutNothing } from "../home/words";
 import { leave } from "../leave";
 import { clearSaved } from "../onboarding/storage";
+import { OwnPlan } from "../own-plan/OwnPlan";
+import { PlanReview } from "../own-plan/PlanReview";
 import { PainAdvice } from "../pain/PainAdvice";
 import { AREA_LABELS, type Pain, PainQuestions } from "../pain/PainQuestions";
 import { ReportNote } from "../pain/ReportNote";
@@ -29,7 +32,7 @@ import { EditPart } from "./EditPart";
 import styles from "./settings.module.css";
 import { sayPart, TITLES } from "./words";
 
-type Place = "you" | "training" | "injuries" | "calls" | "demo";
+type Place = "you" | "training" | "plan" | "injuries" | "calls" | "demo";
 interface Data { view: ProfileView; home: HomeView }
 
 const YOU: Part[] = ["name", "body", "food"];
@@ -49,6 +52,8 @@ export function Settings({ owner }: { owner: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [asking, setAsking] = useState<"pain" | "calls" | null>(null);
   const [pain, setPain] = useState<Pain | null>(null);
+  const [page, setPage] = useState<PlanDraft | null>(null);
+  const [hasReviewed, setReviewed] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -78,6 +83,20 @@ export function Settings({ owner }: { owner: string }) {
   }
   const { view, home } = data;
   const profile = view.profile!;
+
+  const showPlan = (next: HomeView) => {
+    setData({ view, home: next });
+    setNews({ place: "plan", text: sayPlan(next) });
+    void load();
+  };
+  if (page) {
+    return (
+      <main className={styles.settings}>
+        <PlanReview draft={page} profile={profile} isOwn={!!view.ownPlan} onClose={() => setPage(null)}
+          onSaved={(next) => { setPage(null); showPlan(next); }} />
+      </main>
+    );
+  }
 
   const accept = (next: Profile, nextHome: HomeView) => setData({ view: { ...view, profile: next }, home: nextHome });
   const act = async (place: Place, name: string, work: () => Promise<void>) => {
@@ -152,6 +171,12 @@ export function Settings({ owner }: { owner: string }) {
       <Section title="Training">
         {rows(TRAINING)}
         {note("training")}
+      </Section>
+
+      <Section title="Plan from paper">
+        {note("plan")}
+        <OwnPlan isOwn={!!view.ownPlan} takesFocus={hasReviewed} onBack={showPlan}
+          onDraft={(draft) => { setNews(null); setReviewed(true); setPage(draft); }} />
       </Section>
 
       <Section title="Injuries">

@@ -6,6 +6,7 @@ import type { DocumentKind, DocumentReply, DocumentSent, DocumentTest } from "@/
 import type { DictateTest, LogDraft } from "@/contracts/logs";
 import type { PainNoteReply } from "@/contracts/notes";
 import type { ReadingRequest, SecondReading } from "@/contracts/reading";
+import type { PlanRequest, PlanSaved } from "@/contracts/plan";
 import type { ConsentRequest, ConsentSaved, ProfileInput, ProfileSaved, ProfileView } from "@/contracts/profile";
 import type {
   DecisionSaved, LogRequest, LogSaved, PainRequest, PainSaved, SetSaved, StartRequest, TypeRequest,
@@ -39,6 +40,8 @@ export const api = {
   getProfile: () => request<ProfileView>("GET", "/profile"),
   saveProfile: (body: ProfileInput) => request<ProfileSaved>("PUT", "/profile", body),
   setConsent: (body: ConsentRequest) => request<ConsentSaved>("POST", "/consents", body),
+  savePlan: (body: PlanRequest) => request<PlanSaved>("PUT", "/plan", body),
+  dropPlan: () => request<PlanSaved>("DELETE", "/plan"),
   getWorkout: (id: Id) => request<WorkoutView>("GET", workout(id)),
   decide: (id: Id, body: Decision) => request<DecisionSaved>("POST", workout(id, "/decision"), body),
   stop: (id: Id, owner: string, restFrom?: Instant) =>

@@ -43,7 +43,7 @@ const isHeavy = (profile: Profile): boolean =>
   (profile.measurements.at(-1)?.weightKg ?? 0) >= LIMITS.joinedMoveWeightKg;
 
 /** Why this person does not get this move, in words for them, or undefined if they may have it. */
-function blockedBy(move: Exercise, profile: Profile): string | undefined {
+export function blockedBy(move: Exercise, profile: Profile): string | undefined {
   const open = profile.injuries.filter((item) => !item.cleared);
   if (open.some((item) => item.exerciseId === move.id)) return 'You told us this one hurts';
   const injury = open.find((item) => move.loads.includes(item.area));
