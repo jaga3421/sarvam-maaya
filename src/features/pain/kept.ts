@@ -3,7 +3,7 @@ import type { BodyArea, Id, Instant } from "@/domain/types";
 import { mayBePerson, REPORTS } from "../person";
 
 // Pain reports that are not urgent and that the server does not have yet, so that the next page can send them. An
-// urgent one is never kept as such: see stopped.ts.
+// urgent one is never kept as such: see stopped.ts, and send.ts for one without a workout to stop.
 
 /** All that may stay in the browser: never a note or anything that was said. */
 export interface KeptReport { owner: string; area: BodyArea; at: Instant; exerciseId?: Id }

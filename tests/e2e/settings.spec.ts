@@ -139,6 +139,30 @@ test("urgent pain told here shows the number, also without a connection, and sta
   await expect(heading(page, "Settings")).toBeVisible();
 });
 
+test("urgent pain with no workout to stop is not lost when the page closes before it could be sent", async ({ page, context }) => {
+  await open(page);
+  await page.route("**/api/v1/home", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), next: null, upcoming: [] } });
+  });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Training" })).toBeVisible();
+  await page.route("**/pain", (route) => route.abort());
+  await button(page, "Add").click();
+  await sheet(page).getByRole("radio", { name: "Knee" }).check();
+  await sheet(page).getByRole("radio", { name: "Yes" }).check();
+  await sheet(page).getByRole("button", { name: "Continue" }).click();
+  await expect(heading(page, "Get help now")).toBeVisible();
+  const stored = await page.evaluate(() => JSON.stringify(localStorage));
+  expect(stored).toContain("knee");
+  expect(stored).not.toMatch(/urgent/i);
+  await page.close();
+  const next = await context.newPage();
+  await next.goto("/app/home");
+  await expect.poll(async () => (await profileOf(next)).injuries).toMatchObject([{ area: "knee", cleared: false }]);
+  await expect.poll(() => next.evaluate(() => localStorage.getItem("maaya.reports"))).toBeNull();
+});
+
 test("without consent the planned calls go, and home offers it again", async ({ page }) => {
   await open(page, { calls: true });
   const consent = page.getByRole("switch", { name: "The coach may call me" });
