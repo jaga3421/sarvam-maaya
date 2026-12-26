@@ -62,7 +62,7 @@ test("without dumbbells the next resistance day changes, and the page says why",
   await save(page);
   await expect(sheet(page)).toBeHidden();
   await expect(page.getByText(/^Your plan is updated\. Next workout: calisthenics, /)).toBeVisible();
-  await expect(page.getByText(/Resistance needs dumbbells, a band or filled bottles/)).toBeVisible();
+  await expect(page.getByText(/Resistance needs dumbbells, a band or filled bottles/)).toBeInViewport({ ratio: 1 });
   await shot(page, "updated");
   expect(await typesOf(page)).not.toContain("resistance");
   const profile = await profileOf(page);

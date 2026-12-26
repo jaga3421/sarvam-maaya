@@ -14,6 +14,7 @@
 .rows li > :first-child { flex: 1 1 9rem; min-width: 0; }
 .rows button { flex: 0 1 auto; padding-inline: min(1.125rem, 4vw); }
 /* Always on the page, so that screen readers hear the change. An empty one takes no room. */
+.news { scroll-margin-block: 1.25rem; }
 .news:empty { margin-top: -1rem; }
 
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3rem; font-weight: 700; cursor: pointer; }
