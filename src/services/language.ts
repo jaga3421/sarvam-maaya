@@ -2,7 +2,7 @@ import { z } from "zod";
 import { checkLine, keepLine, type LastTime, lineFacts, lineInput, lineRules, type LineStyle, madeFrom } from "@/domain/coach-line";
 import { DomainError } from "@/domain/errors";
 import { checkReading, READING_RULES, type SecondReading } from "@/domain/second-reading";
-import { assertWorkoutTransition } from "@/domain/transitions";
+import { assertDayHasCome, assertWorkoutTransition } from "@/domain/transitions";
 import type { CoachLine, Id } from "@/domain/types";
 import type { LanguageModel } from "@/ports/language-model";
 import type { RateStore } from "@/ports/rate";
@@ -75,11 +75,12 @@ export async function prepareLine(deps: LanguageDeps, userId: Id, callId: Id): P
 export async function rereadNote(
   deps: LanguageDeps, actor: Actor & { kind: "user" }, { workoutId, note }: { workoutId: Id; note: string },
 ): Promise<SecondReading> {
-  const today = await change(deps, actor, (doc) => {
+  const today = await change(deps, actor, (doc, { now }) => {
     needProfile(doc);
     const workout = doc.workouts.find((item) => item.id === workoutId);
     if (!workout) throw new DomainError("NOT_FOUND");
     assertWorkoutTransition(workout.state, "done");
+    assertDayHasCome(doc, workout, now);
     return { doc, result: workout.items.map(({ exerciseId }) => exerciseId) };
   });
   if ((await deps.rate.hit("reading", actor.userId, DAY_SECONDS)) > READINGS_A_DAY.person) throw new DomainError("RATE_LIMITED");
