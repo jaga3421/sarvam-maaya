@@ -31,7 +31,7 @@ function getDocumentDeps(request: Request): DocumentDeps {
 }
 
 /** The file is in the body as it is, and exists only until it is sent on. */
-async function sendPage(request: Request, actor: User, limit: { name: string; most: number }): Promise<{ jobId: string; kind: DocumentKind }> {
+async function sendPage(request: Request, actor: User, limit: { name: string; most: number; isTest?: true }): Promise<{ jobId: string; kind: DocumentKind }> {
   const kind = DOCUMENT_KINDS.find((one) => one === new URL(request.url).searchParams.get("kind"));
   if (!kind) throw new DomainError("INVALID_INPUT", { fields: ["kind"] });
   const type = request.headers.get("content-type")?.split(";")[0]!.trim().toLowerCase() ?? "";
@@ -64,7 +64,7 @@ const LAB_STEP_MS = 1_000;
 export async function testPage(request: Request, actor: User): Promise<DocumentTest> {
   const startedAt = performance.now();
   const passed = () => Math.round(performance.now() - startedAt);
-  const job = await sendPage(request, actor, { name: "lab-page", most: LAB_PAGES_A_DAY });
+  const job = await sendPage(request, actor, { name: "lab-page", most: LAB_PAGES_A_DAY, isTest: true });
   while (passed() < LAB_WAIT_MS) {
     const { reply, copied } = await finishReading(getDocumentDeps(request), actor, job);
     if (reply.state !== "reading") return { ms: passed(), reply, copied };

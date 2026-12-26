@@ -154,6 +154,93 @@ test("with the switch turned off beside it, a chosen photo stays on the phone un
   expect(await sentCount(page)).toBe(1);
 });
 
+const STOPPED = "Stopped, because you turned off reading from photos.";
+const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Settings on a slow connection, with a plan chosen. */
+async function openSlowSettings(page: Page, consents: (go: () => Promise<void>, stop: () => Promise<void>) => Promise<void>) {
+  await allow(page);
+  await page.goto("/app/settings");
+  const plan = page.getByRole("region", { name: "Read my plan from a photo" });
+  const toggle = page.getByLabel(/Read numbers and plans from my photos/);
+  await expect(toggle).toBeChecked();
+  await plan.getByLabel("Photo or PDF").setInputFiles(PDF);
+  await expect(button(page, "Use this PDF")).toBeEnabled();
+  await page.route("**/api/v1/profile", async (route) => { await later(800); await route.continue().catch(() => {}); });
+  await page.route("**/api/v1/consents", (route) => consents(() => route.continue(), () => route.abort()));
+  return { plan, toggle };
+}
+
+test("settings: switched off right after the tap on a slow connection, the page never leaves the phone", async ({ page }) => {
+  const { plan, toggle } = await openSlowSettings(page, async (go) => { await later(3_000); await go(); });
+  const saved = page.waitForResponse("**/api/v1/consents");
+  await button(page, "Use this PDF").click();
+  await toggle.click();
+  await expect(plan.getByRole("status")).toHaveText(STOPPED, { timeout: 500 });
+  await expect(toggle).not.toBeChecked();
+  await saved;
+  await later(1_500);
+  expect(await sentCount(page)).toBe(0);
+  await expect(page.getByRole("heading", { name: "Check your plan" })).toHaveCount(0);
+  await expect(plan.getByRole("status")).toHaveText(STOPPED);
+  await button(page, "Read my plan from a photo").click();
+  await expect(page.getByRole("dialog", { name: "Read it from a photo?" })).toBeVisible();
+});
+
+test("settings: when switching off fails, nothing is sent by itself", async ({ page }) => {
+  const { plan, toggle } = await openSlowSettings(page, async (_, stop) => { await later(1_500); await stop(); });
+  await button(page, "Use this PDF").click();
+  await toggle.click();
+  await expect(plan.getByRole("status")).toHaveText(STOPPED);
+  await expect(toggle).toBeChecked();   // it went back
+  await later(1_500);
+  expect(await sentCount(page)).toBe(0);
+
+  // The other way round: chosen, switched off, and then tapped.
+  await plan.getByLabel("Photo or PDF").setInputFiles(PDF);
+  await expect(button(page, "Use this PDF")).toBeEnabled();
+  await toggle.click();
+  await button(page, "Use this PDF").click();
+  await expect(page.getByRole("dialog", { name: "Read it from a photo?" })).toBeVisible();
+  await expect(toggle).toBeChecked();
+  await later(1_500);
+  expect(await sentCount(page)).toBe(0);
+});
+
+test("settings: switched off while the page is being sent, the request ends and nothing is shown", async ({ page }) => {
+  const { plan, toggle } = await openSlowSettings(page, (go) => go());
+  let asked = 0;
+  await page.route("**/documents/result", (route) => { asked++; return route.continue(); });
+  await page.route("**/api/v1/documents?*", async (route) => { await later(2_000); await route.continue().catch(() => {}); });
+  const ended = page.waitForEvent("requestfailed", (request) => request.url().includes("/documents?"));
+  await button(page, "Use this PDF").click();
+  await expect.poll(() => sentCount(page)).toBe(1);
+  await toggle.click();
+  expect((await ended).failure()?.errorText).toBe("net::ERR_ABORTED");
+  await expect(plan.getByRole("status")).toHaveText(STOPPED);
+  await later(4_500);
+  expect(asked).toBe(0);
+  expect(await sentCount(page)).toBe(1);
+  await expect(page.getByRole("heading", { name: "Check your plan" })).toHaveCount(0);
+});
+
+test("the test of a page in the lab stops with the same switch", async ({ page }) => {
+  await allow(page);
+  await open(page);
+  let sent = 0;
+  await page.route("**/api/v1/lab/document?*", async (route) => { sent++; await later(1_000); await route.continue().catch(() => {}); });
+  const file = page.locator("input[type=file]:not([hidden])");
+  await file.setInputFiles(PDF);
+  await expect.poll(() => sent).toBe(1);
+  const toggle = page.getByLabel(/Read numbers and plans from my photos/);
+  await toggle.click();
+  await expect(page.getByText(STOPPED)).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+  await file.setInputFiles(PDF);
+  await later(1_500);
+  expect(sent).toBe(1);
+  await expect(page.getByRole("button", { name: "Start over" })).toHaveCount(0);
+});
+
 test("taken back in another tab, or without an answer from the server, nothing is sent", async ({ page, context }) => {
   await allow(page);
   await open(page);

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { DocumentReply } from "@/contracts/documents";
 import { api, ApiError } from "@/features/api";
+import { isTakenBack, onPermission, savePermission } from "@/features/documents/permission";
 import { fit, prepare } from "@/features/documents/prepare";
 import { readPage } from "@/features/documents/read";
 
@@ -66,6 +67,44 @@ it("asks no more after Stop", async () => {
   await vi.advanceTimersByTimeAsync(20_000);
   await failed;
   expect(asked).toHaveBeenCalledTimes(1);
+});
+
+it("asks nothing when it was stopped before the page had arrived", async () => {
+  const asked = answers(reading);
+  const stop = new AbortController();
+  // As on a phone that cannot end the request: the answer still comes.
+  vi.spyOn(api, "sendPage").mockImplementation(async () => {
+    stop.abort();
+    return { ticket: "t", waitMs: 2_000 };
+  });
+  const failed = expect(read(stop.signal)).rejects.toThrow();
+  await vi.advanceTimersByTimeAsync(20_000);
+  await failed;
+  expect(asked).not.toHaveBeenCalled();
+});
+
+it("tells the consent to the server in the order of the taps, and the last tap counts", async () => {
+  const answered: (() => void)[] = [];
+  const saved = vi.spyOn(api, "setConsent").mockImplementation(({ kind, granted }) => new Promise((resolve) => answered.push(() => resolve({ kind, granted } as never))));
+  const told: boolean[] = [];
+  const end = onPermission((granted) => told.push(granted));
+  const [given, takenBack] = [savePermission(true), savePermission(false)];
+  expect([told, isTakenBack()]).toEqual([[false], true]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(saved.mock.calls).toEqual([[{ kind: "documents", granted: true }]]);
+  answered[0]!();
+  await given;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(saved).toHaveBeenLastCalledWith({ kind: "documents", granted: false });
+  answered[1]!();
+  await takenBack;
+  expect(told).toEqual([false]);
+
+  // Taken back stays taken back when it could not be saved.
+  saved.mockRejectedValueOnce(lost());
+  await expect(savePermission(false)).rejects.toThrow();
+  expect(isTakenBack()).toBe(true);
+  end();
 });
 
 it("makes a picture smaller and never larger", () => {

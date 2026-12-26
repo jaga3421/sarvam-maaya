@@ -25,12 +25,18 @@ export async function needConsent(deps: Deps, actor: User): Promise<void> {
   if (!(await look(deps, actor, ({ consents }) => consents.documents?.granted))) throw new DomainError("CONSENT_NEEDED");
 }
 
-/** Sends one page to be read. Nothing of it is saved. `limit` is how often a day this person may do it. */
+/**
+ * Sends one page to be read. Nothing of it is saved. `limit` is how often a day this person may do it. The consent is
+ * looked at again, because it can have been taken back while the file came in. Only the test page goes without.
+ */
 export async function startReading(
   deps: DocumentDeps, actor: User, { bytes, type, kind }: { bytes: Uint8Array<ArrayBuffer>; type: string; kind: DocumentKind },
-  limit: { name: string; most: number },
+  limit: { name: string; most: number; isTest?: true },
 ): Promise<{ jobId: string }> {
-  const language = await look(deps, actor, ({ profile }) => documentLanguage(profile?.language.code));
+  const { language, isAllowed } = await look(deps, actor, ({ profile, consents }) => ({
+    language: documentLanguage(profile?.language.code), isAllowed: consents.documents?.granted,
+  }));
+  if (!isAllowed && !limit.isTest) throw new DomainError("CONSENT_NEEDED");
   const found = documentType(bytes);
   if (!found || found !== type) throw new DomainError("UNSUPPORTED_MEDIA");
   // One after the other, so that a person who is over the limit does not use up the pages of everybody.

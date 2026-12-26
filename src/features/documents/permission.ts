@@ -2,6 +2,12 @@ import { api } from "../api";
 
 /** The last change on this page. A page may not be sent while it is on its way. */
 let saving: Promise<unknown> = Promise.resolve();
+let latest = 0;
+let wasTakenBack = false;
+
+export const STOPPED = "Stopped, because you turned off reading from photos.";
+/** From the tap that takes it back until it is given again on this page, also when that tap could not be saved. */
+export const isTakenBack = (): boolean => wasTakenBack;
 
 type Listener = (granted: boolean) => void;
 const listeners = new Set<Listener>();
@@ -12,11 +18,13 @@ export function onPermission(listener: Listener): () => void {
   return () => void listeners.delete(listener);
 }
 
-/** Taking it back counts from the tap on, and giving it only when it is saved. */
+/** Taking it back counts from the tap on, and giving it only when it is saved. The server gets them in the order of the taps. */
 export function savePermission(granted: boolean): Promise<unknown> {
+  const number = ++latest;
+  wasTakenBack = !granted;
   if (!granted) tell(false);
-  const change = api.setConsent({ kind: "documents", granted }).then(() => {
-    if (granted) tell(true);
+  const change = saving.then(() => api.setConsent({ kind: "documents", granted })).then(() => {
+    if (granted && number === latest) tell(true);
   });
   saving = change.catch(() => {});
   return change;
