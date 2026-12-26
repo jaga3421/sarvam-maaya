@@ -9,7 +9,7 @@ import { ApiError, api } from "../api";
 import { problemOf } from "../home/useHome";
 import styles from "./documents.module.css";
 import { PhotoConsent } from "./PhotoConsent";
-import { isPermitted, onPermission, savePermission } from "./permission";
+import { isPermitted, isTakenBack, onPermission, savePermission, STOPPED } from "./permission";
 import { prepare } from "./prepare";
 import { type Outcome, readPage } from "./read";
 
@@ -66,14 +66,23 @@ export function FromPhoto({ kind, onDraft }: Props) {
   // Known before the first tap, because a browser opens the file chooser only straight after one. Until then we ask.
   useEffect(() => {
     let isShown = true;
-    api.getProfile().then(({ consents }) => isShown && setAllowed(consents.documents?.granted ?? false), () => {});
+    api.getProfile().then(({ consents }) => isShown && setAllowed(!isTakenBack() && (consents.documents?.granted ?? false)), () => {});
     return () => {
       isShown = false;
       work.current?.abort();
     };
   }, []);
-  // The switch can be on the same page.
-  useEffect(() => onPermission(setAllowed), []);
+  // The switch can be on the same page. A page on its way is stopped at once. One that only waits here stays, and asks first.
+  useEffect(() => onPermission((granted) => {
+    setAllowed(granted);
+    if (granted || (shown.current !== "opening" && shown.current !== "reading")) return false;
+    work.current?.abort();
+    consent.current = null;
+    setChosen(null);
+    setMessage(STOPPED);
+    setStep("ready");
+    return true;
+  }), []);
   useEffect(() => () => {
     if (chosen?.address) URL.revokeObjectURL(chosen.address);
   }, [chosen]);
@@ -134,6 +143,7 @@ export function FromPhoto({ kind, onDraft }: Props) {
     setStep("reading");
     try {
       await consent.current;
+      signal.throwIfAborted();
       consent.current = null;
       const isStillAllowed = await isPermitted();
       signal.throwIfAborted();
@@ -168,7 +178,7 @@ export function FromPhoto({ kind, onDraft }: Props) {
           {/* oxlint-disable-next-line next/no-img-element -- it is only on this phone */}
           {chosen.address ? <img className={styles.preview} src={chosen.address} alt="The photo you chose" /> : <p>You chose a PDF.</p>}
           <div className={styles.answers}>
-            <Button busy={!isSettled} onClick={() => void send()}>{chosen.address ? "Use this photo" : "Use this PDF"}</Button>
+            <Button busy={!isSettled} onClick={() => (isTakenBack() ? setAsking(true) : void send())}>{chosen.address ? "Use this photo" : "Use this PDF"}</Button>
             <Button tone="plain" onClick={pick}>Choose another</Button>
           </div>
         </>

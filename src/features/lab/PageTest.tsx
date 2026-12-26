@@ -7,6 +7,7 @@ import { ChipGroup } from "@/components/ui/ChipGroup";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import type { DocumentKind, DocumentTest } from "@/contracts/documents";
 import { api } from "../api";
+import { isTakenBack, onPermission, STOPPED } from "../documents/permission";
 import { type Problem, problemOf } from "../home/useHome";
 import styles from "./lab.module.css";
 import { Report, type ReportLine, type ReportWords } from "./Report";
@@ -43,12 +44,28 @@ export function PageTest({ words }: { words: PageWords }) {
   const [tried, setTried] = useState<Tried[]>([]);
   const sending = useRef<AbortController | null>(null);
   useEffect(() => () => sending.current?.abort(), []);
+  const [isStopped, setStopped] = useState(false);
+  // This test asks for no consent, but the switch on the same page stops it too.
+  useEffect(() => onPermission((granted) => {
+    const isStopping = !granted && sending.current !== null;
+    setStopped(isStopping);
+    if (!isStopping) return false;
+    sending.current?.abort();
+    sending.current = null;
+    setReading(false);
+    return true;
+  }), []);
 
   const read = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file || isReading) return;
     setProblem(null);
+    setStopped(isTakenBack());
+    if (isTakenBack()) {
+      input.value = "";
+      return;
+    }
     setReading(true);
     const { signal } = (sending.current = new AbortController());
     try {
@@ -59,7 +76,9 @@ export function PageTest({ words }: { words: PageWords }) {
     }
     // The same file can be chosen again.
     input.value = "";
-    if (!signal.aborted) setReading(false);
+    if (signal.aborted) return;
+    sending.current = null;
+    setReading(false);
   };
 
   const yesNo = [{ value: "yes" as const, label: words.yes }, { value: "no" as const, label: words.no }];
@@ -81,7 +100,7 @@ export function PageTest({ words }: { words: PageWords }) {
         <ChipGroup label={words.kind} options={(["measurements", "plan"] as const).map((value) => ({ value, label: words.kinds[value] }))} value={kind} onChange={setKind} />
         <label htmlFor={id}><b>{words.file}</b></label>
         <input id={id} type="file" accept="image/jpeg,image/png,application/pdf" aria-disabled={isReading} onClick={(event) => isReading && event.preventDefault()} onChange={(event) => void read(event)} />
-        <p role="status">{isReading && words.reading}</p>
+        <p role="status">{isReading ? words.reading : isStopped && STOPPED}</p>
       </Card>
       {problem && <ErrorNote error={problem} />}
       {last && (

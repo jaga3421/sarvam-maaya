@@ -89,6 +89,22 @@ it("sends nothing before the consent, and nothing after it is taken back", async
   expect(read).not.toHaveBeenCalled();
 });
 
+it("a consent taken back while the file comes in keeps the page from being read", async () => {
+  const start = vi.spyOn(fakeDocuments, "start");
+  const cookie = await person();
+  await allow(cookie);
+  const slow = new ReadableStream<Uint8Array>({ async pull(body) {
+    await allow(cookie, false);
+    body.enqueue(PNG);
+    body.close();
+  } }, { highWaterMark: 0 });
+  const request = new Request(`${ORIGIN}/api/v1/documents?kind=plan`, {
+    method: "POST", headers: { origin: ORIGIN, "content-type": "image/png", "x-real-ip": "203.0.113.1", cookie }, body: slow, duplex: "half",
+  } as RequestInit);
+  expect(await code(await send(request, none))).toBe("CONSENT_NEEDED");
+  expect(start).not.toHaveBeenCalled();
+});
+
 it("gives a draft, also before there is a profile, and saves and logs nothing of the page", async () => {
   const cookie = await person("fresh_start");
   await allow(cookie);
