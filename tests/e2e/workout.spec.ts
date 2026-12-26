@@ -595,6 +595,63 @@ for (const size of WINDOWS) test(`one column in a window of ${size.width} x ${si
   });
 });
 
+for (const size of [{ width: 740, height: 360 }, { width: 640, height: 360 }]) test(`the main button is in view without scrolling at ${size.width} x ${size.height}`, async ({ page }) => {
+  await page.setViewportSize(size);
+  await page.clock.install();
+  /** At the top, on the way and at the end, and at the end nothing is behind it. */
+  const expectInView = async (name: string, where: string) => {
+    const main = page.locator("main");
+    await expect(button(page, name), where).toBeEnabled();
+    await shot(page, `side-${size.width}-${where}`);
+    for (const part of [0, 0.5, 1]) {
+      await main.evaluate((element, at) => element.scrollTo(0, element.scrollHeight * at), part);
+      await expect(button(page, name), `${where} at ${part}`).toBeInViewport({ ratio: 1 });
+      expect((await button(page, name).boundingBox())!.height, where).toBeGreaterThanOrEqual(48);
+      await button(page, name).click({ trial: true });
+    }
+    const [bar, skip] = await Promise.all([button(page, name).boundingBox(), button(page, "Skip this move").boundingBox()]);
+    expect(skip!.y, `${where}: the end is free`).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+    expect(skip!.y + skip!.height, `${where}: the end is free`).toBeLessThanOrEqual(size.height);
+    await expectReachable(page, where);
+    await expectSafety(page, where);
+  };
+
+  const { id } = await today(page);
+  const workout = await read<WorkoutView>(page, `/workouts/${id}`);
+  await open(page, workout);
+  await expectInView("Set 1 done", "first");
+  const number = (await page.getByText(String(workout.items[0].reps), { exact: true }).boundingBox())!;
+  expect(number.y + number.height, "the number is above the button").toBeLessThanOrEqual((await button(page, "Set 1 done").boundingBox())!.y);
+  await button(page, "Set 1 done").click();
+  await expect(heading(page, "Rest")).toBeVisible();
+  await expectInView("Skip rest", "rest");
+  await button(page, "Take back set 1").click();
+  await expect.poll(async () => (await read<WorkoutView>(page, `/workouts/${id}`)).sets).toEqual([]);
+  for (const [index, { name, holdSeconds }] of workout.items.entries()) {
+    await expect(heading(page, name)).toBeVisible();
+    await expectInView(holdSeconds ? "Start hold" : "Set 1 done", `move-${index + 1}`);
+    if (index < workout.items.length - 1) await button(page, "Skip this move").click();
+  }
+
+  const yoga = await send<WorkoutView>(page, `/workouts/${id}/type`, { type: "yoga" });
+  await page.reload();
+  for (const { name, holdSeconds } of yoga.items) {
+    await expect(heading(page, name)).toBeVisible();
+    if (holdSeconds) break;
+    await button(page, "Skip this move").click();
+  }
+  await expectInView("Start hold", "hold-move");
+  // The clock stands still, so that the countdown and the hold wait for the checks.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+  await button(page, "Start hold").click();
+  await page.clock.runFor(1_000);
+  await expect(heading(page, "Get ready")).toBeVisible();
+  await expectInView("Stop", "countdown");
+  await page.clock.runFor(3_000);
+  await expect(heading(page, /^Hold /)).toBeVisible();
+  await expectInView("Stop", "hold");
+});
+
 for (const size of SMALL) test(`large text can be read and reached at ${size.width} x ${size.height}`, async ({ page }) => {
   await page.setViewportSize(size);
   await eachView(page, "large", async (where) => {

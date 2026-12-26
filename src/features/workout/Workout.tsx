@@ -103,7 +103,7 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
       <div className={styles.low}>{hurts}</div>
     </div>
   );
-  // Where the bar at the bottom scrolls away, the way to safety stays at the top. The styles show one of the two.
+  // Where the bar at the bottom holds only the main button, the way to safety stays at the top. The styles show one of the two.
   const safety = <div className={styles.safety}>{hurts}</div>;
   const report = async (told: Pain) => {
     const saved = sendPain(owner, { ...told, exerciseId, source: "set" }, workout.id, () => void refresh());
@@ -134,7 +134,7 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
       <Rest top={safety} key={restUntil} until={restUntil} next={`set ${count + 1} of ${move.sets}, ${amountOf(move)}`} onOver={() => dispatch({ type: "rested" })}>
         {takeBack}
         <div className={styles.bottom}>
-          <Button tone="plain" className={styles.go} busy={!isSettled} onClick={() => dispatch({ type: "rested" })}>Skip rest</Button>
+          <div className={styles.main}><Button tone="plain" className={styles.go} busy={!isSettled} onClick={() => dispatch({ type: "rested" })}>Skip rest</Button></div>
           {always}
         </div>
       </Rest>
@@ -143,7 +143,7 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
     view = (
       <Hold top={safety} key={holdStart} name={move.name} seconds={holdSeconds} startedAt={holdStart} onOver={held} actions={(seconds) => (
         <div className={styles.bottom}>
-          <Button tone="plain" className={styles.go} busy={!isSettled} onClick={() => held(seconds)}>Stop</Button>
+          <div className={styles.main}><Button tone="plain" className={styles.go} busy={!isSettled} onClick={() => held(seconds)}>Stop</Button></div>
           {always}
         </div>
       )} />

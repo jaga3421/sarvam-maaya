@@ -30,6 +30,7 @@ main.view[class] { max-width: none; }
 
 /* Stays in reach while the steps scroll behind it. */
 .bottom { position: sticky; bottom: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; margin-inline: -20px; padding: 0.75rem 20px max(0.5rem, env(safe-area-inset-bottom)); background: inherit; }
+.main { display: grid; }
 .go { min-height: 5.25rem; border-radius: 2.625rem; font: 800 clamp(1.625rem, 8vw, 2.125rem)/1.1 var(--font-display), system-ui, sans-serif; font-stretch: 88%; }
 /* For the moment in which it ignores a second tap. */
 .go[aria-disabled] { opacity: 0.7; }
@@ -51,7 +52,7 @@ main.view[class] { max-width: none; }
 .ready :is(.always, .safety) button, .hold :is(.always, .safety) button { color: inherit; }
 
 /* Measured in rem, so that large text counts like a small screen. On its side the phone has little height, so the bar
-   with the button scrolls with the rest, and everything is a little closer. */
+   scrolls with the rest, and everything is a little closer. */
 @container (max-height: 30rem) {
   .safety { position: sticky; z-index: 1; top: 0; display: flex; flex: none; justify-content: end; margin-inline: -20px; padding-inline: 20px; background: inherit; }
   .safety button { min-height: 48px; padding: 0.25rem; }
@@ -63,5 +64,18 @@ main.view[class] { max-width: none; }
   .time h1 { font-size: min(2.25rem, 16vw); }
   .next { padding-bottom: 0.25rem; }
   .next + .small { margin: 0; }
+}
+/* Only the main button stays in view then. Not with very large text, where it would cover most of the move. */
+@container (max-height: 30rem) and (min-height: 12rem) and (min-width: 15.01rem) {
+  .view { scroll-padding-bottom: 5rem; }
+  /* No box of its own, so that the button can stay in view all the way up. */
+  .bottom:has(.main) { display: contents; }
+  .main { position: sticky; z-index: 1; bottom: 0; margin-inline: -20px; padding: 0.375rem 20px max(0.375rem, env(safe-area-inset-bottom)); background: inherit; }
+  .go { min-height: 3.5rem; }
+  /* The name and the number fit above the button. */
+  .body { gap: 0.5rem; padding-top: 0.25rem; }
+  .body h1 { font-size: 2.25rem; }
+  .target b { font-size: 4rem; }
+  .always { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
 }
 @container (max-width: 15rem) { .reps > div { grid-template-columns: minmax(0, 1fr); } }
