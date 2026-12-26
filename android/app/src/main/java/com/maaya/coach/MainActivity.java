@@ -9,38 +9,51 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.WebView;
+import android.widget.TextView;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 
 /**
- * The window with the live site in it. It shows over the lock screen only for a call: from the answer until the person
- * leaves the page of the call, or the screen turns off after it.
+ * The window with the live site in it. It shows above the lock screen only from the answer to the end of a call. Until
+ * the page says that the call is on, a cover hides it: what is under it can be any page, also an old one, an error or
+ * the sign-in.
  */
 public class MainActivity extends BridgeActivity {
 
     private static final String PATH = "path";
+    private static final String START_PAGE = "/app/home";
     private static final String CALL_PAGE = "/app/live";
 
     private static volatile MainActivity current;
 
     private final Handler timer = new Handler(Looper.getMainLooper());
     private volatile boolean isInFront;
+    /** Then the cover is on, or a call. */
     private boolean isOverLock;
     /** The page says so, from the answer to the end. */
     private boolean isCallOn;
+    private TextView cover;
 
     static Intent at(Context context, String path) {
         return new Intent(context, MainActivity.class).putExtra(PATH, path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
     static void answer(Activity from, String call) {
-        // Before it comes to the front: Android does not show it over the lock screen otherwise.
-        if (current != null) current.showOverLock();
+        // Before it comes to the front: Android does not show it above the lock screen otherwise.
+        if (current != null) current.waitForCall();
         from.startActivity(at(from, CALL_PAGE + "?call=" + call));
+    }
+
+    /** The page has no such call to start, so the window goes back behind the lock. */
+    static void hasNoCall(String call) {
+        if (current != null && Ringing.isAnswered(call)) current.leaveLock();
     }
 
     static boolean isInFront() {
@@ -56,8 +69,6 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle state) {
         current = this;
         registerPlugin(PhonePlugin.class);
-        if (Ringing.isAnswered()) showOverLock();
-        else hideFromLock();
         super.onCreate(state);
         if (bridge == null) return;
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
@@ -72,10 +83,24 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
                 super.doUpdateVisitedHistory(view, url, isReload);
-                // The first page of a fresh start can come before the page of the call.
-                if (!CALL_PAGE.equals(Uri.parse(url).getPath()) && !Ringing.isAnswered()) leaveCall();
+                String path = Uri.parse(url).getPath();
+                // A fresh start can begin with the start page before it gets to the call.
+                if (CALL_PAGE.equals(path) || (!isCallOn && START_PAGE.equals(path))) return;
+                setCallOn(false);
+                leaveLock();
             }
         });
+        cover = new TextView(this);
+        cover.setText(R.string.connecting);
+        cover.setTextColor(getColor(R.color.call_ink));
+        cover.setTextSize(24);
+        cover.setGravity(Gravity.CENTER);
+        cover.setBackgroundColor(getColor(R.color.call));
+        // Nothing under it can be touched.
+        cover.setClickable(true);
+        addContentView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setCovered(false);
+        if (Ringing.isAnswered()) waitForCall();
     }
 
     /** Also called for the intent of a fresh start. */
@@ -89,36 +114,54 @@ public class MainActivity extends BridgeActivity {
         bridge.getWebView().loadUrl(bridge.getServerUrl() + path);
     }
 
-    private void showOverLock() {
+    private void waitForCall() {
+        if (isCallOn || cover == null) return;
+        setCovered(true);
         isOverLock = true;
         setShowWhenLocked(true);
         setTurnScreenOn(true);
-        // When the page never gets to the call, for example without a session.
+        // When the page says nothing at all.
         timer.removeCallbacksAndMessages(null);
-        timer.postDelayed(() -> {
-            if (!isCallOn) hideFromLock();
-        }, Ringing.ANSWER_MS);
+        timer.postDelayed(this::leaveLock, Ringing.ANSWER_MS);
     }
 
-    private void hideFromLock() {
+    /** Everything but a call needs an unlocked phone, so Android asks for the PIN now. */
+    private void leaveLock() {
+        if (!isOverLock) return;
         isOverLock = false;
+        timer.removeCallbacksAndMessages(null);
+        Ringing.answerIsUsed();
+        KeyguardManager keyguard = getSystemService(KeyguardManager.class);
+        boolean isLocked = keyguard.isKeyguardLocked() || keyguard.isDeviceLocked();
+        // First the cover, so that the page is not seen while the lock screen comes back.
+        setCovered(isLocked);
+        if (isLocked) {
+            keyguard.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
+                @Override
+                public void onDismissSucceeded() {
+                    if (!isOverLock) setCovered(false);
+                }
+            });
+        }
         setShowWhenLocked(false);
         setTurnScreenOn(false);
     }
 
-    /** The other pages need an unlocked phone, so Android asks for the PIN now. */
-    private void leaveCall() {
-        if (!isOverLock) return;
-        KeyguardManager keyguard = getSystemService(KeyguardManager.class);
-        if (keyguard.isKeyguardLocked()) keyguard.requestDismissKeyguard(this, null);
-        hideFromLock();
+    private void setCovered(boolean isCovered) {
+        cover.setVisibility(isCovered ? View.VISIBLE : View.GONE);
+        // A screen reader does not care what is on top.
+        bridge.getWebView().setImportantForAccessibility(
+            isCovered ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        );
     }
 
     void setCallOn(boolean isOn) {
         if (isOn == isCallOn) return;
         isCallOn = isOn;
         if (isOn) {
+            timer.removeCallbacksAndMessages(null);
             Ringing.answerIsUsed();
+            setCovered(false);
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } else {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -129,12 +172,16 @@ public class MainActivity extends BridgeActivity {
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         bars.setAppearanceLightStatusBars(!isOn);
         bars.setAppearanceLightNavigationBars(!isOn);
+        if (!isOn) leaveLock();
     }
 
     @Override
     public void onResume() {
         super.onResume();
         isInFront = true;
+        Ringing.stopOnPage(this);
+        // In front without that permission means that the phone is unlocked.
+        if (!isOverLock && cover != null) setCovered(false);
         // Without a PIN, or while the phone trusts its surroundings, this unlocks it. With a PIN it would ask for it in the
         // middle of the call, so then the call goes on above the lock screen.
         KeyguardManager keyguard = getSystemService(KeyguardManager.class);
@@ -145,13 +192,6 @@ public class MainActivity extends BridgeActivity {
     public void onPause() {
         isInFront = false;
         super.onPause();
-    }
-
-    @Override
-    public void onStop() {
-        super.onStop();
-        // The call is over and the screen has turned off.
-        if (isOverLock && !isCallOn && !Ringing.isAnswered()) hideFromLock();
     }
 
     @Override

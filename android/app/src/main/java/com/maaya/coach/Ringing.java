@@ -31,7 +31,7 @@ public class Ringing {
     /** The server gives up after 60 seconds, and the message needs some of them. */
     static final long RING_MS = 45_000;
     /** How long an answer may wait for the page that starts the call. */
-    static final long ANSWER_MS = 60_000;
+    static final long ANSWER_MS = 30_000;
 
     private static final String CHANNEL = "calls";
     private static final String NOTES = "notes";
@@ -86,6 +86,13 @@ public class Ringing {
         // Rings again and again until somebody reacts.
         notification.flags |= Notification.FLAG_INSISTENT;
         show(context, call, ID, notification);
+    }
+
+    /** The person can turn off all notifications, or only the calls. */
+    static boolean isAllowed(Context context) {
+        NotificationChannel calls = context.getSystemService(NotificationManager.class).getNotificationChannel(CHANNEL);
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+            && (calls == null || calls.getImportance() != NotificationManager.IMPORTANCE_NONE);
     }
 
     /** With the ringtone of the phone. Silent mode and "Do not disturb" count as for every other call. */
@@ -167,17 +174,23 @@ public class Ringing {
         if (screen != null) screen.finish();
     }
 
-    /** A page shows this call with buttons of its own. */
+    /** A page shows this call with buttons of its own. Behind the lock screen nobody sees them, so then the phone rings on. */
     static void showsOnPage(Context context, String call) {
         onPage = call;
-        stop(context, call);
+        if (MainActivity.isInFront()) stop(context, call);
+    }
+
+    /** The page that shows the call has come to the front. */
+    static void stopOnPage(Context context) {
+        if (onPage != null) NotificationManagerCompat.from(context).cancel(onPage, ID);
     }
 
     static void answer(Activity from, String call) {
         answered = call;
         answeredAt = SystemClock.elapsedRealtime();
+        // The ringing screen stays until the app is on top of it. So there is always a window above the lock screen.
+        NotificationManagerCompat.from(from).cancel(call, ID);
         MainActivity.answer(from, call);
-        stop(from, call);
     }
 
     /** Somebody has answered, and the page has not started the call yet. */

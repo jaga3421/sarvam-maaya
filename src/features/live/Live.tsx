@@ -28,7 +28,7 @@ import { Incoming } from "./Incoming";
 import styles from "./live.module.css";
 import { canTrain, type Wants } from "./state";
 import { PickTime } from "./PickTime";
-import { useAnswered } from "./phone-call";
+import { useAnswered, useNoCall } from "./phone-call";
 import { decisionWord, useCall } from "./useCall";
 import { useLive } from "./useLive";
 
@@ -53,6 +53,9 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
   useEffect(() => {
     if (isAnswered) answerAtOnce();
   }, [isAnswered]);
+  // Another call can ring here than the one that the person answered. That one has to be tapped, on an unlocked phone.
+  const mayBegin = ["loading", "connecting", "call"].includes(state.view) || (state.view === "incoming" && isAnswered !== false);
+  useNoCall(callId, !mayBegin);
   const [pain, setPain] = useState<Pain | null>(null);
   const [stoppedCall, setStoppedCall] = useState<Id | null>(null);
   /** The scripted call that was left for another try at a live one. */

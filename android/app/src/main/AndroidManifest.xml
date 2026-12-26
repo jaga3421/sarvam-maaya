@@ -20,13 +20,13 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
-        <!-- It may show over the lock screen only for a call. MainActivity takes that back at every other start. -->
+        <!-- No showWhenLocked here. MainActivity asks for it only for a call, and Android asks for the PIN before it opens a
+             reminder. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:exported="true"
             android:launchMode="singleTask"
-            android:showWhenLocked="true"
             android:theme="@style/AppTheme.Launch">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -39,6 +39,7 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleInstance"
+            android:screenOrientation="portrait"
             android:showWhenLocked="true"
             android:taskAffinity=""
             android:theme="@style/AppTheme.Call"

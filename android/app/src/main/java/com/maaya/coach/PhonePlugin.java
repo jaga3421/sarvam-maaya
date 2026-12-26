@@ -32,7 +32,7 @@ public class PhonePlugin extends Plugin {
 
     @PluginMethod
     public void state(PluginCall call) {
-        boolean notifies = NotificationManagerCompat.from(getContext()).areNotificationsEnabled();
+        boolean notifies = Ringing.isAllowed(getContext());
         NotificationManager manager = getContext().getSystemService(NotificationManager.class);
         call.resolve(new JSObject()
             // Built with the Firebase file of the owner.
@@ -47,7 +47,9 @@ public class PhonePlugin extends Plugin {
     /** Before Android 13 there is no question about notifications, only the settings. */
     private boolean canAsk(String alias) {
         if (alias.equals("notifications") && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false;
-        return getPermissionState(alias) != PermissionState.DENIED;
+        PermissionState state = getPermissionState(alias);
+        // Given once and turned off in the settings: only the settings can turn it on again.
+        return state != PermissionState.DENIED && state != PermissionState.GRANTED;
     }
 
     /** Asks for notifications and the microphone together: nobody can answer that question on a locked phone later. */
@@ -125,6 +127,14 @@ public class PhonePlugin extends Plugin {
         boolean isAnswered = Ringing.isAnswered(id);
         getActivity().runOnUiThread(() -> Ringing.showsOnPage(getContext(), id));
         call.resolve(new JSObject().put("isAnswered", isAnswered));
+    }
+
+    /** The page was opened for this call and has nothing to answer: it is over, or could not be loaded. */
+    @PluginMethod
+    public void hasNoCall(PluginCall call) {
+        String id = call.getString("call", "");
+        getActivity().runOnUiThread(() -> MainActivity.hasNoCall(id));
+        call.resolve();
     }
 
     /** From the answer until the call is over. `usesMic` when the coach listens. May come twice. */

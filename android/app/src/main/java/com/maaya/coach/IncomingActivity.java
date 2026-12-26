@@ -14,28 +14,48 @@ public class IncomingActivity extends Activity {
     private final Handler timer = new Handler(Looper.getMainLooper());
     private String call;
     private String ticket;
+    private boolean isAnswered;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.incoming);
-        findViewById(R.id.answer).setOnClickListener(view -> Ringing.answer(this, call));
+        findViewById(R.id.answer).setOnClickListener(view -> answer());
         findViewById(R.id.decline).setOnClickListener(view -> Ringing.decline(getApplicationContext(), call, ticket, () -> {}));
         Ringing.opened(this);
         timer.postDelayed(this::finish, Ringing.RING_MS);
         read(getIntent());
+        // Not when Android makes this screen again: that answer is old.
+        if (state == null) answerAtOnce(getIntent());
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         read(intent);
+        answerAtOnce(intent);
     }
 
     private void read(Intent intent) {
         call = intent.getStringExtra(Ringing.CALL);
         ticket = intent.getStringExtra(Ringing.TICKET);
-        if (intent.getBooleanExtra(ANSWER, false)) Ringing.answer(this, call);
+        isAnswered = false;
+    }
+
+    private void answerAtOnce(Intent intent) {
+        if (intent.getBooleanExtra(ANSWER, false)) answer();
+    }
+
+    private void answer() {
+        isAnswered = true;
+        Ringing.answer(this, call);
+    }
+
+    /** The app is on top now. */
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (isAnswered) finish();
     }
 
     boolean shows(String other) {

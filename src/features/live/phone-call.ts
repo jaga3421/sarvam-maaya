@@ -25,8 +25,18 @@ export function useAnswered(callId: Id | null): { isAnswered: boolean | null; us
 }
 
 /**
+ * Tells the phone when the call of this page has nothing to answer, because it is over or could not be loaded. Until then
+ * the phone waits above its lock screen, with this page covered. `isSettled` is false while the call may still begin.
+ */
+export function useNoCall(callId: Id | null, isSettled: boolean): void {
+  useEffect(() => {
+    if (callId && isSettled && isPhoneApp()) askPhone("hasNoCall", { call: callId }).catch(() => {});
+  }, [callId, isSettled]);
+}
+
+/**
  * From the answer to the end. The phone keeps the screen on, the call goes on when the screen is turned off, and its
- * notification has a button to hang up.
+ * notification has a button to hang up. After the end a locked phone asks for its PIN.
  */
 export function usePhoneCall(isOn: boolean, usesMic: boolean, onHangUp: () => void): void {
   useEffect(() => {
