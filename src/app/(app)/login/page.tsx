@@ -14,14 +14,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (place) redirect(place);
   // An iPad calls itself a Mac. The page finds out the rest in the browser.
   const mayNeedInstall = /iPhone|iPod|iPad|Macintosh/.test((await headers()).get("user-agent") ?? "");
-  const { problem, deleted } = await searchParams;
+  const { problem, deleted, guest } = await searchParams;
   const isKnown = await isInvited();
   return (
     <Door>
       {deleted !== undefined && <Banner><p>Your data is deleted.</p></Banner>}
       <UnsavedNote text={isKnown ? UNSAVED : UNSAVED_OUTSIDE} isOutside />
       {isKnown
-        ? <People mayNeedInstall={mayNeedInstall} ways={signInWays()} problem={typeof problem === "string" ? problem : null} />
+        ? <People mayNeedInstall={mayNeedInstall} ways={signInWays()} isGuest={guest !== undefined} problem={typeof problem === "string" ? problem : null} />
         : <InviteForm />}
     </Door>
   );

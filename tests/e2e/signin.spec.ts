@@ -20,8 +20,8 @@ const readable = (page: Page) => page.evaluate(() => document.cookie);
 
 test("a sample person starts without a name, stays after a reload, and leaves", async ({ page }) => {
   await page.goto("/login");
-  await expect(page.getByRole("heading", { name: "Try it without an account" })).toBeVisible();
-  await expect(page.getByRole("listitem")).toHaveCount(4);
+  await expect(page.getByRole("heading", { name: "Continue as guest" })).toBeVisible();
+  await expect(page.getByRole("listitem")).toHaveCount(5);
   await card(page, /Asha, just started/).click();
   await page.waitForURL("**/app/home");
   expect((await homeOf(page)).displayName).toBe("Asha");
@@ -45,7 +45,7 @@ for (const hasGoogle of [true, false]) test(`"Start fresh" leads to the first qu
   const at = hasGoogle ? origin() : VOICE.origin;
   if (!hasGoogle) await page.context().request.post(`${at}/api/v1/invite`, { data: { code: "test-invite" }, headers: { origin: at } });
   await page.goto(`${at}/login`);
-  await expect(page.getByRole("listitem")).toHaveCount(4);
+  await expect(page.getByRole("listitem")).toHaveCount(5);
   await expect(page.getByRole("heading", { level: 2 })).toHaveCount(hasGoogle ? 2 : 0);
   await expect(google(page)).toHaveCount(hasGoogle ? 1 : 0);
   await card(page, /Start fresh/).click();

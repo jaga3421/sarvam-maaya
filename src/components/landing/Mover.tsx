@@ -10,6 +10,8 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 // Where the figure stands in each fold: x and y as a share of the screen, then size.
 const WIDE = [[0.64, 0.45, 0.88], [0.74, 0.68, 0.98], [0.74, 0.47, 0.8]];
 const TALL = [[0.5, 0.62, 0.5], [0.55, 0.86, 0.6], [0.5, 0.7, 0.46]];
+// A phone with little height, as with the bars of its browser: the words and buttons need the lower half.
+const SHORT = [[0.5, 0.71, 0.4], ...TALL.slice(1)];
 
 function compile(gl: WebGL2RenderingContext) {
   const program = gl.createProgram();
@@ -85,7 +87,7 @@ export function Mover() {
       const pose = blend(blend(a.pose, b.pose, toTwo), c.pose, toThree);
       solve(pose, mix(mix(a.hop, b.hop, toTwo), c.hop, toThree), joints);
 
-      const place = w < 760 ? TALL : WIDE;
+      const place = w >= 760 ? WIDE : h < 740 ? SHORT : TALL;
       const view = [0, 1, 2].map((i) => mix(mix(place[0][i], place[1][i], toTwo), place[2][i], toThree));
       turn += (pointer - turn) * Math.min(1, dt * 5);
       const base = mix(mix(0.85 + Math.sin(time * 0.35) * 0.3, 0.7, toTwo), Math.sin(time * 0.4) * 0.35, toThree);

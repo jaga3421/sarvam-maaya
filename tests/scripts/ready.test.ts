@@ -46,6 +46,11 @@ it.each([
   expect(lineOf(name)).toEqual([`${name} MALFORMED: ${rule}`]);
 });
 
+it("is also content without a code, when the app is open to everybody", async () => {
+  const { INVITE_CODE: _, ...rest } = GOOD;
+  expect((await run({ ...rest, INVITE_REQUIRED: "0" })).code).toBe(0);
+});
+
 it("takes the older names of the two keys", async () => {
   const { SARVAM_API_KEY, SARVAM_VOICE_API_KEY, ...rest } = GOOD;
   expect((await run({ ...rest, sarvam_key: SARVAM_API_KEY!, sarvam_voice_key: SARVAM_VOICE_API_KEY! })).code).toBe(0);

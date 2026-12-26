@@ -129,7 +129,7 @@ test("choosing a person starts a session, and a visitor with one is sent on", as
   await page.goto("/login");
   const cards = page.getByRole("listitem").getByRole("button");
   await expect(cards).toHaveCount(5);
-  await expect(page.getByText("Asha and Ravi are made up. If you start fresh, please make up your numbers too.")).toBeVisible();
+  await expect(page.getByText("Asha, Ravi and Meera are made up. If you start fresh, please make up your numbers too.")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
   // A failure is explained, and the same card can be tried again.

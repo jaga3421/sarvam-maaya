@@ -22,7 +22,9 @@ function isOnline(address: string): boolean {
 /** Every name that going online needs, once. */
 export function check(env: Env): Check[] {
   // With the right choices in place, the readers ask for everything that those need.
-  const online = { ...env, ...CHOICES };
+  // The app may also be open to everybody.
+  const choices = env.INVITE_REQUIRED?.trim() === "0" ? { ...CHOICES, INVITE_REQUIRED: "0" } : CHOICES;
+  const online = { ...env, ...choices };
   const checks: Check[] = [];
   const readers = [
     () => readConfig(online, checks), () => readPushConfig(online, checks), () => readVoiceConfig(online, "pre", checks),
@@ -40,7 +42,7 @@ export function check(env: Env): Check[] {
   return [...byName.values()].map((item): Check => {
     const { name, state } = item;
     const value = valueOf(name);
-    const choice = CHOICES[name];
+    const choice = choices[name];
     if (choice !== undefined) {
       if (value === choice) return { name, state: "set" };
       if (value !== undefined) return { name, state: "malformed", rule: `must be ${choice} online` };
