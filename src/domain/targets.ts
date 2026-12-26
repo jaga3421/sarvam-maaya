@@ -4,19 +4,26 @@ import type { Felt, Id, LoggedSet, PlannedMove, PushUpVariant, UserDoc, Workout 
 
 type Step = Pick<Exercise, 'step' | 'min' | 'max'>;
 
-/** The next reps or seconds per set. `achieved` has one amount for each set done. */
+/**
+ * The next reps or seconds per set. `achieved` has one amount for each set done. The person's own plan can ask for more
+ * or less than our limits. Then "easy" never makes it less, and "hard" never more.
+ */
 export function nextAmount(
   move: Step, planned: { sets: number; amount: number }, achieved: number[], felt?: Felt,
 ): number {
   const { sets, amount } = planned;
   const total = achieved.reduce((sum, value) => sum + value, 0);
-  if (felt === 'hard' || total * 5 < sets * amount * 4) return Math.max(move.min, amount - move.step);
+  if (felt === 'hard' || total * 5 < sets * amount * 4) return Math.min(amount, Math.max(move.min, amount - move.step));
   const reachedAll = achieved.length >= sets && achieved.slice(0, sets).every((value) => value >= amount);
-  if (reachedAll && felt === 'easy') return Math.min(move.max, amount + move.step);
+  if (reachedAll && felt === 'easy') return Math.max(amount, Math.min(move.max, amount + move.step));
   return amount;
 }
 
 const amountOf = (item: PlannedMove | LoggedSet): number => item.reps ?? item.holdSeconds ?? 0;
+
+/** The workouts of the own plan as it is now. Only their logs change its numbers, so at first it asks for what the paper says. */
+export const ofOwnPlan = ({ ownPlan, workouts }: Pick<UserDoc, 'ownPlan' | 'workouts'>): Workout[] =>
+  ownPlan ? workouts.filter(({ ownDay, date }) => ownDay !== undefined && date >= ownPlan.since) : [];
 
 /** The target that follows from the newest log of this move and variant, or undefined if it was never logged. */
 export function targetFromLogs(
@@ -40,16 +47,19 @@ export function targetFromLogs(
 /**
  * Carries a confirmed log into every later planned or confirmed workout. Run it again when `felt` is added
  * to the log. It reads the newest log of each move, so late news about an old workout never undoes a newer one.
+ * A workout of the own plan only follows the logs of that plan.
  */
 export function applyNextTargets(doc: UserDoc, workoutId: Id): UserDoc {
   const source = doc.workouts.find((workout) => workout.id === workoutId);
   if (!source?.log) return doc;
   const logged = source.log.entries;
 
-  const update = (item: PlannedMove): PlannedMove => {
+  const own = ofOwnPlan(doc);
+
+  const update = (item: PlannedMove, logs: readonly Workout[]): PlannedMove => {
     if (!logged.some((entry) => entry.exerciseId === item.exerciseId && entry.variant === item.variant)) return item;
     const move = EXERCISES.find((exercise) => exercise.id === item.exerciseId);
-    const target = move && targetFromLogs(doc.workouts, move, item.variant);
+    const target = move && targetFromLogs(logs, move, item.variant);
     if (!target) return item;
     return move.measure === 'hold' ? { ...item, holdSeconds: target.amount } : { ...item, reps: target.amount };
   };
@@ -57,7 +67,7 @@ export function applyNextTargets(doc: UserDoc, workoutId: Id): UserDoc {
     ...doc,
     workouts: doc.workouts.map((workout) =>
       (workout.state === 'planned' || workout.state === 'confirmed') && workout.startAt > source.startAt
-        ? { ...workout, items: workout.items.map(update) }
+        ? { ...workout, items: workout.items.map((item) => update(item, workout.ownDay === undefined ? doc.workouts : own)) }
         : workout),
   };
 }
