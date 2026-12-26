@@ -123,5 +123,8 @@ it("a pain report after the log leaves it saved, and the second call still rings
   const { postCallId } = await call<Saved>(log, today, LOG);
   await call(pain, "", { area: "wrist", urgent: false, source: "log" });
   expect((await call<WorkoutView>(workout, today)).state).toBe("done");
-  expect(words(await talk(postCallId!), "hello")).toContain("Well done");
+  // Not every planned set was done, so pain may have ended it: nothing is praised.
+  const hello = words(await talk(postCallId!), "hello");
+  expect(hello).toContain("You stopped early");
+  expect(hello).not.toMatch(/well done|finished/i);
 });

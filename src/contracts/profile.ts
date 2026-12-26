@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Consents, Id as IdType, Instant as InstantType, Profile as ProfileType, UserDoc } from "@/domain/types";
+import type { Consents, Id as IdType, Instant as InstantType, OwnPlan, Profile as ProfileType, UserDoc } from "@/domain/types";
 import { Area, ExerciseId, hasNoRepeats, hasOneDecimal, Id, LocalDate, LocalTime } from "./basics";
 import type { HomeView } from "./calls";
 
@@ -63,6 +63,8 @@ export type ConsentRequest = z.infer<typeof ConsentRequest>;
 
 export interface ProfileView {
   profile: ProfileType | null; consents: Consents; kind: UserDoc["kind"];
+  /** Only when the person uses a plan of their own. */
+  ownPlan?: OwnPlan;
   devices: { id: IdType; platform: "ios" | "android" | "desktop"; createdAt: InstantType }[];
 }
 export interface ProfileSaved { profile: ProfileType; home: HomeView }

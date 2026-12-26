@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
+import { AUTH_COOKIE } from "@/adapters/auth/session";
 import type { SessionStarted } from "@/contracts/session";
 import { DomainError } from "@/domain/errors";
 import type { Actor } from "@/ports/store";
+import { supabaseVisitor } from "./auth";
 import { ConfigError, getConfig, getVoiceConfig, getVoiceHookSecret } from "./config";
 import { getStores } from "./container";
 import { readCookie, unseal } from "./cookies";
@@ -35,11 +37,12 @@ export function voiceProblems(slot: "pre" | "post"): readonly string[] {
   return problems;
 }
 
-/** What else the first call needs to go live and to save what was agreed, beyond `voiceProblems`. */
-export function liveCallProblems(): readonly string[] {
-  const { enginePre, voiceEnabled } = getConfig();
+/** What else a call needs to go live and to save what was agreed, beyond `voiceProblems`. */
+export function liveCallProblems(slot: "pre" | "post"): readonly string[] {
+  const { enginePre, enginePost, voiceEnabled } = getConfig();
+  const [name, engine] = slot === "pre" ? ["ENGINE_PRE", enginePre] : ["ENGINE_POST", enginePost];
   const problems = [
-    ...(enginePre === "voice_agent" ? [] : ["ENGINE_PRE is not voice_agent"]), ...(voiceEnabled ? [] : ["VOICE_ENABLED is not 1"]),
+    ...(engine === "voice_agent" ? [] : [`${name} is not voice_agent`]), ...(voiceEnabled ? [] : ["VOICE_ENABLED is not 1"]),
   ];
   try {
     getVoiceHookSecret();
@@ -50,11 +53,26 @@ export function liveCallProblems(): readonly string[] {
   return problems;
 }
 
-/** The only place that makes a user actor. */
+/** The person of this request: with Supabase from its verified session, otherwise from our own signed cookie. */
+async function visitorId(request?: Request): Promise<string | null> {
+  const cookie = await readCookie("maaya_session", request);
+  const { supabase } = getConfig();
+  if (supabase) return (await supabaseVisitor(supabase))?.userId ?? null;
+  const uid = unseal(cookie)?.uid;
+  return typeof uid === "string" ? uid : null;
+}
+
+/** The only place that makes a user actor, apart from the two routes that sign somebody in. */
 export async function getActor(request?: Request): Promise<Actor & { kind: "user" }> {
-  const uid = unseal(await readCookie("maaya_session", request))?.uid;
-  if (typeof uid !== "string") throw new DomainError("NOT_SIGNED_IN");
-  return { kind: "user", userId: uid };
+  const userId = await visitorId(request);
+  if (userId === null) throw new DomainError("NOT_SIGNED_IN");
+  return { kind: "user", userId };
+}
+
+/** What the sign-in page needs to sign somebody in at Supabase. All of it may be public. Null with the other stores. */
+export function signInWays(): { url: string; publishableKey: string; cookie: string; hasGoogle: boolean } | null {
+  const { supabase } = getConfig();
+  return supabase && { url: supabase.url, publishableKey: supabase.publishableKey, cookie: AUTH_COOKIE, hasGoogle: supabase.hasGoogle };
 }
 
 /** A mark that a browser may keep to recognise the same person. It cannot be turned back into the ID. */
@@ -62,8 +80,8 @@ export const ownerOf = ({ userId }: Actor): string => createHash("sha256").updat
 
 /** For the pages that may still have something to send. Null without a session. */
 export async function ownerOfVisitor(): Promise<string | null> {
-  const uid = unseal(await readCookie("maaya_session"))?.uid;
-  return typeof uid === "string" ? ownerOf({ kind: "user", userId: uid }) : null;
+  const userId = await visitorId();
+  return userId === null ? null : ownerOf({ kind: "user", userId });
 }
 
 /**
@@ -71,8 +89,8 @@ export async function ownerOfVisitor(): Promise<string | null> {
  * good cookie can outlive them, and sending such a visitor on would bring them straight back.
  */
 export async function placeOfVisitor(): Promise<SessionStarted["next"] | null> {
-  const uid = unseal(await readCookie("maaya_session"))?.uid;
-  if (typeof uid !== "string") return null;
-  const doc = await getStores().store.read({ kind: "user", userId: uid });
+  const userId = await visitorId();
+  if (userId === null) return null;
+  const doc = await getStores().store.read({ kind: "user", userId });
   return doc && (doc.profile ? "/app/home" : "/app/onboarding");
 }

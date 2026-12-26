@@ -183,6 +183,30 @@ describe('rebuildPlan', () => {
       }
     }
   }, 20_000);   // about 2,000 plans, which a busy machine does not finish in the usual 5 seconds
+  it('gives planned workouts their type again after another main goal, so that no strength days meet, also beside a confirmed one', () => {
+    const goals: Goal[] = ['strength', 'stamina', 'mobility', 'habit'];
+    const sets = Array.from({ length: 127 }, (_, set) => ([1, 2, 3, 4, 5, 6, 7] as Weekday[]).filter((day) => set & (1 << (day - 1))));
+    for (const now of ['2026-12-28T15:00:00.000Z', '2026-12-31T15:00:00.000Z']) for (const restDays of sets) for (const old of goals) {
+      const was = profileOf({ goals: [old], restDays });
+      const start = fillPlan(docOf(was), ctxAt(now));
+      for (const goal of goals) for (const agreed of goal === old ? [] : [-1, 0, 2]) {
+        const doc = { ...start, workouts: start.workouts.map((workout, i) => i === agreed ? { ...workout, state: 'confirmed' as const } : workout) };
+        let next = rebuildPlan({ ...doc, profile: profileOf({ goals: [goal], restDays }) }, ctxAt(now), was);
+        expect(next.workouts[agreed]).toEqual(doc.workouts[agreed]);
+        // The days that are added later must fit too: they follow the new goal.
+        for (const later of [1, 2, 3, 4]) next = fillPlan(next, ctxAt(new Date(Date.parse(now) + later * 86_400_000).toISOString()));
+        const strength = active(next).filter(({ type }) => type !== 'yoga').map(({ date }) => date);
+        expect(strength.filter((date) => strength.includes(addDays(date, 1))), `${old} to ${goal}, rest ${restDays}, agreed ${agreed}`).toEqual([]);
+      }
+    }
+  }, 60_000);
+  it('changes no type when only another goal behind the main one changes', () => {
+    const was = profileOf({ goals: ['habit'] });
+    const start = fillPlan(docOf(was), ctxAt(NOW));
+    const chosen = { ...start, workouts: start.workouts.map((workout) => ({ ...workout, type: 'yoga' as const })) };
+    const next = rebuildPlan({ ...chosen, profile: profileOf({ goals: ['habit', 'strength'] }) }, ctxAt(NOW), was);
+    expect(new Set(active(next).map(({ type }) => type))).toEqual(new Set(['yoga']));
+  });
   it('keeps the type of today and of a confirmed workout after new rest days, and every type without them', () => {
     // Saturday today, and Monday agreed. Both would get another type if they were planned anew.
     const other = { ...doc, workouts: doc.workouts.map((workout, i) => i === 0 ? { ...workout, type: 'resistance' as const }

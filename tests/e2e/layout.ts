@@ -42,4 +42,8 @@ export async function expectColumn(page: Page, where: string) {
 
 export const WINDOWS = [{ width: 740, height: 360 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }];
 export const SMALL = [{ width: 360, height: 740 }, { width: 320, height: 568 }];
+/** A chip grows for a moment after a tap, and at once with the text. Measured too early, it seems to fit. */
+export const settled = (page: Page) => page.evaluate(async () => {
+  await Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => {})));
+});
 export const largeText = (page: Page) => page.addStyleTag({ content: "html { font-size: 200% !important }" });

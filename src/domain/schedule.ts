@@ -153,6 +153,7 @@ function transfer(
   const copy: Workout = {
     id: ctx.newId(), date: localDate(startAt, profile.timeZone), startAt, state: 'planned', type: workout.type,
     items: workout.items, virtualPt: workout.virtualPt, movedFrom: workout.id, createdAt: ctx.now,
+    ...(workout.ownDay !== undefined && { ownDay: workout.ownDay }),
   };
   const fresh = doc.consents.calls?.granted ? callsFor(copy, profile, ctx, doc.restUntil) : [];
   const calls = replaceCalls(doc.calls, (call) => call.workoutId === workout.id && call.state === 'scheduled', fresh);

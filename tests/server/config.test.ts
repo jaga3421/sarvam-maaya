@@ -46,6 +46,12 @@ it("names every missing variable at once", () => {
   ]);
 });
 
+it("takes services without a certificate only on this machine", () => {
+  const kv = (url: string) => problems(() => readConfig({ ...base, STORE: "kv", KV_REST_API_URL: url, KV_REST_API_TOKEN: "x" }));
+  expect([kv("http://127.0.0.1:3000"), kv("https://a.test")]).toEqual([[], []]);
+  for (const url of ["http://a.test", "http://127.0.0.1.a.test", "http://127.0.0.1@a.test", "ftp://127.0.0.1", "x"]) expect(kv(url)).toEqual(["KV_REST_API_URL must be an https address"]);
+});
+
 it("treats an empty value as missing", () => {
   expect(problems(() => readConfig({ ...base, SESSION_SECRET: " " }))).toEqual(["SESSION_SECRET is missing"]);
   expect(readConfig({ ...base, RING: "" }).ring).toBe("after");

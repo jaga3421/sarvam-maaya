@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "./test";
+import { settled } from "./layout";
 
 test.beforeEach(async ({ context, page, baseURL }) => {
   await context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() });
@@ -122,6 +123,37 @@ test("an area that is taken back before the plan is accepted brings its moves ba
   expect(await openAreas()).toEqual([]);
 });
 
+test("a plan from paper takes the place of the first plan, without what hurts, and Maaya's comes back", async ({ page, context, baseURL }) => {
+  await context.request.post("/api/v1/consents", { data: { kind: "documents", granted: true }, headers: { origin: baseURL! } });
+  await answer(page, "Dumbbells", "Wrist");
+  await expect(page.getByText("The next 7 days.")).toBeVisible();
+  const read = async () => {
+    await expect(page.getByRole("button", { name: /from a photo$/ })).toBeEnabled();
+    await page.getByLabel("Photo or PDF").setInputFiles({ name: "plan.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 plan") });
+    await page.getByRole("button", { name: "Use this PDF" }).click();
+    await expect(heading(page)).toHaveText("Check your plan");
+  };
+  await read();
+  await expect(page.getByRole("listitem").filter({ hasText: "Push-up" })).toContainText("You told us your wrist hurts");
+  await page.goBack();
+  await expect(heading(page)).toHaveText("Your plan");
+  await expect(page.getByText("The next 7 days.")).toBeVisible();
+
+  await read();
+  await page.getByRole("button", { name: "Leave out: “Skipping”" }).click();
+  await page.getByRole("button", { name: "Use this plan" }).click();
+  await expect(heading(page)).toHaveText("Your plan");
+  await expect(heading(page)).toBeFocused();
+  await expect(page.getByText("The next 7 days, from your own plan.")).toBeVisible();
+  await expect(page.getByText("2 × 30 s", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("Squat", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Go back to Maaya’s plan" }).click();
+  await page.getByRole("button", { name: "Use Maaya’s plan" }).click();
+  await expect(page.getByText("The next 7 days.")).toBeVisible();
+  await expect(page.getByText("Squat", { exact: true }).first()).toBeVisible();
+});
+
 test("Next explains what is wrong and goes to the first field", async ({ page }) => {
   await next(page);
   await expect(page.getByLabel("Your name")).toBeFocused();
@@ -199,10 +231,17 @@ test("works with the keyboard alone", async ({ page }) => {
 
 test("every step fits, also at twice the text size, and targets are large", async ({ page }) => {
   const check = async () => {
-    for (const size of ["100%", "200%"]) {
+    const window = page.viewportSize()!;
+    for (const [size, width] of [["100%", window.width], ["200%", window.width], ["200%", 360], ["200%", 320]] as const) {
+      await page.setViewportSize({ ...window, width });
       await page.evaluate((value) => document.documentElement.style.setProperty("font-size", value, "important"), size);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), size).toBe(true);
+      await settled(page);
+      const wide = await page.evaluate(() => [...document.querySelectorAll("main *")].filter((element) => element.getBoundingClientRect().right > innerWidth + 0.5)
+        .map((element) => `${element.tagName} "${(element.textContent ?? "").slice(0, 30)}"`));
+      expect(wide, `over the edge, ${size} at ${width}`).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${size} at ${width}`).toBe(true);
     }
+    await page.setViewportSize(window);
     await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
     const small = await page.evaluate(() => [...document.querySelectorAll("main button, main select, main label:has(input), main input:not([type=checkbox], [type=radio])")]
       .map((element) => ({ text: element.textContent, box: element.getBoundingClientRect() }))

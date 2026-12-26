@@ -1,8 +1,9 @@
 /**
  * What a page of ours may load and do. `nonce` is a code for one request, which our own scripts carry: a script that
  * somebody managed to put into a page does not have it. A page made at build time cannot have one.
+ * `signIn` is the address of our Supabase project, where the browser signs in.
  */
-export function contentPolicy({ nonce, isDev = false }: { nonce?: string; isDev?: boolean } = {}): string {
+export function contentPolicy({ nonce, isDev = false, signIn = null }: { nonce?: string; isDev?: boolean; signIn?: string | null } = {}): string {
   const scripts = nonce ? `'nonce-${nonce}' 'strict-dynamic'` : "'unsafe-inline'";
   return [
     "default-src 'self'",
@@ -15,7 +16,7 @@ export function contentPolicy({ nonce, isDev = false }: { nonce?: string; isDev?
     "font-src 'self'",
     "media-src 'self' blob:",
     // The live coach. The statistics of the site go through our own address.
-    `connect-src 'self' wss://*.sarvam.ai${isDev ? " ws:" : ""}`,
+    `connect-src 'self' wss://*.sarvam.ai${signIn ? ` ${signIn}` : ""}${isDev ? " ws:" : ""}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

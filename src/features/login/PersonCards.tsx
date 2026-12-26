@@ -9,15 +9,18 @@ import type { PersonaId } from "@/domain/types";
 import { forgetPerson, markLeftovers } from "../person";
 import { ApiError } from "../request";
 import { signIn } from "./api";
+import type { SignInWays } from "./supabase";
 import styles from "./login.module.css";
 
 interface Props {
   /** All text comes from the server, because this script also reaches strangers. */
   cards: { id: PersonaId; title: string; text: string }[];
   busyText: string;
+  /** Null when our own server makes the session. */
+  ways: SignInWays | null;
 }
 
-export function PersonCards({ cards, busyText }: Props) {
+export function PersonCards({ cards, busyText, ways }: Props) {
   const router = useRouter();
   const [chosen, setChosen] = useState<PersonaId | null>(null);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
@@ -34,7 +37,7 @@ export function PersonCards({ cards, busyText }: Props) {
     setSending(true);
     announce(busyText);
     try {
-      const { next } = await signIn.start({ persona });
+      const { next } = await signIn.start({ persona }, ways);
       // Other tabs may still be sending something for the person before.
       forgetPerson();
       markLeftovers();

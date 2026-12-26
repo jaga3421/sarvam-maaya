@@ -34,7 +34,7 @@ function makeStores(config: Config): Stores {
   }
   // Counters of tries stay in Redis: they change at every request and end by themselves.
   const server = connectServer(supabase);
-  const session = async () => connectSession(supabase, await cookies());
+  const session = async () => connectSession(supabase, await cookies(), config.appOrigin.startsWith("https:"));
   return { store: supabaseUserStore({ server, session }), usage: supabaseUsageStore(server), due: supabaseDueStore(server), rate };
 }
 

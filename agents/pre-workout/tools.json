@@ -9,8 +9,8 @@
       "filled_by_the_agent": {
         "action": "confirm, move or skip",
         "day": "today, tomorrow or empty",
-        "time": "24-hour HH:MM such as 16:00, or empty",
-        "in_minutes": "Whole number of minutes from now such as 60, or empty"
+        "time": "24-hour HH:MM such as 16:00, or empty. For 'one hour later' it is the time of the workout plus one hour",
+        "in_minutes": "Whole number of minutes from now such as 60, only for words like 'in one hour', or empty"
       },
       "max_wait_seconds": 8,
       "response_template": "Result ok={{ok}}. Tell the person: {{say}}",

@@ -1,9 +1,11 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import type { MeasurementsDraft } from "@/contracts/documents";
 import { ProfileInput } from "@/contracts/profile";
 import type { Profile } from "@/domain/types";
+import { fillIn } from "@/features/onboarding/body";
 import { checkStep } from "@/features/onboarding/draft";
-import { draftOf, hasLostResistance, type Part, STEP_OF, withCleared, withPart } from "@/features/settings/edit";
-import { sayPart, sayTime } from "@/features/settings/words";
+import { draftOf, hasLostResistance, type Part, replacedBy, STEP_OF, withCleared, withPart } from "@/features/settings/edit";
+import { sayBodySaved, sayPart, sayTime } from "@/features/settings/words";
 import { injury, NOW, profileOf } from "../domain/build";
 
 const PARTS = Object.keys(STEP_OF) as Part[];
@@ -40,6 +42,43 @@ it("adds one measurement a day, and never more than the server takes", () => {
   expect(weigh({ ...profile, measurements: once }, 62.5).map(({ weightKg }) => weightKg)).toEqual([64, 62.5]);
   const many = Array.from({ length: 50 }, (_, i) => ({ date: `2026-${i < 25 ? "10" : "11"}-${String((i % 25) + 1).padStart(2, "0")}`, heightCm: 162, weightKg: 70 }));
   expect(weigh({ ...profile, measurements: many }, 63)).toHaveLength(50);
+});
+
+describe("numbers from a page", () => {
+  const read = (date: string | null, more: object = {}): MeasurementsDraft => ({
+    kind: "measurements", date: date === null ? null : { value: date, check: false }, heightCm: null, weightKg: { value: 71.7, check: false }, waistCm: null, unused: [], ...more,
+  });
+  const filled = (from: Profile, date: string | null) => ({ ...draftOf(from), ...fillIn(draftOf(from), read(date), "2026-12-26") });
+  const save = (from: Profile, date: string | null) => withPart(from, "body", filled(from, date), NOW).measurements;
+  const three = { ...profile, measurements: ["2026-10-01", "2026-11-03", "2026-12-20"].map((date) => ({ date, heightCm: 162, weightKg: 64 })) };
+
+  it("get the date of the page and stay in order", () => {
+    expect(save(three, "2026-11-20").map(({ date, weightKg }) => [date, weightKg])).toEqual([["2026-10-01", 64], ["2026-11-03", 64], ["2026-11-20", 71.7], ["2026-12-20", 64]]);
+    expect(save(three, "2025-01-05").map(({ date }) => date)[0]).toBe("2025-01-05");
+    expect(save(three, null).at(-1)).toEqual({ date: "2026-12-26", heightCm: 162, weightKg: 71.7 });
+  });
+  it("replace the ones of the same day, which is asked first", () => {
+    expect(replacedBy(three, filled(three, "2026-11-03"))).toEqual(three.measurements[1]);
+    expect(save(three, "2026-11-03").map(({ date, weightKg }) => [date, weightKg])).toEqual([["2026-10-01", 64], ["2026-11-03", 71.7], ["2026-12-20", 64]]);
+    expect(replacedBy(three, filled(three, "2026-11-04"))).toBeNull();
+    const same = { ...three, measurements: [{ date: "2026-11-03", heightCm: 162, weightKg: 71.7 }] };
+    expect(replacedBy(same, filled(same, "2026-11-03"))).toBeNull();
+    expect(replacedBy({ ...three, measurements: [{ date: "2026-12-26", heightCm: 162, weightKg: 64 }] }, { ...draftOf(three), weightKg: 60 })).toBeNull();
+  });
+  it("are kept also when the list is full and they are the oldest", () => {
+    const full = { ...profile, measurements: Array.from({ length: 50 }, (_, i) => ({ date: `2026-${i < 25 ? "10" : "11"}-${String((i % 25) + 1).padStart(2, "0")}`, heightCm: 162, weightKg: 70 })) };
+    const saved = save(full, "2026-01-05");
+    expect([saved.length, saved[0]!.date, saved[1]!.date]).toEqual([50, "2026-01-05", "2026-10-02"]);
+  });
+  it("say when they are not the newest", () => {
+    const after = (date: string | null) => sayBodySaved(three, { ...three, measurements: save(three, date) });
+    expect(after("2026-11-03")).toBe("Saved for 3 November 2026. Your newest numbers are from 20 December 2026.");
+    expect([after("2026-12-20"), after(null)]).toEqual(["Saved.", "Saved."]);
+  });
+  it("need a day that is not still to come", () => {
+    const check = (measuredOn: string | null) => Object.keys(checkStep(2, { ...draftOf(profile), measuredOn }, NOW));
+    expect([check(null), check("2026-12-26"), check("2026-12-27"), check("")]).toEqual([[], [], ["measuredOn"], ["measuredOn"]]);
+  });
 });
 
 it("clears one injury and keeps the others", () => {

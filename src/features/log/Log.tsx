@@ -150,9 +150,10 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   const hear = (draft: LogDraft) => {
     if (draft.painGuess && !asking) setAsking({ guess: draft.painGuess.area, saves: false, isGuess: true });
     else if (!draft.painGuess && draft.heard.trim() && draft.problem !== "empty") {
-      heardWords.current.push(draft.heard.trim());
-      // Nothing waits for this. If Confirm comes first, it waits for the same answer.
-      void soundsLikePain(draft.heard.trim()).then((ask) => ask && onSensed.current?.({ ask, saves: false }));
+      const words = draft.heard.trim();
+      heardWords.current.push(words);
+      // Nothing waits for this. If Confirm comes first, it waits for the same answer. Not when the person has answered since.
+      void soundsLikePain(words).then((ask) => ask && heardWords.current.includes(words) && onSensed.current?.({ ask, saves: false }));
     }
     fill(draft);
     setReread(null);
@@ -407,7 +408,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
       <Sheet keepHistory open={asking !== null} title={asking?.isGuess ? "Did something hurt?" : "Something hurts"} onClose={() => setAsking(null)}>
         {asking && (
           <>
-            {asking.isGuess && <p>Your note sounds like it.</p>}
+            {asking.isGuess && <p>We ask because of your note.</p>}
             <PainQuestions guess={asking.guess} onReport={report} />
             {asking.isGuess && <Button tone="quiet" disabled={isReporting} onClick={nothingHurts}>No, nothing hurts</Button>}
           </>

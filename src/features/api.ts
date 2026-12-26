@@ -6,6 +6,8 @@ import type { DocumentKind, DocumentReply, DocumentSent, DocumentTest } from "@/
 import type { DictateTest, LogDraft } from "@/contracts/logs";
 import type { PainNoteReply } from "@/contracts/notes";
 import type { ReadingRequest, SecondReading } from "@/contracts/reading";
+import type { PlanRequest, PlanSaved } from "@/contracts/plan";
+import { DELETE_WORD } from "@/contracts/me";
 import type { ConsentRequest, ConsentSaved, ProfileInput, ProfileSaved, ProfileView } from "@/contracts/profile";
 import type {
   DecisionSaved, LogRequest, LogSaved, PainRequest, PainSaved, SetSaved, StartRequest, TypeRequest,
@@ -34,11 +36,15 @@ const workout = (id: Id, part = "") => `/workouts/${encodeURIComponent(id)}${par
 
 export const api = {
   endSession: () => request<void>("DELETE", "/session"),
+  /** For good. The server refuses it when somebody else has signed in meanwhile, in another tab. */
+  deleteMe: (owner: string) => request<void>("DELETE", "/me", { confirm: DELETE_WORD }, { staysHere: true, owner }),
   getHome: () => request<HomeView>("GET", "/home"),
   getLive: (callId?: Id) => request<LiveView>("GET", callId ? `/live?call=${encodeURIComponent(callId)}` : "/live"),
   getProfile: () => request<ProfileView>("GET", "/profile"),
   saveProfile: (body: ProfileInput) => request<ProfileSaved>("PUT", "/profile", body),
   setConsent: (body: ConsentRequest) => request<ConsentSaved>("POST", "/consents", body),
+  savePlan: (body: PlanRequest) => request<PlanSaved>("PUT", "/plan", body),
+  dropPlan: () => request<PlanSaved>("DELETE", "/plan"),
   getWorkout: (id: Id) => request<WorkoutView>("GET", workout(id)),
   decide: (id: Id, body: Decision) => request<DecisionSaved>("POST", workout(id, "/decision"), body),
   stop: (id: Id, owner: string, restFrom?: Instant) =>
@@ -52,9 +58,9 @@ export const api = {
   sendLog: (id: Id, body: LogRequest) => request<LogSaved>("POST", workout(id, "/log"), body),
   parseNote: (id: Id, recording: Blob, signal: AbortSignal) =>
     request<LogDraft>("POST", `/logs/parse?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
-  /** Whether these words sound like pain. False without an answer: the log must not wait for it. */
+  /** Whether these words sound like pain. True without an answer in time: a needless question is better than a missed faint. */
   soundsLikePain: (note: string): Promise<boolean> =>
-    request<PainNoteReply>("POST", "/notes/pain", { note: note.slice(0, 2_000) }, { limitMs: PAIN_NOTE_LIMIT_MS }).then(({ ask }) => ask, () => false),
+    request<PainNoteReply>("POST", "/notes/pain", { note: note.slice(0, 2_000) }, { limitMs: PAIN_NOTE_LIMIT_MS }).then(({ ask }) => ask, () => true),
   /** The model may think for 18 seconds. */
   rereadNote: (body: ReadingRequest, signal: AbortSignal) => request<SecondReading>("POST", "/logs/reread", body, { limitMs: 24_000, signal }),
   testNote: (id: Id, recording: Blob, signal: AbortSignal) =>

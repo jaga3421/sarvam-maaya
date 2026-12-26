@@ -11,6 +11,7 @@ export const LINES = {
   last: {
     done: 'Last time you finished your workout. Nice.',
     skipped: 'The last workout did not happen. That is fine, we start again.',
+    'stopped early': 'Last time you stopped early, and that was the right thing to do.',
     none: 'This is our first workout together.',
   },
   workOn: (cue: string) => `One thing to work on: ${cue}.`,
@@ -27,6 +28,7 @@ export const LINES = {
   // Said to someone who may feel guilty already, so it lets them off before it asks.
   notLogged: (name: string) => `Hi ${name}. There is no workout saved for today, and that is okay. What happened?`,
   skipped: (name: string) => `Hi ${name}. No workout today, and that is okay. What happened?`,
+  stopped: (name: string) => `Hi ${name}. You stopped early, and that was the right thing to do. Take it easy.`,
   offer: 'No problem. Shall we do it tomorrow?',
   bye: 'Okay. Talk to you soon!',
 } as const;

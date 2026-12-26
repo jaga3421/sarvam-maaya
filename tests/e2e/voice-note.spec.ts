@@ -244,6 +244,28 @@ test("spoken pain in other words asks by itself, and holds up nothing", async ({
   expect(asked).toEqual(["ten push-ups and then my leg went"]);
 });
 
+test("an answer that was given counts for all that was said, also when the check of the first words fails late", async ({ page }) => {
+  await openLog(page);
+  let fail = () => {};
+  const gate = new Promise<void>((resolve) => (fail = resolve));
+  await page.route("**/notes/pain", async (route) => {
+    await gate;
+    await route.fulfill({ status: 500, body: "no" }).catch(() => {});
+  });
+  await answerWith(page, { heard: "ten push-ups", entries: [reps("push_up", [10])] });
+  await record(page);
+  await expect(box(page, PUSH_1)).toHaveValue("10");
+  await button(page, "Something hurts").click();
+  const sheet = page.getByRole("dialog", { name: "Something hurts" });
+  await sheet.getByLabel("Knee", { exact: true }).click();
+  await sheet.getByLabel("No", { exact: true }).click();
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await button(page, "Okay").click();
+  fail();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("dialog")).toBeHidden();
+});
+
 test("Confirm waits for what was said, and saves only what was seen", async ({ page }) => {
   await openLog(page);
   const sent: string[] = [];

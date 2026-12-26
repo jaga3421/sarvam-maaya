@@ -60,3 +60,24 @@ export function assertRested(doc: UserDoc, now: Instant, at: Instant): void {
   if (!isResting(doc, now) || !isResting(doc, at)) return;
   throw new DomainError('RESTING', { until: sayWhen(doc.restUntil!, now, doc.profile?.timeZone ?? 'UTC') });
 }
+
+/** Every planned move has all its sets in the log, and nothing else is in there. */
+export const isAllDone = ({ items, log }: Workout): boolean => items.length > 0 && log?.entries.length === items.length
+  && items.every((item) => log.entries.some((entry) => entry.exerciseId === item.exerciseId && entry.sets.length >= item.sets));
+
+/**
+ * Whether pain ended this workout. Nobody may be praised for it, or told that it was finished. A workout that was done in
+ * full on the day of a report did not end there. When it is not certain, it counts as ended.
+ */
+export function endedForPain(doc: UserDoc, workout: Workout): boolean {
+  const { state, reason, date, id } = workout;
+  if (state === 'done' && reason === 'pain') return true;
+  if (state !== 'done' && !(state === 'skipped' && reason === 'pain')) return false;
+  const zone = doc.profile?.timeZone ?? 'UTC';
+  const wasReported = (doc.profile?.injuries ?? []).some((injury) => injury.source !== 'setup' && injury.since === date)
+    // A second report about the same place leaves no new injury, but the rest began then.
+    || (doc.restUntil !== undefined && localDate(addMinutes(doc.restUntil, -REST_MINUTES), zone) === date);
+  // The rest also closes workouts that never began. Those are not what happened last.
+  if (state === 'skipped') return wasReported || doc.sets.some((set) => set.workoutId === id);
+  return wasReported && !isAllDone(workout);
+}

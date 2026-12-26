@@ -10,8 +10,9 @@ import { hasOwn, OWN, ownFault, ownMove, type OwnTexts } from "@/domain/library/
 import { LIMITS } from "@/domain/limits";
 import { waitsForConfirm } from "@/domain/log";
 import { currentMistake, sessionOf } from "@/domain/mistakes";
-import { leftOut } from "@/domain/plan";
+import { leftOut, leftOutOfOwn } from "@/domain/plan";
 import { insight, streak, weekOf } from "@/domain/progress";
+import { endedForPain } from "@/domain/rest";
 import { capitalise } from "@/domain/text";
 import { addSeconds, localDate, sayWhen } from "@/domain/time";
 import type { Call, Id, Instant, Mistake, PlannedMove, Profile, UserDoc, Workout } from "@/domain/types";
@@ -34,9 +35,10 @@ const targetOf = ({ sets, reps, holdSeconds, eachSide }: PlannedMove): string =>
   `${sets} × ${reps ?? `${holdSeconds} s`}${eachSide ? " each side" : ""}`;
 
 function workoutCard(workout: Workout, profile: Profile, now: Instant): WorkoutCard {
-  const { id, date, startAt, state, type, items } = workout;
+  const { id, date, startAt, state, type, items, ownDay } = workout;
   return {
     id, date, startAt, when: sayWhen(startAt, now, profile.timeZone), state, type,
+    ...(ownDay !== undefined && { isOwn: true }),
     moves: items.map((item) => ({ name: nameOf(item), target: targetOf(item) })),
   };
 }
@@ -79,7 +81,7 @@ export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutV
     ...(workout.reason && { reason: workout.reason }),
     sets: doc.sets.filter((set) => set.workoutId === workoutId)
       .map(({ id, exerciseId, source, reps, holdSeconds, weightKg, faultyReps }) => ({ id, exerciseId, source, reps, holdSeconds, weightKg, faultyReps })),
-    leftOut: leftOut(profile, workout.type),
+    leftOut: leftOutOfOwn(doc, profile, workout) ?? leftOut(profile, workout.type),
   };
 }
 
@@ -102,7 +104,7 @@ export const activeCall = (doc: UserDoc): Call | undefined =>
 /** The call in which the coach heard of something urgent, while the rest lasts. The person may have left it by then. */
 export const urgentCallId = (doc: UserDoc, now: Instant): Id | null =>
   (isResting(doc, now) && doc.calls.findLast(({ outcome }) =>
-    outcome?.pain?.urgent && (outcome.source === "tool" || outcome.source === "hook"))?.id) || null;
+    outcome?.pain?.urgent && outcome.source !== "taps")?.id) || null;
 
 /** Open workouts, soonest first. One left open from last night comes before today's. */
 const activeWorkouts = (doc: UserDoc): Workout[] =>
@@ -132,7 +134,7 @@ export function homeView(doc: UserDoc, now: Instant): HomeView {
   return {
     serverNow: now, timeZone: profile.timeZone, displayName: profile.displayName, demo: doc.kind !== "real",
     next: next ?? null, upcoming: later.slice(0, UPCOMING),
-    streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now), insight: insight(doc),
+    streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now, (workout) => endedForPain(doc, workout)), insight: insight(doc),
     toConfirm: past ? { id: past.id, hasSets: past.state === "done" } : null,
     restUntil: restOf(doc, profile, now),
     hasInjury: profile.injuries.some((injury) => !injury.cleared),
@@ -161,6 +163,6 @@ export function liveView(doc: UserDoc, now: Instant): LiveView {
   return { call: null, workout: workout ? workoutView(doc, workout.id, now) : null, show: workout ? "workout" : "idle", restUntil, toConfirm };
 }
 
-export const profileView = ({ profile, consents, kind, devices }: UserDoc): ProfileView => ({
-  profile, consents, kind, devices: devices.map(({ id, platform, createdAt }) => ({ id, platform, createdAt })),
+export const profileView = ({ profile, consents, kind, devices, ownPlan }: UserDoc): ProfileView => ({
+  profile, consents, kind, ...(ownPlan && { ownPlan }), devices: devices.map(({ id, platform, createdAt }) => ({ id, platform, createdAt })),
 });

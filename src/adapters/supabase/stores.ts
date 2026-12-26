@@ -9,6 +9,8 @@ import { type Changes, checkFields, clean, diff } from "./diff";
 const TRIES = 5;
 /** Two saves stood in each other's way, and the database stopped this one before it changed anything. */
 const STOPPED = ["40001", "40P01"];
+/** A row that must belong to somebody who is not there. */
+const NO_ACCOUNT = "23503";
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Anything else is no answer to rely on. It must not count as 0: the change may be saved, and would be made again. */
@@ -44,7 +46,12 @@ export function supabaseUserStore({ server, session, now = () => new Date().toIS
 
   return {
     async create(doc) {
-      if ((await commit(doc.userId, 0, ready(doc, doc.userId, 1))) === 0) throw new DomainError("CONFLICT");
+      const version = await commit(doc.userId, 0, ready(doc, doc.userId, 1)).catch((error: unknown) => {
+        // The account behind a session that still looks good was deleted.
+        if (error instanceof SupabaseError && error.code === NO_ACCOUNT) throw new DomainError("NOT_SIGNED_IN");
+        throw error;
+      });
+      if (version === 0) throw new DomainError("CONFLICT");
     },
     read: load,
     async update(actor, change) {

@@ -6,6 +6,7 @@ import { LANGUAGE_NAMES, spokenName } from './library/names';
 import { MEAL_AFTER, MEAL_BEFORE, pickTip, RECOVERY, STRETCH } from './library/tips';
 import { currentMistake, justFixed, sessionOf } from './mistakes';
 import { mistakeTopic, notTheirChoice } from './progress';
+import { endedForPain } from './rest';
 import { capitalise } from './text';
 import { localDate, sayNow, sayPastDay, sayWhen } from './time';
 import type { Call, LanguageChoice, LogEntry, Mistake, PlannedMove, UserDoc, Workout } from './types';
@@ -17,6 +18,8 @@ export type FirstCallFacts = Record<FirstCallFact, string>;
 export type SecondCallFacts = Record<SecondCallFact, string>;
 
 const NONE = 'none';
+/** For a workout that pain ended. The coach hears no reason, and nothing to praise. */
+export const STOPPED = 'stopped early';
 const MAX_LENGTH = 240;
 
 /**
@@ -44,8 +47,8 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = ''): 
       .sort((a, b) => a.startAt.localeCompare(b.startAt));
     return tidy<SecondCallFact>({
       ...shared,
-      workout_status: workout.state === 'done' || workout.state === 'skipped' ? workout.state : 'not_logged',
-      workout_summary: workout.log ? capitalise(sayLog(workout)) : '',
+      workout_status: endedForPain(doc, workout) ? STOPPED : workout.state === 'done' || workout.state === 'skipped' ? workout.state : 'not_logged',
+      workout_summary: workout.log && !endedForPain(doc, workout) ? capitalise(sayLog(workout)) : '',
       next_plan: next ? capitalise(sayPlan(next.items)) : '',
       next_start: next ? sayWhen(next.startAt, ctx.now, tz) : NONE,
       meal_tip: pickTip(MEAL_AFTER, profile, today).text,
@@ -53,11 +56,13 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = ''): 
     });
   }
   const last = lastBefore(doc, workout);
-  const ready = last && readyLine ? ` Say: ${readyLine}` : '';
+  const isStopped = last !== undefined && endedForPain(doc, last);
+  const ready = last && !isStopped && readyLine ? ` Say: ${readyLine}` : '';
   return tidy<FirstCallFact>({
     ...shared,
-    last_status: last?.state ?? NONE,
-    last_summary: last ? `${sayLast(last, today, MAX_LENGTH - (ready ? ready.length + 1 : 0))}${ready && `.${ready}`}` : NONE,
+    last_status: !last ? NONE : isStopped ? STOPPED : last.state,
+    last_summary: isStopped ? `${sayPastDay(last.date, today)}: they stopped early, and that was the right thing to do`
+      : last ? `${sayLast(last, today, MAX_LENGTH - (ready ? ready.length + 1 : 0))}${ready && `.${ready}`}` : NONE,
     today_plan: capitalise(sayPlan(workout.items)),
     today_start: sayWhen(workout.startAt, ctx.now, tz),
     meal_tip: pickTip(MEAL_BEFORE, profile, today).text,
@@ -65,11 +70,11 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = ''): 
   });
 }
 
-/** The workout before this one that was done, or that the person chose to skip. */
+/** The workout before this one that was done, that pain ended, or that the person chose to skip. */
 export function lastBefore(doc: UserDoc, workout: Workout): Workout | undefined {
   return doc.workouts
     .filter((item) => item.startAt < workout.startAt && item.id !== workout.id
-      && (item.state === 'done' || (item.state === 'skipped' && !notTheirChoice(item))))
+      && (item.state === 'done' || (item.state === 'skipped' && !notTheirChoice(item)) || endedForPain(doc, item)))
     .sort((a, b) => b.startAt.localeCompare(a.startAt))[0];
 }
 
@@ -139,7 +144,7 @@ function sayPlan(items: readonly PlannedMove[]): string {
   }), MAX_LENGTH);
 }
 
-/** What was logged for each move: its spoken name, and "sets of 10, 8 and 6". */
+/** What was logged for each move: its spoken name, and "3 sets: 10, 8 and 6 reps". */
 export function saidMoves(workout: Workout): { exerciseId: string; name: string; amounts: string }[] {
   return (workout.log?.entries ?? []).flatMap((entry: LogEntry) => {
     const isHold = entry.sets.some((set) => set.holdSeconds !== undefined);
@@ -153,12 +158,12 @@ export function saidMoves(workout: Workout): { exerciseId: string; name: string;
 const sayLog = (workout: Workout, limit = MAX_LENGTH): string =>
   joinMoves(saidMoves(workout).map(({ name, amounts }) => `${name} ${amounts}`), limit);
 
-/** "2 sets of 10", "sets of 10, 8 and 6", "2 holds of 15 seconds each side". */
+/** "2 sets of 10", "3 sets: 10, 8 and 6 reps", "2 holds of 15 seconds each side". The count is always there: without it, "6 and 4" was told as 4 sets. */
 function sayAmounts(amounts: number[], isHold: boolean, eachSide: boolean): string {
   const one = isHold ? 'hold' : 'set';
   const same = amounts.every((amount) => amount === amounts[0]);
   const text = same
     ? `${amounts.length} ${one}${amounts.length === 1 ? '' : 's'} of ${amounts[0]}`
-    : `${one}s of ${amounts.slice(0, -1).join(', ')} and ${amounts.at(-1)}`;
+    : `${amounts.length} ${one}s: ${amounts.slice(0, -1).join(', ')} and ${amounts.at(-1)}${isHold ? '' : ' reps'}`;
   return `${text}${isHold ? ' seconds' : ''}${eachSide ? ' each side' : ''}`;
 }

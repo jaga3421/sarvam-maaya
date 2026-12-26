@@ -6,10 +6,13 @@ import { Card } from "@/components/ui/Card";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import { Skeleton } from "@/components/ui/Skeleton";
+import type { PlanDraft } from "@/contracts/documents";
 import type { ProfileSaved } from "@/contracts/profile";
 import { capitalise } from "@/domain/text";
 import { ApiError, api } from "../api";
 import { CallsConsent } from "../consent/CallsConsent";
+import { OwnPlan } from "../own-plan/OwnPlan";
+import { PlanReview } from "../own-plan/PlanReview";
 import { type Draft, firstWrong, type Problems, problemsOf, stepOf, toProfile, withSent } from "./draft";
 import { planDays, reasons } from "./week";
 import styles from "./onboarding.module.css";
@@ -29,6 +32,7 @@ export function PlanView({ draft, onSend, onChange, onWrong, onDone }: Props) {
   const [saved, setSaved] = useState<ProfileSaved | null>(null);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
   const [asking, setAsking] = useState(false);
+  const [page, setPage] = useState<PlanDraft | null>(null);
 
   const save = async (isWanted: () => boolean) => {
     const now = new Date().toISOString();
@@ -57,11 +61,18 @@ export function PlanView({ draft, onSend, onChange, onWrong, onDone }: Props) {
     };
   }, []);
 
+  const isOwn = saved !== null && [saved.home.next, ...saved.home.upcoming].some((card) => card?.isOwn);
+  if (page && saved) {
+    return (
+      <PlanReview draft={page} profile={saved.profile} isOwn={isOwn} onClose={() => setPage(null)}
+        onSaved={(home) => { setSaved({ ...saved, home }); setPage(null); }} />
+    );
+  }
   return (
     <div className={styles.step}>
       <div className={styles.top}>
         <FocusHeading>Your plan</FocusHeading>
-        {saved && <p>The next 7 days.</p>}
+        {saved && <p>{isOwn ? "The next 7 days, from your own plan." : "The next 7 days."}</p>}
       </div>
       {error && <ErrorNote error={error} onRetry={() => { setError(null); void save(() => true); }} />}
       {!saved && !error && (
@@ -73,6 +84,7 @@ export function PlanView({ draft, onSend, onChange, onWrong, onDone }: Props) {
         </div>
       )}
       {saved && <Plan saved={saved} />}
+      {saved && <Card><OwnPlan isOwn={isOwn} onDraft={setPage} onBack={(home) => setSaved({ ...saved, home })} /></Card>}
       <div className={`${styles.actions} ${styles.choices}`}>
         {saved && <Button onClick={() => setAsking(true)}>Looks good</Button>}
         <Button tone="plain" onClick={onChange}>Change something</Button>

@@ -234,7 +234,7 @@ describe.skipIf(!config.url || !config.publishableKey || !config.secretKey)("sup
     await refusesWrites(client);
     for (const table of TABLES) expect((await client.from(table).select("*")).error?.code, table).toBe("42501");
     // The same through the connection of the app, for a visitor without cookies.
-    const visitor = connectSession(config, { getAll: () => [], set: () => undefined });
+    const visitor = connectSession(config, { getAll: () => [], set: () => undefined }, false);
     await expect(visitor.call("load_user_doc", { p_user_id: userId })).rejects.toMatchObject({ code: "NOT_SIGNED_IN" });
   });
 });

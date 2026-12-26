@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "./test";
 import type { HomeView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
-import { expectColumn, expectReachable, largeText, SMALL, WINDOWS } from "./layout";
+import { expectColumn, expectReachable, largeText, settled, SMALL, WINDOWS } from "./layout";
 
 test.describe.configure({ timeout: 60_000 });
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
@@ -53,7 +53,9 @@ test("home leads to settings and back, and a stranger goes to the sign-in page",
   await expect(page.getByText("Powered by Sarvam AI.")).toBeVisible();
 });
 
-test("without dumbbells the next resistance day changes, and the page says why", async ({ page }) => {
+test("without dumbbells the next resistance day changes, and the page says why where the person looks", async ({ page }) => {
+  // On a small phone the message stands below the part that was changed, and was out of sight.
+  await page.setViewportSize({ width: 360, height: 740 });
   await open(page);
   expect(await typesOf(page)).toContain("resistance");
   await change(page, "What you have");
@@ -61,8 +63,11 @@ test("without dumbbells the next resistance day changes, and the page says why",
   await sheet(page).getByLabel("Dumbbells", { exact: true }).uncheck();
   await save(page);
   await expect(sheet(page)).toBeHidden();
-  await expect(page.getByText(/^Your plan is updated\. Next workout: calisthenics, /)).toBeVisible();
-  await expect(page.getByText(/Resistance needs dumbbells, a band or filled bottles/)).toBeVisible();
+  const news = page.getByRole("status").filter({ hasText: /^Your plan is updated\. Next workout: calisthenics, .* Resistance needs dumbbells, a band or filled bottles/ });
+  await expect(news).toBeInViewport({ ratio: 1 });
+  // It is still there after the browser has put the page back where it was before the sheet.
+  await page.waitForTimeout(600);
+  await expect(news).toBeInViewport({ ratio: 1 });
   await shot(page, "updated");
   expect(await typesOf(page)).not.toContain("resistance");
   const profile = await profileOf(page);
@@ -139,6 +144,30 @@ test("urgent pain told here shows the number, also without a connection, and sta
   await expect(heading(page, "Settings")).toBeVisible();
 });
 
+test("urgent pain with no workout to stop is not lost when the page closes before it could be sent", async ({ page, context }) => {
+  await open(page);
+  await page.route("**/api/v1/home", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), next: null, upcoming: [] } });
+  });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Training" })).toBeVisible();
+  await page.route("**/pain", (route) => route.abort());
+  await button(page, "Add").click();
+  await sheet(page).getByRole("radio", { name: "Knee" }).check();
+  await sheet(page).getByRole("radio", { name: "Yes" }).check();
+  await sheet(page).getByRole("button", { name: "Continue" }).click();
+  await expect(heading(page, "Get help now")).toBeVisible();
+  const stored = await page.evaluate(() => JSON.stringify(localStorage));
+  expect(stored).toContain("knee");
+  expect(stored).not.toMatch(/urgent/i);
+  await page.close();
+  const next = await context.newPage();
+  await next.goto("/app/home");
+  await expect.poll(async () => (await profileOf(next)).injuries).toMatchObject([{ area: "knee", cleared: false }]);
+  await expect.poll(() => next.evaluate(() => localStorage.getItem("maaya.reports"))).toBeNull();
+});
+
 test("without consent the planned calls go, and home offers it again", async ({ page }) => {
   await open(page, { calls: true });
   const consent = page.getByRole("switch", { name: "The coach may call me" });
@@ -200,4 +229,99 @@ for (const size of [...WINDOWS, ...SMALL]) test(`settings can be read and reache
   if (SMALL.includes(size)) await largeText(page);
   else await expectColumn(page, "settings");
   await expectReachable(page, "settings");
+});
+
+test.describe("delete my data", () => {
+  const question = (page: Page) => page.getByRole("dialog", { name: "Delete everything?" });
+  const word = (page: Page) => question(page).getByLabel("Type DELETE to confirm");
+  const erase = (page: Page) => question(page).getByRole("button", { name: "Delete everything" }).click();
+  const isThere = async (page: Page) => (await page.context().request.get("/api/v1/profile")).status() === 200;
+  const mine = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("maaya.")));
+
+  test("asks for the word, then nothing is left on the server or the phone", async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => localStorage.setItem("maaya.workout.x", "{}"));
+    await button(page, "Delete my data").click();
+    await expect(question(page)).toContainText("It cannot be undone.");
+    await shot(page, "delete");
+    for (const text of ["", "delete"]) {
+      await word(page).fill(text);
+      await erase(page);
+      await expect(question(page).getByText("Type DELETE in capital letters.")).toBeVisible();
+      await expect(word(page)).toBeFocused();
+    }
+    await question(page).getByRole("button", { name: "Keep my data" }).click();
+    await expect(question(page)).toBeHidden();
+    expect(await isThere(page)).toBe(true);
+
+    await button(page, "Delete my data").click();
+    await word(page).fill("DELETE");
+    await erase(page);
+    await expect(page).toHaveURL(/\/login\?deleted/);
+    await expect(page.getByText("Your data is deleted.")).toBeVisible();
+    await shot(page, "deleted");
+    expect(await isThere(page)).toBe(false);
+    expect(await mine(page)).toEqual(["maaya.leftovers"]);
+    // The invite stays, so a new start is one tap away.
+    await expect(heading(page, "Who is training today?")).toBeVisible();
+  });
+
+  test("is refused during a call, and says so", async ({ page }) => {
+    await open(page, { calls: true });
+    await button(page, "Delete my data").click();
+    await word(page).fill("DELETE");
+    const post = (path: string, data: unknown) => page.context().request.post(`/api/v1${path}`, { data, headers: origin() });
+    const { call } = await (await post("/calls", { kind: "pre_workout", delaySeconds: 0 })).json();
+    expect((await post(`/calls/${call.id}/answer`, { mic: "denied" })).ok()).toBe(true);
+    await erase(page);
+    await expect(question(page).getByText("You are in a call. End it first.")).toBeVisible();
+    expect(await isThere(page)).toBe(true);
+  });
+
+  test("without a connection it says so, and a second try works also when the first one had done it", async ({ page }) => {
+    await open(page);
+    await button(page, "Delete my data").click();
+    await word(page).fill("DELETE");
+    await page.route("**/api/v1/me", (route) => route.abort());
+    await erase(page);
+    await expect(question(page).getByText("We could not connect. Check your internet and try again.")).toBeVisible();
+    expect(await isThere(page)).toBe(true);
+    // The request arrives, and only its answer gets lost.
+    await page.unroute("**/api/v1/me");
+    await page.route("**/api/v1/me", async (route) => {
+      await route.fetch();
+      await route.abort();
+    }, { times: 1 });
+    await erase(page);
+    await expect(question(page).getByText("We could not connect.")).toBeVisible();
+    await erase(page);
+    await expect(page.getByText("Your data is deleted.")).toBeVisible();
+  });
+
+  test("does not delete somebody who signed in meanwhile in another tab", async ({ page }) => {
+    await open(page);
+    await button(page, "Delete my data").click();
+    await word(page).fill("DELETE");
+    await send(page, "/session", { persona: "sample_beginner" });
+    await erase(page);
+    await expect(question(page).getByText("Somebody else is signed in on this device now. Nothing was deleted.")).toBeVisible();
+    expect(await isThere(page)).toBe(true);
+  });
+
+for (const size of SMALL) test(`the goals fit into their sheet with text of twice the size at ${size.width} x ${size.height}`, async ({ page }) => {
+  await page.setViewportSize(size);
+  await open(page);
+  await largeText(page);
+  await change(page, "Goals");
+  await expect(sheet(page).getByText("Main goal")).toBeVisible();
+  for (const goal of ["Get stronger", "More stamina", "Move more freely", "Build a habit"]) {
+    const box = sheet(page).getByRole("checkbox", { name: goal });
+    if (!(await box.isChecked())) await box.check();
+  }
+  await settled(page);
+  await shot(page, "goals-large");
+  const tooWide = await sheet(page).evaluate((dialog) => [...dialog.querySelectorAll("label")]
+    .filter((label) => label.getBoundingClientRect().right > innerWidth).map((label) => label.textContent));
+  expect(tooWide).toEqual([]);
+  expect(await sheet(page).evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
 });

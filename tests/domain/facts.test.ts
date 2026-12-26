@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { lastTime } from '@/domain/coach-line';
 import { buildFacts } from '@/domain/facts';
 import { EXERCISES } from '@/domain/library/exercises';
 import { spokenName } from '@/domain/library/names';
@@ -53,6 +54,46 @@ describe('the first call', () => {
   });
 });
 
+describe('a workout that pain ended', () => {
+  const inFull = doneLog([{ exerciseId: 'push_up', variant: 'knee', sets: [{ reps: 10 }, { reps: 10 }] }, { exerciseId: 'plank', sets: [{ holdSeconds: 15 }, { holdSeconds: 15 }] }]);
+  const inPart = doneLog([{ exerciseId: 'push_up', variant: 'knee', sets: [{ reps: 10 }] }]);
+  const before = workoutOn('before', '2026-12-23', inFull);
+  const on = (changes: Partial<Workout>) => workoutOn('hurt', '2026-12-25', changes);
+  const told = (date: string, source: 'log' | 'setup' = 'log') => ({ profile: profileOf({ injuries: [{ ...injury('knee'), since: date, source }] }) });
+  const said = (doc: UserDoc, kind: CallKind = 'pre_workout', id = 'today') => {
+    const all = facts(doc, kind, NOW, id);
+    expect(JSON.stringify(all)).not.toMatch(/pain|hurt|knee(?! push)|injur/i);
+    return kind === 'pre_workout' ? [all.last_status, all.last_summary] : [all.workout_status, all.workout_summary];
+  };
+  const STOPPED = ['stopped early', 'Yesterday: they stopped early, and that was the right thing to do'];
+
+  it.each<[string, Partial<Workout>, Partial<UserDoc>]>([
+    ['logged after an urgent report', { ...inFull, reason: 'pain' }, {}],
+    ['closed by the report on that day', { state: 'skipped', reason: 'pain' }, told('2026-12-25')],
+    ['closed after some sets', { state: 'skipped', reason: 'pain' }, { sets: [pushUps('hurt', 5, {})] }],
+    ['closed by a second report about the same place', { state: 'skipped', reason: 'pain' }, { restUntil: '2026-12-26T14:00:00.000Z' }],
+    ['ended by pain that was not urgent', inPart, told('2026-12-25')],
+  ])('%s is told as stopped early', (_, changes, more) => {
+    expect(said(docWith([before, on(changes), today], more))).toEqual(STOPPED);
+    expect(said(docWith([before, on(changes)], more), 'post_workout', 'hurt')).toEqual(['stopped early', 'none']);
+  });
+  it.each<[string, Partial<Workout>, Partial<UserDoc>, string]>([
+    ['done in full on a day with pain', inFull, told('2026-12-25'), 'Yesterday'],
+    ['short, but without pain', inPart, {}, 'Yesterday'],
+    ['short, with an old injury', inPart, told('2026-12-20'), 'Yesterday'],
+    ['closed by a rest that began before', { state: 'skipped', reason: 'pain' }, told('2026-12-24'), 'Wednesday'],
+  ])('%s is told as before', (_, changes, more, day) => {
+    const doc = docWith([before, on(changes), today], more);
+    expect(facts(doc, 'pre_workout')).toMatchObject({ last_status: 'done', last_summary: expect.stringMatching(`^${day}: knee push-ups`) });
+  });
+  it('never gets a written line', () => {
+    const doc = docWith([before, on({ ...inFull, reason: 'pain' }), today]);
+    const call: Call = { id: 'call', workoutId: 'today', kind: 'pre_workout', dueAt: NOW, state: 'ringing', attempt: 1, origin: 'plan', events: [] };
+    expect(lastTime(doc, ctxAt(), call)).toBeNull();
+    expect(JSON.stringify(buildFacts(doc, ctxAt(), call, 'You did it all.'))).not.toContain('Say:');
+  });
+});
+
 describe('the second call', () => {
   const evening = '2026-12-26T14:30:00.000Z';
   it('tells what was logged and what is next', () => {
@@ -60,7 +101,7 @@ describe('the second call', () => {
       { exerciseId: 'push_up', variant: 'full', sets: [{ reps: 10 }, { reps: 8 }, { reps: 6 }] },
       { exerciseId: 'warrior_2', sets: [{ holdSeconds: 20 }] }, { exerciseId: 'curl', sets: [{}] }]) };
     expect(facts(docWith([done, next]), 'post_workout', evening)).toMatchObject({
-      workout_status: 'done', workout_summary: 'Push-ups sets of 10, 8 and 6, Warrior II 1 hold of 20 seconds each side',
+      workout_status: 'done', workout_summary: 'Push-ups 3 sets: 10, 8 and 6 reps, Warrior II 1 hold of 20 seconds each side',
       next_plan: 'Warrior II 1 hold of 20 seconds each side', next_start: 'Monday 28 December at 7:00 PM',
       meal_tip: 'Curd with fruit is an easy snack after training.', recovery_tip: 'Stretch your chest in a doorway for a few slow breaths.' });
   });
