@@ -34,6 +34,8 @@ describe('height, weight and waist', () => {
   it.each([
     [119.9], [230.1], ['119.9 cm'], ['231 cm'], ['9 ft'], ['71 kg'], ['tall'], [''], [null], [168], [{ value: '168 cm' }], [['168 cm']], ['168 bpm'], ['-'], ['9'.repeat(400)],
   ])('height %j is dropped', (text) => expect(height(text)).toBeNull());
+  it.each(['Last month 83 kg, now 82.4 kg', '181.7 lb / 82.4 kg / 83 kg'])('"%s" is a question', (text) => expect(weight(text)?.check).toBe(true));
+  it.each(['82.4 kg (182 lb)', '82.4 kg, 82.4 kg'])('"%s" is one amount', (text) => expect(weight(text)).toEqual({ value: 82.4, check: false }));
   it.each(['27 %', '118 mg/dL', '82 mmHg', '29.9 kg', '251 kg', '168 cm'])('weight "%s" is dropped', (text) => expect(weight(text)).toBeNull());
   it('is a question when the service was unsure, or could not say where it was', () => {
     for (const note of [{ ...sure, confidence: 0.79 }, { confidence: 1, sources: [] }, null, 'x', { confidence: '1', sources: [1] }]) {

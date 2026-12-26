@@ -96,7 +96,7 @@ function readAmount(text: string, quantity: Quantity): (Read<number> & { hasUnit
   }));
   if (parts.some(({ unit }) => unit && unit.quantity !== quantity)) return null;
 
-  const amounts: number[] = [];
+  const amounts: { value: number; unit: string }[] = [];
   let [check, bare] = [false, 0];
   for (let i = 0; i < parts.length; i++) {
     const { number, unit } = parts[i]!;
@@ -108,18 +108,20 @@ function readAmount(text: string, quantity: Quantity): (Read<number> & { hasUnit
     const small = unit.name === 'ft' ? { name: 'in', size: 2.54, most: 12 } : unit.name === 'm' ? { name: 'cm', size: 1, most: 100 } : null;
     // "5 ft 6" is 5 feet and 6 inches.
     if (small && next && (next.unit ? next.unit.name === small.name : true) && Number.isInteger(number) && next.number < small.most) {
-      amounts.push(number * unit.size + next.number * small.size);
+      amounts.push({ value: number * unit.size + next.number * small.size, unit: unit.name });
       i++;
     } else {
       // Many people write 5.6 ft for 5 feet and 6 inches.
       if (unit.name === 'ft' && !Number.isInteger(number)) check = true;
-      amounts.push(number * unit.size);
+      amounts.push({ value: number * unit.size, unit: unit.name });
     }
   }
   const [first] = amounts;
-  if (first === undefined) return parts.length === 1 ? { value: parts[0]!.number, check: true, hasUnit: false } : null;
-  // The same amount in a second unit is fine.
-  return { value: first, check: check || bare > 0 || amounts.some((one) => Math.abs(one - first) > first * 0.02), hasUnit: true };
+  if (!first) return parts.length === 1 ? { value: parts[0]!.number, check: true, hasUnit: false } : null;
+  // The same amount in a second unit is fine, and it may be rounded. Two numbers in one unit are two amounts.
+  const differs = amounts.some((one) => amounts.some((other) =>
+    Math.abs(one.value - other.value) > (one.unit === other.unit ? 0 : first.value * 0.02)));
+  return { value: first.value, check: check || bare > 0 || differs, hasUnit: true };
 }
 
 function readBody(page: CopiedPage, field: keyof typeof BODY, isFar: (value: number) => boolean = () => false): Read<number> | null {
