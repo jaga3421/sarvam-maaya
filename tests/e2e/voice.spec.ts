@@ -27,6 +27,12 @@ async function ring(page: Page): Promise<string> {
   await expect.poll(async () => (await read<HomeView>(page, "/home")).activeCall?.state).toBe("ringing");
   return call.id;
 }
+/** Late in the evening the next workout is already tomorrow's, and cannot be started or logged yet. */
+async function todaysWorkout(page: Page) {
+  const { next } = await read<HomeView>(page, "/home");
+  if (next!.when.startsWith("today")) return next!;
+  return (await send<{ home: HomeView }>(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } })).home.next!;
+}
 /** The sample person speaks Tamil. */
 const DEAF = "Live coach இப்போ வர முடியல, அதனால இது short call: நீங்க பேசுறது இதுக்கு கேட்காது, பதிலை tap பண்ணுங்க.";
 const AGAIN = "Live call மறுபடியும் try பண்ணுங்க";
@@ -133,8 +139,8 @@ test("urgent pain that is saved just after hanging up still shows", async ({ pag
 test("the live call after the workout: hanging up early sends the words once and keeps them nowhere", async ({ page }) => {
   const sarvam = await fakeSarvam(page);
   await signIn(page);
-  const { next } = await read<HomeView>(page, "/home");
-  await send(page, `/workouts/${next!.id}/log`, { entries: [{ exerciseId: "push_up", variant: "knee", sets: [{ reps: 10 }, { reps: 10 }] }], source: "typed" });
+  const next = await todaysWorkout(page);
+  await send(page, `/workouts/${next.id}/log`, { entries: [{ exerciseId: "push_up", variant: "knee", sets: [{ reps: 10 }, { reps: 10 }] }], source: "typed" });
   const { call: { id } } = await send<{ call: CallCard }>(page, "/calls", { kind: "post_workout", delaySeconds: 0 });
   await expect.poll(async () => (await read<HomeView>(page, "/home")).activeCall?.state).toBe("ringing");
   await page.goto(`/app/live?call=${id}`);
@@ -451,11 +457,7 @@ test("losing the connection while answering says so, lets the microphone go, and
 
 for (const place of ["home", "a started workout"]) test(`an urgent report that comes after the call shows the advice once on ${place}`, async ({ page }) => {
   const { sarvam } = await talking(page);
-  let { next } = await read<HomeView>(page, "/home");
-  // Late in the evening the workout is already tomorrow's, and cannot be started yet.
-  if (!next!.when.startsWith("today")) {
-    ({ home: { next } } = await send<{ home: HomeView }>(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } }));
-  }
+  await todaysWorkout(page);
   await button(page, "End call").click();
   await expect(heading(page, "Call ended")).toBeVisible();
   await page.getByRole("link", { name: "Home", exact: true }).click();
