@@ -1,4 +1,5 @@
 import type { WorkoutView } from "@/contracts/calls";
+import type { DraftEntry } from "@/contracts/logs";
 import type { KeptLog, LogRequest } from "@/contracts/workouts";
 import { EXERCISES } from "@/domain/library/exercises";
 import { spokenName } from "@/domain/library/names";
@@ -12,6 +13,12 @@ export interface SetRow {
   weight: string;
   /** Counted by a camera or the test page, so it cannot be changed here. */
   isCounted: boolean;
+  /** Who filled it: the plan, the workout before this page, the keyboard, or a voice note. */
+  from: "plan" | "done" | "typed" | "heard";
+  /** Heard, but not surely right. */
+  isUnsure?: boolean;
+  /** What a voice note said about a set that has another number already. The person chooses. */
+  said?: { amount: string; weight: string };
 }
 export interface MoveRow {
   exerciseId: string;
@@ -36,12 +43,12 @@ const text = (value: number | undefined): string => (value === undefined ? "" : 
 /** The rows of a log: what was done, then empty ones up to the plan. A move that was taken out keeps what was done. */
 export function rowsOf(workout: Pick<WorkoutView, "items" | "type">, done: DoneSets): MoveRow[] {
   const typed = (sets: DoneSet[], isHold: boolean): SetRow[] =>
-    sets.map((set) => ({ amount: text(isHold ? set.holdSeconds : set.reps), weight: text(set.weightKg), isCounted: set.id !== undefined }));
+    sets.map((set): SetRow => ({ amount: text(isHold ? set.holdSeconds : set.reps), weight: text(set.weightKg), isCounted: set.id !== undefined, from: "done" }));
 
   const planned = workout.items.map(({ exerciseId, variant, name, holdSeconds, reps, eachSide, weightKg, sets }): MoveRow => {
     const isHold = holdSeconds !== undefined;
     const known = typed(done[exerciseId] ?? [], isHold);
-    const blank = Array.from({ length: Math.max(0, sets - known.length) }, () => ({ amount: "", weight: text(weightKg), isCounted: false }));
+    const blank = Array.from({ length: Math.max(0, sets - known.length) }, (): SetRow => ({ amount: "", weight: text(weightKg), isCounted: false, from: "plan" }));
     return {
       exerciseId, ...(variant && { variant }), name, isHold, eachSide, hasWeight: weightKg !== undefined || workout.type === "resistance",
       planned: holdSeconds ?? reps ?? null, sets: [...known, ...blank].slice(0, MOST_SETS),
@@ -58,6 +65,38 @@ export function rowsOf(workout: Pick<WorkoutView, "items" | "type">, done: DoneS
     }];
   });
   return [...planned, ...gone];
+}
+
+/** An empty row for a move that is not in the plan. */
+const rowOf = (exerciseId: string): MoveRow | null => {
+  const move = EXERCISES.find(({ id }) => id === exerciseId);
+  return move ? {
+    exerciseId, name: move.name, isHold: move.measure === "hold", eachSide: move.eachSide, hasWeight: move.type === "resistance", planned: null, sets: [],
+  } : null;
+};
+
+/**
+ * Puts what was heard into the rows. It fills what is empty, what only came from the plan, and what an earlier note
+ * said. A number that somebody typed or did stays, and the other one is kept beside it as a question.
+ */
+export function hearSets(rows: readonly MoveRow[], { exerciseId, sets, check }: DraftEntry): MoveRow[] {
+  const known = rows.find((row) => row.exerciseId === exerciseId);
+  const row = known ?? (exerciseId ? rowOf(exerciseId) : null);
+  if (!row || sets.length === 0) return [...rows];
+  const next = [...row.sets];
+  sets.slice(0, MOST_SETS).forEach((set, i) => {
+    const old = next[i] ?? { amount: "", weight: next.at(-1)?.weight ?? "", isCounted: false, from: "plan" as const };
+    const amount = text((row.isHold ? set.holdSeconds : set.reps) ?? undefined);
+    const weight = set.weightKg === null ? old.weight : String(set.weightKg);
+    const isFree = !old.isCounted && (old.from === "plan" || old.from === "heard" || (old.amount.trim() === "" && (old.weight.trim() === "" || old.weight === weight)));
+    if (isFree) next[i] = { amount: amount || old.amount, weight, isCounted: false, from: "heard", isUnsure: check || set.check || amount === "" };
+    else {
+      const isSame = (amount === "" || Number(old.amount.replace(",", ".")) === Number(amount)) && old.weight === weight;
+      next[i] = isSame ? { ...old, said: undefined } : { ...old, said: { amount: amount || old.amount, weight } };
+    }
+  });
+  const filled = { ...row, sets: next, hasWeight: row.hasWeight || sets.some(({ weightKg }) => weightKg !== null) };
+  return known ? rows.map((one) => (one === known ? filled : one)) : [...rows, filled];
 }
 
 type Part = "amount" | "weight";

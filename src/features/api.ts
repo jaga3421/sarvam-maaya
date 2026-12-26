@@ -2,6 +2,7 @@ import type {
   AnswerRequest, CallCard, CallCreated, CallStatus, CallTicket, ConnectedRequest, CreateCall, FinishRequest,
   FinishSaved, HomeView, Line, LiveView, RespondRequest, RespondSaved, WorkoutView,
 } from "@/contracts/calls";
+import type { DictateTest, LogDraft } from "@/contracts/logs";
 import type { ConsentRequest, ConsentSaved, ProfileInput, ProfileSaved, ProfileView } from "@/contracts/profile";
 import type {
   DecisionSaved, LogRequest, LogSaved, PainRequest, PainSaved, SetSaved, StartRequest, TypeRequest,
@@ -15,6 +16,8 @@ export { ApiError } from "./request";
 // Signed-in pages call the API only through this file. The sign-in page has its own, login/api.ts.
 
 const SPEECH_LIMIT_MS = 12_000;
+/** The service has 15 seconds, and the recording has to get there first. */
+const NOTE_LIMIT_MS = 25_000;
 
 const call = (id: Id, part = "") => `/calls/${encodeURIComponent(id)}${part}`;
 const workout = (id: Id, part = "") => `/workouts/${encodeURIComponent(id)}${part}`;
@@ -34,6 +37,10 @@ export const api = {
   startWorkout: (id: Id, body: StartRequest) => request<WorkoutView>("POST", workout(id, "/start"), body),
   sendSet: (id: Id, body: SetResult) => request<SetSaved>("POST", workout(id, "/sets"), body),
   sendLog: (id: Id, body: LogRequest) => request<LogSaved>("POST", workout(id, "/log"), body),
+  parseNote: (id: Id, recording: Blob, signal: AbortSignal) =>
+    request<LogDraft>("POST", `/logs/parse?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
+  testNote: (id: Id, recording: Blob, signal: AbortSignal) =>
+    request<DictateTest>("POST", `/lab/dictate?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
   createCall: (body: CreateCall) => request<CallCreated>("POST", "/calls", body),
   getActiveCall: () => request<{ call: CallCard | null }>("GET", "/calls/active"),
   getCall: (id: Id) => request<CallStatus>("GET", call(id)),

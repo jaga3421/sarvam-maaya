@@ -1,0 +1,298 @@
+import { randomUUID } from "node:crypto";
+import type { HomeView, WorkoutView } from "@/contracts/calls";
+import type { DraftEntry, LogDraft } from "@/contracts/logs";
+import type { LogRequest } from "@/contracts/workouts";
+import { VOICE_NOTE_TEXT } from "@/domain/notices";
+import { expectColumn, expectReachable, largeText, SMALL, WINDOWS } from "./layout";
+import { expect, type Page, test } from "./test";
+
+// Chrome plays a beep as the microphone, so nobody's voice is recorded.
+test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
+test.describe.configure({ timeout: 90_000 });
+
+/** Keeps every opened microphone where the test can look at it. */
+test.beforeEach(async ({ context }) => {
+  await context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() });
+  await context.addInitScript(() => {
+    const all: MediaStream[] = [];
+    Object.assign(window, { microphones: all });
+    const open = navigator.mediaDevices?.getUserMedia.bind(navigator.mediaDevices);
+    if (open) navigator.mediaDevices.getUserMedia = async (wanted) => {
+      const stream = await open(wanted);
+      all.push(stream);
+      return stream;
+    };
+  });
+});
+/** How many microphones were opened, and how many are on now. */
+const microphones = (page: Page) => page.evaluate(() => {
+  const all = (window as unknown as { microphones: MediaStream[] }).microphones;
+  return { opened: all.length, on: all.filter((one) => one.getTracks().some(({ readyState }) => readyState === "live")).length };
+});
+
+async function send<T>(page: Page, path: string, data: unknown): Promise<T> {
+  const response = await page.context().request.post(`/api/v1${path}`, { data, headers: { origin: test.info().project.use.baseURL! } });
+  expect(response.ok(), `${path}: ${response.status()}`).toBe(true);
+  return (await response.text().then((text) => (text ? JSON.parse(text) : null))) as T;
+}
+const read = async <T>(page: Page, path: string): Promise<T> => (await page.context().request.get(`/api/v1${path}`)).json() as Promise<T>;
+const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
+const box = (page: Page, name: string) => page.getByLabel(name, { exact: true });
+const PUSH_1 = "Knee push-up, set 1, reps";
+const PUSH_2 = "Knee push-up, set 2, reps";
+
+/** Signs in as the sample beginner and opens the log of today. */
+async function openLog(page: Page): Promise<WorkoutView> {
+  await send(page, "/invite", { code: "test-invite" });
+  await send(page, "/session", { persona: "sample_beginner" });
+  let { next } = await read<HomeView>(page, "/home");
+  if (!next!.when.startsWith("today")) {
+    ({ home: { next } } = await send<{ home: HomeView }>(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } }));
+  }
+  await page.goto("/app/home");
+  await page.getByRole("link", { name: "I did train" }).click();
+  await expect(page.getByRole("heading", { name: "How did it go?" })).toBeVisible();
+  return read(page, `/workouts/${next!.id}`);
+}
+const reps = (exerciseId: string | null, numbers: (number | null)[], more: Partial<DraftEntry> = {}): DraftEntry =>
+  ({ exerciseId, said: "some move", check: false, sets: numbers.map((n) => ({ reps: n, holdSeconds: null, weightKg: null, check: n === null })), ...more });
+
+/** Answers every voice note with this draft, but not before `go` is called. */
+async function answerWith(page: Page, draft: Partial<LogDraft>, { waits = false } = {}) {
+  let go = () => {};
+  const gate = waits ? new Promise<void>((resolve) => (go = resolve)) : Promise.resolve();
+  await page.route("**/logs/parse?*", async (route) => {
+    await gate;
+    await route.fulfill({ json: { heard: "some words", entries: [], felt: null, note: "", painGuess: null, ...draft } satisfies LogDraft }).catch(() => {});
+  });
+  return () => go();
+}
+async function record(page: Page) {
+  await button(page, "Say what you did").click();
+  await expect(page.getByRole("timer")).toBeVisible();
+  await button(page, "Stop").click();
+}
+async function shot(page: Page, name: string) {
+  if (!process.env.SHOTS) return;
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${process.env.SHOTS}/voice-${name}-${page.viewportSize()!.width}.png`, fullPage: true });
+}
+
+test("spoken sets fill the log and are saved as spoken, through the real route", async ({ page }) => {
+  const workout = await openLog(page);
+  const note = page.getByRole("region", { name: "Voice note" });
+  await expect(note.getByText(VOICE_NOTE_TEXT)).toBeVisible();
+  expect(await microphones(page)).toEqual({ opened: 0, on: 0 });
+
+  const parsed = page.waitForRequest("**/logs/parse?*");
+  await button(page, "Say what you did").click();
+  await expect(page.getByRole("timer")).toHaveText(/0:0\d of 0:30/);
+  expect(await microphones(page)).toEqual({ opened: 1, on: 1 });
+  await shot(page, "recording");
+  await button(page, "Stop").click();
+  const request = await parsed;
+  expect(request.headers()["content-type"]).toBe("audio/webm");
+  await expect(box(page, PUSH_1)).toHaveValue("10");
+  expect(await microphones(page)).toEqual({ opened: 1, on: 0 });
+  await expect(box(page, PUSH_2)).toHaveValue("8");
+  await expect(box(page, PUSH_1)).toHaveAccessibleDescription("Heard");
+  await expect(page.getByLabel("Hard", { exact: true })).toBeChecked();
+  await expect(page.getByText(/^You said: “Push-ups/)).toBeVisible();
+  await shot(page, "filled");
+  expect((await read<WorkoutView>(page, `/workouts/${workout.id}`)).state).not.toBe("done");
+
+  const logged = page.waitForRequest("**/log");
+  await button(page, "Confirm and save").click();
+  const body = (await logged).postDataJSON() as LogRequest;
+  expect(body).toMatchObject({ source: "voice", felt: "hard" });
+  expect(body.entries[0]).toMatchObject({ exerciseId: "push_up", sets: [{ reps: 10 }, { reps: 8 }] });
+  await expect(page.getByRole("heading", { name: "Saved." })).toBeVisible();
+});
+
+test("unsure numbers are marked in words, and typing answers the question", async ({ page }) => {
+  await openLog(page);
+  await answerWith(page, { entries: [reps("push_up", [60, null], { check: true })] });
+  await record(page);
+  await expect(box(page, PUSH_1)).toHaveAccessibleDescription("Heard. Is this right?");
+  await expect(box(page, PUSH_2)).toHaveAccessibleDescription("Not clear. Type the number.");
+  await shot(page, "unsure");
+  await box(page, PUSH_1).fill("6");
+  await expect(box(page, PUSH_1)).toHaveAccessibleDescription("");
+});
+
+test("a late answer does not replace what was typed meanwhile, and asks", async ({ page }) => {
+  await openLog(page);
+  const go = await answerWith(page, { entries: [reps("push_up", [12, 9])], note: "Warm day" }, { waits: true });
+  await record(page);
+  await expect(button(page, "Writing that down…")).toBeVisible();
+  await box(page, PUSH_1).fill("7");
+  await box(page, "Note (optional)").fill("Slept badly");
+  go();
+  await expect(box(page, PUSH_2)).toHaveValue("9");
+  await expect(box(page, PUSH_1)).toHaveValue("7");
+  await expect(box(page, "Note (optional)")).toHaveValue("Slept badly\nWarm day");
+  await expect(page.getByText("Entered: 7 reps. You said: 12 reps.")).toBeVisible();
+  await shot(page, "choice");
+  await button(page, "Use 12 reps").click();
+  await expect(box(page, PUSH_1)).toHaveValue("12");
+  await expect(button(page, "Keep 7 reps")).toHaveCount(0);
+
+  await box(page, PUSH_1).fill("7");
+  await record(page);
+  await button(page, "Keep 7 reps").click();
+  await expect(box(page, PUSH_1)).toHaveValue("7");
+  await expect(button(page, "Use 12 reps")).toHaveCount(0);
+});
+
+test("an unknown move stops the log until it is chosen or removed", async ({ page }) => {
+  await openLog(page);
+  const sent: string[] = [];
+  page.on("request", (request) => void (request.url().endsWith("/log") && sent.push(request.postData() ?? "")));
+  await answerWith(page, { entries: [reps("push_up", [10]), reps(null, [11], { said: "windmill" }), reps(null, [5], { said: "swing" })] });
+  await record(page);
+  const [one, two] = [page.getByRole("region", { name: "Heard: windmill" }), page.getByRole("region", { name: "Heard: swing" })];
+  await expect(one).toContainText("11 reps");
+  await button(page, "Confirm and save").click();
+  await expect(one.getByRole("alert")).toHaveText("Choose the move, or remove it.");
+  await expect(one.getByLabel("Which move was it?")).toBeFocused();
+  await shot(page, "unknown");
+  expect(sent).toEqual([]);
+  await two.getByRole("button", { name: "Remove" }).click();
+  await expect(two).toHaveCount(0);
+  await one.getByLabel("Which move was it?").selectOption({ label: "Goblet squat" });
+  await expect(one).toHaveCount(0);
+  await expect(box(page, "Goblet squat, set 1, reps")).toHaveValue("11");
+  await button(page, "Confirm and save").click();
+  await expect(page.getByRole("heading", { name: "Saved." })).toBeVisible();
+  expect((JSON.parse(sent[0]!) as LogRequest).entries.map(({ exerciseId }) => exerciseId)).toEqual(["push_up", "goblet_squat"]);
+});
+
+for (const urgent of [false, true]) {
+  test(`${urgent ? "urgent " : ""}pain words open the question at once, before Confirm`, async ({ page }) => {
+    await openLog(page);
+    await answerWith(page, { entries: [reps("push_up", [10])], note: "pain", painGuess: { area: urgent ? null : "knee", urgent } });
+    await record(page);
+    const sheet = page.getByRole("dialog", { name: "Did something hurt?" });
+    await expect(sheet).toBeVisible();
+    await shot(page, `pain-${urgent}`);
+    await sheet.getByRole("button", { name: "No, nothing hurts" }).click();
+    await expect(sheet).toBeHidden();
+    await expect(box(page, PUSH_1)).toHaveValue("10");
+  });
+}
+
+test("urgent words that come while the log is being saved are still asked about", async ({ page }) => {
+  await openLog(page);
+  const go = await answerWith(page, { painGuess: { area: null, urgent: true } }, { waits: true });
+  await record(page);
+  await box(page, PUSH_1).fill("7");
+  const logged = page.waitForResponse("**/log");
+  await button(page, "Confirm and save").click();
+  await logged;
+  go();
+  await expect(page.getByRole("dialog", { name: "Did something hurt?" })).toBeVisible();
+  await button(page, "No, nothing hurts").click();
+  await expect(page.getByRole("heading", { name: "Saved." })).toBeVisible();
+});
+
+test("the microphone goes off after 30 seconds, and the note is sent", async ({ page }) => {
+  await openLog(page);
+  await page.clock.install();
+  await answerWith(page, { entries: [reps("push_up", [10])] });
+  await button(page, "Say what you did").click();
+  await expect(page.getByRole("timer")).toBeVisible();
+  await page.clock.fastForward(31_000);
+  await expect(box(page, PUSH_1)).toHaveValue("10");
+  expect(await microphones(page)).toEqual({ opened: 1, on: 0 });
+});
+
+test("a sheet, a hidden page and leaving turn the microphone off, and nothing is sent", async ({ page }) => {
+  await openLog(page);
+  const sent: string[] = [];
+  page.on("request", (request) => void (request.url().includes("/logs/parse") && sent.push(request.url())));
+  const start = async (opened: number) => {
+    await button(page, "Say what you did").click();
+    await expect(page.getByRole("timer")).toBeVisible();
+    expect(await microphones(page)).toEqual({ opened, on: 1 });
+  };
+  await start(1);
+  await button(page, "Something hurts").click();
+  await expect.poll(() => microphones(page)).toEqual({ opened: 1, on: 0 });
+  await page.keyboard.press("Escape");
+  await start(2);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+  });
+  await expect.poll(() => microphones(page)).toEqual({ opened: 2, on: 0 });
+  await start(3);
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await expect.poll(() => microphones(page)).toEqual({ opened: 3, on: 0 });
+  await expect(button(page, "Say what you did")).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
+test("without a microphone or a recorder the log is typed", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError"));
+  });
+  await openLog(page);
+  await button(page, "Say what you did").click();
+  await expect(page.getByText("Microphone is off. Type your numbers instead.")).toBeVisible();
+  await box(page, PUSH_1).fill("7");
+  await page.addInitScript(() => Reflect.deleteProperty(window, "MediaRecorder"));
+  await page.reload();
+  await button(page, "Say what you did").click();
+  await expect(page.getByText("This browser cannot record. Type your numbers instead.")).toBeVisible();
+  await box(page, PUSH_1).fill("7");
+  const logged = page.waitForRequest("**/log");
+  await button(page, "Confirm and save").click();
+  expect((await logged).postDataJSON()).toMatchObject({ source: "typed" });
+});
+
+test("a failure, silence and an unreadable answer leave the typed numbers alone", async ({ page }) => {
+  await openLog(page);
+  await box(page, PUSH_1).fill("7");
+  await page.route("**/logs/parse?*", (route) => route.abort());
+  await record(page);
+  await expect(page.getByText("Voice logging is not available right now. Type your numbers.")).toBeVisible();
+  await page.unroute("**/logs/parse?*");
+  await answerWith(page, { heard: "", problem: "empty" });
+  await record(page);
+  await expect(page.getByText("I did not catch that. Try again, or type it.")).toBeVisible();
+  await page.unroute("**/logs/parse?*");
+  await answerWith(page, { heard: "many words", note: "many words", problem: "unreadable" });
+  await record(page);
+  await expect(page.getByText("We could not find the numbers in that.")).toBeVisible();
+  await expect(box(page, "Note (optional)")).toHaveValue("many words");
+  await expect(box(page, PUSH_1)).toHaveValue("7");
+});
+
+test("everything can be reached in small and wide windows, and with large text", async ({ page }) => {
+  await openLog(page);
+  await box(page, PUSH_1).fill("7");
+  await answerWith(page, { entries: [reps("push_up", [12, null]), reps(null, [11], { said: "windmill" })], felt: "hard" });
+  await record(page);
+  await expect(button(page, "Use 12 reps")).toBeVisible();
+  for (const size of [...SMALL, ...WINDOWS]) {
+    await page.setViewportSize(size);
+    await expectReachable(page, `${size.width}`);
+    await expectColumn(page, `${size.width}`);
+  }
+  await page.setViewportSize(SMALL[0]!);
+  await largeText(page);
+  await expectReachable(page, "200% text");
+  await shot(page, "large");
+});
+
+test("the test page shows what was heard beside the draft", async ({ page }) => {
+  await openLog(page);
+  await page.goto("/app/lab");
+  await page.getByRole("link", { name: /T7|voice note/i }).click();
+  await expect(page.getByText(VOICE_NOTE_TEXT)).toBeVisible();
+  await record(page);
+  await expect(page.locator("pre").filter({ hasText: "Push-ups" }).first()).toBeVisible();
+  await expect(page.locator("pre").filter({ hasText: '"exerciseId": "push_up"' })).toBeVisible();
+  await shot(page, "lab");
+});
