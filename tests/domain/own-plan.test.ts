@@ -4,8 +4,9 @@ import { confirmLog } from '@/domain/log';
 import { changeType, fillPlan, leftOutOfOwn, rebuildPlan, setOwnPlan } from '@/domain/plan';
 import { reportPain } from '@/domain/safety';
 import { applyDecision } from '@/domain/schedule';
+import { shorten } from '@/domain/shorten';
 import { nextAmount } from '@/domain/targets';
-import type { PlanDay, Profile, UserDoc, Workout } from '@/domain/types';
+import type { Felt, PlanDay, Profile, UserDoc, Workout } from '@/domain/types';
 import { ctxAt, docOf, injury, NOW, profileOf, weighing } from './build';
 
 // Today is a Saturday, and Sunday is the rest day.
@@ -44,14 +45,6 @@ describe('using the own plan', () => {
     expect(turns(doc).slice(6)).toEqual([['02', 0]]);
     expect(turns(fillPlan(doc, ctxAt('2026-12-30T02:35:00.000Z'))).slice(7)).toEqual([['04', 1], ['05', 2]]);
   });
-  it('takes the last log before the number on the paper', () => {
-    const [first] = own().workouts;
-    const done = confirmLog(inState(own(), 0, 'in_progress'), ctxAt('2026-12-26T14:30:00.000Z'), {
-      workoutId: first!.id, log: { entries: [{ exerciseId: 'squat', sets: [{ reps: 15 }, { reps: 15 }, { reps: 15 }] }], felt: 'hard', source: 'typed' },
-    }).doc;
-    expect(done.workouts[3]!.items[0]).toMatchObject({ exerciseId: 'squat', reps: 13 });
-    expect(own(done).workouts[1]!.items[0]).toMatchObject({ exerciseId: 'squat', reps: 13 });
-  });
   it('starts with the first workout that can still change', () => {
     const doc = own(inState(maayas, 0, 'in_progress'));
     expect(doc.workouts[0]).toEqual(inState(maayas, 0, 'in_progress').workouts[0]);
@@ -60,6 +53,65 @@ describe('using the own plan', () => {
   it('needs a profile, and one move the person may do now', () => {
     expect(() => own(docOf(null))).toThrow('PROFILE_NEEDED');
     expect(() => own(maayas, [{ items: [{ exerciseId: 'shoulder_press', sets: 3, reps: 10 }] }])).toThrow('INVALID_INPUT');
+  });
+});
+
+describe('its numbers', () => {
+  /** The first workout, of today, is done with these squats in each of its sets. */
+  const train = (doc: UserDoc, reps: number, felt: Felt) => {
+    const { id, items } = doc.workouts[0]!;
+    const { sets } = items.find(({ exerciseId }) => exerciseId === 'squat')!;
+    return confirmLog(inState(doc, 0, 'in_progress'), ctxAt('2026-12-26T14:30:00.000Z'), {
+      workoutId: id, log: { entries: [{ exerciseId: 'squat', sets: Array.from({ length: sets }, () => ({ reps })) }], felt, source: 'typed' },
+    }).doc;
+  };
+  const squats = (doc: UserDoc) => doc.workouts.slice(1).flatMap(({ items }) => items.filter(({ exerciseId }) => exerciseId === 'squat'))
+    .map(({ sets, reps }) => `${sets}x${reps}`);
+  const everyDay = [DAYS[0]!];
+  const later = ctxAt('2026-12-26T15:00:00.000Z');
+  // Today is changed to calisthenics, so that Maaya's plan has squats too.
+  const withSquats = changeType(maayas, { workoutId: maayas.workouts[0]!.id, type: 'calisthenics' });
+
+  it('are those of the paper, whatever was logged before', () => {
+    const before = train(withSquats, 8, 'easy');
+    expect(squats(setOwnPlan(before, later, everyDay))).toEqual(Array(5).fill('3x15'));
+  });
+  it.each<[Felt, number, string]>([['right', 15, '3x15'], ['hard', 15, '3x13'], ['right', 6, '3x13']])(
+    'follow the first log of the plan: %s, %i reps', (felt, reps, expected) => {
+      const doc = train(own(maayas, everyDay), reps, felt);
+      expect(squats(doc)).toEqual(Array(5).fill(expected));
+      // Also in a workout that is made or built anew after it.
+      expect(squats(withProfile(doc, { equipment: [] }))).toEqual(Array(5).fill(expected));
+      expect(squats(fillPlan(doc, ctxAt('2026-12-28T02:35:00.000Z'))).at(-1)).toBe(expected);
+    });
+  it('go up after "easy", up to our maximum', () => {
+    expect(squats(train(own(maayas, everyDay), 15, 'easy'))).toEqual(Array(5).fill('3x17'));
+  });
+  it('do not follow a log of Maaya’s plan that comes after it', () => {
+    const agreed = applyDecision(withSquats, ctxAt(), { workoutId: withSquats.workouts[0]!.id, decision: { action: 'confirm' } }).doc;
+    expect(squats(train(own(agreed, everyDay), 4, 'hard'))).toEqual(Array(5).fill('3x15'));
+  });
+  it('start again with a new plan, also with the same one', () => {
+    const doc = train(own(maayas, everyDay), 15, 'hard');
+    expect(squats(setOwnPlan(doc, later, everyDay))).toEqual(Array(5).fill('3x15'));
+  });
+  it('make room for the numbers from before when the person goes back', () => {
+    const before = train(withSquats, 8, 'easy');
+    expect(squats(before).length).toBeGreaterThan(0);
+    expect(new Set(squats(before))).toEqual(new Set(['2x10']));
+    expect(setOwnPlan(setOwnPlan(before, later, everyDay), later, null)).toEqual(before);
+  });
+  it('stay when old workouts are shortened, also with a newer log outside the plan', () => {
+    const log = (reps: number, at: string) => ({ entries: [{ exerciseId: 'squat', sets: [{ reps }] }], felt: 'right' as const, source: 'typed' as const, confirmedAt: at });
+    const old = (id: string, date: string, reps: number, ownDay?: number): Workout => ({
+      ...maayas.workouts[0]!, id, date, startAt: `${date}T13:30:00.000Z`, state: 'done', items: [{ exerciseId: 'squat', sets: 1, reps, eachSide: false }],
+      log: log(reps, `${date}T14:00:00.000Z`), ...(ownDay !== undefined && { ownDay }),
+    });
+    const doc: UserDoc = { ...docOf(), ownPlan: { days: everyDay, since: '2026-11-01' },
+      workouts: [old('own', '2026-11-02', 11, 0), old('other', '2026-11-04', 7), old('last', '2026-11-06', 9)] };
+    const short = shorten(doc, NOW);
+    expect(short).not.toBe(doc);
+    expect(fillPlan(short, ctxAt()).workouts.at(-1)!.items[0]).toMatchObject({ exerciseId: 'squat', reps: 11 });
   });
 });
 

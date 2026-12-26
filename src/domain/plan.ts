@@ -5,7 +5,7 @@ import { EXERCISES } from './library/exercises';
 import type { Exercise } from './library/types';
 import { LIMITS } from './limits';
 import { assertRested } from './rest';
-import { targetFromLogs } from './targets';
+import { ofOwnPlan, targetFromLogs } from './targets';
 import { addDays, localDate, toInstant, weekday } from './time';
 import { assertDayHasCome, assertWorkoutTransition } from './transitions';
 import type {
@@ -140,10 +140,11 @@ function turnOf({ days, since }: OwnPlan, profile: Profile, date: LocalDate): nu
 type Content = Pick<Workout, 'type' | 'items' | 'ownDay'>;
 
 /** What to train on a date. The own plan comes first. A day of it without any allowed move is Maaya's. */
-function contentFor({ ownPlan, workouts }: UserDoc, profile: Profile, date: LocalDate, turn?: number): Content {
+function contentFor(doc: UserDoc, profile: Profile, date: LocalDate, turn?: number): Content {
+  const { ownPlan, workouts } = doc;
   if (ownPlan) {
     const ownDay = turn ?? turnOf(ownPlan, profile, date);
-    const items = ownMoves(ownPlan.days[ownDay] ?? { items: [] }, profile, workouts);
+    const items = ownMoves(ownPlan.days[ownDay] ?? { items: [] }, profile, ofOwnPlan(doc));
     if (items.length > 0) return { type: ownType(items), items, ownDay };
   }
   const type = typeFor(profile, date);
