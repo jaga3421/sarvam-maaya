@@ -56,7 +56,8 @@ export function fullDoc(): UserDoc {
       id, workoutId, kind: "post_workout", dueAt: AT, state: "scheduled", attempt: 2, origin: "retry", events: [],
     }],
     devices: [{
-      id, endpoint: "https://push.test/a", keys: { p256dh: "test-p", auth: "test-a" }, platform: "android", createdAt: AT,
+      // An address belongs to one phone, so two people never share one.
+      id, endpoint: `https://push.test/${randomUUID()}`, keys: { p256dh: "test-p", auth: "test-a" }, platform: "android", createdAt: AT,
       lastOkAt: AT, failures: 0,
     }],
   };
