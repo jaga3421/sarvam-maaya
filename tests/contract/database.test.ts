@@ -300,6 +300,23 @@ describe.skipIf(!socket)("database", () => {
     expect(await usage.totalMinutes()).toBe(6);
   });
 
+  it("an account that is deleted leaves no row with its ID in any table, and its minutes without a name", async () => {
+    const doc = await saved(everyField());
+    const callId = randomUUID();
+    await server(`select public.link_token(${text(randomUUID())}, ${text(doc.userId)}, ${text(doc.calls[0]!.id)}, 60)`);
+    const caps = { daily: 1_000, appDay: 1_000_000, build: 1_000_000, live: 1_000 };
+    await usage.reserve({ userId: doc.userId, callId, minutes: 3, date: "2026-12-26", now: AT, caps });
+    // Asked of the database, so that a table made later is in it too.
+    const tables = (await run("select string_agg(table_name, ',') from information_schema.columns where table_schema = 'public' and column_name = 'user_id'")).split(",");
+    expect(tables.toSorted()).toEqual(TABLES.toSorted());
+    const count = async () => Object.fromEntries(await Promise.all(
+      tables.map(async (table) => [table, Number(await run(`select count(*) from public.${table} where user_id = ${text(doc.userId)}`))] as const)));
+    expect(Object.values(await count()).every((rows) => rows > 0)).toBe(true);
+    await run(`delete from auth.users where id = ${text(doc.userId)}`);
+    expect(Object.values(await count()).every((rows) => rows === 0)).toBe(true);
+    expect(await run(`select reserved_minutes from public.voice_usage where call_id = ${text(callId)} and user_id is null`)).toBe("3");
+  });
+
   it("names the people the timer has something to do for, the longest waiting first", async () => {
     await run("truncate auth.users cascade");
     const now = "2026-12-26T02:00:00.000Z";

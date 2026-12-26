@@ -12,10 +12,19 @@ const pushKeys = createECDH("prime256v1");
 if (builtWith) pushKeys.setPrivateKey(builtWith, "base64url");
 else pushKeys.generateKeys();
 
+/** `pnpm test:db pnpm test:e2e signin.spec` runs the app with Supabase, on stand-ins on this machine. */
+const { SUPABASE_TEST_URL, SUPABASE_TEST_PUBLISHABLE_KEY, SUPABASE_TEST_SECRET_KEY, KV_TEST_URL, KV_TEST_TOKEN } = process.env;
+const store: Record<string, string> = SUPABASE_TEST_URL
+  ? {
+      STORE: "supabase", GOOGLE_SIGN_IN: "1", NEXT_PUBLIC_SUPABASE_URL: SUPABASE_TEST_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: SUPABASE_TEST_PUBLISHABLE_KEY!,
+      SUPABASE_SECRET_KEY: SUPABASE_TEST_SECRET_KEY!, KV_REST_API_URL: KV_TEST_URL!, KV_REST_API_TOKEN: KV_TEST_TOKEN!,
+    }
+  : { STORE: "memory", GOOGLE_SIGN_IN: "", NEXT_PUBLIC_SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "", SUPABASE_SECRET_KEY: "" };
+
 // Next.js also loads the local env files, but a name set here wins, even when it is empty.
 // So a run never has the real key and never depends on local settings.
 export const env = {
-  STORE: "memory",
+  ...store,
   RING: "after",
   APP_ORIGIN: origin,
   SESSION_SECRET: "test-only-session-secret-that-is-long-enough-000",

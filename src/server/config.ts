@@ -24,9 +24,11 @@ const origin = z
   .regex(/^https?:\/\/[^/?#@\s]+\/?$/, "must be an http or https origin with no path")
   .refine((value) => URL.canParse(value), "must be an http or https origin with no path")
   .transform((value) => new URL(value).origin);
+/** A test runs its own services on this machine, and those have no certificate. */
+const isOnThisMachine = ({ protocol, hostname }: URL): boolean => protocol === "http:" && hostname === "127.0.0.1";
 const httpsUrl = z
   .string()
-  .refine((value) => URL.canParse(value) && new URL(value).protocol === "https:", "must be an https address");
+  .refine((value) => URL.canParse(value) && (new URL(value).protocol === "https:" || isOnThisMachine(new URL(value))), "must be an https address");
 const secret = z
   .string()
   .regex(/^[A-Za-z0-9_-]+={0,2}$/, "must be base64url")
@@ -97,6 +99,8 @@ export function readConfig(env: Env) {
             url: r.read("NEXT_PUBLIC_SUPABASE_URL", httpsUrl),
             publishableKey: r.read("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", text),
             secretKey: r.read("SUPABASE_SECRET_KEY", text),
+            /** Whether the project has Google's sign-in. Without it the button is not there. */
+            hasGoogle: r.read("GOOGLE_SIGN_IN", flag, "0"),
           }
         : null,
     cronSecret: ring === "cron" ? r.read("CRON_SECRET", text) : null,

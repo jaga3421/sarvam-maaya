@@ -6,6 +6,7 @@
 .figure { position: absolute; left: 50%; bottom: -6cqh; height: min(100cqh, 105cqw); translate: -50% 0; }
 
 .form { display: grid; gap: 1.25rem; padding-bottom: 0.5rem; }
+.form h2 { font-size: 1.375rem; line-height: 1.2; letter-spacing: 0; }
 .form > p { color: var(--ink-soft); }
 
 .install { display: grid; gap: 1rem; }

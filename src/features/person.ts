@@ -7,12 +7,6 @@ export const UNSENT = "maaya.unsent";
 /** Workouts that the server must still close. See stopped.ts. */
 export const STOPPED = "maaya.stopped";
 
-export function rememberPerson(owner: string): void {
-  try {
-    localStorage.setItem(PERSON, owner);
-  } catch { /* then only the server's own check is left */ }
-}
-
 /** Pain reports that the server does not have yet. See pain/kept.ts. */
 export const REPORTS = "maaya.reports";
 /** The last call whose urgent advice was read here. See pain/seen.ts. */
@@ -27,6 +21,21 @@ export function markLeftovers(): void {
   try {
     localStorage.setItem(LEFTOVERS, "1");
   } catch { /* then PersonCards.tsx clears them without the mark */ }
+}
+
+/**
+ * Every page of a signed-in person does this first. Somebody who comes back from Google has not been on a page that could
+ * clean up, so what the person before left without a mark goes now. The rest names its person. See unsent.ts.
+ */
+export function rememberPerson(owner: string): void {
+  try {
+    const before = localStorage.getItem(PERSON);
+    if (before !== null && before !== owner) {
+      markLeftovers();
+      localStorage.removeItem(SEEN);
+    }
+    localStorage.setItem(PERSON, owner);
+  } catch { /* then only the server's own check is left */ }
 }
 
 /** Call it when a person leaves and when the next one has signed in. */

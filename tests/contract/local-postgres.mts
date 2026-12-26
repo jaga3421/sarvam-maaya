@@ -4,11 +4,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { startRedis } from "./redis-bridge.mts";
 import { startBridge } from "./supabase-bridge.mts";
 
 // `pnpm test:db` runs the database tests against a real PostgreSQL on this machine, if it is installed.
 // It makes its own empty server in a temporary folder, reachable only through a socket in that folder,
 // and removes it at the end. It never connects to any other database.
+// `pnpm test:db pnpm test:e2e signin.spec` runs that command instead, for browser tests with STORE=supabase.
 
 const folder = mkdtempSync(join(tmpdir(), "maaya-db-"));
 const data = join(folder, "data");
@@ -51,11 +53,14 @@ for (const name of ["sql", "http"]) {
     await stop(1);
   }
 }
+const redis = await startRedis();
 const keys = { publishable: `test-public-${randomUUID()}`, secret: `test-server-${randomUUID()}` };
 const env = {
   ...process.env, DB_TEST_SOCKET: folder, SUPABASE_TEST_URL: await startBridge(folder, keys),
   SUPABASE_TEST_PUBLISHABLE_KEY: keys.publishable, SUPABASE_TEST_SECRET_KEY: keys.secret,
+  KV_TEST_URL: redis.url, KV_TEST_TOKEN: redis.token,
 };
-const files = ["tests/contract/database.test.ts", "tests/contract/supabase.test.ts"];
-const tests = spawn("pnpm", ["exec", "vitest", "run", ...files], { stdio: "inherit", env });
+const files = ["database", "supabase", "sign-in"].map((name) => `tests/contract/${name}.test.ts`);
+const [command, ...args] = process.argv.length > 2 ? process.argv.slice(2) : ["pnpm", "exec", "vitest", "run", ...files];
+const tests = spawn(command!, args, { stdio: "inherit", env });
 tests.on("exit", (code) => void stop(code ?? 1));
