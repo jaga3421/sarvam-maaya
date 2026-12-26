@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
-import { nameForVoice, voiceWords } from "@/domain/voice-ticket";
+import { greetingTurn, nameForVoice, voiceWords } from "@/domain/voice-ticket";
 import { clean, readPain, readUpdate } from "@/domain/voice-tools";
-import type { FirstCallFacts } from "@/domain/facts";
+import type { FirstCallFacts, SecondCallFacts } from "@/domain/facts";
+import type { Call } from "@/domain/types";
+import { docOf, profileOf } from "./build";
 
 const NOT_CLEAR = "I did not get the time. Ask for the day and the time.";
 const move = (to: object) => ({ decision: { action: "move", to } });
@@ -71,4 +73,21 @@ it("greets in a tested language, else in English", () => {
   expect(voiceWords(facts, "ta").languageName).toBe("Tamil");
   expect(voiceWords(facts, "hi").greeting).toContain("मैं Maaya");
   expect(voiceWords(facts, "bn")).toMatchObject({ languageName: "English", greeting: expect.stringContaining("Is this a good time?") });
+});
+
+it("begins differently from call to call, and never praises or asks why after pain", () => {
+  const greetings = (status: string | null) => [0, 1, 2, 3].map((turn) =>
+    voiceWords({ user_name: "Asha", ...(status && { workout_status: status, call_style: "normal" }) } as FirstCallFacts | SecondCallFacts, "en", turn).greeting);
+  expect([null, "done", "skipped", "not_logged", "stopped early"].map((status) => new Set(greetings(status)).size)).toEqual([3, 3, 2, 2, 1]);
+  expect(greetings("stopped early")[0]).toBe("Hi Asha, this is Maaya, your AI coach. Is it okay to talk for a minute?");
+  expect(greetings("skipped").join()).not.toMatch(/workout|go today/);
+});
+
+it("takes the next greeting after each answered call of the day, and on the next day", () => {
+  const call = (id: string, kind: Call["kind"], answeredAt?: string) => ({ id, kind, answeredAt }) as Call;
+  const turn = (now: string, ...calls: Call[]) => greetingTurn(docOf(profileOf(), { calls }), now, { id: "this", kind: "pre_workout" });
+  const now = "2026-12-26T03:00:00.000Z";
+  const first = turn(now, call("this", "pre_workout", now), call("other", "post_workout", now), call("missed", "pre_workout"), call("old", "pre_workout", "2026-12-25T03:00:00.000Z"));
+  expect(turn(now, call("one", "pre_workout", now)) - first).toBe(1);
+  expect(turn("2026-12-27T03:00:00.000Z") - first).toBe(1);
 });

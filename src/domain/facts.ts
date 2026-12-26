@@ -39,23 +39,25 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', t
   const tz = profile.timeZone;
   const today = localDate(ctx.now, tz);
 
+  // After pain, nothing about the moves, so that the coach cannot bring it up.
+  const isHurt = call.kind === 'post_workout' && endedForPain(doc, workout);
   const shared: Record<SharedFact, string> = {
     user_name: profile.displayName,
     local_now: sayNow(ctx.now, tz),
     language_style: languageStyle(profile.language),
-    ...formFacts(doc, workout),
-    meal_tip: tips ? [tips.eats, ...tips.food].join(' ') : NONE,
+    ...(isHurt ? NO_FORM : formFacts(doc, workout)),
+    meal_tip: tips && !isHurt ? [tips.eats, ...tips.food].join(' ') : NONE,
   };
   if (call.kind === 'post_workout') {
     const next = nextAfter(doc, ctx, workout);
     const isShort = isShortCall(doc, workout);
     return tidy<SecondCallFact>({
       ...shared,
-      workout_status: endedForPain(doc, workout) ? STOPPED : workout.state === 'done' || workout.state === 'skipped' ? workout.state : 'not_logged',
-      workout_summary: workout.log && !endedForPain(doc, workout) ? capitalise(sayLog(workout)) : '',
+      workout_status: isHurt ? STOPPED : workout.state === 'done' || workout.state === 'skipped' ? workout.state : 'not_logged',
+      workout_summary: workout.log && !isHurt ? capitalise(sayLog(workout)) : '',
       next_plan: next ? capitalise(sayPlan(next.items)) : '',
       next_start: next ? sayWhen(next.startAt, ctx.now, tz) : NONE,
-      recovery_tip: tips?.stretches.join(' ') ?? NONE,
+      recovery_tip: isHurt ? NONE : tips?.stretches.join(' ') ?? NONE,
       call_style: isShort ? 'short' : 'normal',
       day_name: dayName(doc, workout)?.toLowerCase() ?? '',
       short_answer: isShort ? shortAnswer(doc, next, ctx) : '',
@@ -113,9 +115,11 @@ export function raisedMistake(doc: UserDoc, workout: Workout): Mistake | undefin
   return currentMistake(doc, exerciseIds) ?? justFixed(doc, exerciseIds);
 }
 
+const NO_FORM = { form_point: NONE, form_cue: NONE, form_trend: NONE };
+
 function formFacts(doc: UserDoc, workout: Workout): Record<'form_point' | 'form_cue' | 'form_trend', string> {
   const mistake = raisedMistake(doc, workout);
-  if (!mistake) return { form_point: NONE, form_cue: NONE, form_trend: NONE };
+  if (!mistake) return NO_FORM;
   if (mistake.state === 'fixed') {
     return { form_point: `${capitalise(mistakeTopic(mistake))} looks good now`, form_cue: NONE, form_trend: 'fixed' };
   }

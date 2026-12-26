@@ -13,7 +13,7 @@ import { buildScript } from "@/domain/script/build";
 import type { PlainLine } from "@/domain/script/types";
 import { readyTips } from "@/domain/tips";
 import { addMinutes, sayClock, sayWhen } from "@/domain/time";
-import { voiceWords } from "@/domain/voice-ticket";
+import { greetingTurn, voiceWords } from "@/domain/voice-ticket";
 import type { Call, Id, Instant, UserDoc } from "@/domain/types";
 import type { RateStore } from "@/ports/rate";
 import type { Speech } from "@/ports/speech";
@@ -92,7 +92,7 @@ export async function answer(
       const language = needProfile(doc).language.code;
       if (token && version !== undefined && call.engine === "voice_agent") {
         const agent = {
-          slot: call.kind === "post_workout" ? "post" as const : "pre" as const, version, userIdentifier: callId, callToken: token.value, ...voiceWords(facts, language),
+          slot: call.kind === "post_workout" ? "post" as const : "pre" as const, version, userIdentifier: callId, callToken: token.value, ...voiceWords(facts, language, greetingTurn(doc, ctx.now, call)),
         };
         return { doc: next, result: { ...shared, engine: "voice_agent" as const, agent } };
       }

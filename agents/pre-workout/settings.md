@@ -64,7 +64,7 @@ Leave the **Successful when** rule empty.
 Open the **Instruction** tab.
 
 1. **Greeting:** `Hi {{user_name}}, this is Maaya, your AI workout coach. Is this a good time?`
-   The app sends its own greeting for each call. Whether that replaces this one is not documented **[check in the first test]**: the test page sends a Tamil greeting, so an English one means it was not replaced.
+   The app sends its own greeting for each call, in English one of three in turn. Whether that replaces this one is not documented **[check in the first test]**: the test page sends a Tamil greeting, so an English one means it was not replaced.
    Then press **Translations** beside the greeting and add one for each other language the agent may speak, Tamil and Hindi. Have a speaker read them.
 2. **Instructions:** paste all of `instructions.md`. The box refuses to commit while the text names a tool that does not exist **[seen]**, so add the tools of section 6 before you commit in section 7.
 3. Check that each `{{name}}` became a variable chip. If one stayed plain text, delete it, type `@` and pick the variable **[check: the docs show `@`, and do not say that pasted names are converted]**.
@@ -83,20 +83,20 @@ Open the **Settings** tab.
 | Voice model | Bulbul V4. V3 ended on 30 November 2026 |
 | Voice | Yours to choose. Listen in Tamil and English with the play button |
 | Per-language voices | Off |
-| Model temperature | 0.3 |
+| Model temperature | 0.5. Go back to 0.3 if a pain sentence or a time is ever changed |
 | Knowledge bases | None |
 | Let callers interrupt | On |
 | Sound sensitivity | Medium |
-| Eagerness to respond | One step more patient than Normal **[check]**. People stop to think in the middle of a sentence |
+| Eagerness to respond | Relaxed: the step after Balanced. People stop to think in the middle of a sentence |
 | Background sound | No sound |
-| Nudge quiet callers | On. After 8 seconds: `Are you still there?` After 8 more: `Shall I keep the workout as planned?` Then **Generate translations** |
+| Nudge quiet callers | On. After 12 seconds: `Take your time, I am listening.` After 12 more: `Shall we leave it here for today?` Then **Generate translations** |
 | Hang up after unanswered nudges | On |
 | Max call length | 3 minutes |
 | Voicemail, call transfer | Off |
 | Important words (Advanced) | Add one at a time: Maaya, push-up, plank, glute bridge, cat-cow, goblet squat, Warrior |
 | Protect sensitive info (Advanced) | On |
 
-The docs do not say whether the second nudge's seconds count from the first nudge or from the start of the silence **[check]**. The aim is 8 seconds, then 8 more.
+The docs do not say whether the second nudge's seconds count from the first nudge or from the start of the silence **[check]**. The aim is 12 seconds, then 12 more. Test it with somebody who pauses while they think.
 
 ## 6. Tools
 

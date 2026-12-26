@@ -111,6 +111,18 @@ describe('the second call', () => {
   });
 });
 
+describe('after pain', () => {
+  const evening = '2026-12-26T14:30:00.000Z';
+  it('hears nothing about the moves after pain, even when ideas are there', () => {
+    const set = recordSet(docWith([yesterday, today]), ctxAt(), pushUps('today', 10, { 'pushup.shallow': 4 }));
+    expect(facts(set, 'post_workout', evening).form_trend).toBe('new');
+    const doc = { ...set, workouts: [yesterday, { ...today, ...doneLog([{ exerciseId: 'push_up', variant: 'knee', sets: [{ reps: 5 }] }]), reason: 'pain' as const }] };
+    const call: Call = { id: 'call', workoutId: 'today', kind: 'post_workout', dueAt: NOW, state: 'ringing', attempt: 1, origin: 'plan', events: [] };
+    const none = Object.fromEntries(['form_point', 'form_cue', 'form_trend', 'meal_tip', 'recovery_tip'].map((name) => [name, 'none']));
+    expect(buildFacts(doc, ctxAt(evening), call, '', { eats: 'Eats vegetarian.', food: ['Poha.'], stretches: ['Rest.'] })).toMatchObject({ workout_status: 'stopped early', ...none });
+  });
+});
+
 describe('the form point', () => {
   const add = (doc: UserDoc, workoutId: string, shallow: number) =>
     recordSet(doc, ctxAt(), pushUps(workoutId, 10, { 'pushup.shallow': shallow }));
