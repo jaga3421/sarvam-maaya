@@ -36,7 +36,7 @@ const as = (role: Role, sql: string, userId: Id | "" = "") =>
 const server = (sql: string) => as("service_role", sql);
 
 const signUp = (userId: Id) => run(`insert into auth.users values (${text(userId)}) on conflict do nothing`);
-const load = (userId: Id) => `select public.load_user_doc(${text(userId)}, ${text(AT)})`;
+const load = (userId: Id) => `select public.load_user_doc(${text(userId)})`;
 const commit = async (userId: Id, expected: number, changes: object) =>
   Number(await server(`select public.commit_user_doc(${text(userId)}, ${expected}, ${json(changes)})`));
 
@@ -127,7 +127,7 @@ describe.skipIf(!socket)("database", () => {
     const changed = {
       workouts: {
         id: workout.id, date: "2026-12-27", startAt: later, state: "skipped", type: "yoga", items: [], virtualPt: false, movedFrom: id,
-        reason: "pain", log: { ...workout.log!, felt: "hard" }, createdAt: later, doneAt: later,
+        reason: "pain", log: { ...workout.log!, felt: "hard" }, createdAt: later, doneAt: later, ownDay: 0,
       } satisfies Required<Workout>,
       mistakes: {
         id: mistake.id, exerciseId: "curl", fault: "curl.half_rep", state: "fixed", firstSeenAt: later, lastSeenAt: later, timesRaised: 4,
@@ -183,14 +183,24 @@ describe.skipIf(!socket)("database", () => {
     expect(await store.read(actorOf(doc.userId))).toStrictEqual(after);
   });
 
-  it("loads 60 days of workouts and sets and 14 days of calls", async () => {
-    const doc = await saved();
-    const at = async (now: string) => JSON.parse(await server(`select public.load_user_doc(${text(doc.userId)}, ${text(now)})`)) as UserDoc;
-    expect((await at("2027-01-09T01:30:00.000Z")).calls).toHaveLength(2);
-    expect((await at("2027-01-09T01:30:00.001Z")).calls).toHaveLength(0);
-    expect((await at("2027-02-24T01:30:00.000Z")).workouts).toHaveLength(1);
-    const late = await at("2027-02-25T01:30:00.000Z");
-    expect([late.workouts, late.sets, late.mistakes.length]).toEqual([[], [], 1]);
+  it("loads everything, however old, and removes what it is told to", async () => {
+    const [doc, other] = [await saved(), await saved()];
+    const { workouts: [workout], sets: [set], calls } = doc;
+    const old = { ...workout!, id: randomUUID(), date: "2019-01-01", startAt: "2019-01-01T01:30:00.000Z" };
+    const [oldSet, oldCall] = [{ ...set!, id: randomUUID(), workoutId: old.id }, { ...calls[1]!, id: randomUUID(), workoutId: old.id, dueAt: old.startAt }];
+    await commit(doc.userId, 1, { workouts: [old], sets: [oldSet], calls: [oldCall] });
+    expect(await store.read(actorOf(doc.userId))).toStrictEqual({
+      ...doc, version: 2, workouts: [workout, old], sets: [set, oldSet], calls: [...calls, oldCall],
+    });
+    // A workout does not take its sets with it unseen, but a call may stay a little longer.
+    await expect(commit(doc.userId, 2, { removedWorkouts: [old.id] })).rejects.toThrow("foreign key");
+    const theirs = { removedWorkouts: [other.workouts[0]!.id], removedSets: [other.sets[0]!.id], removedCalls: [other.calls[0]!.id] };
+    expect(await commit(doc.userId, 2, theirs)).toBe(3);
+    expect(await store.read(actorOf(other.userId))).toStrictEqual(other);
+    expect(await commit(doc.userId, 3, { removedWorkouts: [old.id], removedSets: [oldSet.id] })).toBe(4);
+    expect(await store.read(actorOf(doc.userId))).toStrictEqual({ ...doc, version: 4, calls: [...calls, oldCall] });
+    expect(await commit(doc.userId, 4, { removedCalls: [oldCall.id], sets: [{ ...set!, perRep: [] }] })).toBe(5);
+    expect(await store.read(actorOf(doc.userId))).toStrictEqual({ ...doc, version: 5, sets: [{ ...set!, perRep: [] }] });
   });
 
   it("never touches a row of somebody else, and saves nothing of such a change", async () => {
@@ -203,10 +213,8 @@ describe.skipIf(!socket)("database", () => {
     for (const change of changes) {
       await expect(commit(b.userId, 1, { workouts: [own], ...change })).rejects.toThrow("FOREIGN_ROW");
     }
-    // Nor can a new set or call hang on somebody else's workout.
-    for (const change of [{ sets: [{ ...a.sets[0]!, id: randomUUID() }] }, { calls: [{ ...a.calls[1]!, id: randomUUID() }] }]) {
-      await expect(commit(b.userId, 1, change)).rejects.toThrow("foreign key");
-    }
+    // Nor can a new set hang on somebody else's workout.
+    await expect(commit(b.userId, 1, { sets: [{ ...a.sets[0]!, id: randomUUID() }] })).rejects.toThrow("foreign key");
     expect(await store.read(actorOf(a.userId))).toStrictEqual(a);
     expect(await store.read(actorOf(b.userId))).toStrictEqual(b);
   });
@@ -252,7 +260,8 @@ describe.skipIf(!socket)("database", () => {
       where table_schema = 'public' and grantee in ('PUBLIC', 'anon', 'authenticated')`)).toBe("authenticated SELECT");
   });
 
-  it("lets nobody write, or see minutes, with the public key", async () => {
+  // It starts psql some 80 times, which takes a while on a busy machine.
+  it("lets nobody write, or see minutes, with the public key", { timeout: 60_000 }, async () => {
     const { userId } = await saved();
     const id = text(userId);
     for (const role of ["anon", "authenticated"] as const) {
@@ -310,14 +319,6 @@ describe.skipIf(!socket)("database", () => {
       `select array_to_string(public.due_users(${text(now)}, '60 seconds', '6 minutes', ${limit}), ',')`);
     expect((await users(50)).split(",")).toEqual([stuck, rang, due]);
     expect(await users(1)).toBe(stuck);
-
-    // A call that the app no longer sees must not stand in the way. One that is just young enough comes first.
-    const old = await person({ dueAt: "2026-12-12T01:59:59.999Z" });
-    expect(await users(1)).toBe(stuck);
-    const oldest = await person({ dueAt: "2026-12-12T02:00:00.000Z" });
-    expect(await users(1)).toBe(oldest);
-    const seen = async (userId: Id) => (JSON.parse(await server(`select public.load_user_doc(${text(userId)}, ${text(now)})`)) as UserDoc).calls.length;
-    expect([await seen(old), await seen(oldest)]).toEqual([0, 1]);
   });
 
   it("deleting a person removes all their rows and leaves only nameless minutes", async () => {

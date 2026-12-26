@@ -31,6 +31,8 @@ const holdSeconds = z.number().min(0).max(1800);
 const weightKg = z.number().min(0).max(200);
 
 const MAX_CHECKED = 200;
+/** The most joints that one move is judged by, with room to spare. */
+const MAX_ANGLES = 8;
 /** A checked set has one item for each rep, or for each full second of a hold, as far as the list can go. */
 const checkedItems = (set: { reps?: number; holdSeconds?: number }): number =>
   Math.min(MAX_CHECKED, set.reps ?? Math.floor(set.holdSeconds ?? 0));
@@ -42,7 +44,8 @@ export const SetRequest: z.ZodType<SetResultType> = z.strictObject({
   startedAt: Instant, endedAt: Instant,
   reps: reps.optional(), holdSeconds: holdSeconds.optional(), weightKg: weightKg.optional(),
   perRep: z.array(z.strictObject({
-    index: z.int().min(0).max(200), angles: z.record(z.string().max(40), z.number()), faults: z.array(Fault).max(FAULT_ORDER.length),
+    index: z.int().min(0).max(200), angles: z.record(z.string().max(40), z.number()).refine((angles) => Object.keys(angles).length <= MAX_ANGLES),
+    faults: z.array(Fault).max(FAULT_ORDER.length),
   })).max(MAX_CHECKED),
   faultyReps: z.partialRecord(Fault, z.int().min(0)),        // counted again by recordSet
   focusFault: Fault.optional(), rulesVersion: z.string().max(40).optional(),
