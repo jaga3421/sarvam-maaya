@@ -252,7 +252,7 @@ export function Settings({ owner }: { owner: string }) {
       </Section>
 
       <Section title="Delete my data">
-        <p>Remove everything Maaya holds about you.</p>
+        <p>Remove your profile, workouts, calls and sign-in from Maaya.</p>
         <Button tone="danger" disabled={busy !== null} onClick={() => setAsking("delete")}>Delete my data</Button>
       </Section>
 
