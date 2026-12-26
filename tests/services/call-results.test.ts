@@ -226,6 +226,15 @@ describe("pain", () => {
     await collect();
     expect((await read()).profile!.injuries).toEqual([]);
   });
+
+  it("that is over has an example in the rules, beside one that began long ago and still hurts", async () => {
+    await ended();
+    await collect();
+    const { rules } = asked[0]!;
+    expect(rules).toContain('now it is completely fine" is over: null.');
+    expect(rules).toContain('it still hurts" is not over: "shoulder".');
+    expect(rules).toContain("When unsure whether it is over, it is pain.");
+  });
 });
 
 it("logs none of the words, also when it fails", async () => {
