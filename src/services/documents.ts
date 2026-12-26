@@ -6,9 +6,9 @@ import type { UserDoc } from "@/domain/types";
 import type { DocumentReader } from "@/ports/documents";
 import type { RateStore } from "@/ports/rate";
 import type { Actor } from "@/ports/store";
+import { countToday } from "./daily";
 import { change, type Deps } from "./deps";
 
-const DAY_SECONDS = 86_400;
 const PAGES_A_DAY = 60;
 const WAIT_MS = 2_000;
 /** Before there is a profile, for the date of today. */
@@ -28,8 +28,8 @@ export async function startReading(
   const found = documentType(bytes);
   if (!found || found !== type) throw new DomainError("UNSUPPORTED_MEDIA");
   // One after the other, so that a person who is over the limit does not use up the pages of everybody.
-  if ((await deps.rate.hit(limit.name, actor.userId, DAY_SECONDS)) > limit.most) throw new DomainError("RATE_LIMITED");
-  if ((await deps.rate.hit("pages", "app", DAY_SECONDS)) > PAGES_A_DAY) throw new DomainError("RATE_LIMITED");
+  await countToday(deps.rate, limit.name, actor.userId, limit.most);
+  await countToday(deps.rate, "pages", "app", PAGES_A_DAY);
   return deps.reader.start({ bytes, type: found }, kind, language);
 }
 

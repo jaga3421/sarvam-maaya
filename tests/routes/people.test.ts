@@ -70,7 +70,8 @@ describe("session", () => {
     const start = (address: string) => enter(
       new Request(post("/api/v1/session", { persona: "fresh_start" }, { cookie: invited(), "x-real-ip": address })), { params: Promise.resolve({}) });
     for (let i = 0; i < 200; i++) expect((await start("203.0.113.50")).status).toBe(201);
-    expect((await start("203.0.113.50")).status).toBe(429);
+    const refused = await start("203.0.113.50");
+    expect([refused.status, (await refused.json()).error.message]).toEqual([429, "Too many tries. Try again tomorrow."]);
     expect((await start("203.0.113.51")).status).toBe(201);
   });
   it("sets a cookie and says where to go", async () => {

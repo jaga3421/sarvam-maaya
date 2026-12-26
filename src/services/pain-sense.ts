@@ -2,10 +2,10 @@ import { painWords } from "@/domain/pain-words";
 import type { PainSense } from "@/ports/pain-sense";
 import type { RateStore } from "@/ports/rate";
 import type { Actor } from "@/ports/store";
+import { countToday } from "./daily";
 
 /** From this on, a note leads to the question. "Semma burn in the abs" got 0.80. [TUNE] */
 export const LIKELY = 0.85;
-const DAY_SECONDS = 86_400;
 const A_DAY = { person: 60, app: 3_000 };
 
 export interface PainSenseDeps { painSense: PainSense; rate: RateStore; countForAddress: () => Promise<unknown> }
@@ -17,13 +17,13 @@ export interface PainSenseDeps { painSense: PainSense; rate: RateStore; countFor
 export async function soundsLikePain({ painSense, rate, countForAddress }: PainSenseDeps, actor: Actor & { kind: "user" }, note: string): Promise<{ ask: boolean }> {
   if (painWords(note)) return { ask: true };
   try {
-    // Throws over the limit.
+    // Each throws over its limit. The person comes first, so that one of them cannot use up a shared address.
+    await countToday(rate, "pain-sense", actor.userId, A_DAY.person);
     await countForAddress();
-    if ((await rate.hit("pain-sense", actor.userId, DAY_SECONDS)) > A_DAY.person) return { ask: false };
-    if ((await rate.hit("pain-senses", "app", DAY_SECONDS)) > A_DAY.app) return { ask: false };
+    await countToday(rate, "pain-senses", "app", A_DAY.app);
     return { ask: (await painSense.likely(note)) >= LIKELY };
   } catch {
-    // The adapter has logged the reason, without the note.
+    // Over a limit, or no answer. The adapter has logged the reason, without the note.
     return { ask: false };
   }
 }
