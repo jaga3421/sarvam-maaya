@@ -14,7 +14,7 @@ async function run(env: Record<string, string>, answer: (address: string) => Res
 const good = (address: string) =>
   address.includes("text-to-speech") ? Response.json({ audios: [Buffer.alloc(3_000, 7).toString("base64")] })
     : address.includes("systemone") ? Response.json({ answers: { pain: { type: "noul", noul: 0.93 } } })
-      : Response.json({ url: "https://voice.test/secret-link", reference_id: "secret-reference" });
+      : Response.json({ url: "wss://voice.sarvam.ai/secret-link", reference_id: "secret-reference" });
 
 it("asks every product twice, and prints no key, link or reply", async () => {
   const { code, text } = await run({ sarvam_key: KEY, ...AGENT }, good);
@@ -22,7 +22,7 @@ it("asks every product twice, and prints no key, link or reply", async () => {
   for (const product of ["Text to Speech", "Voice agent link", "Prism (pain)"]) {
     expect(text.match(new RegExp(`^${product.replace(/[()]/g, "\\$&")} +200 +\\d+ ms +pass$`, "gm"))).toHaveLength(2);
   }
-  expect(text).not.toMatch(/secret|test-key|https|agent-1|0\.93/);
+  expect(text).not.toMatch(/secret|test-key|wss?:|https|agent-1|0\.93/);
 });
 
 it("a missing agent is not set up, and never a pass", async () => {
@@ -46,4 +46,11 @@ it("a wrong key and a lost connection fail with the reason", async () => {
   const lost = await run({ SARVAM_API_KEY: KEY }, () => Promise.reject(new TypeError(`no way to ${KEY}`)));
   expect(lost.text).toMatch(/^Text to Speech +TypeError +\d+ ms +FAIL$/m);
   expect(lost.text).not.toContain(KEY);
+});
+
+it("a link to a host that our pages may not reach is no pass", async () => {
+  const { code, text } = await run({ SARVAM_API_KEY: KEY, ...AGENT }, (address) =>
+    address.includes("app-runtime") ? Response.json({ url: "wss://voice.test/secret-link", reference_id: "r" }) : good(address));
+  expect(code).toBe(1);
+  expect(text).toMatch(/^Voice agent link +200 +\d+ ms +FAIL$/m);
 });

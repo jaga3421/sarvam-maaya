@@ -13,6 +13,7 @@ const MAY_IMPORT: Record<string, readonly string[]> = {
   adapters: ["adapters", "domain", "ports", "contracts"],
   dummy: ["dummy", "domain"],
   server: ["server", "services", "adapters", "ports", "contracts", "domain", "dummy"],
+  "proxy.ts": ["server"],
   "app/api": ["app/api", "server", "services", "contracts", "domain"],
   app: UI,
   features: UI,

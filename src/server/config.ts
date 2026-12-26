@@ -144,6 +144,7 @@ const voice = {
   post: once(() => readVoiceConfig(process.env, "post")),
 };
 
+export const isDevelopment = (): boolean => process.env.NODE_ENV === "development";
 export const getConfig = once(() => readConfig(process.env));
 export const getPushConfig = once(() => readPushConfig(process.env));
 export const getVoiceConfig = (slot: "pre" | "post"): VoiceConfig => voice[slot]();

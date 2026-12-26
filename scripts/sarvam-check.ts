@@ -43,13 +43,16 @@ function agentOf(env: Env) {
   }
 }
 
+/** Our pages may connect to this host alone, so a link to another one would fail in the browser. See src/server/policy.ts. */
+const isAllowed = (link: string) => /^wss:$/.test(new URL(link).protocol) && new URL(link).hostname.endsWith(".sarvam.ai");
+
 export function casesFor(env: Env): Case[] {
   const key = env.SARVAM_API_KEY?.trim() || env.sarvam_key?.trim();
   const agent = agentOf(env);
   const speak = () => sarvamSpeech(key!).speak({ text: LINE, lang: "en-IN" });
   return [
     { product: "Text to Speech", run: key ? async () => (await speak()).length > 1_000 : null },
-    { product: "Voice agent link", run: key && agent ? async () => (await sarvamVoiceLinks(key).open(agent)).url.length > 0 : null },
+    { product: "Voice agent link", run: key && agent ? async () => isAllowed((await sarvamVoiceLinks(key).open(agent)).url) : null },
     { product: "Prism (pain)", run: key ? async () => (await sarvamPainSense(key).likely("Something pulled behind my leg and I had to sit down")) > 0.5 : null },
   ];
 }
