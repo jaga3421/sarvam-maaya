@@ -1,4 +1,4 @@
-import { isRest, numberIn, weekdayIn } from './day-headings';
+import { cutAtDays, isRest, numberIn, weekdayIn } from './day-headings';
 import { EXERCISES } from './library/exercises';
 import type { LanguageCode, LocalDate, Measurement } from './types';
 import { matchMove } from './voice-note';
@@ -229,6 +229,19 @@ function readHeading(value: unknown): Heading | null {
   return { text, key: weekdayIn(clean) ?? (number === null ? clean : `Day ${number}`), number, isRest: isRest(clean) };
 }
 
+/** Each day in a text that may have more than one, such as "Monday, Wednesday" or "Mon / Thu push". */
+function readHeadings(text: string): Heading[] {
+  const pieces = cutAtDays(westernDigits(text.normalize('NFC')).toLowerCase());
+  return (pieces.length > 1 ? pieces : [text]).flatMap((piece) => readHeading(piece) ?? []);
+}
+
+/** With "Sunday" and then "Rest" on the next line, the Sunday is free. */
+const joinRest = (headings: Heading[]): Heading[] =>
+  headings.map((heading, i) => {
+    const next = headings[i + 1];
+    return next?.isRest && !DAY_NAMES.test(next.key) ? { ...heading, isRest: true } : heading;
+  });
+
 const DAY_NAMES = /^(?:Day \d+|[A-Z][a-z]+day)$/;
 const parts = (value: unknown): string[] =>
   typeof value === 'string' ? value.slice(0, MOST.text).split(/[|\n]/).filter((part) => /\p{L}/u.test(part)) : [];
@@ -253,7 +266,6 @@ function findEmptyDays(headings: Heading[], found: Heading[], hasAllLines: boole
 
 function readPlan(page: CopiedPage): PlanDraft {
   const [result, annotations] = [record(page.result), record(page.annotations)];
-  const headings = parts(result.headings).flatMap((part) => readHeading(part) ?? []);
   const notes = list(annotations.rows);
   const days: { heading: Heading | null; moves: PlanMove[] }[] = [];
   list(result.rows).forEach((raw, i) => {
@@ -267,13 +279,17 @@ function readPlan(page: CopiedPage): PlanDraft {
       day.moves.push(heading || !day.heading ? move : { ...move, check: true });
     } else days.push({ heading, moves: [move] });
   });
-  const found = days.flatMap(({ heading }) => heading ?? []);
+  const found = days.flatMap(({ heading }) => (heading ? readHeadings(heading.text) : []));
   const [lines, moves] = [parts(result.lines).length, days.reduce((sum, day) => sum + day.moves.length, 0)];
+  // Fewer lines than exercises can also mean that the lines were not separated, and then they prove nothing.
+  const hasAllLines = lines === moves;
+  const read = parts(result.headings).flatMap(readHeadings);
+  const headings = hasAllLines ? joinRest(read) : read;
   const labelOf = (heading: Heading | null) => (heading && /^\W*\p{Nd}+\W*$/u.test(heading.text) ? heading.key : (heading?.text ?? ''));
   return {
     kind: 'plan',
     days: days.slice(0, MOST.days).map((day) => ({ label: labelOf(day.heading), moves: day.moves.slice(0, MOST.moves) })),
-    emptyDays: findEmptyDays(headings, found, lines > 0 && lines <= moves),
+    emptyDays: findEmptyDays(headings, found, hasAllLines),
     hasMore: lines > moves,
     isCut: days.length > MOST.days || days.some((day) => day.moves.length > MOST.moves),
   };
@@ -329,7 +345,7 @@ export const DOCUMENT_SCHEMAS: Record<DocumentKind, object> = {
   // A list can end too early without a word, and a list inside a list did. So it is one flat table, and the two texts
   // before it are there to compare it with.
   plan: { type: 'object', properties: {
-    headings: { type: 'string', description: 'Every day heading on the page, copied as written and separated by |. Null if there is none.' },
+    headings: { type: 'string', description: 'Every day heading on the page, copied as written and separated by |. If a day has only a word such as rest beside or below it, copy that word too, right after the day. Null if there is none.' },
     lines: { type: 'string', description: 'Every line of the page that has an exercise, from the first to the last, copied as written and separated by |.' },
     rows: {
       type: 'array', description: 'One row for every exercise on the whole page, under all day headings, from the first to the last.', items: { type: 'object', properties: {

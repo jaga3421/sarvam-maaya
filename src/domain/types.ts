@@ -52,7 +52,7 @@ export interface Profile {
 }
 
 export interface Consent { granted: boolean; at: Instant }
-export interface Consents { calls?: Consent; camera?: Consent }
+export interface Consents { calls?: Consent; camera?: Consent; documents?: Consent }
 
 export interface Device {
   id: Id; endpoint: string; keys: { p256dh: string; auth: string };

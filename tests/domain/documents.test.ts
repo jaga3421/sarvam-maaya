@@ -109,11 +109,21 @@ describe('a loss is never silent', () => {
     ['திங்கள்|செவ்வாய்|வெள்ளி', ['திங்கள்'], ['Tuesday', 'Friday']], ['सोमवार|बुधवार', ['सोमवार'], ['Wednesday']], ['நாள் ௧|நாள் ௨', ['நாள் ௧'], ['Day 2']],
     ['Monday|Thursday|Monday|Thursday', ['Monday', 'Thursday', 'Monday'], ['Thursday']], ['Push day|Leg day', ['Push day'], ['']],
     [null, ['Day 1', 'Day 3'], ['Day 2']], [null, ['Monday', 'Friday'], []], ['', ['Sunday'], []],
+    // Without a separator, with commas, and with two days in one heading.
+    ['Monday Wednesday Friday', ['Monday', 'Friday'], ['Wednesday']], ['Monday, chest, Wednesday, legs, Sunday rest', ['Monday, chest'], ['Wednesday']],
+    ['Day 1, Day 2, Day 3', ['Day 1', 'Day 3'], ['Day 2']], ['நாள் 1, நாள் 2', ['நாள் 1'], ['Day 2']], ['திங்கள், புதன்', ['திங்கள்'], ['Wednesday']],
+    ['Monday, Thursday, Monday, Thursday', ['Monday', 'Thursday', 'Monday'], ['Thursday']], ['Mon / Thu push|Tue legs', ['Mon / Thu push', 'Tue legs'], []],
+    ['திங்கள் Monday|Day 2 Tuesday', ['Monday', 'Tuesday'], []], ['Monday sun salutation', ['Monday'], []],
   ])('the headings %j and the days %j: %j is missing', (headings, days, missing) => expect(compare(headings, days).emptyDays).toEqual(missing));
   it('counts a day whose heading was read in two ways as there only when no line is missing', () => {
     expect(compare('Monday|Friday', ['Monday', 'Fridge'], 'Squat 1|Squat 2').emptyDays).toEqual([]);
     expect(compare('Monday|Friday', ['Monday', 'Fridge'], 'Squat 1|Squat 2|Squat 3').emptyDays).toEqual(['Friday']);
     expect(compare('Monday|Friday', ['Monday', 'Fridge']).emptyDays).toEqual(['Friday']);
+  });
+  it('takes "Rest" on its own line as the day above it only when no line is missing', () => {
+    expect(compare('Monday|Sunday|Rest', ['Monday'], 'Squat 1').emptyDays).toEqual([]);
+    expect(compare('Monday|Sunday|Rest', ['Monday'], 'Squat 1|Squat 2').emptyDays).toEqual(['Sunday']);
+    expect(compare('Monday|Friday|Sunday - Rest', ['Monday'], 'Squat 1').emptyDays).toEqual(['Friday']);
   });
   it('compares the number of lines, also when we drop one ourselves', () => {
     expect([compare(null, ['Monday'], 'Squat 3 x 8\nPlank').hasMore, compare(null, ['Monday', 'Monday'], 'Squat | Plank | 12').hasMore]).toEqual([true, false]);

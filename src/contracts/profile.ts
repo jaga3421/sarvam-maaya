@@ -58,7 +58,7 @@ export type ProfileInput = z.infer<typeof ProfileInput>;
 export const Profile: z.ZodType<ProfileType> = fields.extend({ injuries: z.array(Injury).max(100) })
   .refine(loadFits, { path: ["loadKg"] }).refine(goalFits, { path: ["weeklyGoal"] });
 
-export const ConsentRequest = z.strictObject({ kind: z.enum(["calls", "camera"]), granted: z.boolean() });
+export const ConsentRequest = z.strictObject({ kind: z.enum(["calls", "camera", "documents"]), granted: z.boolean() });
 export type ConsentRequest = z.infer<typeof ConsentRequest>;
 
 export interface ProfileView {
