@@ -27,7 +27,7 @@ export function AccountFields({ isNew, errors }: { isNew: boolean; errors: Accou
       <Field
         label="Password" name="password" type={isShown ? "text" : "password"} autoComplete={isNew ? "new-password" : "current-password"}
         maxLength={200} enterKeyHint="go" required {...plain} error={errors.password}
-        hint={isNew ? `At least ${SHORTEST} characters. We cannot send mail yet, so nobody can give you a new one if you forget it. Keep it somewhere safe.` : undefined}
+        hint={isNew ? `At least ${SHORTEST} characters. Keep it somewhere safe: we cannot give you a new one yet.` : undefined}
       />
       <CheckField label="Show password" checked={isShown} onChange={setShown} />
     </>

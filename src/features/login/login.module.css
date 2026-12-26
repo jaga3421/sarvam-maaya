@@ -13,8 +13,6 @@
 .install ol { display: grid; gap: 0.6rem; margin: 0; padding-left: 1.4rem; }
 .install li::marker { font-weight: 700; }
 
-.note:focus { outline: none; }
-
 .form a, .more summary { font-weight: 700; text-underline-offset: 0.25em; }
 .form > p > a { display: inline-flex; align-items: center; min-height: 3rem; color: var(--ink); }
 .more summary { padding-block: 0.75rem; cursor: pointer; }

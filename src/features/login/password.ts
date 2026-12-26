@@ -2,7 +2,7 @@ import type { AccountRequest, SignInWays } from "@/contracts/session";
 import { ApiError } from "../request";
 
 // Email address and password, straight from the browser to Supabase: a password never passes our own server. Plain
-// requests, because the library is large and these are four. Used by the sign-in page, so it reaches strangers too: keep
+// requests, because the library is large and these are five. Used by the sign-in page, so it reaches strangers too: keep
 // product words out.
 
 const LIMIT_MS = 15_000;
@@ -11,7 +11,7 @@ export const SHORTEST = 8;
 const LONGEST = 72;
 
 type What = "login" | "signup" | "keep" | "change";
-interface Reply { code?: string; access_token?: string; refresh_token?: string; is_anonymous?: boolean; weak_password?: { reasons?: string[] } }
+interface Reply { code?: string; access_token?: string; refresh_token?: string; is_anonymous?: boolean; email?: string; weak_password?: { reasons?: string[] } }
 
 const NOT_OPEN = "Accounts are not open yet. Continue as a guest for now.";
 const TOO_MANY = "Too many tries. Wait a few minutes, then try again.";
@@ -38,12 +38,12 @@ function problemOf(status: number, { code = "", weak_password }: Reply, what: Wh
   return new ApiError(status, "INVALID_INPUT", WORDS[code] ?? (status === 429 ? TOO_MANY : REFUSED[what]), false, { code });
 }
 
-async function ask({ url, publishableKey }: SignInWays, method: string, path: string, body: object, what: What, token?: string): Promise<Reply> {
+async function ask({ url, publishableKey }: SignInWays, method: string, path: string, body: object | undefined, what: What, token?: string): Promise<Reply> {
   let response: Response;
   let reply: Reply;
   try {
     response = await fetch(new URL(`/auth/v1${path}`, url), {
-      method, body: JSON.stringify(body), signal: AbortSignal.timeout(LIMIT_MS),
+      method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(LIMIT_MS),
       headers: {
         "Content-Type": "application/json", apikey: publishableKey, Authorization: `Bearer ${token ?? publishableKey}`, "X-Supabase-Api-Version": "2024-01-01",
       },
@@ -69,15 +69,18 @@ export async function logIn(ways: SignInWays, email: string, password: string, w
 export const signUp = async (ways: SignInWays, email: string, password: string): Promise<AccountRequest | null> =>
   tokensOf(await ask(ways, "POST", "/signup", { email, password }, "signup"));
 
-/** Turns the guest of this token into an account. The person stays the same one, with everything they have. False when a mail must be answered first. */
-export async function keepGuest(ways: SignInWays, token: string, email: string, password: string): Promise<boolean> {
-  try {
-    return (await ask(ways, "PUT", "/user", { email, password, current_password: password }, "keep", token)).is_anonymous === false;
-  } catch (error) {
-    // It worked the last time, and only our server did not hear of it. For that case the password is there twice.
-    if (error instanceof ApiError && error.details?.code === "same_password") return true;
-    throw error;
-  }
+export type Kept = { state: "new" | "mail" } | { state: "earlier"; email: string };
+
+/**
+ * Turns the guest of this token into an account. The person stays the same one, with everything they have. "mail" when a
+ * mail must be answered first. "earlier" when a try without an answer had worked: its address and its password count, and
+ * Supabase changes the address of an account only by mail.
+ */
+export async function keepGuest(ways: SignInWays, token: string, email: string, password: string): Promise<Kept> {
+  const now = await ask(ways, "GET", "/user", undefined, "keep", token);
+  if (now.is_anonymous === false) return { state: "earlier", email: now.email ?? "" };
+  const { is_anonymous } = await ask(ways, "PUT", "/user", { email, password }, "keep", token);
+  return { state: is_anonymous === false ? "new" : "mail" };
 }
 
 /**

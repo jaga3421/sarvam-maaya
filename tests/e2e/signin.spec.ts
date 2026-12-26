@@ -210,7 +210,7 @@ test("a refusal does not say whether an address has an account", async ({ page }
   await expect(page.getByText("We could not make an account with this email address.")).toBeVisible();
   await page.getByRole("radio", { name: "Yes, log in" }).check({ force: true });
   await page.getByText("Forgot your password?").click();
-  await expect(page.getByText("We cannot send mail yet")).toBeVisible();
+  await expect(page.getByText("We cannot give you a new password yet")).toBeVisible();
 });
 
 test("trouble is explained, what was typed stays, and nobody signs up twice", async ({ page, context }) => {
@@ -363,4 +363,106 @@ test("the account in Settings fits large text, also with a long address", async 
   await button(page, "Make an account").click();
   await largeText(page);
   await expectSheetFits(page, "make an account");
+});
+
+for (const large of [false, true]) test(`a refusal in a sheet of Settings is in view on a small screen, large text ${large}`, async ({ page }) => {
+  await page.setViewportSize(SMALL[1]!);
+  const taken = await signUp(page);
+  await setUp(page);
+  await page.goto("/app/settings");
+  if (large) await largeText(page);
+  const sheet = page.getByRole("dialog");
+  await button(page, "Change password").click();
+  await sheet.getByLabel("Password now").fill("test-wrong-password");
+  await sheet.getByLabel("New password").fill("test-second-password");
+  await sheet.getByRole("button", { name: "Change password" }).click();
+  await expect(sheet.getByText("That is not your password now. Check it and try again.")).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await button(page, "Log out").click();
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.goto("/login?guest");
+  await card(page, /Start fresh/).click();
+  await page.waitForURL("**/app/onboarding");
+  await setUp(page);
+  await page.goto("/app/settings");
+  if (large) await largeText(page);
+  await button(page, "Make an account").click();
+  await sheet.getByLabel("Email address").fill(taken);
+  await sheet.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await sheet.getByRole("button", { name: "Make an account" }).click();
+  await expect(sheet.getByText("We could not make an account with this email address. Check it, or use another one.")).toBeInViewport({ ratio: 1 });
+});
+
+test("a guest whose first try had worked without an answer hears which address counts", async ({ page }) => {
+  await page.goto("/login?guest");
+  await card(page, /Start fresh/).click();
+  await page.waitForURL("**/app/onboarding");
+  await setUp(page);
+  await page.goto("/app/settings");
+  await button(page, "Make an account").click();
+  const sheet = page.getByRole("dialog");
+  const [first, second] = [newEmail(), newEmail()];
+  const make = async (email: string) => {
+    await sheet.getByLabel("Email address").fill(email);
+    await sheet.getByRole("button", { name: "Make an account" }).click();
+  };
+  await page.route("**/api/v1/session/guest", (route) => route.request().method() === "PUT" ? route.abort() : route.continue());
+  await sheet.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await make(first);
+  await expect(sheet.getByText("We could not connect.")).toBeVisible();
+  await page.unroute("**/api/v1/session/guest");
+  await make(second);
+  await expect(sheet.getByText(`Log in with ${first} and the password you typed first.`)).toBeVisible();
+  await sheet.getByRole("button", { name: "OK" }).click();
+  await expect(page.getByText(`You are logged in as ${first}.`)).toBeVisible();
+});
+
+test("this device goes on ringing after a new password, and a server that fails is told", async ({ page }) => {
+  // A browser that has said yes to notifications. No push service takes part.
+  await page.addInitScript((address) => {
+    Object.defineProperty(Notification, "permission", { get: () => "granted" });
+    let key: BufferSource = new Uint8Array([1]).buffer;
+    const make = () => ({ options: { applicationServerKey: key }, endpoint: address, unsubscribe: async () => true, toJSON: () => ({ endpoint: address, keys: { p256dh: "B".repeat(87), auth: "A".repeat(22) } }) }) as unknown as PushSubscription;
+    PushManager.prototype.getSubscription = async () => make();
+    PushManager.prototype.subscribe = async (options) => {
+      key = Uint8Array.from(options!.applicationServerKey as Uint8Array).buffer;
+      return make();
+    };
+  }, `https://fcm.googleapis.com/fcm/send/test-${randomUUID()}`);
+  const devices = async () => ((await (await page.request.get("/api/v1/devices")).json()) as { devices: unknown[] }).devices.length;
+  await signUp(page);
+  await setUp(page);
+  await page.goto("/app/settings");
+  await expect.poll(devices).toBe(1);
+  await page.route("**/api/v1/session", (route) => route.abort(), { times: 1 });
+  await button(page, "Change password").click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("Password now").fill(PASSWORD);
+  await sheet.getByLabel("New password").fill("test-second-password");
+  await sheet.getByRole("button", { name: "Change password" }).click();
+  await expect(sheet.getByText("your other devices may still be logged in")).toBeVisible();
+  const saved = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/api/v1/devices"));
+  await sheet.getByRole("button", { name: "Log out the other devices" }).click();
+  await expect(page.getByText("Your password is changed. Every other device is logged out.")).toBeVisible();
+  await saved;
+  await expect.poll(devices).toBe(1);
+});
+
+test("an account that has no plan yet can be deleted", async ({ page }) => {
+  await page.setViewportSize(SMALL[1]!);
+  const email = await signUp(page);
+  await expect(button(page, "Delete my account")).toBeEnabled();
+  await largeText(page);
+  await expectReachable(page, "first questions");
+  await button(page, "Delete my account").click();
+  await expectSheetFits(page, "delete");
+  await button(page, "Keep my data").click();
+  await expect(page.getByLabel("Your name")).toBeVisible();
+  await button(page, "Delete my account").click();
+  await page.getByLabel("Type DELETE to confirm").fill("DELETE");
+  await button(page, "Delete everything").click();
+  await expect(page.getByText("Your data is deleted.")).toBeVisible();
+  await send(page, "Log in", email);
+  await expect(page.getByText("do not work together")).toBeVisible();
 });

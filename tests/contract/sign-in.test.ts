@@ -219,9 +219,9 @@ describe.skipIf(!url || !kv)("the sign-in with Supabase", () => {
     const { userId } = await actorOf(browser);
     const email = newEmail();
     expect(await as(browser, accountOfVisitor)).toMatchObject({ email: null, isGuest: true });
-    expect(await keepGuest(ways, await token(browser), email, PASSWORD)).toBe(true);
-    // The answer got lost, so the page does it once more.
-    expect(await keepGuest(ways, await token(browser), email, PASSWORD)).toBe(true);
+    expect(await keepGuest(ways, await token(browser), email, PASSWORD)).toEqual({ state: "new" });
+    // The answer got lost, so the page does it once more. Only the first address and password count.
+    expect(await keepGuest(ways, await token(browser), newEmail(), "test-second-password")).toEqual({ state: "earlier", email });
     const kept = await send(browser, keep, "/api/v1/session/guest", {});
     expect([kept.status, await kept.json()]).toEqual([200, { isAccount: true }]);
     expect(await as(browser, accountOfVisitor)).toMatchObject({ email, isGuest: false });

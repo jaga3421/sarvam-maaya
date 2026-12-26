@@ -4,6 +4,7 @@ import { type FormEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
+import { InView } from "@/components/ui/InView";
 import { useKeepSheetOpen } from "@/components/ui/Sheet";
 import type { ProfileSaved } from "@/contracts/profile";
 import type { Measurement, Profile } from "@/domain/types";
@@ -70,7 +71,7 @@ export function EditPart({ part, profile, onSaved }: Props) {
   return (
     <form ref={form} className={styles.form} method="post" onSubmit={(event) => void save(event)} noValidate>
       <View draft={draft} problems={problems} change={change} />
-      {problem && <ErrorNote error={problem} />}
+      {problem && <InView on={problem}><ErrorNote error={problem} /></InView>}
       <div role="status">{old && <p>You already have numbers for {sayDate(old.date)}: {sayNumbers(old)}. Replace them?</p>}</div>
       <Button type="submit" busy={isBusy} busyText="Saving…">{old ? "Replace them" : "Save"}</Button>
       {old && !isBusy && <Button tone="plain" onClick={() => setOld(null)}>Keep the old ones</Button>}

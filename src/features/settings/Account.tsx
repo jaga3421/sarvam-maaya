@@ -7,8 +7,10 @@ import { Button } from "@/components/ui/Button";
 import { CheckField } from "@/components/ui/CheckField";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Field } from "@/components/ui/Field";
+import { InView } from "@/components/ui/InView";
 import { useKeepSheetOpen } from "@/components/ui/Sheet";
 import type { AccountRequest, AccountView } from "@/contracts/session";
+import { ApiError } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { AccountFields, type AccountErrors, readAccount } from "../login/AccountFields";
 import { changePassword, checkNew, keepGuest } from "../login/password";
@@ -45,6 +47,9 @@ export function KeepGuest({ account, name }: { account: AccountView; name: strin
   const api = useApi();
   const { form, errors, problem, isBusy, send } = useForm<AccountErrors>({});
   const [needsMail, setNeedsMail] = useState(false);
+  const tries = useRef(new Set<string>());
+  /** The address of an account that a try without an answer has made. */
+  const [earlier, setEarlier] = useState<string | null>(null);
 
   const save = (event: FormEvent) => {
     event.preventDefault();
@@ -52,17 +57,35 @@ export function KeepGuest({ account, name }: { account: AccountView; name: strin
     const { email, password, errors: found } = readAccount(form.current!, true);
     void send(found, async () => {
       setNeedsMail(false);
-      const { accessToken } = await api.getGuestToken();
-      if (!(await keepGuest(account.ways, accessToken, email, password))) return setNeedsMail(true);
+      const token = await api.getGuestToken().catch((error: unknown) => {
+        // No guest any more: the account is there, and only this page has not heard of it.
+        if (error instanceof ApiError && error.code === "FORBIDDEN") return null;
+        throw error;
+      });
+      if (!token) return window.location.reload();
+      const key = JSON.stringify([email, password]);
+      const isRepeat = tries.current.size === 1 && tries.current.has(key);
+      tries.current.add(key);
+      const kept = await keepGuest(account.ways, token.accessToken, email, password);
+      if (kept.state === "mail") return setNeedsMail(true);
       await api.keepGuest();
+      if (kept.state === "earlier" && !isRepeat) return setEarlier(kept.email);
       window.location.reload();   // the page then knows the account
     });
   };
+  if (earlier !== null) {
+    return (
+      <div className={styles.form}>
+        <InView on={earlier}><Banner><p>An earlier try had already made your account. Log in with <strong>{earlier}</strong> and the password you typed first. We cannot change the address yet.</p></Banner></InView>
+        <Button onClick={() => window.location.reload()}>OK</Button>
+      </div>
+    );
+  }
   return (
     <form ref={form} className={styles.form} method="post" onSubmit={save} noValidate>
       <p>Everything here goes into the new account: the plan, workouts and calls of <strong>{name}</strong>. If that is not you, switch the person first.</p>
-      {problem && <ErrorNote error={problem} />}
-      {needsMail && <Banner><p>Look in your mail for a link from us and open it. Then you can log in with this address.</p></Banner>}
+      {problem && <InView on={problem}><ErrorNote error={problem} /></InView>}
+      {needsMail && <InView on={needsMail}><Banner><p>Look in your mail for a link from us and open it. Then you can log in with this address.</p></Banner></InView>}
       <AccountFields isNew errors={errors} />
       <Button type="submit" busy={isBusy} busyText="Saving…">Make an account</Button>
     </form>
@@ -103,7 +126,7 @@ export function ChangePassword({ account, onDone }: { account: AccountView; onDo
         void send({}, () => endOthers(loose));
       }}>
         <Banner tone="warn"><p>Your password is changed, but your other devices may still be logged in for up to an hour, and may ring. Use the new password if this device asks you to log in again.</p></Banner>
-        {problem && <ErrorNote error={problem} />}
+        {problem && <InView on={problem}><ErrorNote error={problem} /></InView>}
         <Button type="submit">Log out the other devices</Button>
       </form>
     );
@@ -111,7 +134,7 @@ export function ChangePassword({ account, onDone }: { account: AccountView; onDo
   return (
     <form ref={form} className={styles.form} method="post" onSubmit={save} noValidate>
       <p>Your other devices are logged out when you do this.</p>
-      {problem && <ErrorNote error={problem} />}
+      {problem && <InView on={problem}><ErrorNote error={problem} /></InView>}
       {/* Tells a password manager whose password this is. */}
       <input hidden readOnly type="email" name="email" autoComplete="username" value={account.email ?? ""} />
       <Field label="Password now" name="now" type={type} autoComplete="current-password" maxLength={200} enterKeyHint="next" error={errors.now} />
