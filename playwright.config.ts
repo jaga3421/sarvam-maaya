@@ -4,13 +4,17 @@ import { defineConfig } from "@playwright/test";
 const port = Number(process.env.E2E_PORT ?? 3390);
 const origin = `http://localhost:${port}`;
 
+/** Set by scripts/browser-tests.mts, which has built the app already: the private push key that belongs to that build. */
+const builtWith = process.env.E2E_BUILT_WITH;
+
 // Made for this run only. The tests never reach a push service.
 const pushKeys = createECDH("prime256v1");
-pushKeys.generateKeys();
+if (builtWith) pushKeys.setPrivateKey(builtWith, "base64url");
+else pushKeys.generateKeys();
 
 // Next.js also loads the local env files, but a name set here wins, even when it is empty.
 // So a run never has the real key and never depends on local settings.
-const env = {
+export const env = {
   STORE: "memory",
   RING: "after",
   APP_ORIGIN: origin,
@@ -61,7 +65,7 @@ export default defineConfig({
   ],
   // They start in this order, so the second one finds the build.
   webServer: [
-    { command: `pnpm exec next build && pnpm exec next start --port ${port}`, url: origin, env, timeout: 180_000, reuseExistingServer: false },
+    { command: `${builtWith ? "" : "pnpm exec next build && "}pnpm exec next start --port ${port}`, url: origin, env, timeout: 180_000, reuseExistingServer: false },
     { command: `pnpm exec next start --port ${voicePort}`, url: VOICE.origin, env: voiceEnv, timeout: 60_000, reuseExistingServer: false },
   ],
 });
