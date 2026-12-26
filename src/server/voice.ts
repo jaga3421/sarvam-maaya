@@ -60,6 +60,9 @@ export function getVoiceDeps() {
   };
 }
 
+/** What the tool of the short call needs on top. */
+export const getAdviceDeps = () => ({ rate: getStores().rate, model: getLanguageModel() });
+
 /** For what is still missing after a call. With the fakes there is no service to ask. */
 export function getResultDeps(): ResultDeps {
   return {

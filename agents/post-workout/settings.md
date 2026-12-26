@@ -50,7 +50,7 @@ Turn **Include in context** on for every variable except `call_token`.
 
 ## 4. Greeting and instructions
 
-1. **Greeting:** `Hi {{user_name}}, this is Maaya. How are you after the workout?` The app sends its own greeting for each call: this one after a workout that is logged, and "Is this a good time?" on a day without one or after a workout that pain ended. A short call begins with `Hi {{user_name}}, this is Maaya. How was your day, and which sets and reps did you do on abs day?`
+1. **Greeting:** `Hi {{user_name}}, this is Maaya. How are you after the workout?` The app sends its own greeting for each call: this one after a workout that is logged, and "Is this a good time?" on a day without one or after a workout that pain ended. A short call begins with `Hi {{user_name}}, this is Maaya. How was your day, and which sets and reps did you do on {{day_name}}?`
 2. **Instructions:** paste all of `instructions.md`, and check that every variable and every `tool:` name became a chip.
 
 ## 5. Settings
@@ -96,10 +96,10 @@ The sample person "Demo: after abs day" gets `call_style` = `short`, and everybo
 1. Commit the agent with the new variables and the new tool **before** the app that sends them goes live, and set `SARVAM_POST_AGENT_VERSION` to that version.
 2. On the phone, sign in with the card "Demo: after abs day", tap **Let the coach call you** once, and allow notifications if the phone is to be locked.
 3. Tap **Ring me now**. It rings after 5 seconds. Answer, and turn the loudspeaker on.
-4. Say for example: "It was good. Three sets of plank for 30 seconds and three sets of 12 glute bridges." Then: "Tired, but good."
+4. Say for example: "It was good. Three sets of 15 crunches and three planks of 30 seconds." Then: "Tired, but good."
 5. For the next take, tap **Ring me now** again. Each ring forgets the numbers of the take before. Signing out and in gives a new person.
 
-The app knows the moves plank and glute bridge for this day. It has no crunches or sit-ups: they are heard, but not saved. When someone says that something hurts, the coach goes on with "Pain", and the short call is over.
+Only the person and their history are made up. The sets and reps go into the log of today's workout and stand on Home after the call. The advice comes from Sarvam 105B, and the next day, its first move and its time come from the saved plan. The app knows crunches, sit-ups, leg raises, planks and all its other moves. A move that it does not know is not saved. When someone says that something hurts, the coach goes on with "Pain", and the short call is over.
 
 This person has 40 live minutes a day. The limits for everybody together stay as they are.
 

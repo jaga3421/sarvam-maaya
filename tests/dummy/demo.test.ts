@@ -36,7 +36,7 @@ describe.each(TIMES)('the person after abs day, made at %s', (time) => {
 
     const today = localDate(now.now, 'Asia/Kolkata');
     const abs = doc.workouts.filter(({ date }) => date === today);
-    expect(abs).toMatchObject([{ state: 'done', ownDay: 0, items: [{ exerciseId: 'plank' }, { exerciseId: 'glute_bridge' }] }]);
+    expect(abs).toMatchObject([{ state: 'done', ownDay: 0, items: [{ exerciseId: 'crunch' }, { exerciseId: 'plank' }, { exerciseId: 'leg_raise' }] }]);
     expect(abs[0]).not.toHaveProperty('log');
     expect(abs[0]!.startAt <= now.now).toBe(true);
     expect(homeView(doc, now.now)).toMatchObject({ shortCall: { name: 'Abs day' }, next: { name: 'Push day', date: addDays(today, 1), when: 'tomorrow at 7:00 PM' } });

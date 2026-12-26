@@ -3,6 +3,7 @@ import type { ProfileView } from "@/contracts/profile";
 import { currentWorkout, isResting } from "@/domain/calls";
 import { dayName, isShortCall } from "@/domain/demo";
 import { DomainError } from "@/domain/errors";
+import { saidMoves } from "@/domain/facts";
 import { EXERCISES } from "@/domain/library/exercises";
 import { FAULTS } from "@/domain/library/faults";
 import { howTo } from "@/domain/library/how-to";
@@ -138,7 +139,7 @@ export function homeView(doc: UserDoc, now: Instant): HomeView {
   return {
     serverNow: now, timeZone: profile.timeZone, displayName: profile.displayName, demo: doc.kind !== "real",
     next: next ?? null, upcoming: later.slice(0, UPCOMING),
-    ...(short && { shortCall: { name: dayName(doc, short) ?? "Your workout" } }),
+    ...(short && { shortCall: { name: dayName(doc, short) ?? "Your workout", logged: saidMoves(short).map(({ name, amounts }) => ({ name: capitalise(name), amounts })) } }),
     streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now, (workout) => endedForPain(doc, workout)), insight: insight(doc),
     toConfirm: past ? { id: past.id, hasSets: past.state === "done" } : null,
     restUntil: restOf(doc, profile, now),

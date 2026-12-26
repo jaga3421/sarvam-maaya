@@ -44,8 +44,8 @@ export interface CallCard {
 export interface HomeView {
   serverNow: Instant; timeZone: string; displayName: string; demo: boolean;
   next: WorkoutCard | null; upcoming: WorkoutCard[];
-  /** For the sample person whose call after the workout is short: the name of the day that is done. */
-  shortCall?: { name: string };
+  /** For the sample person whose call after the workout is short: the day that is done, and what its log holds. */
+  shortCall?: { name: string; logged: { name: string; amounts: string }[] };
   streak: { current: number; best: number };
   week: { done: number; goal: number; days: { date: LocalDate; mark: DayMark }[] };
   insight: { text: string; trend: MistakeState | "none" };

@@ -85,9 +85,9 @@ export function buildPersona(id: PersonaId, ctx: Ctx): UserDoc {
 
 const move = (exerciseId: string, amount: number, weightKg?: number): OwnMove =>
   ({ exerciseId, sets: 3, ...(exerciseId === 'plank' ? { holdSeconds: amount } : { reps: amount }), ...(weightKg !== undefined && { weightKg }) });
-/** A plan of their own, because only its days have names. Plank and glute bridge are the core moves that we have. */
+/** A plan of their own, because only its days have names. */
 const THREE_DAYS: PlanDay[] = [
-  { name: 'Abs day', items: [move('plank', 30), move('glute_bridge', 12)] },
+  { name: 'Abs day', items: [move('crunch', 15), move('plank', 30), move('leg_raise', 10)] },
   { name: 'Push day', items: [move('push_up', 10), move('floor_press', 10, 6), move('shoulder_press', 8, 6)] },
   { name: 'Leg day', items: [move('squat', 12), move('reverse_lunge', 8), move('goblet_squat', 10, 6)] },
 ];
