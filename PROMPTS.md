@@ -868,7 +868,7 @@ Every "say":
 What they are applied to, an example (`user`):
 
 ```text
-{"time_now":"7:30 PM","workout_starts":"8:00 PM","minutes_until_start":30,"workout":"calisthenics","moves":["knee push-ups: 2 sets of 10","squats: 2 sets of 8","glute bridges: 2 sets of 10","plank: 2 holds of 15 seconds"],"parts_used":["chest and shoulders","arms","hips","back","wrists","thighs","calves and ankles"],"last_time":{"day":"Yesterday","status":"done","moves":["knee push-ups","squats","glute bridges","plank"],"felt":"right"},"food_preference":"vegetarian: no meat, no fish, no eggs. Milk products are fine","one_from":"Gujarat or Maharashtra","meal_at_this_hour":"dinner","time_to_eat":"The workout is very soon. Only something small and very light that needs no cooking, never a meal"}
+{"time_now":"7:30 PM","workout_starts":"8:00 PM","minutes_until_start":30,"workout":"calisthenics","moves":["knee push-ups: 2 sets of 10","squats: 2 sets of 8","glute bridges: 2 sets of 10","plank: 2 holds of 15 seconds"],"parts_used":["chest and shoulders","arms","hips","back","wrists","thighs","calves and ankles"],"last_time":{"day":"Yesterday","status":"done","moves":["knee push-ups","squats","glute bridges","plank"],"felt":"just right"},"food_preference":"vegetarian: no meat, no fish, no eggs. Milk products are fine","one_from":"Gujarat or Maharashtra","meal_at_this_hour":"dinner","time_to_eat":"The workout is very soon. Only something small and very light that needs no cooking, never a meal"}
 ```
 
 **Longer before a workout**

@@ -111,11 +111,14 @@ Rules:
 Reply only with JSON: {"line": string}. Sound like these examples, with the facts you get:
 ${[DONE, EASY, PLAIN, SKIPPED].map((facts, i) => `${facts} -> ${JSON.stringify({ line: EXAMPLES[style][i] })}`).join('\n')}`;
 
+/** For a model: "right" alone could also mean correct, or a side. */
+export const feltWords = (felt: Felt): string => (felt === 'right' ? 'just right' : felt);
+
 export function lineInput(facts: LastTime): string {
   const { status, day, moves, first, felt } = facts;
   return JSON.stringify({
     status, day, ...(moves.length > 0 && { moves: moves.map(({ name }) => name) }),
-    ...(first && { numbers: `${first.name}: ${first.amounts}` }), ...(felt && { felt: felt === 'right' ? 'just right' : felt }), ...(facts.all && { all: true }),
+    ...(first && { numbers: `${first.name}: ${first.amounts}` }), ...(felt && { felt: feltWords(felt) }), ...(facts.all && { all: true }),
   });
 }
 
