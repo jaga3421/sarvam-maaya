@@ -5,7 +5,8 @@ import styles from "@/features/lab/lab.module.css";
 import { MoveTest, type MoveWords } from "@/features/lab/MoveTest";
 import { SAMPLE_TICKET } from "@/features/lab/sample-ticket";
 import { VoiceTest, type VoiceWords } from "@/features/lab/VoiceTest";
-import { canOpenLab, liveCallProblems, placeOfVisitor, voiceProblems } from "@/server/session";
+import { SignedIn } from "@/features/SignedIn";
+import { canOpenLab, liveCallProblems, ownerOfVisitor, placeOfVisitor, voiceProblems } from "@/server/session";
 
 // Never write the header's name in these texts: the test searches this page for it.
 const WORDS: VoiceWords = {
@@ -89,8 +90,9 @@ export default async function VoiceLabPage() {
   const allAfter = [...new Set([...voiceProblems("post"), ...liveCallProblems("post")])];
   const unsetAfter = allAfter.filter((problem) => !missing.includes(problem) && !unset.includes(problem));
   const isSignedIn = (await placeOfVisitor()) === "/app/home";
+  const owner = await ownerOfVisitor();
   return (
-    <main className={styles.page}>
+    <SignedIn key={owner} owner={owner}><main className={styles.page}>
       <Link href="/app/lab" prefetch={false} className={styles.back}>
         All tests
       </Link>
@@ -160,6 +162,6 @@ export default async function VoiceLabPage() {
         </Banner>
       )}
       <p>This test has no button. The steps are in agents/post-workout/settings.md, section 7.</p>
-    </main>
+    </main></SignedIn>
   );
 }

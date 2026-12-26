@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page, test } from "./test";
+import { expect, type Page, SESSION, test } from "./test";
 import type { HomeView, WorkoutView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
 
@@ -151,7 +151,7 @@ test("in the log, a save that fails does not keep the report from being sent", a
   await expect.poll(async () => (await injuries(page)).map(({ area }) => area), { timeout: 5_000 }).toEqual(["knee"]);
 });
 
-const signOut = (page: Page) => page.context().clearCookies({ name: "maaya_session" });
+const signOut = (page: Page) => page.context().clearCookies({ name: SESSION });
 const SIGNED_OUT = "You are signed out, so your report was not saved. Sign in and report it again.";
 const OUTSIDE = /^A report made on this phone was not saved.* sign in and tell the coach again\. .*call 112\.$/;
 const INSIDE = /^A report made on this phone before was not saved.* tell the coach again\./;
@@ -201,7 +201,7 @@ test("knee pain told offline, and the session ends: the words stay, then the sig
 test("a session that ended before an urgent report never takes the advice away, and the same person's rest still starts", async ({ page, context }) => {
   const id = await today(page);
   await train(page);
-  const session = (await context.cookies()).filter(({ name }) => name === "maaya_session");
+  const session = (await context.cookies()).filter(({ name }) => SESSION.test(name));
   await signOut(page);
   await say(page, "Yes");
   await expect(heading(page, "Get help now")).toBeVisible();

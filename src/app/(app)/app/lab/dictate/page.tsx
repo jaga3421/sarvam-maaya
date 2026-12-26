@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import styles from "@/features/lab/lab.module.css";
 import { NoteTest, type NoteWords } from "@/features/lab/NoteTest";
-import { canOpenLab } from "@/server/session";
+import { SignedIn } from "@/features/SignedIn";
+import { canOpenLab, ownerOfVisitor } from "@/server/session";
 
 const EXAMPLES = [
   "Push-ups 10, 8, 6 pannen, konjam hard-a irundhuchu", "Three sets of squats, twelve each", "Plank 30 seconds twice, knee konjam valikkudhu",
@@ -29,8 +30,9 @@ const WORDS: NoteWords = {
 
 export default async function DictateLabPage() {
   if (!(await canOpenLab())) notFound();
+  const owner = await ownerOfVisitor();
   return (
-    <main className={styles.page}>
+    <SignedIn key={owner} owner={owner}><main className={styles.page}>
       <Link href="/app/lab" className={styles.back}>Back to the lab</Link>
       <h1>T7. Voice notes</h1>
       <p>Each recording is one real, paid request to Sarvam. Nothing is saved here. The result to copy has no words that you said.</p>
@@ -43,6 +45,6 @@ export default async function DictateLabPage() {
         <li>It passes with at least nine of ten fully right and no invented number. The fifth example has no number: it must stay a note.</li>
       </ol>
       <NoteTest words={WORDS} />
-    </main>
+    </main></SignedIn>
   );
 }

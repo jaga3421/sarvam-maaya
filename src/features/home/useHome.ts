@@ -9,7 +9,7 @@ const REFRESH_MS = 60_000;
 /** A ring lasts 60 seconds, and without notifications this page is the only one to show it. */
 const RING_LOOK_MS = 4_000;
 
-export interface Problem { message: string; retryable: boolean }
+export interface Problem { message: string; retryable: boolean; code?: string }
 
 export const problemOf = (error: unknown): Problem =>
   error instanceof ApiError ? error : { message: "Something went wrong. Try again.", retryable: true };

@@ -1,0 +1,5 @@
+.notice { z-index: 9; width: 100%; max-width: 30rem; margin-bottom: 1rem; }
+/* It follows the page only where enough of the page is left beside it. */
+@media (min-height: 38rem) {
+  .notice { position: sticky; top: max(0.75rem, env(safe-area-inset-top)); }
+}

@@ -8,6 +8,7 @@ import { getActor, ownerOf } from "./session";
 const ERRORS: Record<ErrorCode, [status: number, message: string, retryable?: true]> = {
   INVALID_INPUT: [400, "Something in the form is not right."],
   NOT_SIGNED_IN: [401, "Please sign in again."],
+  OTHER_PERSON: [403, "Somebody else is signed in on this device now. Nothing was saved."],
   INVITE_WRONG: [403, "That code did not work."],
   FORBIDDEN: [403, "You cannot do that."],
   CONSENT_NEEDED: [403, "Turn on coach calls first."],
@@ -73,9 +74,7 @@ export function route<Body = undefined, Signed extends boolean = boolean>(
       if (options.signedIn) {
         const signedIn = await getActor(request);
         actor = signedIn;
-        // A page can send something late, after somebody else has signed in on the same browser.
-        const owner = request.headers.get("x-maaya-owner");
-        if (owner !== null && owner !== ownerOf(signedIn)) throw new DomainError("FORBIDDEN");
+        checkPerson(request, signedIn);
       }
       const body = options.body ? parseBody(await readBody(request, JSON_BYTES), options.body) : undefined;
       response = await handler({
@@ -135,6 +134,15 @@ function checkOrigin(request: Request): void {
   const scheme = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ?? protocol.slice(0, -1);
   const own = `${scheme}://${request.headers.get("host") ?? host}`;
   if (origin === null || (origin !== own && origin !== getConfig().appOrigin)) throw new DomainError("FORBIDDEN");
+}
+
+/**
+ * Refuses a page that is about somebody else: another tab of the same browser can have changed the person meanwhile.
+ * A page from before these marks sends none, and goes on as before.
+ */
+export function checkPerson(request: Request, actor: Actor): void {
+  const owner = request.headers.get("x-maaya-owner");
+  if (owner !== null && owner !== ownerOf(actor)) throw new DomainError("OTHER_PERSON");
 }
 
 /** Reads at most `limit` bytes, whatever the request says about its length. */

@@ -73,7 +73,7 @@ test("a call runs through the real voice package, and no key is in the page", as
 
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL! });
   await page.getByRole("button", { name: "Copy the result" }).click();
-  await expect(page.getByRole("status")).toHaveText("Copied");
+  await expect(page.getByRole("status").filter({ hasText: "Copied" })).toHaveText("Copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
 });
 
