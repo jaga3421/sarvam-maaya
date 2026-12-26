@@ -62,11 +62,11 @@ export async function answer(
   deps: Deps & VoiceDeps & { lines: LineSigner }, actor: Actor, { callId, mic, fallbackFrom }: { callId: Id } & AnswerRequest,
 ): Promise<CallTicket> {
   const before = await change(deps, actor, (doc, ctx) => {
-    const { timeZone } = needProfile(doc);
+    needProfile(doc);
     const saved = doc.calls.find((item) => item.id === callId);
     // Refuses here what can no longer be answered, so nothing is reserved for it. This is not saved.
     const { result: call } = answerCall(doc, ctx, { callId, engine: "scripted", fallbackFrom });
-    return { doc, result: { kind: call.kind, timeZone, was: saved?.engine, isLinked: !!saved && hasLink(saved) } };
+    return { doc, result: { kind: call.kind, was: saved?.engine, isLinked: !!saved && hasLink(saved) } };
   });
   // A call gets one link to the voice service. Without a second one, a second answer can only be the script.
   const { version, reason } = before.isLinked && !fallbackFrom ? { version: undefined, reason: "failed" as const }
