@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "./test";
 import type { CallCard, HomeView } from "@/contracts/calls";
+import { expectReachable, largeText, SMALL } from "./layout";
 
 test.describe.configure({ timeout: 90_000 });
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
@@ -255,6 +256,23 @@ test("something hurts ends the call with the fixed words", async ({ page }) => {
   await sheet.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText("I have taken out the moves that load your knee.")).toBeVisible();
   await shot(page, "advice");
+  const before = page.viewportSize()!;
+  const enlarged = await largeText(page);
+  for (const window of SMALL) {
+    await page.setViewportSize(window);
+    await expectReachable(page, `the advice, ${window.width} px, 200% text`);
+    const lines = await page.getByRole("alert").filter({ hasText: "physiotherapist" }).evaluate((text) => {
+      const range = document.createRange();
+      const at = text.textContent!.indexOf("physiotherapist");
+      range.setStart(text.firstChild!, at);
+      range.setEnd(text.firstChild!, at + "physiotherapist".length);
+      return range.getClientRects().length;
+    });
+    expect(lines, "the longest word stays whole").toBe(1);
+    await shot(page, "advice-200");
+  }
+  await enlarged.evaluate((style) => (style as Element).remove());
+  await page.setViewportSize(before);
   await button(page, "Stop for today").click();
   await expect(heading(page, "Call ended")).toBeVisible();
   await expect(page.getByText("Workout skipped.")).toBeVisible();
