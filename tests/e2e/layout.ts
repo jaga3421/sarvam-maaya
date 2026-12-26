@@ -33,6 +33,35 @@ export async function expectReachable(page: Page, where: string) {
   expect(problems, where).toEqual([]);
 }
 
+/** The open sheet is not wider than the screen, nothing in it is cut off at a side, and no word is broken. */
+export async function expectSheetFits(page: Page, where: string) {
+  await expect(page.getByRole("dialog"), where).toBeVisible();
+  await settled(page);
+  const problems = await page.getByRole("dialog").evaluate((dialog) => {
+    const found: string[] = [];
+    const edge = dialog.getBoundingClientRect();
+    if (edge.left < -0.5 || edge.right > window.innerWidth + 0.5) found.push(`the sheet is ${Math.round(edge.left)} to ${Math.round(edge.right)}`);
+    if (dialog.scrollWidth > dialog.clientWidth) found.push(`scrolls sideways: ${dialog.scrollWidth} in ${dialog.clientWidth}`);
+    for (const element of dialog.querySelectorAll("*")) {
+      const { left, right, width } = element.getBoundingClientRect();
+      const name = `${element.tagName} "${(element.textContent ?? "").slice(0, 40)}"`;
+      if (width > 0 && (left < edge.left - 0.5 || right > edge.right + 0.5)) found.push(`${name} is ${Math.round(left)} to ${Math.round(right)}`);
+    }
+    const texts = document.createTreeWalker(dialog, NodeFilter.SHOW_TEXT);
+    for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+      if (!text.parentElement!.checkVisibility({ visibilityProperty: true }) || text.parentElement!.closest("select")) continue;
+      for (const { 0: word, index } of text.textContent!.matchAll(/[^\s\-–]+/g)) {
+        const range = document.createRange();
+        range.setStart(text, index);
+        range.setEnd(text, index + word.length);
+        if (new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1) found.push(`"${word}" is broken`);
+      }
+    }
+    return found;
+  });
+  expect.soft(problems, where).toEqual([]);
+}
+
 /** The column of every product page: at most 30rem, in the middle. */
 export async function expectColumn(page: Page, where: string) {
   const { left, width } = await page.getByRole("heading", { level: 1 }).evaluate((heading) => {

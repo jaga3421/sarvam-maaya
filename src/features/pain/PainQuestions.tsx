@@ -1,10 +1,11 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { useKeepSheetOpen } from "@/components/ui/Sheet";
 import type { BodyArea } from "@/domain/types";
+import { holdSignIn } from "../sign-in-page";
 import styles from "./pain.module.css";
 
 const AREAS: { value: BodyArea; label: string }[] = [
@@ -24,6 +25,9 @@ export function PainQuestions({ guess = null, onReport }: { guess?: BodyArea | n
   const [isAsked, setAsked] = useState(false);
   const [isBusy, setBusy] = useState(false);
   useKeepSheetOpen(isBusy);
+  // Something else on the page can find out that the session is over, such as the log that is saved beside the report.
+  // The advice comes first, and holds the page itself from then on.
+  useEffect(() => holdSignIn(), []);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
