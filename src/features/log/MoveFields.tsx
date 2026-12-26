@@ -66,8 +66,10 @@ function Choice({ set: { said, ...kept }, unit, name, onChoose }: { set: SetRow;
   const say = ({ amount, weight }: { amount: string; weight: string }) => `${amount} ${unit}${weight !== kept.weight || said.weight !== kept.weight ? `, ${weight || 0} kg` : ""}`;
   return (
     <div role="group" aria-label={name} className={styles.choice}>
-      <p>{kept.isCounted ? "Counted" : "Entered"}: {say(kept)}. You said: {say(said)}.</p>
-      <Button tone="plain" onClick={() => onChoose(kept)}>Keep {say(kept)}</Button>
+      {kept.amount === "" ? <p>You may have said {say(said)}.</p>
+        : kept.from === "heard" ? <p>We heard {say(kept)}. It could also be {say(said)}.</p>
+          : <p>{kept.isCounted ? "Counted" : "Entered"}: {say(kept)}. You said: {say(said)}.</p>}
+      <Button tone="plain" onClick={() => onChoose({ ...kept, isUnsure: false })}>{kept.amount === "" ? "No" : `Keep ${say(kept)}`}</Button>
       <Button tone="plain" onClick={() => onChoose({ ...said, isCounted: false, from: "heard" })}>Use {say(said)}</Button>
     </div>
   );

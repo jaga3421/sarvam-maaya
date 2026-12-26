@@ -1,10 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { sarvamDictate } from "@/adapters/sarvam/dictate";
 import { sarvamDocuments } from "@/adapters/sarvam/documents";
+import { sarvamLanguageModel } from "@/adapters/sarvam/language-model";
 import { sarvamPainSense } from "@/adapters/sarvam/pain-sense";
 import { sarvamSpeech } from "@/adapters/sarvam/speech";
 import { sarvamVoiceLinks } from "@/adapters/sarvam/voice-link";
 import { OUTPUT_RULES } from "@/domain/voice-note";
+import { writeLine } from "@/services/language";
 import { ConfigError, readVoiceConfig } from "@/server/config";
 
 type Env = Record<string, string | undefined>;
@@ -96,6 +98,7 @@ export function casesFor(env: Env): Case[] {
     { product: "Text to Speech", run: key ? async () => (await speak()).length > 1_000 : null },
     { product: "Dictate", ...(key ? { prepare: speak, run: (sound: unknown) => hears(key, sound as Uint8Array) } : { run: null }) },
     { product: "Document AI", run: key ? () => reads(key) : null },
+    { product: "105B (coach's line)", run: key ? async () => (await writeLine(sarvamLanguageModel(key), { status: "skipped", day: "Yesterday", moves: [] }, "en")) !== null : null },
     { product: "Voice agent link", run: voice?.apiKey ? async () => isAllowed((await sarvamVoiceLinks(voice.apiKey!).open(voice)).url) : null },
     { product: "Prism (pain)", run: key ? async () => (await sarvamPainSense(key).likely("Something pulled behind my leg and I had to sit down")) > 0.5 : null },
   ];

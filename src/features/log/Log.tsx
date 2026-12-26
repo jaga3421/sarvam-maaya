@@ -25,8 +25,11 @@ import { advance, currentMove, type DoneSets, lastSet, lastSkipped, type Progres
 import { clearProgress, readProgress, writeProgress } from "../workout/storage";
 import styles from "./log.module.css";
 import { MoveFields } from "./MoveFields";
+import { ReadNote } from "./ReadNote";
 import { FEELINGS, hearSets, isSameLog, type MoveRow, readRows, rowsOf, type Wrong } from "./rows";
+import { entriesOf, markDoubts } from "./second-look";
 import { UnknownMove } from "./UnknownMove";
+import { useSecondLook } from "./useSecondLook";
 import { type Listening, VoiceNote } from "./VoiceNote";
 
 const MOST_NOTE = 500;
@@ -91,6 +94,9 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   const [voice, setVoice] = useState<{ heard: string; isUnreadable: boolean } | null>(null);
   const [unknown, setUnknown] = useState<DraftEntry[]>([]);
   const [isUnknownAsked, setUnknownAsked] = useState(false);
+  /** What the careful second reading of a voice note heard. It marks and offers, and changes nothing. */
+  const [reread, setReread] = useState<{ felt: Felt | null } | null>(null);
+  const secondLook = useSecondLook(workout.id);
   const form = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -118,16 +124,28 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     senses.current.set(text, known);
     return known;
   };
-  const fill = ({ entries, felt: heardFelt, note: heardNote, heard, problem: trouble }: LogDraft) => {
-    if (trouble === "empty") return;
-    setVoice({ heard, isUnreadable: trouble === "unreadable" });
+  const fillIn = (entries: DraftEntry[]) => {
     setRows((all) => entries.reduce(hearSets, all));
     setUnknown((all) => [...all, ...entries.filter(({ exerciseId }) => exerciseId === null)]);
     setWrong([]);
     setEmpty(false);
+  };
+  const fill = ({ entries, felt: heardFelt, note: heardNote, heard, problem: trouble }: LogDraft) => {
+    if (trouble === "empty") return;
+    setVoice({ heard, isUnreadable: trouble === "unreadable" });
+    fillIn(entries);
     if (heardFelt) setFelt((old) => (old.value === null || old.isHeard ? { value: heardFelt, isHeard: true } : old));
     // Added to what is there already, never instead of it.
     if (heardNote) setNote((old) => (old.includes(heardNote) ? old : [old.trim(), heardNote].filter(Boolean).join("\n").slice(0, MOST_NOTE)));
+  };
+  /** Behind the page, for up to 18 seconds. Confirm ends it. */
+  const lookAgain = async ({ heard, entries }: LogDraft) => {
+    const reading = await secondLook.look(heard);
+    if (!reading) return;
+    setRows((all) => markDoubts(all, entries, reading));
+    setReread({ felt: reading.felt });
+    // Only while nobody has answered the question about these words.
+    if (reading.pain && heardWords.current.includes(heard.trim())) onSensed.current?.({ ask: true, saves: false });
   };
   const hear = (draft: LogDraft) => {
     if (draft.painGuess && !asking) setAsking({ guess: draft.painGuess.area, saves: false, isGuess: true });
@@ -137,6 +155,8 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
       void soundsLikePain(draft.heard.trim()).then((ask) => ask && onSensed.current?.({ ask, saves: false }));
     }
     fill(draft);
+    setReread(null);
+    if (draft.heard.trim() && draft.problem !== "empty") void lookAgain(draft);
     return { isEmpty: draft.problem === "empty" };
   };
 
@@ -168,6 +188,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   /** Saves the log, once. After a failure everything stays as it is, and a second try cannot log twice. */
   const save = async () => {
     const { entries } = readRows(rows);
+    secondLook.stop();
     setBusy(true);
     setProblem(null);
     try {
@@ -224,6 +245,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     // Before anything else: whoever writes about their chest is asked even when a number is missing.
     if (hint) return setAsking({ guess: hint.area, saves: listening === null, isGuess: true });
     if (listening !== null) return;
+    secondLook.stop();
     const words = [...heardWords.current, ...(answered.current === note ? [] : [note.trim()])].filter(Boolean);
     if (words.length === 0) return saveOrShow();
     setChecking(true);
@@ -314,6 +336,9 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     );
   }
 
+  const otherFelt = reread?.felt && reread.felt !== felt ? FEELINGS.find(({ value }) => value === reread.felt)?.label : undefined;
+  const isFeltUnsure = isFeltHeard && otherFelt !== undefined;
+  const hasChoice = reread !== null && rows.some(({ sets }) => sets.some(({ said }) => said));
   const change = (index: number, row: MoveRow) => {
     setRows((all) => all.map((old, i) => (i === index ? row : old)));
     setWrong((all) => all.filter(({ move }) => move !== index));
@@ -339,6 +364,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
         <div role="status">
           {voice && <p className={styles.said}>You said: “{voice.heard}”</p>}
           {voice?.isUnreadable && <p>We could not find the numbers in that. Your words are in the note. Type the numbers instead.</p>}
+          {hasChoice && <p>We read your words once more. Check the marked numbers.</p>}
         </div>
         {unknown.map((entry, i) => (
           <UnknownMove
@@ -358,10 +384,15 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
           <MoveFields key={row.exerciseId} row={row} wrong={wrong.filter(({ move }) => move === i)} onChange={(next) => change(i, next)} />
         ))}
         <ChipGroup label="How did it feel? (optional)" options={FEELINGS} value={felt} onChange={(value) => setFelt({ value, isHeard: false })} />
-        {isFeltHeard && <small className={styles.heard}>Heard</small>}
+        {isFeltHeard && <small className={isFeltUnsure ? styles.unsure : styles.heard}>{isFeltUnsure ? `Heard. Is this right? It could also be “${otherFelt}”.` : "Heard"}</small>}
+        {felt === null && otherFelt && <small className={styles.unsure}>You may have said “{otherFelt}”.</small>}
         <FieldFrame label="Note (optional)" hint={NOTE_CHECK_TEXT}>
           {(ids) => <textarea {...ids} className={styles.note} rows={3} maxLength={MOST_NOTE} readOnly={isChecking} value={note} onChange={(event) => setNote(event.target.value)} />}
         </FieldFrame>
+        <ReadNote note={note} isBlocked={isBusy || isChecking || listening !== null} look={secondLook.look} onRead={(reading) => {
+          fillIn(entriesOf(reading));
+          setReread({ felt: reading.felt });
+        }} />
         <div role="alert">{isEmpty && <p className={styles.empty}>Enter at least one set to save your workout.</p>}</div>
         <div role="status">{isEarly && <p>{EARLY[listening ?? "over"]}</p>}</div>
         {problem && <ErrorNote error={problem} />}

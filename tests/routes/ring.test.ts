@@ -156,7 +156,7 @@ it("does not ring a phone for the person who left it", async () => {
   expect((await call(active, first)).body.call.id).toBe(id);   // the ring itself was not lost
 
   const { body } = await call(ask, second, { kind: "pre_workout", delaySeconds: 0 });
-  const next = later[1]!();
+  const next = later[2]!();   // each call also has the work for its line
   await vi.advanceTimersByTimeAsync(0);
   await next;
   expect(sendNotification).toHaveBeenCalledTimes(1);

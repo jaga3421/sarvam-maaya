@@ -68,7 +68,7 @@ export function rowsOf(workout: Pick<WorkoutView, "items" | "type">, done: DoneS
 }
 
 /** An empty row for a move that is not in the plan. */
-const rowOf = (exerciseId: string): MoveRow | null => {
+export const rowOf = (exerciseId: string): MoveRow | null => {
   const move = EXERCISES.find(({ id }) => id === exerciseId);
   return move ? {
     exerciseId, name: move.name, isHold: move.measure === "hold", eachSide: move.eachSide, hasWeight: move.type === "resistance", planned: null, sets: [],

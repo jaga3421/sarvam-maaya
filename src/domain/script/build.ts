@@ -15,11 +15,11 @@ const known = (fact: string): string => (fact === 'none' ? '' : fact);
 
 /**
  * A whole call that works by taps. `topic` names the form point, such as "push-up depth"; the facts only hold
- * the finished sentence.
+ * the finished sentence. `lastLine` is a checked English sentence about the last workout, or empty.
  */
-export function buildScript(call: Pick<Call, 'kind'>, facts: FirstCallFacts | SecondCallFacts, topic: string): Script {
+export function buildScript(call: Pick<Call, 'kind'>, facts: FirstCallFacts | SecondCallFacts, topic: string, lastLine = ''): Script {
   if (call.kind === 'post_workout') return secondCall(facts as SecondCallFacts, topic);
-  return firstCall(facts as FirstCallFacts, topic);
+  return firstCall(facts as FirstCallFacts, topic, lastLine);
 }
 
 /** Steps that follow each other without a question. */
@@ -28,7 +28,7 @@ function inOrder(steps: (Omit<Step, 'choices' | 'next'> | null)[], then: string)
   return real.map((step, index) => ({ ...step, choices: [], next: real[index + 1]?.id ?? then }));
 }
 
-function firstCall(facts: FirstCallFacts, topic: string): Script {
+function firstCall(facts: FirstCallFacts, topic: string, lastLine: string): Script {
   // A fixed mistake is good news and has no cue, so it is never something to work on.
   const form = facts.form_trend === 'fixed' ? LINES.fixed(topic) : known(facts.form_cue) && LINES.workOn(facts.form_cue);
   return {
@@ -36,7 +36,7 @@ function firstCall(facts: FirstCallFacts, topic: string): Script {
     steps: [
       ...inOrder([
         { id: 'hello', say: say(LINES.hello(facts.user_name)) },
-        { id: 'last', say: say(LINES.last[facts.last_status as keyof typeof LINES.last]) },
+        { id: 'last', say: say(lastLine || LINES.last[facts.last_status as keyof typeof LINES.last]) },
         form ? { id: 'form', say: say(form) } : null,
       ], 'plan'),
       {

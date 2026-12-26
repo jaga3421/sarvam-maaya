@@ -113,6 +113,8 @@ export interface CallEvent {
   /** How an update left the workout. Its reply may be given again only while this is still so. */
   left?: string;
 }
+/** A checked sentence. `madeFrom` tells whether its facts are still the same when the call is answered. Empty: none. */
+export interface CoachLine { madeFrom: string; own: string; english: string }
 export interface Call {
   id: Id; workoutId: Id; kind: CallKind; dueAt: Instant; state: CallState;
   attempt: 1 | 2; origin: 'plan' | 'manual' | 'retry' | 'later';
@@ -121,6 +123,7 @@ export interface Call {
   tokenHash?: string; tokenExpiresAt?: Instant; interactionId?: string;
   outcome?: CallOutcome; events: CallEvent[]; replacedBy?: Id;
   mistakeId?: Id;                        // the form point it brought up, set on answer
+  coachLine?: CoachLine;                 // about the last workout, written while the phone rings
 }
 
 export interface UserDoc {
