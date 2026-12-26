@@ -1,0 +1,162 @@
+"use client";
+
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { useSettled } from "@/components/ui/useSettled";
+import type { DocumentDraft, DocumentKind } from "@/contracts/documents";
+import { draftNotes } from "@/domain/documents";
+import { ApiError, api } from "../api";
+import { problemOf } from "../home/useHome";
+import styles from "./documents.module.css";
+import { PhotoConsent } from "./PhotoConsent";
+import { prepare } from "./prepare";
+import { type Outcome, readPage } from "./read";
+
+type Step = "ready" | "opening" | "preview" | "reading";
+
+const EMPTY: Record<DocumentKind, string> = {
+  measurements: "We could not find height, weight or waist on this page.",
+  plan: "We could not find any exercises on this page.",
+};
+const UNOPENED = {
+  unopened: "We cannot open this photo. Take a new one, or type it.",
+  tooBig: "This file is too big. Choose one of up to 4 MB, or type it.",
+};
+const NOTHING: Record<Exclude<(Outcome & { state: "nothing" })["problem"], "empty">, string> = {
+  unreadable: "We could not read this page. Take a clearer photo, or type it.",
+  too_long: "This file has more than 3 pages. Choose a shorter one, or type it.",
+  late: "This takes too long. Try again, or type it.",
+};
+
+interface Props {
+  kind: DocumentKind;
+  /** What was read and checked. Nothing is saved: the form shows it, and the person decides. */
+  onDraft: (draft: DocumentDraft) => void;
+}
+
+/**
+ * Reads a form from one photo or PDF that the person chooses. Nothing leaves the phone before the consent is saved and
+ * "Use this photo" is tapped. The page around it stays usable, and leaving it forgets everything.
+ */
+export function FromPhoto({ kind, onDraft }: Props) {
+  const [step, setStep] = useState<Step>("ready");
+  const [isAllowed, setAllowed] = useState(false);
+  const [isAsking, setAsking] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  /** Without an address it is a PDF, which is not shown. */
+  const [chosen, setChosen] = useState<{ page: Blob; address: string | null } | null>(null);
+  const isSettled = useSettled(step);
+  const part = useRef<HTMLElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  /** The consent on its way to the server. Sending a page waits for it. */
+  const consent = useRef<Promise<unknown> | null>(null);
+  const work = useRef<AbortController | null>(null);
+  const shown = useRef<Step>("ready");
+
+  // Known before the first tap, because a browser opens the file chooser only straight after one. Until then we ask.
+  useEffect(() => {
+    let isShown = true;
+    api.getProfile().then(({ consents }) => isShown && setAllowed(consents.documents?.granted ?? false), () => {});
+    return () => {
+      isShown = false;
+      work.current?.abort();
+    };
+  }, []);
+  useEffect(() => () => {
+    if (chosen?.address) URL.revokeObjectURL(chosen.address);
+  }, [chosen]);
+  // The button with the focus is gone. Someone who types in the form keeps theirs.
+  useEffect(() => {
+    if (shown.current !== step && document.activeElement === document.body) part.current?.focus({ preventScroll: true });
+    shown.current = step;
+  }, [step]);
+
+  const pick = () => picker.current?.click();
+  const start = () => {
+    setMessage(null);
+    if (isAllowed) pick();
+    else setAsking(true);
+  };
+  const agree = () => {
+    const saving = api.setConsent({ kind: "documents", granted: true });
+    saving.catch(() => {});   // told when the page is about to be sent
+    consent.current = saving;
+    setAllowed(true);
+    pick();   // before anything is awaited
+    setAsking(false);
+  };
+  const stop = () => {
+    work.current?.abort();
+    work.current = null;
+    setChosen(null);
+    setStep("ready");
+    part.current?.focus();
+  };
+
+  const open = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";   // so that the same photo can be chosen again
+    if (!file) return;
+    work.current?.abort();
+    const { signal } = (work.current = new AbortController());
+    setMessage(null);
+    setChosen(null);
+    setStep("opening");
+    const prepared = await prepare(file);
+    if (signal.aborted) return;
+    if ("problem" in prepared) {
+      setMessage(UNOPENED[prepared.problem]);
+      return setStep("ready");
+    }
+    const { page } = prepared;
+    setChosen({ page, address: page.type === "application/pdf" ? null : URL.createObjectURL(page) });
+    setStep("preview");
+  };
+
+  const send = async () => {
+    if (!chosen) return;
+    const { signal } = (work.current = new AbortController());
+    setMessage(null);
+    setStep("reading");
+    try {
+      await consent.current;
+      consent.current = null;
+      signal.throwIfAborted();
+      const outcome = await readPage(kind, chosen.page, signal);
+      if (signal.aborted) return;
+      if (outcome.state === "done") {
+        setMessage(["Done. Please check what we filled in.", ...draftNotes(outcome.draft)].join(" "));
+        onDraft(outcome.draft);
+      } else setMessage(outcome.problem === "empty" ? EMPTY[kind] : NOTHING[outcome.problem]);
+    } catch (error) {
+      if (signal.aborted) return;
+      // Without a saved consent the next tap asks again.
+      if (consent.current || (error instanceof ApiError && error.code === "CONSENT_NEEDED")) setAllowed(false);
+      setMessage(problemOf(error).message);
+      consent.current = null;
+    }
+    setChosen(null);
+    setStep("ready");
+  };
+
+  return (
+    <section ref={part} tabIndex={-1} className={styles.photo} aria-label="Fill in from a photo">
+      <input ref={picker} type="file" hidden accept="image/*,application/pdf" aria-label="Photo or PDF" onChange={(event) => void open(event)} />
+      {step === "preview" && chosen && (
+        <>
+          {/* oxlint-disable-next-line next/no-img-element -- it is only on this phone */}
+          {chosen.address ? <img className={styles.preview} src={chosen.address} alt="The photo you chose" /> : <p>You chose a PDF.</p>}
+          <div className={styles.answers}>
+            <Button busy={!isSettled} onClick={() => void send()}>{chosen.address ? "Use this photo" : "Use this PDF"}</Button>
+            <Button tone="plain" onClick={pick}>Choose another</Button>
+          </div>
+        </>
+      )}
+      <p role="status">{step === "reading" ? "Reading your page. This can take up to a minute." : step === "opening" ? "Opening your photo…" : message}</p>
+      {step === "reading" && <Button tone="plain" busy={!isSettled} onClick={stop}>Stop</Button>}
+      {(step === "ready" || step === "opening") && <Button tone="plain" busy={step === "opening"} onClick={start}>Fill in from a photo</Button>}
+      <PhotoConsent kind={kind} open={isAsking} onClose={() => setAsking(false)} onAgree={agree} />
+    </section>
+  );
+}

@@ -1,0 +1,258 @@
+"use client";
+
+import Link from "next/link";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { Banner } from "@/components/ui/Banner";
+import { Button } from "@/components/ui/Button";
+import { ErrorNote } from "@/components/ui/ErrorNote";
+import { Sheet } from "@/components/ui/Sheet";
+import { Skeleton } from "@/components/ui/Skeleton";
+import type { HomeView } from "@/contracts/calls";
+import type { ProfileView } from "@/contracts/profile";
+import type { Id, Profile } from "@/domain/types";
+import { api, ApiError } from "../api";
+import { CallsConsent } from "../consent/CallsConsent";
+import { type Problem, problemOf } from "../home/useHome";
+import { aboutNothing } from "../home/words";
+import { leave } from "../leave";
+import { clearSaved } from "../onboarding/storage";
+import { PainAdvice } from "../pain/PainAdvice";
+import { AREA_LABELS, type Pain, PainQuestions } from "../pain/PainQuestions";
+import { ReportNote } from "../pain/ReportNote";
+import { sendPain } from "../pain/send";
+import { useInstall } from "../push/install";
+import { Notifications } from "../push/Notifications";
+import { permission } from "../push/subscription";
+import { resumeUnsent } from "../unsent";
+import { hasLostResistance, type Part, withCleared } from "./edit";
+import { EditPart } from "./EditPart";
+import styles from "./settings.module.css";
+import { sayPart, TITLES } from "./words";
+
+type Place = "you" | "training" | "injuries" | "calls" | "demo";
+interface Data { view: ProfileView; home: HomeView }
+
+const YOU: Part[] = ["name", "body", "food"];
+const TRAINING: Part[] = ["experience", "equipment", "goals", "times"];
+
+/** "Your plan is updated", and what comes next. */
+const sayPlan = (home: HomeView): string =>
+  `Your plan is updated. ${home.next ? `Next workout: ${home.next.type}, ${home.next.when}.` : aboutNothing(home)}`;
+
+export function Settings({ owner }: { owner: string }) {
+  const [data, setData] = useState<Data | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [news, setNews] = useState<{ place: Place; text: string } | null>(null);
+  /** What went wrong, beside what was tapped. */
+  const [trouble, setTrouble] = useState<{ place: Place; problem: Problem } | null>(null);
+  const [part, setPart] = useState<Part | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [asking, setAsking] = useState<"pain" | "calls" | null>(null);
+  const [pain, setPain] = useState<Pain | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [view, home] = await Promise.all([api.getProfile(), api.getHome()]);
+      setData({ view, home });
+      setProblem(null);
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "NOT_SIGNED_IN") return;   // the API client opens the sign-in page
+      setProblem(problemOf(error));
+    }
+  }, []);
+  useEffect(() => {
+    const first = setTimeout(() => void load(), 0);
+    return () => clearTimeout(first);
+  }, [load]);
+  // A report that an earlier page could not send can change the injuries here.
+  useEffect(() => resumeUnsent(owner, () => void load()), [owner, load]);
+
+  if (pain) return <PainAdvice pain={pain} onClose={() => setPain(null)} onStop={null} />;
+  if (!data?.view.profile) {
+    return (
+      <main className={styles.settings} aria-busy={!problem}>
+        <h1>Settings</h1>
+        {problem ? <ErrorNote error={problem} onRetry={() => void load()} /> : <><Skeleton height="14rem" /><Skeleton height="18rem" /></>}
+      </main>
+    );
+  }
+  const { view, home } = data;
+  const profile = view.profile!;
+
+  const accept = (next: Profile, nextHome: HomeView) => setData({ view: { ...view, profile: next }, home: nextHome });
+  const act = async (place: Place, name: string, work: () => Promise<void>) => {
+    setBusy(name);
+    setTrouble(null);
+    setNews(null);
+    try {
+      await work();
+    } catch (error) {
+      setTrouble({ place, problem: problemOf(error) });
+    }
+    setBusy(null);
+  };
+  const clear = (id: Id) => act("injuries", id, async () => {
+    const fresh = (await api.getProfile()).profile ?? profile;
+    const saved = await api.saveProfile(withCleared(fresh, id));
+    accept(saved.profile, saved.home);
+    setNews({ place: "injuries", text: sayPlan(saved.home) });
+  });
+  const stopCalls = () => act("calls", "calls", async () => {
+    const { consents } = await api.setConsent({ kind: "calls", granted: false });
+    setData({ home: { ...home, callsConsent: false }, view: { ...view, consents } });
+  });
+  const switchPerson = () => act("demo", "demo", async () => {
+    await leave();
+    clearSaved();
+  });
+  const report = async (told: Pain) => {
+    const saved = sendPain(owner, { ...told, source: "setup" }, home.next?.id ?? null, () => void load());
+    // Urgent advice does not wait for the connection.
+    if (!told.urgent) await saved;
+    setNews(null);
+    setAsking(null);
+    setPain(told);
+  };
+
+  const note = (place: Place) => (
+    <>
+      <div role="status" className={styles.news}>{news?.place === place && <Banner><p>{news.text}</p></Banner>}</div>
+      {trouble?.place === place && <ErrorNote error={trouble.problem} />}
+    </>
+  );
+  const rows = (parts: Part[]) => (
+    <ul className={styles.rows}>
+      {parts.map((name) => (
+        <li key={name}>
+          <div>
+            <h3>{TITLES[name]}</h3>
+            {sayPart(name, profile).map((line) => <p key={line}>{line}</p>)}
+          </div>
+          <Button tone="plain" aria-label={`Change: ${TITLES[name]}`} onClick={() => setPart(name)}>Change</Button>
+        </li>
+      ))}
+    </ul>
+  );
+  const open = profile.injuries.filter(({ cleared }) => !cleared);
+  const isOn = view.consents.calls?.granted ?? false;
+
+  return (
+    <main className={styles.settings}>
+      <div className={styles.top}>
+        <h1>Settings</h1>
+        <Link href="/app/home">Home</Link>
+      </div>
+      <ReportNote />
+
+      <Section title="You">
+        {rows(YOU)}
+        {note("you")}
+      </Section>
+
+      <Section title="Training">
+        {rows(TRAINING)}
+        {note("training")}
+      </Section>
+
+      <Section title="Injuries">
+        {open.length === 0 ? <p>Nothing hurts right now.</p> : (
+          <ul className={styles.rows}>
+            {open.map(({ id, area }) => (
+              <li key={id}>
+                <h3>{AREA_LABELS[area]}</h3>
+                <Button tone="plain" aria-label={`${AREA_LABELS[area]}: it feels fine now`} busy={busy === id} busyText="Saving…"
+                  disabled={busy !== null} onClick={() => void clear(id)}>It feels fine now</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {note("injuries")}
+        <Button tone="plain" disabled={busy !== null} onClick={() => setAsking("pain")}>Add</Button>
+      </Section>
+
+      <Section title="Calls">
+        <label className={styles.switch}>
+          <span>The coach may call me</span>
+          <input
+            type="checkbox" role="switch" checked={isOn} aria-disabled={busy !== null || undefined}
+            onChange={() => {
+              if (busy !== null) return;
+              setTrouble(null);
+              if (isOn) void stopCalls();
+              else setAsking("calls");
+            }}
+          />
+        </label>
+        <p role="status">{isOn ? "Maaya is an AI coach. It calls before and after a workout." : "The coach will not call. You can still read the short version."}</p>
+        {note("calls")}
+      </Section>
+
+      <Section title="Notifications">
+        <Ringing isReady={view.devices.length > 0} onReady={() => void load()} />
+        <Install />
+      </Section>
+
+      <Section title="Demo">
+        <p>Try Maaya as somebody else. You sign out here first.</p>
+        {note("demo")}
+        <Button tone="plain" busy={busy === "demo"} busyText="Leaving…" disabled={busy !== null} onClick={() => void switchPerson()}>Switch person</Button>
+      </Section>
+
+      <Section title="About">
+        <p>Powered by Sarvam AI.</p>
+        <p>Exercise and food tips are general. They are not medical advice.</p>
+      </Section>
+
+      <Sheet open={part !== null} title={part ? TITLES[part] : ""} onClose={() => setPart(null)}>
+        {part && (
+          <EditPart
+            part={part}
+            profile={profile}
+            onSaved={(saved, before) => {
+              accept(saved.profile, saved.home);
+              setTrouble(null);
+              const lost = hasLostResistance(before, saved.profile)
+                ? " Resistance needs dumbbells, a band or filled bottles, so your plan has no resistance days now." : "";
+              setNews(YOU.includes(part) ? { place: "you", text: "Saved." } : { place: "training", text: sayPlan(saved.home) + lost });
+              setPart(null);
+            }}
+          />
+        )}
+      </Sheet>
+      <Sheet open={asking === "pain"} title="What hurts?" onClose={() => setAsking(null)}>
+        {asking === "pain" && <PainQuestions onReport={report} />}
+      </Sheet>
+      <CallsConsent
+        open={asking === "calls"}
+        onClose={() => setAsking(null)}
+        onAnswer={(granted) => {
+          setAsking(null);
+          if (granted) void load();
+        }}
+      />
+    </main>
+  );
+}
+
+const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className={styles.section}>
+    <h2>{title}</h2>
+    {children}
+  </section>
+);
+
+function Ringing({ isReady, onReady }: { isReady: boolean; onReady: () => void }) {
+  if (isReady && permission() === "granted") return <p>Notifications are on. The coach can ring this device when the app is closed.</p>;
+  return <Notifications onReady={onReady} />;
+}
+
+function Install() {
+  const install = useInstall();
+  if (!install) return null;
+  return (
+    <>
+      <p>You can also put Maaya beside your other apps.</p>
+      <Button tone="plain" onClick={() => void install()}>Install Maaya</Button>
+    </>
+  );
+}

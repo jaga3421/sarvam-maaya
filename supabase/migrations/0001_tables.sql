@@ -9,6 +9,7 @@ create table public.profiles (
   profile     jsonb,
   consents    jsonb not null default '{}'::jsonb,
   rest_until  timestamptz,                          -- after an urgent pain report
+  own_plan    jsonb,                                -- a plan of their own, from paper
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
@@ -29,7 +30,8 @@ create table public.workouts (
   log         jsonb,
   created_at  timestamptz not null,
   done_at     timestamptz,
-  unique (user_id, id)                              -- so that sets and calls can only belong to the same person's workout
+  own_day     smallint check (own_day between 0 and 6),   -- which day of their own plan it is
+  unique (user_id, id)                              -- so that a set can only belong to the same person's workout
 );
 create index workouts_user_date on public.workouts (user_id, local_date);
 
@@ -51,7 +53,7 @@ create table public.set_results (
   focus_fault   text,
   rules_version text,
   quality       jsonb,
-  foreign key (user_id, workout_id) references public.workouts (user_id, id) on delete cascade
+  foreign key (user_id, workout_id) references public.workouts (user_id, id)
 );
 create index set_results_user_time on public.set_results (user_id, ended_at);
 create index set_results_workout on public.set_results (workout_id);
@@ -77,7 +79,7 @@ create table public.calls (
   id                uuid primary key,
   seq               bigint generated always as identity,
   user_id           uuid not null references public.profiles (user_id) on delete cascade,
-  workout_id        uuid not null,
+  workout_id        uuid not null,                  -- without a reference: a call can outlive its old workout by some hours
   kind              text not null check (kind in ('pre_workout', 'reminder', 'post_workout')),
   due_at            timestamptz not null,
   state             text not null check (state in
@@ -91,18 +93,27 @@ create table public.calls (
   ended_at          timestamptz,
   ended_by          text,
   end_reason        text,
-  token_hash        text unique,
+  token_hash        text,
   token_expires_at  timestamptz,
   interaction_id    text,
   outcome           jsonb,
   events            jsonb not null default '[]'::jsonb,
   replaced_by       uuid,
   mistake_id        uuid,                           -- the form point it brought up
-  coach_line        jsonb,                          -- a checked sentence about the last workout
-  foreign key (user_id, workout_id) references public.workouts (user_id, id) on delete cascade
+  coach_line        jsonb                           -- a checked sentence about the last workout
 );
 create index calls_user_due on public.calls (user_id, due_at);
 create index calls_live on public.calls (state, due_at) where state in ('scheduled', 'ringing', 'in_call');
+
+-- Which call a token opens. Not on the call itself, because a token is linked before the call is answered, and a
+-- second answer that fails must not take away the token of the first.
+create table public.call_tokens (
+  token_hash  text primary key,
+  user_id     uuid not null references public.profiles (user_id) on delete cascade,
+  call_id     uuid not null,
+  expires_at  timestamptz not null
+);
+create index call_tokens_user on public.call_tokens (user_id);
 
 create table public.push_devices (
   id          uuid primary key,

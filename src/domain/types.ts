@@ -52,7 +52,7 @@ export interface Profile {
 }
 
 export interface Consent { granted: boolean; at: Instant }
-export interface Consents { calls?: Consent; camera?: Consent }
+export interface Consents { calls?: Consent; camera?: Consent; documents?: Consent }
 
 export interface Device {
   id: Id; endpoint: string; keys: { p256dh: string; auth: string };
@@ -65,6 +65,11 @@ export interface PlannedMove {
   reps?: number; holdSeconds?: number;   // exactly one of the two
   eachSide: boolean; weightKg?: number;
 }
+/** A move of the person's own plan. Which push-up it is, and which side, is for our rules to say. */
+export interface OwnMove { exerciseId: string; sets: number; reps?: number; holdSeconds?: number; weightKg?: number }
+export interface PlanDay { items: OwnMove[] }
+/** A plan from paper. Its days come in turn on the training days, the first one on the first training day from `since`. */
+export interface OwnPlan { days: PlanDay[]; since: LocalDate }
 export interface LoggedSet { reps?: number; holdSeconds?: number; weightKg?: number }
 export interface LogEntry { exerciseId: string; variant?: PushUpVariant; sets: LoggedSet[] }
 export interface WorkoutLog {
@@ -76,6 +81,7 @@ export interface Workout {
   items: PlannedMove[]; virtualPt: boolean; movedFrom?: Id;
   reason?: 'user_moved' | 'shifted' | 'user_skipped' | 'day_passed' | 'no_slot' | 'pain';
   log?: WorkoutLog; createdAt: Instant; doneAt?: Instant;
+  ownDay?: number;                       // made from this day of the person's own plan, counted from 0
 }
 
 export interface RepResult { index: number; angles: Record<string, number>; faults: FaultCode[] }
@@ -107,6 +113,8 @@ export interface CallEvent {
   /** How an update left the workout. Its reply may be given again only while this is still so. */
   left?: string;
 }
+/** A checked sentence. `madeFrom` tells whether its facts are still the same when the call is answered. Empty: none. */
+export interface CoachLine { madeFrom: string; own: string; english: string }
 export interface Call {
   id: Id; workoutId: Id; kind: CallKind; dueAt: Instant; state: CallState;
   attempt: 1 | 2; origin: 'plan' | 'manual' | 'retry' | 'later';
@@ -115,6 +123,7 @@ export interface Call {
   tokenHash?: string; tokenExpiresAt?: Instant; interactionId?: string;
   outcome?: CallOutcome; events: CallEvent[]; replacedBy?: Id;
   mistakeId?: Id;                        // the form point it brought up, set on answer
+  coachLine?: CoachLine;                 // about the last workout, written while the phone rings
 }
 
 export interface UserDoc {
@@ -122,6 +131,7 @@ export interface UserDoc {
   kind: 'sample' | 'fresh' | 'real'; persona?: PersonaId; createdAt: Instant;
   profile: Profile | null;               // null until onboarding is finished
   consents: Consents;
+  ownPlan?: OwnPlan;                     // instead of Maaya's plan, 02d section 9
   restUntil?: Instant;                   // after an urgent pain report, section 7.10
   workouts: Workout[]; sets: SetResult[]; mistakes: Mistake[]; calls: Call[]; devices: Device[];
 }

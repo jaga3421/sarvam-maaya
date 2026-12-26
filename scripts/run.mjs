@@ -1,4 +1,4 @@
-// Runs `main` of a TypeScript file in this folder, for `pnpm sarvam:check` and `pnpm sarvam:notes`. Both make real
+// Runs `main` of a TypeScript file in this folder, for `pnpm sarvam:check`, `sarvam:notes` and `sarvam:llm`. They make real
 // requests that cost a little, so nothing else runs them. Vite reads the TypeScript, as in the tests.
 import { createViteServer } from "vitest/node";
 

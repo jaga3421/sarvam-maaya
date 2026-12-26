@@ -78,6 +78,7 @@ export function NextWorkout({ home, onSaved, onStale }: Props) {
           <>
             <h1 className={styles.nothing}>Nothing planned.</h1>
             <p>{aboutNothing(home)}</p>
+            {!home.restUntil && home.hasInjury && <Link href="/app/settings" className={styles.did}>Open settings</Link>}
           </>
         )}
       </section>

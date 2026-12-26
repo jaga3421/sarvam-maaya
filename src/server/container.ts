@@ -1,29 +1,41 @@
 import { randomUUID } from "node:crypto";
+import { cookies } from "next/headers";
 import { connectKv } from "@/adapters/kv/client";
 import { kvRateStore, kvUsageStore, kvUserStore } from "@/adapters/kv/stores";
 import { memoryRateStore, memoryUsageStore, memoryUserStore } from "@/adapters/memory/stores";
+import { connectServer, connectSession } from "@/adapters/supabase/client";
+import { supabaseDueStore, supabaseUsageStore, supabaseUserStore } from "@/adapters/supabase/stores";
 import { webPushSender } from "@/adapters/push/web-push";
 import { buildPersona } from "@/dummy/personas";
 import type { RateStore } from "@/ports/rate";
-import type { UsageStore, UserStore } from "@/ports/store";
+import type { DueStore, UsageStore, UserStore } from "@/ports/store";
 import type { Deps } from "@/services/deps";
 import { type Config, ConfigError, getConfig, getPushConfig } from "./config";
 
 export interface Stores {
   store: UserStore;
   usage: UsageStore;
+  due: DueStore;
   rate: RateStore;
 }
 
 function makeStores(config: Config): Stores {
   if (config.store === "memory") {
-    return { store: memoryUserStore(), usage: memoryUsageStore(), rate: memoryRateStore() };
+    const store = memoryUserStore();
+    return { store, due: store, usage: memoryUsageStore(), rate: memoryRateStore() };
   }
-  if (config.kv) {
-    const kv = connectKv(config.kv);
-    return { store: kvUserStore(kv), usage: kvUsageStore(kv), rate: kvRateStore(kv) };
+  if (!config.kv) throw new ConfigError(["KV_REST_API_URL is missing"]);
+  const kv = connectKv(config.kv);
+  const rate = kvRateStore(kv);
+  const { supabase } = config;
+  if (!supabase) {
+    const store = kvUserStore(kv);
+    return { store, due: store, usage: kvUsageStore(kv), rate };
   }
-  throw new ConfigError(["STORE must be memory or kv until handoff 2 adds supabase"]);
+  // Counters of tries stay in Redis: they change at every request and end by themselves.
+  const server = connectServer(supabase);
+  const session = async () => connectSession(supabase, await cookies());
+  return { store: supabaseUserStore({ server, session }), usage: supabaseUsageStore(server), due: supabaseDueStore(server), rate };
 }
 
 // Next.js can load this module more than once, so the one instance hangs off globalThis.
@@ -39,4 +51,5 @@ export const getDeps = (): Deps => ({
   people: buildPersona,
   push: webPushSender(getPushConfig),
   appOrigin: getConfig().appOrigin,
+  hasTimer: getConfig().ring === "cron",
 });

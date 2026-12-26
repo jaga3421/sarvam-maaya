@@ -133,13 +133,24 @@ export function askForCall(
 const LOST_AFTER_SECONDS = 15;
 
 /**
- * Rings a call whose own ring got lost: one the user asked for, or the second call of a done workout. Other
- * calls do not ring by themselves in handoff 1. Returns the same document when there is none.
+ * Whether the timer may ring this call. A call the person asked for has a ring of its own, so it only gets one here when
+ * that was lost. Nobody is called or reminded about a workout they have already begun.
  */
-export function claimLostCall(doc: UserDoc, ctx: Ctx): UserDoc {
+export function mayRingAlone(doc: UserDoc, call: Call, now: Instant): boolean {
+  if (call.origin === 'manual') return addSeconds(call.dueAt, LOST_AFTER_SECONDS) <= now;
+  const workout = doc.workouts.find(({ id }) => id === call.workoutId);
+  return !!workout && (call.kind === 'post_workout' || workout.state === 'planned' || workout.state === 'confirmed');
+}
+
+/**
+ * Rings a call whose own ring got lost: one the user asked for, or the second call of a done workout. Other
+ * calls only ring by themselves when there is a timer. Returns the same document when there is none.
+ */
+export function claimLostCall(doc: UserDoc, ctx: Ctx, hasTimer = false): UserDoc {
   if (doc.calls.some((call) => call.state === 'ringing' || call.state === 'in_call')) return doc;
   const isDone = (id: Id) => doc.workouts.some((workout) => workout.id === id && workout.state === 'done');
   const lost = doc.calls.find((call) => call.state === 'scheduled' && addSeconds(call.dueAt, LOST_AFTER_SECONDS) <= ctx.now
-    && (call.origin === 'manual' || (call.kind === 'post_workout' && isDone(call.workoutId) && !isResting(doc, ctx.now))));
+    && (call.origin === 'manual' || (!isResting(doc, ctx.now) && call.kind !== 'reminder'
+      && (hasTimer ? mayRingAlone(doc, call, ctx.now) : call.kind === 'post_workout' && isDone(call.workoutId)))));
   return lost ? claimCall(doc, ctx, lost.id).doc : doc;
 }

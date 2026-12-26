@@ -129,6 +129,7 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
     return (
       <PlanView
         draft={draft}
+        onSend={(sent) => change({ sent })}
         onChange={() => go(4)}
         onWrong={(wrongStep, found) => {
           flushSync(() => go(wrongStep));

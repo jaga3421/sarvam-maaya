@@ -104,6 +104,24 @@ test("Back, reload and a failed save lose nothing", async ({ page }) => {
   await expect(heading(page)).toHaveText("How much do you train?");
 });
 
+test("an area that is taken back before the plan is accepted brings its moves back", async ({ page, context }) => {
+  const openAreas = async () => {
+    const { profile } = await (await context.request.get("/api/v1/profile")).json();
+    return profile.injuries.filter(({ cleared }: { cleared: boolean }) => !cleared).map(({ area }: { area: string }) => area);
+  };
+  await answer(page, "Dumbbells", "Knee");
+  await expect(page.getByRole("button", { name: "Looks good" })).toBeVisible();
+  await expect(page.getByText("Squat", { exact: true })).toHaveCount(0);
+  expect(await openAreas()).toEqual(["knee"]);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Looks good" })).toBeVisible();
+  await page.goBack();
+  await tap(page, "No, all good");
+  await page.getByRole("button", { name: "See my plan" }).click();
+  await expect(page.getByText("Squat", { exact: true }).first()).toBeVisible();
+  expect(await openAreas()).toEqual([]);
+});
+
 test("Next explains what is wrong and goes to the first field", async ({ page }) => {
   await next(page);
   await expect(page.getByLabel("Your name")).toBeFocused();

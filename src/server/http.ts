@@ -18,7 +18,7 @@ const ERRORS: Record<ErrorCode, [status: number, message: string, retryable?: tr
   CALL_CLOSED: [409, "This call has ended."],
   CALL_BUSY: [409, "A call is already in progress."],
   CONFLICT: [409, "Someone changed this at the same time. Try again.", true],
-  TOO_LARGE: [413, "That file is too big."],
+  TOO_LARGE: [413, "This is too big to save."],
   UNSUPPORTED_MEDIA: [415, "We cannot read that kind of audio."],
   TIME_PAST: [422, "That time has already passed."],
   TIME_RANGE: [422, "Choose a time between 5 minutes and 18 hours from now."],

@@ -21,9 +21,10 @@ const MAX_LENGTH = 240;
 
 /**
  * Everything the coach may know in one call. Never add weight, height, waist, injuries, notes or the user's ID.
- * `call_token` is not here: only its hash is stored, so the service adds it.
+ * `call_token` is not here: only its hash is stored, so the service adds it. `readyLine` is a checked sentence about the
+ * last workout for the coach to say.
  */
-export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call): FirstCallFacts | SecondCallFacts {
+export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = ''): FirstCallFacts | SecondCallFacts {
   const { profile } = doc;
   if (!profile) throw new DomainError('PROFILE_NEEDED');
   const workout = doc.workouts.find((item) => item.id === call.workoutId);
@@ -51,19 +52,25 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call): FirstCallFacts |
       recovery_tip: pickTip(RECOVERY, profile, today).text,
     });
   }
-  const [last] = doc.workouts
-    .filter((item) => item.startAt < workout.startAt && item.id !== workout.id
-      && (item.state === 'done' || (item.state === 'skipped' && !notTheirChoice(item))))
-    .sort((a, b) => b.startAt.localeCompare(a.startAt));
+  const last = lastBefore(doc, workout);
+  const ready = last && readyLine ? ` Say: ${readyLine}` : '';
   return tidy<FirstCallFact>({
     ...shared,
     last_status: last?.state ?? NONE,
-    last_summary: last ? sayLast(last, today) : NONE,
+    last_summary: last ? `${sayLast(last, today, MAX_LENGTH - (ready ? ready.length + 1 : 0))}${ready && `.${ready}`}` : NONE,
     today_plan: capitalise(sayPlan(workout.items)),
     today_start: sayWhen(workout.startAt, ctx.now, tz),
     meal_tip: pickTip(MEAL_BEFORE, profile, today).text,
     stretch_tip: pickTip(STRETCH, profile, today, workout.items).text,
   });
+}
+
+/** The workout before this one that was done, or that the person chose to skip. */
+export function lastBefore(doc: UserDoc, workout: Workout): Workout | undefined {
+  return doc.workouts
+    .filter((item) => item.startAt < workout.startAt && item.id !== workout.id
+      && (item.state === 'done' || (item.state === 'skipped' && !notTheirChoice(item))))
+    .sort((a, b) => b.startAt.localeCompare(a.startAt))[0];
 }
 
 const isActive = (workout: Workout): boolean =>
@@ -106,9 +113,9 @@ function formFacts(doc: UserDoc, workout: Workout): Record<'form_point' | 'form_
   };
 }
 
-function sayLast(workout: Workout, today: string): string {
+function sayLast(workout: Workout, today: string, limit: number): string {
   const day = sayPastDay(workout.date, today);
-  const logged = sayLog(workout, MAX_LENGTH - day.length - 2);
+  const logged = sayLog(workout, limit - day.length - 2);
   return workout.state === 'done' && logged
     ? `${day}: ${logged}`
     : `${day}: the ${workout.type} workout ${workout.state === 'done' ? 'was done' : 'did not happen'}`;
@@ -132,16 +139,19 @@ function sayPlan(items: readonly PlannedMove[]): string {
   }), MAX_LENGTH);
 }
 
-function sayLog(workout: Workout, limit = MAX_LENGTH): string {
-  const said = (workout.log?.entries ?? []).flatMap((entry: LogEntry) => {
+/** What was logged for each move: its spoken name, and "sets of 10, 8 and 6". */
+export function saidMoves(workout: Workout): { exerciseId: string; name: string; amounts: string }[] {
+  return (workout.log?.entries ?? []).flatMap((entry: LogEntry) => {
     const isHold = entry.sets.some((set) => set.holdSeconds !== undefined);
     const amounts = entry.sets.flatMap((set) => (isHold ? set.holdSeconds : set.reps) ?? []);
     if (amounts.length === 0) return [];
     const eachSide = EXERCISES.some((move) => move.id === entry.exerciseId && move.eachSide);
-    return [`${spokenName(entry.exerciseId, entry.variant)} ${sayAmounts(amounts, isHold, eachSide)}`];
+    return [{ exerciseId: entry.exerciseId, name: spokenName(entry.exerciseId, entry.variant), amounts: sayAmounts(amounts, isHold, eachSide) }];
   });
-  return joinMoves(said, limit);
 }
+
+const sayLog = (workout: Workout, limit = MAX_LENGTH): string =>
+  joinMoves(saidMoves(workout).map(({ name, amounts }) => `${name} ${amounts}`), limit);
 
 /** "2 sets of 10", "sets of 10, 8 and 6", "2 holds of 15 seconds each side". */
 function sayAmounts(amounts: number[], isHold: boolean, eachSide: boolean): string {

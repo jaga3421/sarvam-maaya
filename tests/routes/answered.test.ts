@@ -15,6 +15,7 @@ import { seal } from "@/server/cookies";
 import { inviteMark } from "@/server/invite";
 import { getDeps, getStores } from "@/server/container";
 import { getActor, ownerOf } from "@/server/session";
+import { inToday } from "@/services/daily";
 import { createCall, ringNow } from "@/services/ring";
 import { lines, ORIGIN, post, setUpServer } from "./setup";
 
@@ -148,24 +149,24 @@ describe("speech", () => {
     const { cookie, id, said } = await talking();
     const line = asked(said[0]!);
     const { rate } = getStores();
-    for (let i = 0; i < 6_000; i++) await rate.hit("speeches", "app", 86_400);
+    for (let i = 0; i < 6_000; i++) await rate.hit("speeches", inToday("app"), 86_400);
     expect(outcome(await call(speech, cookie, id, line))).toEqual([429, "RATE_LIMITED"]);
-    for (let i = 0; i < 6_000; i++) await rate.undo("speeches", "app");
+    for (let i = 0; i < 6_000; i++) await rate.undo("speeches", inToday("app"));
     expect((await send(speech, cookie, id, line)).status).toBe(200);
   });
   it("speaks 100 lines a day for a person, also over many calls, and the call goes on without sound", async () => {
     const { cookie, id, said } = await talking();
     const { userId } = await getActor(new Request(ORIGIN, { headers: { cookie } }));
     const { rate } = getStores();
-    for (let i = 0; i < 99; i++) await rate.hit("speech-person", userId, 86_400);
+    for (let i = 0; i < 99; i++) await rate.hit("speech-person", inToday(userId), 86_400);
     const line = asked(said[0]!);
     expect((await send(speech, cookie, id, line)).status).toBe(200);
-    const before = await rate.count("speeches", "app");
+    const before = await rate.count("speeches", inToday("app"));
     const refused = await call(speech, cookie, id, line);
     expect(outcome(refused)).toEqual([429, "RATE_LIMITED"]);
     expect(refused.body.error).toMatchObject({ message: "Too many tries. Try again tomorrow.", retryable: false });
     // What is refused here does not count for everybody.
-    expect(await rate.count("speeches", "app")).toBe(before);
+    expect(await rate.count("speeches", inToday("app"))).toBe(before);
     expect((await call(finish, cookie, id, { by: "coach", seconds: 9 })).status).toBe(200);
 
     const other = await talking();
@@ -178,7 +179,7 @@ describe("speech", () => {
     const address = "203.0.113.70";
     const { rate } = getStores();
     const mark = addressMark(new Request(ORIGIN, { headers: { "x-real-ip": address } }));
-    for (let i = 0; i < 1_499; i++) await rate.hit("address-speeches", mark, 86_400);
+    for (let i = 0; i < 1_499; i++) await rate.hit("address-speeches", inToday(mark), 86_400);
     expect((await from(address, one)).status).toBe(200);
     expect((await from(address, two)).status).toBe(429);
     expect((await from("203.0.113.71", two)).status).toBe(200);

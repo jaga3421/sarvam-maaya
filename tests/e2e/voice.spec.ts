@@ -64,10 +64,11 @@ test("the coach talks, and a new time appears without a tap", async ({ page }) =
   expect(sarvam.headers[0]).not.toHaveProperty("x-lab");
   expect(sarvam.messages[0]).toMatchObject({ agent_variables: { user_name: "Asha", form_trend: expect.any(String) } });
   await expect(page.getByText("No microphone")).toBeHidden();
-  sarvam.send({ type: "server.event.transcription", role: "user", content: "In one hour please" });
-  await expect(page.getByText("You: In one hour please")).toBeVisible();
+  sarvam.send({ type: "server.event.transcription", role: "user", content: "In an hour and a half please" });
+  await expect(page.getByText("You: In an hour and a half please")).toBeVisible();
 
-  const first = await tool(page, sarvam, "update-workout", { action: "move", in_minutes: "60" });
+  // Not 60: in the evening the workout of the sample person already is in one hour, and nothing would move.
+  const first = await tool(page, sarvam, "update-workout", { action: "move", in_minutes: "90" });
   await expect(page.getByText(`Moved to ${first.start}`)).toBeVisible({ timeout: 4_000 });
   const second = await tool(page, sarvam, "update-workout", { action: "move", in_minutes: "120" });
   await expect(page.getByText(`Moved to ${second.start}`)).toBeVisible({ timeout: 4_000 });

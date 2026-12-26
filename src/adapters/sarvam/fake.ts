@@ -2,6 +2,7 @@ import { DomainError } from "@/domain/errors";
 import type { Dictate } from "@/ports/dictate";
 import type { DocumentReader } from "@/ports/documents";
 import type { PainSense } from "@/ports/pain-sense";
+import type { LanguageModel } from "@/ports/language-model";
 import type { Speech } from "@/ports/speech";
 import type { VoiceLinks } from "@/ports/voice";
 
@@ -37,8 +38,11 @@ const PAGES = {
     annotations: { date: { confidence: 0, sources: [] }, height: found, weight: { ...found, confidence: 0.6 }, waist: found },
   },
   plan: {
-    result: { days: [{ label: "Day 1", moves: [{ name: "Pushups", sets: 3, reps: 8 }, { name: "Plank", sets: 2, seconds: 30 }, { name: "Skipping", reps: 50 }] }] },
-    annotations: { days: [{ label: found, moves: [{ name: found, sets: found, reps: found }, { name: found, sets: found, seconds: found }, { name: found, reps: found }] }] },
+    result: {
+      headings: "Day 1", lines: "Pushups 3 x 8 | Plank 2 x 30 sec | Skipping 50",
+      rows: [{ day: "Day 1", name: "Pushups", sets: 3, reps: 8 }, { day: "Day 1", name: "Plank", sets: 2, seconds: 30 }, { day: "Day 1", name: "Skipping", reps: 50 }],
+    },
+    annotations: { headings: found, lines: found, rows: [{ day: found, name: found, sets: found, reps: found }, { day: found, name: found, sets: found, seconds: found }, { day: found, name: found, reps: found }] },
   },
 };
 
@@ -46,6 +50,13 @@ const PAGES = {
 export const fakeDocuments: DocumentReader = {
   start: async (_, kind) => ({ jobId: `fake-${kind}` }),
   read: async (jobId) => ({ state: "done", ...PAGES[jobId === "fake-plan" ? "plan" : "measurements"] }),
+};
+
+/** Never answers, so the coach says the fixed words and a note is read once. */
+export const fakeLanguageModel: LanguageModel = {
+  ask: async () => {
+    throw new DomainError("UPSTREAM");
+  },
 };
 
 const RATE = 8_000;

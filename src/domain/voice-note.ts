@@ -35,7 +35,7 @@ export interface HeardNote {
   output: { text: string | null; degraded: string | null } | null;
 }
 
-const MOST = { moves: 12, sets: 10, reps: 200, seconds: 1800, kg: 200, note: 500, output: 20_000, name: 80 };
+export const MOST = { moves: 12, sets: 10, reps: 200, seconds: 1800, kg: 200, note: 500, output: 20_000, name: 80 };
 
 const OTHER_NAMES: Record<string, string[]> = {
   push_up: ['pushup', 'press up', 'knee push up', 'wall push up', 'dand'],

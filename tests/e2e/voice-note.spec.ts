@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { HomeView, WorkoutView } from "@/contracts/calls";
 import type { DraftEntry, LogDraft } from "@/contracts/logs";
+import type { SecondReading } from "@/contracts/reading";
 import type { LogRequest } from "@/contracts/workouts";
 import { VOICE_NOTE_TEXT } from "@/domain/notices";
 import { expectColumn, expectReachable, largeText, SMALL, WINDOWS } from "./layout";
@@ -142,6 +143,43 @@ test("a late answer does not replace what was typed meanwhile, and asks", async 
   await button(page, "Keep 7 reps").click();
   await expect(box(page, PUSH_1)).toHaveValue("7");
   await expect(button(page, "Use 12 reps")).toHaveCount(0);
+});
+
+test("Confirm looks different for the moment in which it ignores a tap", async ({ page }) => {
+  await openLog(page);
+  await answerWith(page, { entries: [reps("push_up", [10])] });
+  const confirm = button(page, "Confirm and save");
+  const looks = () => confirm.evaluate((one) => [one.getAttribute("aria-disabled"), getComputedStyle(one).opacity]);
+  // It also ignores taps for a moment after the page has opened.
+  await expect.poll(looks).toEqual([null, "1"]);
+  // Looks at every change, because it lasts for 0.6 seconds only.
+  await confirm.evaluate((one) => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    new MutationObserver(() => one.ariaDisabled === "true" && seen.push(getComputedStyle(one).opacity)).observe(one, { attributes: true });
+  });
+  await record(page);
+  await expect(box(page, PUSH_1)).toHaveValue("10");
+  await expect.poll(looks).toEqual([null, "1"]);
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  expect(seen.length).toBeGreaterThan(0);
+  expect(new Set(seen)).toEqual(new Set(["0.7"]));
+});
+
+test("a second note with another number asks, and replaces nothing", async ({ page }) => {
+  await openLog(page);
+  await answerWith(page, { entries: [reps("push_up", [10, 9])] });
+  await record(page);
+  await expect(box(page, PUSH_2)).toHaveValue("9");
+  await answerWith(page, { entries: [reps("push_up", [12])] });
+  await record(page);
+  await expect(page.getByText("We heard 10 reps, and also 12 reps. Which is right?")).toBeVisible();
+  await expect(box(page, PUSH_1)).toHaveValue("10");
+  await expect(box(page, PUSH_2)).toHaveValue("9");
+  await shot(page, "second-note");
+  await button(page, "Use 12 reps").click();
+  await expect(box(page, PUSH_1)).toHaveValue("12");
+  await expect(button(page, "Keep 10 reps")).toHaveCount(0);
 });
 
 test("an unknown move stops the log until it is chosen or removed", async ({ page }) => {
@@ -368,6 +406,72 @@ test("a failure, silence and an unreadable answer leave the typed numbers alone"
   await expect(page.getByText("We could not find the numbers in that.")).toBeVisible();
   await expect(box(page, "Note (optional)")).toHaveValue("many words");
   await expect(box(page, PUSH_1)).toHaveValue("7");
+});
+
+/** Answers the careful second reading, but not before `go` is called. */
+async function rereadWith(page: Page, moves: [string, number[]][], more: Partial<SecondReading> = {}) {
+  let go = () => {};
+  const gate = new Promise<void>((resolve) => (go = resolve));
+  await page.route("**/logs/reread", async (route) => {
+    await gate;
+    const reading: SecondReading = {
+      felt: null, pain: null, ...more,
+      moves: moves.map(([exerciseId, all]) => ({ exerciseId, said: "x", sets: all.map((n) => ({ reps: n, holdSeconds: null, weightKg: null })) })),
+    };
+    await route.fulfill({ json: reading }).catch(() => {});
+  });
+  return () => go();
+}
+
+test("a second reading marks what it heard differently, and leaves alone what was typed", async ({ page }) => {
+  await openLog(page);
+  await answerWith(page, { entries: [reps("push_up", [10, 8]), reps("squat", [12, 12])], felt: "easy" });
+  const go = await rereadWith(page, [["push_up", [9, 7]], ["squat", [12, 12]]], { felt: "hard" });
+  const asked = page.waitForRequest("**/logs/reread");
+  await record(page);
+  expect((await asked).postDataJSON()).toMatchObject({ note: "some words" });
+  await expect(box(page, PUSH_1)).toHaveValue("10");
+  await box(page, PUSH_1).fill("11");
+  go();
+  await expect(page.getByText("We heard 8 reps, and also 7 reps. Which is right?")).toBeVisible();
+  await expect(page.getByText(/could also be “Hard”/)).toBeVisible();
+  await expect(box(page, PUSH_1)).toHaveValue("11");
+  await expect(box(page, PUSH_2)).toHaveValue("8");
+  await expect(box(page, PUSH_2)).toHaveAccessibleDescription("Heard. Is this right?");
+  await expect(page.getByRole("button", { name: /^Use / })).toHaveCount(1);
+  await shot(page, "second-look");
+  await page.setViewportSize(SMALL[0]!);
+  await expectReachable(page, "second look");
+  await button(page, "Use 7 reps").click();
+  await expect(box(page, PUSH_2)).toHaveValue("7");
+});
+
+test("nobody waits for the second reading, and after Confirm it comes too late", async ({ page }) => {
+  await openLog(page);
+  await answerWith(page, { entries: [reps("push_up", [10, 8])] });
+  const go = await rereadWith(page, [["push_up", [99, 99]]]);
+  await record(page);
+  await expect(box(page, PUSH_2)).toHaveValue("8");
+  const logged = page.waitForRequest("**/log");
+  await button(page, "Confirm and save").click();
+  go();
+  expect(((await logged).postDataJSON() as LogRequest).entries[0]!.sets).toEqual([{ reps: 10 }, { reps: 8 }]);
+  await expect(page.getByRole("heading", { name: "Saved." })).toBeVisible();
+});
+
+test("the sets of a typed note go into the boxes as questions", async ({ page }) => {
+  await openLog(page);
+  const go = await rereadWith(page, [["push_up", [9, 7]]]);
+  const fill = button(page, "Fill in the sets from this note");
+  await box(page, "Note (optional)").fill("Slept badly");
+  await expect(fill).toHaveCount(0);
+  await box(page, "Note (optional)").fill("push-ups nine and seven");
+  await fill.click();
+  go();
+  await expect(box(page, PUSH_1)).toHaveValue("9");
+  await expect(box(page, PUSH_1)).toHaveAccessibleDescription("Heard. Is this right?");
+  await expect(page.getByText("Filled in. Check the marked numbers.")).toBeVisible();
+  await shot(page, "typed-note");
 });
 
 test("everything can be reached in small and wide windows, and with large text", async ({ page }) => {

@@ -17,14 +17,14 @@ interface Props {
   change: (changes: Partial<Draft>) => void;
 }
 
-const LANGUAGES: [LanguageCode, string][] = [
+export const LANGUAGES: [LanguageCode, string][] = [
   ["en", "English"], ["ta", "தமிழ் Tamil"], ["hi", "हिन्दी Hindi"], ["te", "తెలుగు Telugu"], ["bn", "বাংলা Bengali"],
   ["mr", "मराठी Marathi"], ["gu", "ગુજરાતી Gujarati"], ["kn", "ಕನ್ನಡ Kannada"], ["ml", "മലയാളം Malayalam"],
   ["pa", "ਪੰਜਾਬੀ Punjabi"], ["or", "ଓଡ଼ିଆ Odia"], ["as", "অসমীয়া Assamese"],
 ];
 const TESTED: LanguageCode[] = ["en", "ta"];
 
-function AboutYou({ draft, problems, change }: Props) {
+export function NameAndLanguage({ draft, problems, change }: Props) {
   const [changesZone, setChangesZone] = useState(false);
   const zones = [...new Set([draft.timeZone, "Asia/Kolkata", ...Intl.supportedValuesOf("timeZone")])]
     .filter((zone) => zone !== "Asia/Calcutta").sort();
@@ -70,12 +70,18 @@ function AboutYou({ draft, problems, change }: Props) {
           <Button tone="quiet" aria-label="Change time zone" onClick={() => setChangesZone(true)}>Change</Button>
         </div>
       )}
-      <CheckField label="I am 18 or older" checked={draft.adult} error={problems.adult} onChange={(adult) => change({ adult })} />
     </>
   );
 }
 
-function YourBody({ draft, problems, change }: Props) {
+const AboutYou = (props: Props) => (
+  <>
+    <NameAndLanguage {...props} />
+    <CheckField label="I am 18 or older" checked={props.draft.adult} error={props.problems.adult} onChange={(adult) => props.change({ adult })} />
+  </>
+);
+
+export function YourBody({ draft, problems, change }: Props) {
   return (
     <>
       <Banner>This is a demo. Please use made-up numbers, not your real health details.</Banner>
@@ -87,22 +93,22 @@ function YourBody({ draft, problems, change }: Props) {
   );
 }
 
-const EXPERIENCE: { value: Experience; label: string }[] = [
+export const EXPERIENCE: { value: Experience; label: string }[] = [
   { value: "new", label: "I am new to this" },
   { value: "returning", label: "I used to train" },
   { value: "regular", label: "I train every week" },
 ];
-const HowMuch = ({ draft, problems, change }: Props) => (
+export const HowMuch = ({ draft, problems, change }: Props) => (
   <ChipGroup stacked label="Choose the closest" options={EXPERIENCE} value={draft.experience} error={problems.experience}
     onChange={(experience) => change({ experience })} />
 );
 
-const KIT: { value: Equipment | "nothing"; label: string }[] = [
+export const KIT: { value: Equipment | "nothing"; label: string }[] = [
   { value: "nothing", label: "Nothing" }, { value: "mat", label: "Mat" }, { value: "chair", label: "Chair" },
   { value: "dumbbells", label: "Dumbbells" }, { value: "band", label: "Resistance band" },
   { value: "bottles_backpack", label: "Bottles and a backpack" },
 ];
-const WhatYouHave = ({ draft, problems, change }: Props) => (
+export const WhatYouHave = ({ draft, problems, change }: Props) => (
   <>
     <ChipGroup multiple label="Choose everything you have" options={KIT} value={draft.kit} error={problems.kit}
       onChange={(kit) => change({ kit: pick<Equipment>(draft.kit, kit) })} />
@@ -117,7 +123,7 @@ const DAYS: { value: Weekday; label: string }[] = [
   { value: 1, label: "Mon" }, { value: 2, label: "Tue" }, { value: 3, label: "Wed" }, { value: 4, label: "Thu" },
   { value: 5, label: "Fri" }, { value: 6, label: "Sat" }, { value: 7, label: "Sun" },
 ];
-const When = ({ draft, problems, change }: Props) => (
+export const When = ({ draft, problems, change }: Props) => (
   <>
     <TimeField label="Workout time" value={draft.workoutTime} error={problems.workoutTime} onChange={(workoutTime) => change({ workoutTime })} />
     <TimeField label="Call time" hint="The coach calls at this time, or an hour before you start if that is earlier." value={draft.callTime}
@@ -131,24 +137,30 @@ const When = ({ draft, problems, change }: Props) => (
   </>
 );
 
-const GOALS: { value: Goal; label: string }[] = [
+export const GOALS: { value: Goal; label: string }[] = [
   { value: "strength", label: "Get stronger" }, { value: "stamina", label: "More stamina" },
   { value: "mobility", label: "Move more freely" }, { value: "habit", label: "Build a habit" },
 ];
-const FOOD: { value: FoodPreference; label: string }[] = [
+export const FOOD: { value: FoodPreference; label: string }[] = [
   { value: "veg", label: "Vegetarian" }, { value: "egg", label: "Eggs too" }, { value: "non_veg", label: "Everything" },
   { value: "vegan", label: "Vegan" }, { value: "none", label: "No preference" },
 ];
-const WhatYouWant = ({ draft, problems, change }: Props) => (
+export const Goals = ({ draft, problems, change }: Props) => (
+  <ChipGroup multiple stacked label="Your goals" hint="Tap them in order. The first one steers your plan." value={draft.goals} error={problems.goals}
+    options={GOALS.map(({ value, label }) => {
+      const place = draft.goals.indexOf(value);
+      const mark = place === 0 ? "Main goal" : place > 0 ? String(place + 1) : null;
+      return { value, label: <>{label}{mark && <> <em className={styles.mark}>{mark}</em></>}</> };
+    })}
+    onChange={(goals) => change({ goals })} />
+);
+export const Food = ({ draft, change }: Props) => (
+  <ChipGroup label="Food" options={FOOD} value={draft.food} onChange={(food) => change({ food })} />
+);
+const WhatYouWant = (props: Props) => (
   <>
-    <ChipGroup multiple stacked label="Your goals" hint="Tap them in order. The first one steers your plan." value={draft.goals} error={problems.goals}
-      options={GOALS.map(({ value, label }) => {
-        const place = draft.goals.indexOf(value);
-        const mark = place === 0 ? "Main goal" : place > 0 ? String(place + 1) : null;
-        return { value, label: <>{label}{mark && <> <em className={styles.mark}>{mark}</em></>}</> };
-      })}
-      onChange={(goals) => change({ goals })} />
-    <ChipGroup label="Food" options={FOOD} value={draft.food} onChange={(food) => change({ food })} />
+    <Goals {...props} />
+    <Food {...props} />
   </>
 );
 

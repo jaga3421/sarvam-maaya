@@ -3,9 +3,11 @@ import { Redis } from "@upstash/redis";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { connectKv } from "@/adapters/kv/client";
 import { kvRateStore, kvUsageStore, kvUserStore } from "@/adapters/kv/stores";
+import type { Actor } from "@/ports/store";
 import { allowNetworkTo } from "../setup/no-network";
+import { dueContract } from "./due.contract";
 import { extraContract } from "./extra.contract";
-import { AT, fullDoc } from "./sample";
+import { actorOf, AT, fullDoc } from "./sample";
 import { storeContract } from "./store.contract";
 
 // Runs only when both variables are set. `pnpm test:kv` sets them for a Redis on this machine.
@@ -37,6 +39,29 @@ describe.skipIf(!url || !token)("redis", () => {
 
   storeContract("kv", makeStores);
   extraContract("kv", makeStores);
+  dueContract("kv", async () => (await makeStores()).store);
+
+  it("ends a document a month after the person was last here, whatever the timer does", async () => {
+    const prefix = `${run}month:`;
+    const { store } = make(prefix);
+    const redis = inspector();
+    const doc = fullDoc();
+    const key = `${prefix}user:${doc.userId}`;
+    const touch = (actor: Actor) => store.update(actor, (now) => ({ doc: { ...now }, result: null }));
+    await store.create(doc);
+    await redis.expire(key, 100);
+    await touch({ kind: "system", userId: doc.userId, reason: "timer" });
+    expect(await redis.ttl(key)).toBeLessThanOrEqual(100);
+    expect(await redis.hget(key, "v")).toBe(2);
+    await touch(actorOf(doc.userId));
+    expect(await redis.ttl(key)).toBeGreaterThan(100);
+
+    // Gone by itself: its place in the row goes at the next look.
+    await redis.del(key);
+    expect(await redis.zcard(`${prefix}due`)).toBe(1);
+    expect(await store.dueUsers(AT, 50)).toEqual([]);
+    expect(await redis.exists(`${prefix}due`)).toBe(0);
+  });
 
   it("uses the key names and expiry in the spec", async () => {
     const prefix = `${run}keys:`;
@@ -80,6 +105,27 @@ describe.skipIf(!url || !token)("redis", () => {
       userId: doc.userId, date: "2026-12-26", minutes: 2, settled: true,
     });
     expect(await redis.hget(`${prefix}user:${doc.userId}`, "v")).toBe(1);
+  });
+
+  it("keeps only counters after an erase, and they end by themselves", async () => {
+    const prefix = `${run}erase:`;
+    const { store, usage, rate } = make(prefix);
+    const redis = inspector();
+    const doc = fullDoc();
+    const { userId } = doc;
+    await store.create(doc);
+    for (const { id, tokenHash } of doc.calls) if (tokenHash) await store.linkToken(tokenHash, { userId, callId: id }, 1_800);
+    const [call] = doc.calls;
+    await usage.reserve({ userId, callId: call!.id, minutes: 3, date: "2026-12-26", now: AT, caps: { daily: 10, appDay: 500, build: 190, live: 4 } });
+    await rate.hit("ring", userId, 600);
+    await store.erase({ kind: "user", userId });
+
+    const keys = await redis.keys(`${prefix}*`);
+    // A minute that was used stays used, or deleting would give new ones.
+    expect(keys.map((key) => key.slice(prefix.length)).toSorted()).toEqual([
+      `rate:ring:${userId}`, "usage:app-day:2026-12-26", `usage:call:${call!.id}`, `usage:day:2026-12-26:${userId}`, "usage:live", "usage:total",
+    ]);
+    for (const key of keys.filter((one) => !/usage:(live|total)$/.test(one))) expect(await redis.ttl(key), key).toBeGreaterThan(0);
   });
 
   it("never puts the command or its data in an error", async () => {

@@ -62,23 +62,24 @@ async function deliver(owner: string, report: PainRequest & { at: string }, { on
 /**
  * Saves the report beside everything else that is being sent, and keeps trying. Resolves after the first try, whatever
  * came of it, because the person must get the advice either way. When this page closes too early, the next one goes
- * on: with the report, or for an urgent one with the stop of `workoutId` and the rest, without saying why.
+ * on: with the report, or for an urgent one with the stop of `workoutId` and the rest, without saying why. Without a
+ * workout there is nothing to stop, and only this page can send an urgent one.
  */
-export function sendPain(owner: string, told: Omit<PainRequest, "at">, workoutId: Id, onSaved?: () => void): Promise<void> {
+export function sendPain(owner: string, told: Omit<PainRequest, "at">, workoutId: Id | null, onSaved?: () => void): Promise<void> {
   const at = new Date().toISOString();
   const { area, urgent, exerciseId } = told;
   const kept: KeptReport = { owner, area, at, ...(exerciseId && { exerciseId }) };
-  if (urgent) keepStopped(owner, workoutId, at);
-  else keepReport(kept);
+  if (!urgent) keepReport(kept);
+  else if (workoutId) keepStopped(owner, workoutId, at);
   return deliver(owner, { ...told, at }, {
     onDone() {
-      if (urgent) settleStopped(workoutId);
-      else dropReport(kept);
+      if (!urgent) dropReport(kept);
+      else if (workoutId) settleStopped(workoutId);
       onSaved?.();
     },
     onLost() {
-      if (urgent) sendStop(owner, workoutId, at);
-      else dropReport(kept);
+      if (!urgent) dropReport(kept);
+      else if (workoutId) sendStop(owner, workoutId, at);
     },
   });
 }

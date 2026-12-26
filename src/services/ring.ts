@@ -2,9 +2,11 @@ import type { ActiveCall, CallCreated, CreateCall } from "@/contracts/calls";
 import { askForCall, claimCall, claimLostCall } from "@/domain/calls";
 import { applyPushResults, type PushResult } from "@/domain/devices";
 import { DomainError } from "@/domain/errors";
-import { addSeconds } from "@/domain/time";
+import { addSeconds, sayClock } from "@/domain/time";
+import { claimDue } from "@/domain/timer";
 import type { Device, Id } from "@/domain/types";
-import type { Actor } from "@/ports/store";
+import type { PushMessage } from "@/ports/push";
+import type { Actor, DueStore } from "@/ports/store";
 import { change, type Deps } from "./deps";
 import { activeCall, callCard, urgentCallId } from "./views";
 
@@ -29,7 +31,7 @@ export const createCall = (deps: Deps, actor: Actor, input: CreateCall): Promise
  */
 export const getActive = (deps: Deps, actor: Actor, { canRing = true } = {}): Promise<ActiveCall> =>
   change(deps, actor, (doc, ctx) => {
-    const next = canRing ? claimLostCall(doc, ctx) : doc;
+    const next = canRing ? claimLostCall(doc, ctx, deps.hasTimer) : doc;
     const call = activeCall(next);
     return { doc: next, result: { call: call ? callCard(next, call, ctx.now) : null, urgentCallId: urgentCallId(next, ctx.now) } };
   });
@@ -53,14 +55,73 @@ export async function ringNow(deps: Deps, actor: Actor, callId: Id): Promise<Ran
     throw error;
   }
 
-  const message = { title: "Coach is calling", body: "Tap to answer.", navigate: `${deps.appOrigin}/app/live?call=${callId}`, tag: callId };
-  const results = await Promise.all(devices.map(async ({ id, endpoint, keys }): Promise<PushResult> => ({
+  return { rang: true, pushed: await pushAll(deps, actor, devices, [ringMessage(deps, callId)]) };
+}
+
+const ringMessage = ({ appOrigin }: Deps, callId: Id): PushMessage =>
+  ({ title: "Coach is calling", body: "Tap to answer.", navigate: `${appOrigin}/app/live?call=${callId}`, tag: callId });
+
+/** Sends every message to every device, remembers how it went, and returns how many were taken. */
+async function pushAll(deps: Deps, actor: Actor, devices: Device[], messages: PushMessage[]): Promise<number> {
+  const results = await Promise.all(messages.flatMap((message) => devices.map(async ({ id, endpoint, keys }): Promise<PushResult> => ({
     deviceId: id, endpoint, status: await deps.push.send({ endpoint, keys }, message),
-  })));
+  }))));
   if (results.length > 0) {
     await change(deps, actor, (doc, ctx) => ({ doc: applyPushResults(doc, ctx.now, results), result: null }));
   }
-  return { rang: true, pushed: results.filter(({ status }) => status >= 200 && status < 300).length };
+  return results.filter(({ status }) => status >= 200 && status < 300).length;
+}
+
+const DUE_AT_ONCE = 50;
+const SIDE_BY_SIDE = 10;
+
+export interface RangDue { users: number; rang: number; reminded: number; missed: number; failed: number }
+
+/** Rings and reminds everybody whose time has come. The trouble of one person goes to `onError` and stops nobody else. */
+export async function ringDue(deps: Deps & { due: DueStore }, onError: (error: unknown) => void): Promise<RangDue> {
+  const waiting = await deps.due.dueUsers(deps.clock(), DUE_AT_ONCE);
+  const sum: RangDue = { users: waiting.length, rang: 0, reminded: 0, missed: 0, failed: 0 };
+  const next = async (): Promise<void> => {
+    for (let userId = waiting.shift(); userId !== undefined; userId = waiting.shift()) {
+      try {
+        const done = await ringOne(deps, userId);
+        sum.rang += done.rang;
+        sum.reminded += done.reminded;
+        sum.missed += done.missed;
+      } catch (error) {
+        // Somebody who has just deleted everything is no trouble.
+        if (error instanceof DomainError && error.code === "NOT_FOUND") continue;
+        sum.failed += 1;
+        onError(error);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: SIDE_BY_SIDE }, next));
+  return sum;
+}
+
+/** Saved before any push goes out, as in `ringNow`. Of two runs at once, the slower one finds nothing left to ring. */
+async function ringOne(deps: Deps, userId: Id): Promise<Pick<RangDue, "rang" | "reminded" | "missed">> {
+  const actor: Actor = { kind: "system", userId, reason: "timer" };
+  const { messages, devices, ...done } = await change(deps, actor, (doc, ctx, before) => {
+    const { doc: next, result: { ring, reminders } } = claimDue(doc, ctx);
+    const wasMissed = new Set(before.calls.filter(({ state }) => state === "missed").map(({ id }) => id));
+    return { doc: next, result: {
+      messages: [
+        ...(ring ? [ringMessage(deps, ring.id)] : []),
+        ...reminders.flatMap(({ id, workoutId }): PushMessage[] => {
+          const workout = doc.workouts.find((item) => item.id === workoutId);
+          if (!workout || !doc.profile) return [];
+          const time = sayClock(workout.startAt, doc.profile.timeZone);
+          return [{ title: `Workout at ${time}`, body: "Tap to see your moves.", navigate: `${deps.appOrigin}/app/live`, tag: id }];
+        }),
+      ],
+      devices: doc.devices, rang: ring ? 1 : 0, reminded: reminders.length,
+      missed: next.calls.filter(({ id, state }) => state === "missed" && !wasMissed.has(id)).length,
+    } };
+  });
+  if (messages.length > 0) await pushAll(deps, actor, devices, messages);
+  return done;
 }
 
 const sleep = (seconds: number) => new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));

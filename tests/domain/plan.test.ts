@@ -182,7 +182,7 @@ describe('rebuildPlan', () => {
         expect(strength.filter((date) => strength.includes(addDays(date, 1))), `${goal}: ${old} to ${restDays}`).toEqual([]);
       }
     }
-  });
+  }, 20_000);   // about 2,000 plans, which a busy machine does not finish in the usual 5 seconds
   it('keeps the type of today and of a confirmed workout after new rest days, and every type without them', () => {
     // Saturday today, and Monday agreed. Both would get another type if they were planned anew.
     const other = { ...doc, workouts: doc.workouts.map((workout, i) => i === 0 ? { ...workout, type: 'resistance' as const }

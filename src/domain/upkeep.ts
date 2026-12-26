@@ -2,6 +2,7 @@ import { isResting } from './calls';
 import type { Ctx } from './ctx';
 import { LIMITS } from './limits';
 import { fillPlan } from './plan';
+import { shorten } from './shorten';
 import { applyNextTargets } from './targets';
 import { addDays, addMinutes, addSeconds, localDate, localTime } from './time';
 import type { Call, LogEntry, SetResult, UserDoc, Workout } from './types';
@@ -14,7 +15,7 @@ const LATE_SESSION_ENDS = '03:00';
  * object when there is nothing to do, so that nothing is saved.
  */
 export function normalise(doc: UserDoc, ctx: Ctx, { retry }: { retry: boolean }): UserDoc {
-  return fillPlan(tidyCalls(closePastWorkouts(doc, ctx), ctx, retry), ctx);
+  return shorten(fillPlan(tidyCalls(closePastWorkouts(doc, ctx), ctx, retry), ctx), ctx.now);
 }
 
 function closePastWorkouts(doc: UserDoc, ctx: Ctx): UserDoc {
@@ -62,8 +63,10 @@ function tidyCalls(doc: UserDoc, ctx: Ctx, retry: boolean): UserDoc {
     const workout = doc.workouts.find((item) => item.id === call.workoutId);
     const unwanted = !!workout && !mayStillRing(call, workout);
 
-    if (call.state === 'ringing' && addSeconds(call.ringingAt ?? call.dueAt, LIMITS.ringSeconds) < ctx.now) {
-      if (retry && !isResting(doc, ctx.now) && call.attempt === 1 && call.kind !== 'reminder' && !unwanted) {
+    if (call.state === 'ringing' && addSeconds(call.ringingAt ?? call.dueAt, LIMITS.ringSeconds) <= ctx.now) {
+      // Nobody wants the second try hours later, when the first one is only looked at then.
+      const isRecent = addMinutes(call.ringingAt ?? call.dueAt, LIMITS.lateRingMinutes) >= ctx.now;
+      if (retry && isRecent && !isResting(doc, ctx.now) && call.attempt === 1 && call.kind !== 'reminder' && !unwanted) {
         added.push({
           id: ctx.newId(), workoutId: call.workoutId, kind: call.kind, state: 'scheduled', attempt: 2, origin: 'retry',
           dueAt: addMinutes(ctx.now, LIMITS.retryAfterMinutes), events: [],

@@ -14,10 +14,12 @@ import { DELETE as takeBack } from "@/app/api/v1/workouts/[id]/sets/[setId]/rout
 import { POST as start } from "@/app/api/v1/workouts/[id]/start/route";
 import { POST as type } from "@/app/api/v1/workouts/[id]/type/route";
 import type { HomeView, LiveView, WorkoutView } from "@/contracts/calls";
-import type { Profile } from "@/domain/types";
-import { getStores } from "@/server/container";
+import type { Profile, SetResult } from "@/domain/types";
 import { seal } from "@/server/cookies";
+import { getStores } from "@/server/container";
 import { inviteMark } from "@/server/invite";
+import { getActor } from "@/server/session";
+import { inToday } from "@/services/daily";
 import { profileOf } from "../domain/build";
 import { lines, ORIGIN, post, setUpServer } from "./setup";
 
@@ -63,6 +65,47 @@ const setOf = (workoutId: string) => ({
 const LOG = { entries: [{ exerciseId: "push_up", variant: "knee", sets: [{ reps: 10 }, { reps: 10 }] }], source: "typed" };
 const KNEE = { area: "knee", urgent: false, source: "log" };
 
+describe("a document that is full", () => {
+  /** Sets of the open workout of today, which nothing may shorten away. */
+  const fill = async (cookie: string, id: string) => {
+    const { userId } = await getActor(new Request(ORIGIN, { headers: { cookie } }));
+    const { store } = getStores();
+    const kept = { ...setOf(id), startedAt: "2026-12-26T03:20:00.000Z", perRep: [], faultyReps: {} } as unknown as SetResult;
+    await store.update({ kind: "user", userId }, (doc) => ({
+      doc: { ...doc, sets: [...doc.sets, ...Array.from({ length: 1_300 }, () => ({ ...kept, id: randomUUID() }))] }, result: null }));
+    return async () => Buffer.byteLength(JSON.stringify(await store.read({ kind: "user", userId })));
+  };
+  it("takes a pain report and a stop, still opens, and refuses another set", async () => {
+    const cookie = await signIn();
+    const { id } = (await homeOf(cookie)).next!;
+    expect((await call(start, cookie, { id, body: { virtualPt: false } })).status).toBe(200);
+    const size = await fill(cookie, id);
+    expect(await size()).toBeGreaterThan(350_000);
+    // The first one still fits, because old details make room for it.
+    expect((await call(sets, cookie, { id, body: setOf(id) })).status).toBe(200);
+    expect(outcome(await call(sets, cookie, { id, body: setOf(id) }))).toEqual([413, "TOO_LARGE"]);
+    expect((await call(home, cookie)).status).toBe(200);
+    for (const area of ["neck", "shoulder", "elbow", "wrist", "back", "hip", "knee", "ankle"]) {
+      expect((await call(pain, cookie, { body: { ...KNEE, area } })).status, area).toBe(200);
+    }
+    expect((await call(pain, cookie, { body: { ...KNEE, urgent: true } })).status).toBe(200);
+    expect((await homeOf(cookie)).restUntil).not.toBeNull();
+    expect((await call(decision, cookie, { id, body: { action: "stop", restFrom: "2026-12-26T03:30:00.000Z" } })).status).toBe(200);
+    expect((await call(home, cookie)).status).toBe(200);
+  });
+  it("is not filled by the angles of one rep: at most 8", async () => {
+    const cookie = await signIn();
+    const { id } = (await homeOf(cookie)).next!;
+    const withAngles = (count: number) => {
+      const set = setOf(id);
+      const angles = Object.fromEntries(Array.from({ length: count }, (_, i) => [`joint_${i}`, 90]));
+      return { ...set, perRep: set.perRep.map((rep) => ({ ...rep, angles })) };
+    };
+    expect(outcome(await call(sets, cookie, { id, body: withAngles(9) }))).toEqual([400, "INVALID_INPUT"]);
+    expect((await call(sets, cookie, { id, body: withAngles(8) })).status).toBe(200);
+  });
+});
+
 describe("session", () => {
   it("needs the invite", async () => {
     expect(outcome(await call(enter, "", { body: { persona: "fresh_start" } }))).toEqual([403, "FORBIDDEN"]);
@@ -80,15 +123,15 @@ describe("session", () => {
     const { rate } = getStores();
     const start = (address: string) => enter(
       new Request(post("/api/v1/session", { persona: "fresh_start" }, { cookie: invited(), "x-real-ip": address })), { params: Promise.resolve({}) });
-    const before = await rate.count("sessions", "app");
+    const before = await rate.count("sessions", inToday("app"));
     // The test above has filled this address.
     expect((await start("203.0.113.50")).status).toBe(429);
-    expect(await rate.count("sessions", "app")).toBe(before);
-    for (let i = before; i < 999; i++) await rate.hit("sessions", "app", 86_400);
+    expect(await rate.count("sessions", inToday("app"))).toBe(before);
+    for (let i = before; i < 999; i++) await rate.hit("sessions", inToday("app"), 86_400);
     expect((await start("203.0.113.52")).status).toBe(201);
     const refused = await start("203.0.113.53");
     expect([refused.status, (await refused.json()).error.message]).toEqual([429, "Too many tries. Try again tomorrow."]);
-    for (let i = 0; i < 1_001 - before; i++) await rate.undo("sessions", "app");
+    for (let i = 0; i < 1_001 - before; i++) await rate.undo("sessions", inToday("app"));
   });
   it("sets a cookie and says where to go", async () => {
     const reply = await call(enter, invited(), { body: { persona: "fresh_start" } });
@@ -274,6 +317,26 @@ describe("a day", () => {
     expect(past.status).toBe(422);
     expect(past.body.error).toMatchObject({ code: "TIME_PAST", details: { suggestion: "today at 4:00 PM" } });
     expect(outcome(await call(decision, cookie, { id, body: { action: "move", to: { inMinutes: 2000 } } }))).toEqual([422, "TIME_RANGE"]);
+  });
+  it("pain reported in settings outlives a save with the older profile, and only \"it feels fine\" brings the moves back", async () => {
+    const cookie = await signIn();
+    const older = withoutIds((await call(readProfile, cookie)).body.profile);
+    const moves = async () => {
+      const { next, upcoming } = await homeOf(cookie);
+      return [next!, ...upcoming].flatMap((workout) => workout.moves.map(({ name }) => name));
+    };
+    expect(await moves()).toContain("Squat");
+    await call(pain, cookie, { body: { area: "knee", urgent: false, source: "setup" } });
+    const { injuries } = (await call(readProfile, cookie)).body.profile as Profile;
+    expect(injuries.filter(({ cleared }) => !cleared)).toMatchObject([{ area: "knee", source: "setup" }]);
+    for (const body of [older, { ...older, displayName: "Meera" }]) {
+      const saved = await call(saveProfile, cookie, { method: "PUT", body });
+      expect((saved.body.profile as Profile).injuries).toEqual(injuries);
+      expect(await moves()).not.toContain("Squat");
+    }
+    const fine = { ...older, injuries: withoutIds({ ...older, injuries } as Profile).injuries.map((injury) => ({ ...injury, cleared: true })) };
+    await call(saveProfile, cookie, { method: "PUT", body: fine });
+    expect(await moves()).toContain("Squat");
   });
   it("takes a profile, names wrong fields, and needs one for the dashboard", async () => {
     const cookie = await signIn("fresh_start");

@@ -27,10 +27,11 @@ export function fullDoc(): UserDoc {
       adultConfirmed: true,
     },
     consents: { calls: { granted: true, at: AT }, camera: { granted: false, at: AT } },
+    ownPlan: { since: "2026-12-25", days: [{ items: [{ exerciseId: "curl", sets: 3, reps: 12, weightKg: 7.5 }] }, { items: [{ exerciseId: "plank", sets: 2, holdSeconds: 45 }] }] },
     workouts: [{
       id: workoutId, date: "2026-12-26", startAt: AT, state: "done", type: "calisthenics", virtualPt: true, movedFrom: id,
       items: [{ exerciseId: "push_up", variant: "wall", sets: 2, reps: 8, eachSide: false, weightKg: 0.5 }],
-      reason: "user_moved", createdAt: AT, doneAt: AT,
+      reason: "user_moved", createdAt: AT, doneAt: AT, ownDay: 1,
       log: {
         entries: [{ exerciseId: "push_up", variant: "wall", sets: [{ reps: 8, weightKg: 1 }, { holdSeconds: 20 }] }],
         note: 'line one\nline "two"', felt: "right", source: "voice", confirmedAt: AT,

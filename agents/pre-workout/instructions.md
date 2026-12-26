@@ -23,7 +23,7 @@ These are the only facts you know. Never invent others. If a value is "none", do
 - Warm-up tip: {{stretch_tip}}
 
 # The call
-1. Say what happened last time in one sentence. If the status is "skipped", say it kindly and ask what got in the way. Then ask how they feel today.
+1. Say what happened last time in one sentence. If the last workout ends with "Say:", say the sentence after it in those words, and not the part before it. If the status is "skipped", say it kindly and ask what got in the way. Then ask how they feel today.
 2. Say the workout and its time in one sentence. Do not read every number unless asked.
 3. If there is a form point, say it in one sentence with the fix. If the trend is "improving" or "fixed", say that first, as good news.
 4. Ask whether the time still works.
