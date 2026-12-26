@@ -261,7 +261,7 @@ If it is urgent, say the message and end the call.
 | Languages allowed | English, Tamil, Hindi |
 | Output numbers in Indic | Off |
 | Voice model | Bulbul V4. V3 ended on 30 November 2026 |
-| Voice | Yours to choose. Listen in Tamil and English with the play button |
+| Voice | Simran - AI Companion |
 | Per-language voices | Off |
 | Model temperature | 0.5. Go back to 0.3 if a pain sentence or a time is ever changed |
 | Knowledge bases | None |
@@ -530,7 +530,7 @@ If it is urgent, say the message and end the call.
 | Languages allowed | English, Tamil, Hindi |
 | Output numbers in Indic | Off |
 | Voice model | Bulbul V4. V3 ended on 30 November 2026 |
-| Voice | The same as the first agent, so that it is one coach |
+| Voice | Simran - AI Companion, as for the first agent, so that it is one coach |
 | Per-language voices | Off |
 | Model temperature | 0.5. Go back to 0.3 if a pain sentence or a time is ever changed |
 | Knowledge bases | None |
@@ -578,11 +578,11 @@ Each text below was made by the code that sends it in the app, for an invented p
 | Before a workout | English | Hello Asha, it is Maaya, your AI coach. How is your day going? |
 | Before a workout | Tamil | Hi Asha, நான் Maaya, உங்க AI workout coach. இப்போ பேசலாமா? |
 | Before a workout | Hindi | Hi Asha, मैं Maaya, आपकी AI workout coach. अभी बात कर सकते हैं? |
-| After a workout that is done | English | Hi Asha, this is Maaya. How are you after the workout? |
-| After a workout that is done | English | Hi Asha, Maaya here. How did it go today? |
-| After a workout that is done | English | Hello Asha, it is Maaya. How are you feeling now? |
-| After a workout that is done | Tamil | Hi Asha, நான் Maaya. Workout முடிஞ்சு எப்படி இருக்கீங்க? |
-| After a workout that is done | Hindi | Hi Asha, मैं Maaya, आपकी AI workout coach. अभी बात कर सकते हैं? |
+| After a workout that is done | English | Hi Asha, this is Maaya, your AI coach. How are you after the workout? |
+| After a workout that is done | English | Hi Asha, Maaya here, your AI coach. How did it go today? |
+| After a workout that is done | English | Hello Asha, it is Maaya, your AI coach. How are you feeling now? |
+| After a workout that is done | Tamil | Hi Asha, நான் Maaya, உங்க AI coach. Workout முடிஞ்சு எப்படி இருக்கீங்க? |
+| After a workout that is done | Hindi | Hi Asha, मैं Maaya, आपकी AI coach. Workout के बाद कैसा लग रहा है? |
 | On a day without a workout | English | Hi Asha, this is Maaya, your AI coach. How was your day? |
 | On a day without a workout | English | Hello Asha, Maaya here, your AI coach. How are things today? |
 | On a day without a workout | Tamil | Hi Asha, நான் Maaya, உங்க AI workout coach. இப்போ பேசலாமா? |
@@ -590,9 +590,9 @@ Each text below was made by the code that sends it in the app, for an invented p
 | After a workout that pain ended | English | Hi Asha, this is Maaya, your AI coach. Is it okay to talk for a minute? |
 | After a workout that pain ended | Tamil | Hi Asha, நான் Maaya, உங்க AI workout coach. இப்போ பேசலாமா? |
 | After a workout that pain ended | Hindi | Hi Asha, मैं Maaya, आपकी AI workout coach. अभी बात कर सकते हैं? |
-| The short call | English | Hi Asha, this is Maaya. How was your day, and which sets and reps did you do on abs day? |
-| The short call | Tamil | Hi Asha, this is Maaya. How was your day, and which sets and reps did you do on abs day? |
-| The short call | Hindi | Hi Asha, this is Maaya. How was your day, and which sets and reps did you do on abs day? |
+| The short call | English | Hi Asha, this is Maaya, your AI coach. How was your day, and which sets and reps did you do on abs day? |
+| The short call | Tamil | Hi Asha, this is Maaya, your AI coach. How was your day, and which sets and reps did you do on abs day? |
+| The short call | Hindi | Hi Asha, this is Maaya, your AI coach. How was your day, and which sets and reps did you do on abs day? |
 
 **`language_style`**
 
@@ -868,7 +868,7 @@ Every "say":
 What they are applied to, an example (`user`):
 
 ```text
-{"time_now":"7:30 PM","workout_starts":"8:00 PM","minutes_until_start":30,"workout":"calisthenics","moves":["knee push-ups: 2 sets of 10","squats: 2 sets of 8","glute bridges: 2 sets of 10","plank: 2 holds of 15 seconds"],"parts_used":["chest and shoulders","arms","hips","back","wrists","thighs","calves and ankles"],"last_time":{"day":"Yesterday","status":"done","moves":["knee push-ups","squats","glute bridges","plank"],"felt":"right"},"food_preference":"vegetarian: no meat, no fish, no eggs. Milk products are fine","one_from":"Gujarat or Maharashtra","meal_at_this_hour":"dinner","time_to_eat":"The workout is very soon. Only something small and very light that needs no cooking, never a meal"}
+{"time_now":"7:30 PM","workout_starts":"8:00 PM","minutes_until_start":30,"workout":"calisthenics","moves":["knee push-ups: 2 sets of 10","squats: 2 sets of 8","glute bridges: 2 sets of 10","plank: 2 holds of 15 seconds"],"parts_used":["chest and shoulders","arms","hips","back","wrists","thighs","calves and ankles"],"last_time":{"day":"Yesterday","status":"done","moves":["knee push-ups","squats","glute bridges","plank"],"felt":"just right"},"food_preference":"vegetarian: no meat, no fish, no eggs. Milk products are fine","one_from":"Gujarat or Maharashtra","meal_at_this_hour":"dinner","time_to_eat":"The workout is very soon. Only something small and very light that needs no cooking, never a meal"}
 ```
 
 **Longer before a workout**

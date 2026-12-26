@@ -1,11 +1,11 @@
-import { lastTime } from './coach-line';
+import { feltWords, lastTime } from './coach-line';
 import type { Ctx } from './ctx';
 import { plannedMoves, saidMoves } from './facts';
 import { EXERCISES } from './library/exercises';
 import { numbersOf } from './numbers';
 import { endedForPain } from './rest';
 import { minutesBetween, sayClock } from './time';
-import type { BodyArea, Call, CoachLine, CoachTips, FoodPreference, Id, Injury, Stretch, Tip, UserDoc } from './types';
+import type { BodyArea, Call, CoachLine, CoachTips, Felt, FoodPreference, Id, Injury, Stretch, Tip, UserDoc } from './types';
 
 // The ideas about food and stretching for one call. A language model writes them from this workout, the clock and the
 // food preference. It is not told of injuries or of anything that a person typed. What comes back is checked here. When
@@ -23,8 +23,8 @@ export interface TipFacts {
   moves: { name: string; amounts: string }[];
   /** What these moves use, by our own list of moves. What most of them use comes first. */
   uses: BodyArea[];
-  last?: { day: string; status: string; moves: string[]; felt?: string };
-  felt?: string;
+  last?: { day: string; status: string; moves: string[]; felt?: Felt };
+  felt?: Felt;
   recent: { food: string[]; stretches: string[] };
   /** Whose cooking one idea comes from. It differs from call to call, or everybody gets the same few snacks. */
   kitchen: string;
@@ -127,7 +127,7 @@ export function tipInput({ when, type, now, startsAt, minutes, food, moves, uses
   return JSON.stringify({
     time_now: now, ...(isBefore && { workout_starts: startsAt, minutes_until_start: minutes }), workout: type,
     moves: moves.map(({ name, amounts }) => (amounts ? `${name}: ${amounts}` : name)), parts_used: uses.map((area) => PARTS[area]),
-    ...(felt && { it_felt: felt === 'right' ? 'just right' : felt }), ...(last && { last_time: last }),
+    ...(felt && { it_felt: feltWords(felt) }), ...(last && { last_time: { ...last, ...(last.felt && { felt: feltWords(last.felt) }) } }),
     food_preference: FOOD_WORDS[food], one_from: kitchen, meal_at_this_hour: mealAt(now), time_to_eat: isBefore ? timeToEat(minutes) : 'The workout is over. A snack or the next meal of the day, whatever fits the hour',
   });
 }

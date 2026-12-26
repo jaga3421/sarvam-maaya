@@ -84,7 +84,7 @@ it("saves what was said, shows it on home, and says the model's rest and the sto
   const { take, home, read } = await person();
   const { agent, end } = await take();
   expect(agent).toMatchObject({
-    greeting: "Hi Meera, this is Maaya. How was your day, and which sets and reps did you do on abs day?",
+    greeting: "Hi Meera, this is Maaya, your AI coach. How was your day, and which sets and reps did you do on abs day?",
     variables: { call_style: "short", day_name: "abs day", short_answer: FIXED },
   });
   const say = "That was tough, so keep the evening slow and sleep well. Tomorrow is push day, starting with push-ups at 7:00 PM.";

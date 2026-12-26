@@ -51,7 +51,7 @@ Turn **Include in context** on for every variable except `call_token`.
 
 ## 4. Greeting and instructions
 
-1. **Greeting:** `Hi {{user_name}}, this is Maaya. How are you after the workout?` The app sends its own greeting for each call: in English one of three in turn after a workout that is logged, one of two on a day without one, and "Is it okay to talk for a minute?" after a workout that pain ended. A short call begins with `Hi {{user_name}}, this is Maaya. How was your day, and which sets and reps did you do on {{day_name}}?`
+1. **Greeting:** `Hi {{user_name}}, this is Maaya. How are you after the workout?` The app sends its own greeting for each call: in English one of three in turn after a workout that is logged, one of two on a day without one, and "Is it okay to talk for a minute?" after a workout that pain ended. A short call begins with `Hi {{user_name}}, this is Maaya, your AI coach. How was your day, and which sets and reps did you do on {{day_name}}?`
 2. **Instructions:** paste all of `instructions.md`, and check that every variable and every `tool:` name became a chip.
 
 ## 5. Settings
@@ -60,7 +60,7 @@ As for the first agent, except:
 
 | Setting | Value |
 |---|---|
-| Voice | The same as the first agent, so that it is one coach |
+| Voice | Simran - AI Companion, as for the first agent, so that it is one coach |
 | Nudge quiet callers | On. After 12 seconds: `Take your time, I am listening.` After 12 more: `Shall we leave it here for today?` Then **Generate translations** |
 | Max call length | 4 minutes |
 | Eagerness to respond | Relaxed: the step after Balanced. People stop to think while they list their sets, and the coach must not take that for the end |

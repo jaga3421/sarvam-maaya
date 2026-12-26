@@ -51,6 +51,12 @@ describe('what the ideas are made from', () => {
     expect([at(30), at(90), at(180)].map((text) => text.slice(0, 32))).toEqual([
       'The workout is very soon. Only s', 'There is time for a light snack,', 'There is time for a simple, ligh']);
   });
+  it('says "just right", because "right" alone has other meanings', () => {
+    const facts = factsOf(docWith())!;
+    const told = (felt: 'right' | 'hard') => JSON.parse(tipInput({ ...facts, felt, last: { ...facts.last!, felt } })) as { it_felt: string; last_time: { felt: string } };
+    expect(told('right')).toMatchObject({ it_felt: 'just right', last_time: { day: 'Yesterday', felt: 'just right' } });
+    expect(told('hard')).toMatchObject({ it_felt: 'hard', last_time: { felt: 'hard' } });
+  });
   it('remembers the last three answered calls of the same kind', () => {
     const tips = (name: string): CoachTips => ({ madeFrom: 'x', at: NOW, food: [food('x', name)], stretches: [stretch('x', [], `${name} move`)] });
     const old = (name: string, day: number, changes: Partial<Call> = {}) =>

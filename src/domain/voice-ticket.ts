@@ -16,15 +16,19 @@ export function nameForVoice(typed: string): string {
   return /\p{L}/u.test(name) ? name : 'there';
 }
 
-/** The agent may speak only these and English. Every other language starts in English until it has been tested. */
+/**
+ * The agent may speak only these and English. Every other language starts in English until it has been tested. Each
+ * greeting in this file says once that Maaya is an AI.
+ */
 const GREETINGS: Partial<Record<LanguageCode, (name: string) => string>> = {
   ta: (name) => `Hi ${name}, நான் Maaya, உங்க AI workout coach. இப்போ பேசலாமா?`,
   hi: (name) => `Hi ${name}, मैं Maaya, आपकी AI workout coach. अभी बात कर सकते हैं?`,
 };
 
-/** After a workout that was done. Hindi keeps its other greeting until a speaker has written one. */
+/** After a workout that was done: asks how they are, because the agent is told that the greeting has asked. */
 const AFTER: typeof GREETINGS = {
-  ta: (name) => `Hi ${name}, நான் Maaya. Workout முடிஞ்சு எப்படி இருக்கீங்க?`,
+  ta: (name) => `Hi ${name}, நான் Maaya, உங்க AI coach. Workout முடிஞ்சு எப்படி இருக்கீங்க?`,
+  hi: (name) => `Hi ${name}, मैं Maaya, आपकी AI coach. Workout के बाद कैसा लग रहा है?`,
 };
 
 type Greet = (name: string) => string;
@@ -36,9 +40,9 @@ const IN_ENGLISH: Record<'before' | 'done' | 'missed' | 'stopped', [Greet, ...Gr
     (name) => `Hello ${name}, it is Maaya, your AI coach. How is your day going?`,
   ],
   done: [
-    (name) => `Hi ${name}, this is Maaya. How are you after the workout?`,
-    (name) => `Hi ${name}, Maaya here. How did it go today?`,
-    (name) => `Hello ${name}, it is Maaya. How are you feeling now?`,
+    (name) => `Hi ${name}, this is Maaya, your AI coach. How are you after the workout?`,
+    (name) => `Hi ${name}, Maaya here, your AI coach. How did it go today?`,
+    (name) => `Hello ${name}, it is Maaya, your AI coach. How are you feeling now?`,
   ],
   missed: [
     (name) => `Hi ${name}, this is Maaya, your AI coach. How was your day?`,
@@ -57,7 +61,7 @@ export function greetingTurn(doc: UserDoc, now: Instant, call: Pick<Call, 'id' |
 
 /** The short call asks at once. Only in English, because no speaker has written another one. */
 const shortGreeting = (name: string, day: string): string =>
-  `Hi ${name}, this is Maaya. How was your day, and which sets and reps did you do${day === 'none' ? '' : ` on ${day}`}?`;
+  `Hi ${name}, this is Maaya, your AI coach. How was your day, and which sets and reps did you do${day === 'none' ? '' : ` on ${day}`}?`;
 
 export function voiceWords(facts: FirstCallFacts | SecondCallFacts, code: LanguageCode, turn = 0) {
   const name = nameForVoice(facts.user_name);

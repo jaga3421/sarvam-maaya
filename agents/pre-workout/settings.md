@@ -8,7 +8,7 @@ This folder is the original. The dashboard holds a copy. When something changes,
 - An agent that already works on the test page only needs section 8 to go live.
 - This file: every other setting, in the order to do it.
 
-The key and variable settings marked **[seen]** were found in the dashboard. The other names were checked against [Sarvam's docs](https://docs.sarvam.ai/voice-agents/quickstart) on 26 December 2026, without opening the dashboard. **[check]** marks what the docs do not say. If a label differs, trust the screen and correct this file.
+The key and variable settings marked **[seen]** were found in the dashboard, and `dashboard.json` lists the settings of section 5 that were seen there. The other names were checked against [Sarvam's docs](https://docs.sarvam.ai/voice-agents/quickstart) on 26 December 2026, without opening the dashboard. **[check]** marks what the docs do not say. If a label differs, trust the screen and correct this file.
 
 ## 1. Before the first call
 
@@ -65,7 +65,7 @@ Leave the **Successful when** rule empty.
 Open the **Instruction** tab.
 
 1. **Greeting:** `Hi {{user_name}}, this is Maaya, your AI workout coach. Is this a good time?`
-   The app sends its own greeting for each call, in English one of three in turn. Whether that replaces this one is not documented **[check in the first test]**: the test page sends a Tamil greeting, so an English one means it was not replaced.
+   The app sends its own greeting for each call, in English one of three in turn. It replaces this one: the docs do not say so, but live calls have shown it.
    Then press **Translations** beside the greeting and add one for each other language the agent may speak, Tamil and Hindi. Have a speaker read them.
 2. **Instructions:** paste all of `instructions.md`. The box refuses to commit while the text names a tool that does not exist **[seen]**, so add the tools of section 6 before you commit in section 7.
 3. Check that each `{{name}}` became a variable chip. If one stayed plain text, delete it, type `@` and pick the variable **[check: the docs show `@`, and do not say that pasted names are converted]**.
@@ -82,7 +82,7 @@ Open the **Settings** tab.
 | Languages allowed | English, Tamil, Hindi |
 | Output numbers in Indic | Off |
 | Voice model | Bulbul V4. V3 ended on 30 November 2026 |
-| Voice | Yours to choose. Listen in Tamil and English with the play button |
+| Voice | Simran - AI Companion |
 | Per-language voices | Off |
 | Model temperature | 0.5. Go back to 0.3 if a pain sentence or a time is ever changed |
 | Knowledge bases | None |
