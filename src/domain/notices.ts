@@ -2,7 +2,7 @@
 export const RETENTION_TEXT = 'Recordings are kept until we delete them.';
 
 /** Beside the note of a log. */
-export const NOTE_CHECK_TEXT = 'When you save, your note goes to Sarvam to check for pain.';
+export const NOTE_CHECK_TEXT = 'When you save, your note goes to Sarvam to check for pain or feeling faint.';
 
 /** Said before the first voice note. Change the last sentence when Sarvam has told the owner how long it keeps a clip. */
 export const VOICE_NOTE_TEXT =

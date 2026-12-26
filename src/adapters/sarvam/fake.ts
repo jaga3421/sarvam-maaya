@@ -29,7 +29,7 @@ export const fakeDictate: Dictate = {
 };
 
 /** Notices nothing, so the word list decides alone. */
-export const fakePainSense: PainSense = { likely: async () => 0 };
+export const fakePainSense: PainSense = { signsIn: async () => ({ pain: 0, faint: 0 }) };
 
 const found = { confidence: 1, sources: [{ page_num: 1 }] };
 const PAGES = {

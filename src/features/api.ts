@@ -52,9 +52,9 @@ export const api = {
   sendLog: (id: Id, body: LogRequest) => request<LogSaved>("POST", workout(id, "/log"), body),
   parseNote: (id: Id, recording: Blob, signal: AbortSignal) =>
     request<LogDraft>("POST", `/logs/parse?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
-  /** Whether these words sound like pain. False without an answer: the log must not wait for it. */
+  /** Whether these words sound like pain. True without an answer in time: a needless question is better than a missed faint. */
   soundsLikePain: (note: string): Promise<boolean> =>
-    request<PainNoteReply>("POST", "/notes/pain", { note: note.slice(0, 2_000) }, { limitMs: PAIN_NOTE_LIMIT_MS }).then(({ ask }) => ask, () => false),
+    request<PainNoteReply>("POST", "/notes/pain", { note: note.slice(0, 2_000) }, { limitMs: PAIN_NOTE_LIMIT_MS }).then(({ ask }) => ask, () => true),
   /** The model may think for 18 seconds. */
   rereadNote: (body: ReadingRequest, signal: AbortSignal) => request<SecondReading>("POST", "/logs/reread", body, { limitMs: 24_000, signal }),
   testNote: (id: Id, recording: Blob, signal: AbortSignal) =>

@@ -100,7 +100,7 @@ export function casesFor(env: Env): Case[] {
     { product: "Document AI", run: key ? () => reads(key) : null },
     { product: "105B (coach's line)", run: key ? async () => (await writeLine(sarvamLanguageModel(key), { status: "skipped", day: "Yesterday", moves: [] }, "en")) !== null : null },
     { product: "Voice agent link", run: voice?.apiKey ? async () => isAllowed((await sarvamVoiceLinks(voice.apiKey!).open(voice)).url) : null },
-    { product: "Prism (pain)", run: key ? async () => (await sarvamPainSense(key).likely("Something pulled behind my leg and I had to sit down")) > 0.5 : null },
+    { product: "Prism (pain)", run: key ? async () => (await sarvamPainSense(key).signsIn("Something pulled behind my leg and I had to sit down")).pain > 0.5 : null },
   ];
 }
 
