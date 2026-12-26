@@ -184,6 +184,31 @@ test("without consent the planned calls go, and home offers it again", async ({ 
   await expect(button(page, "Let the coach call you")).toBeVisible();
 });
 
+test("taking the calls back counts while something else is being saved, and stays after it", async ({ page }) => {
+  await open(page, { calls: true });
+  await button(page, "Add").click();
+  await sheet(page).getByRole("radio", { name: "Knee" }).check();
+  await sheet(page).getByRole("radio", { name: "No", exact: true }).check();
+  await sheet(page).getByRole("button", { name: "Continue" }).click();
+  await button(page, "Okay").click();
+  let isSaved = false;
+  await page.route("**/api/v1/profile", async (route) => {
+    if (route.request().method() === "GET") return route.continue();
+    const response = await route.fetch();
+    await page.waitForTimeout(3_000);
+    isSaved = true;
+    await route.fulfill({ response });
+  });
+  await button(page, "Knee: it feels fine now").click();
+  const consent = page.getByRole("switch", { name: "The coach may call me" });
+  await consent.click();
+  await expect(consent).not.toBeChecked();
+  expect(isSaved).toBe(false);
+  expect(await homeOf(page)).toMatchObject({ callsConsent: false });
+  await expect(page.getByText("Nothing hurts right now.")).toBeVisible();
+  await expect(consent).not.toBeChecked();
+});
+
 test("a switch that could not be saved stays where it was and says so", async ({ page }) => {
   await open(page, { calls: true });
   await page.route("**/consents", (route) => route.abort());

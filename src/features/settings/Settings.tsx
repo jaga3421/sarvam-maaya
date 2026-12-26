@@ -52,6 +52,8 @@ export function Settings({ owner }: { owner: string }) {
   const [trouble, setTrouble] = useState<{ place: Place; problem: Problem } | null>(null);
   const [part, setPart] = useState<Part | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  /** Beside `busy`, because taking the consent back does not wait for anything else. */
+  const [isStopping, setStopping] = useState(false);
   const [asking, setAsking] = useState<"pain" | "calls" | "delete" | null>(null);
   const [pain, setPain] = useState<Pain | null>(null);
   const [page, setPage] = useState<PlanDraft | null>(null);
@@ -103,7 +105,7 @@ export function Settings({ owner }: { owner: string }) {
   const profile = view.profile!;
 
   const showPlan = (next: HomeView) => {
-    setData({ view, home: next });
+    setData((now) => now && { ...now, home: next });
     setNews({ place: "plan", text: sayPlan(next) });
     void load();
   };
@@ -116,7 +118,8 @@ export function Settings({ owner }: { owner: string }) {
     );
   }
 
-  const accept = (next: Profile, nextHome: HomeView) => setData({ view: { ...view, profile: next }, home: nextHome });
+  const accept = (next: Profile, nextHome: HomeView) =>
+    setData((now) => now && { view: { ...now.view, profile: next }, home: nextHome });
   const act = async (place: Place, name: string, work: () => Promise<void>) => {
     setBusy(name);
     setTrouble(null);
@@ -134,10 +137,19 @@ export function Settings({ owner }: { owner: string }) {
     accept(saved.profile, saved.home);
     setNews({ place: "injuries", text: sayPlan(saved.home) });
   });
-  const stopCalls = () => act("calls", "calls", async () => {
-    const { consents } = await api.setConsent({ kind: "calls", granted: false });
-    setData({ home: { ...home, callsConsent: false }, view: { ...view, consents } });
-  });
+  const stopCalls = async () => {
+    setStopping(true);
+    setTrouble(null);
+    setNews(null);
+    try {
+      const { consents } = await api.setConsent({ kind: "calls", granted: false });
+      setData((now) => now && { home: { ...now.home, callsConsent: false }, view: { ...now.view, consents } });
+    } catch (error) {
+      setTrouble({ place: "calls", problem: problemOf(error) });
+    }
+    setStopping(false);
+  };
+  const isBusy = busy !== null || isStopping;
   const switchPerson = () => act("demo", "demo", async () => {
     await leave();
     clearSaved();
@@ -204,25 +216,26 @@ export function Settings({ owner }: { owner: string }) {
               <li key={id}>
                 <h3>{AREA_LABELS[area]}</h3>
                 <Button tone="plain" aria-label={`${AREA_LABELS[area]}: it feels fine now`} busy={busy === id} busyText="Saving…"
-                  disabled={busy !== null} onClick={() => void clear(id)}>It feels fine now</Button>
+                  disabled={isBusy} onClick={() => void clear(id)}>It feels fine now</Button>
               </li>
             ))}
           </ul>
         )}
         {note("injuries")}
-        <Button tone="plain" disabled={busy !== null} onClick={() => setAsking("pain")}>Add</Button>
+        <Button tone="plain" disabled={isBusy} onClick={() => setAsking("pain")}>Add</Button>
       </Section>
 
       <Section title="Calls">
         <label className={styles.switch}>
           <span>The coach may call me</span>
           <input
-            type="checkbox" role="switch" checked={isOn} aria-disabled={busy !== null || undefined}
+            type="checkbox" role="switch" checked={isOn} aria-disabled={isStopping || (!isOn && isBusy) || undefined}
             onChange={() => {
-              if (busy !== null) return;
+              if (isStopping) return;
+              if (isOn) return void stopCalls();
+              if (isBusy) return;
               setTrouble(null);
-              if (isOn) void stopCalls();
-              else setAsking("calls");
+              setAsking("calls");
             }}
           />
         </label>
@@ -243,7 +256,7 @@ export function Settings({ owner }: { owner: string }) {
       <Section title="Demo">
         <p>Try Maaya as somebody else. You sign out here first.</p>
         {note("demo")}
-        <Button tone="plain" busy={busy === "demo"} busyText="Leaving…" disabled={busy !== null} onClick={() => void switchPerson()}>Switch person</Button>
+        <Button tone="plain" busy={busy === "demo"} busyText="Leaving…" disabled={isBusy} onClick={() => void switchPerson()}>Switch person</Button>
       </Section>
 
       <Section title="About">
@@ -253,7 +266,7 @@ export function Settings({ owner }: { owner: string }) {
 
       <Section title="Delete my data">
         <p>Remove your profile, workouts, calls and sign-in from Maaya.</p>
-        <Button tone="danger" disabled={busy !== null} onClick={() => setAsking("delete")}>Delete my data</Button>
+        <Button tone="danger" disabled={isBusy} onClick={() => setAsking("delete")}>Delete my data</Button>
       </Section>
 
       <Sheet open={part !== null} title={part ? TITLES[part] : ""} onClose={() => setPart(null)}>
