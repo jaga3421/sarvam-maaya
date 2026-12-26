@@ -2,7 +2,7 @@ import type { StepperValue } from "@/components/ui/Stepper";
 import { ProfileInput } from "@/contracts/profile";
 import { localDate } from "@/domain/time";
 import type {
-  BodyArea, Equipment, Experience, FoodPreference, Goal, Instant, LanguageCode, LocalTime, Weekday,
+  BodyArea, Equipment, Experience, FoodPreference, Goal, Instant, LanguageCode, LocalDate, LocalTime, Weekday,
 } from "@/domain/types";
 
 /** What is on the screen, also while it is not complete or not right yet. */
@@ -20,6 +20,8 @@ export interface Draft {
   reminderMinutes: 15 | 30;
   goals: Goal[]; food: FoodPreference;
   hurts: (BodyArea | "nothing")[];
+  /** The areas that were sent already, before the plan was accepted. The server closes one only when it is told to. */
+  sent: { area: BodyArea; since: LocalDate }[];
 }
 export type Problems = Partial<Record<keyof Draft, string>>;
 
@@ -43,7 +45,7 @@ export const emptyDraft = (timeZone: string): Draft => ({
   heightCm: 165, weightKg: 65, waistCm: null,
   experience: null, kit: [], loadKg: null,
   workoutTime: "19:00", callTime: "08:00", restDays: [7], weeklyGoal: FIRST_GOAL, goalChosen: false, reminderMinutes: 30,
-  goals: [], food: "none", hurts: [],
+  goals: [], food: "none", hurts: [], sent: [],
 });
 
 export const hasWeights = ({ kit }: Pick<Draft, "kit">): boolean => kit.includes("dumbbells") || kit.includes("bottles_backpack");
@@ -61,9 +63,19 @@ export function pick<T extends string>(before: (T | "nothing")[], after: (T | "n
   return after.filter((item) => item !== "nothing");
 }
 
+/** With the same day as before for an area that was sent already, so that it stays one injury. */
+const hurting = ({ hurts, sent }: Draft, today: LocalDate): Draft["sent"] =>
+  hurts.filter((area) => area !== "nothing").map((area) => ({ area, since: sent.find((old) => old.area === area)?.since ?? today }));
+
+/** What will have been sent after this request. */
+export function withSent(draft: Draft, now: Instant): Draft["sent"] {
+  const before = draft.sent.filter(({ area }) => !draft.hurts.includes(area));
+  return [...before, ...hurting(draft, localDate(now, draft.timeZone))];
+}
+
 /** The request. Unanswered questions are left out, so the check below reports them. */
-function requestOf(draft: Draft, now: Instant): Record<string, unknown> {
-  const { code, mix, heightCm, weightKg, waistCm, loadKg, kit, hurts } = draft;
+export function requestOf(draft: Draft, now: Instant): Record<string, unknown> {
+  const { code, mix, heightCm, weightKg, waistCm, loadKg, kit, hurts, sent } = draft;
   let today = "";
   try {
     today = localDate(now, draft.timeZone);
@@ -78,7 +90,10 @@ function requestOf(draft: Draft, now: Instant): Record<string, unknown> {
     workoutTime: draft.workoutTime, callTime: draft.callTime, restDays: draft.restDays, weeklyGoal: draft.weeklyGoal,
     goals: draft.goals, food: draft.food, reminderMinutes: draft.reminderMinutes,
     injuries: hurts.length > 0
-      ? hurts.filter((area) => area !== "nothing").map((area) => ({ area, since: today, cleared: false, source: "setup" }))
+      ? [
+        ...hurting(draft, today).map((injury) => ({ ...injury, cleared: false, source: "setup" })),
+        ...sent.filter(({ area }) => !hurts.includes(area)).map((injury) => ({ ...injury, cleared: true, source: "setup" })),
+      ]
       : undefined,
     measurements: [{ date: today, heightCm, weightKg, ...(waistCm !== null && { waistCm }) }],
     adultConfirmed: draft.adult,

@@ -12,6 +12,7 @@ const AREAS: { value: BodyArea; label: string }[] = [
   { value: "wrist", label: "Wrist" }, { value: "back", label: "Back" }, { value: "hip", label: "Hip" },
   { value: "knee", label: "Knee" }, { value: "ankle", label: "Ankle" }, { value: "other", label: "Somewhere else" },
 ];
+export const AREA_LABELS = Object.fromEntries(AREAS.map(({ value, label }) => [value, label])) as Record<BodyArea, string>;
 const YES_NO = [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] as const;
 
 export interface Pain { area: BodyArea; urgent: boolean }
