@@ -4,7 +4,7 @@ Each file here is one version of the Android app. When a new one reaches `main`,
 
 ## Make a new version
 
-1. In `android/app/build.gradle`, raise `versionCode` by 1 and set the new `versionName`.
+1. Raise `version` in `package.json`. The web app and the Android app share it.
 2. Run `pnpm release:android`. It needs `android/app/google-services.json`, which is not in git.
 3. Commit the new `.apk` and `.apk.sha256`, and push to `main`.
 
@@ -12,6 +12,6 @@ Always build on the same computer. Android installs an update only when it is si
 
 ## Install
 
-Download the `.apk` on an Android phone and open it, or use `adb install -r releases/maaya-1.0.apk`.
+Download the `.apk` on an Android phone and open it, or use `adb install -r releases/maaya-1.2.0.apk`.
 
-The app shows the live site, so most changes need no new version. Only changes in `android/`, `mobile/` or `capacitor.config.ts` do.
+The app shows the live site, so people get most changes without installing anything. We still release both together for now, so that they always have the same version. A test checks it.

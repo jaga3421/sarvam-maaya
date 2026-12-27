@@ -1,5 +1,9 @@
 apply plugin: 'com.android.application'
 
+// The web app and the Android app have one version, the one in package.json. 1.2.0 has the code 10200.
+def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+def parts = appVersion.tokenize('.')*.toInteger()
+
 android {
     namespace "com.maaya.coach"
     compileSdk rootProject.ext.compileSdkVersion
@@ -7,8 +11,8 @@ android {
         applicationId "com.maaya.coach"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode parts[0] * 10000 + parts[1] * 100 + parts[2]
+        versionName appVersion
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61

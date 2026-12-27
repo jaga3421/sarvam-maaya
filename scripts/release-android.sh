@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the Android app and puts it in releases/. Run it with `pnpm release:android`.
-# The version comes from versionName in android/app/build.gradle.
+# The version is the one in package.json.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -9,10 +9,10 @@ if [ ! -f android/app/google-services.json ]; then
   exit 1
 fi
 
-version=$(sed -nE 's/^ *versionName "([0-9.]+)".*/\1/p' android/app/build.gradle)
+version=$(node -p 'require("./package.json").version')
 file="maaya-$version.apk"
 if [ -f "releases/$file" ]; then
-  echo "releases/$file exists already. Raise versionCode and versionName in android/app/build.gradle first."
+  echo "releases/$file exists already. Raise the version in package.json first."
   exit 1
 fi
 
