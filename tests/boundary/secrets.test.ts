@@ -16,11 +16,15 @@ const KINDS: [kind: string, pattern: RegExp][] = [
 
 const BINARY = /\.(?:png|jpe?g|webp|gif|ico|woff2?|mp[34]|task|tflite|wasm)$/i;
 
+// Every Android app carries the public key of its Firebase project, and Google does not treat it as a secret.
+const RELEASED_APP = /^releases\/maaya-[\d.]+\.apk$/;
+
 /** Gives the line and the kind, never the text that matched. */
 function secretsIn(path: string, text: string): string[] {
+  const kinds = KINDS.filter(([kind]) => !(kind === "cloud key" && RELEASED_APP.test(path)));
   return text
     .split("\n")
-    .flatMap((line, i) => KINDS.filter(([, pattern]) => pattern.test(line)).map(([kind]) => `${path}:${i + 1}: ${kind}`));
+    .flatMap((line, i) => kinds.filter(([, pattern]) => pattern.test(line)).map(([kind]) => `${path}:${i + 1}: ${kind}`));
 }
 
 it("no file in the repo has a secret-looking string", () => {
@@ -49,4 +53,13 @@ it.each([
   const found = secretsIn("a.ts", text);
   expect(found).toContain(`a.ts:1: ${kind}`);
   expect(found.join()).not.toContain(random);
+});
+
+it("only a released Android app may hold a cloud key, and nothing else that is secret", () => {
+  const cloudKey = `AIza${random.slice(0, 35)}`;
+  const serviceKey = ["sk", random].join("_");
+  expect(secretsIn("releases/maaya-1.0.apk", cloudKey)).toEqual([]);
+  expect(secretsIn("releases/maaya-1.0.apk", serviceKey)).toEqual(["releases/maaya-1.0.apk:1: service key"]);
+  expect(secretsIn("releases/README.md", cloudKey)).toEqual(["releases/README.md:1: cloud key"]);
+  expect(secretsIn("android/app/google-services.json", cloudKey)).toHaveLength(1);
 });
