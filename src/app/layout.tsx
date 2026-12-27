@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Anybody, Hanken_Grotesk } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
+import { siteAddress } from "@/server/config";
 import "./globals.css";
 
 const display = Anybody({ subsets: ["latin"], axes: ["wdth"], variable: "--font-display", display: "swap" });
@@ -9,7 +10,7 @@ const body = Hanken_Grotesk({ subsets: ["latin"], variable: "--font-body", displ
 const description = "Maaya is a workout coach for people who are just getting started.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://sarvam-maaya.vercel.app"),
+  metadataBase: siteAddress(),
   title: "Maaya: the coach who notices",
   description,
   openGraph: { title: "Maaya: the coach who notices", description, siteName: "Maaya", type: "website", url: "/" },

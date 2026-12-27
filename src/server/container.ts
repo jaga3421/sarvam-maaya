@@ -6,7 +6,7 @@ import { memoryRateStore, memoryUsageStore, memoryUserStore } from "@/adapters/m
 import { connectServer, connectSession } from "@/adapters/supabase/client";
 import { supabaseDueStore, supabaseUsageStore, supabaseUserStore } from "@/adapters/supabase/stores";
 import { eitherSender, fcmSender } from "@/adapters/push/fcm";
-import { webPushSender } from "@/adapters/push/web-push";
+import { subjectOf, webPushSender } from "@/adapters/push/web-push";
 import { buildPersona } from "@/dummy/personas";
 import type { MarkStore } from "@/ports/marks";
 import type { RateStore } from "@/ports/rate";
@@ -55,7 +55,7 @@ export const getDeps = (): Deps => ({
   clock: () => new Date().toISOString(),
   ids: () => randomUUID(),
   people: buildPersona,
-  push: eitherSender(webPushSender(getPushConfig), fcmSender(getFcmConfig)),
+  push: eitherSender(webPushSender(() => ({ ...getPushConfig(), subject: subjectOf(getConfig().appOrigin) })), fcmSender(getFcmConfig)),
   callTicket,
   appOrigin: getConfig().appOrigin,
   hasTimer: getConfig().ring === "cron",

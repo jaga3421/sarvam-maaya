@@ -11,7 +11,7 @@ import { toWav } from "@/domain/commands";
 import { dayName, shortAnswer } from "@/domain/demo";
 import type { DocumentKind } from "@/domain/documents";
 import { DomainError } from "@/domain/errors";
-import { buildFacts, type FirstCallFacts, nextAfter, type SecondCallFacts, STOPPED } from "@/domain/facts";
+import { buildFacts, type FirstCallFacts, LOG_IT, nextAfter, type SecondCallFacts, STOPPED } from "@/domain/facts";
 import { LANGUAGE_NAMES } from "@/domain/library/names";
 import { AREAS, painText } from "@/domain/safety";
 import type { Decision, DecisionResult } from "@/domain/schedule";
@@ -62,6 +62,8 @@ const before = sample("pre_workout");
 const after = sample("post_workout");
 const short = sample("post_workout", "after_abs_day");
 
+const inEnglish: Sample = { ...before, doc: { ...before.doc, profile: { ...before.doc.profile!, language: { code: "en", mix: false } } } };
+
 const lineFor = (style: LineStyle) => () => writeLine(model, lineFacts(before.doc, before.ctx, before.call)!.facts, style);
 const factsOf = ({ doc, ctx, call }: Sample): TipFacts => tipFacts(doc, ctx, call)!.facts;
 const tipsFor = (facts: TipFacts, changes: Partial<TipFacts> = {}) => () => writeTips(model, { ...facts, ...changes });
@@ -97,9 +99,9 @@ const FACTS: Record<Fact, string> = {
   next_plan: "The moves of the next workout",
   next_start: "When the next workout starts",
   recovery_tip: "Up to three ideas for stretching and rest from Sarvam 105B",
-  call_style: "short for the sample person of the short call, normal for everybody else",
+  call_style: "save when nothing is logged yet and the coach may save it, short for the sample person of the short call, normal for everybody else",
   day_name: "The name of today in the person's own plan",
-  short_answer: "What the coach says in a short call when the tool does not answer",
+  short_answer: "What the coach says in a call with the style short or save when the tool does not answer",
 };
 const TIPS = { eats: "<how the person eats>", food: ["<a food idea>"], stretches: ["<a stretching idea>"] };
 
@@ -115,6 +117,7 @@ function greetings(): string {
   const moments: [string, FirstCallFacts | SecondCallFacts][] = [
     ["Before a workout", pre], ["After a workout that is done", { ...post, workout_status: "done" }],
     ["On a day without a workout", { ...post, workout_status: "not_logged" }], ["After a workout that pain ended", { ...post, workout_status: STOPPED }],
+    ["After a workout that is not logged, when the coach can save it", { ...post, workout_status: "not_logged", call_style: "save" }],
     ["The short call", { ...post, call_style: "short", day_name: "abs day" }],
   ];
   const rows = moments.flatMap(([moment, facts]) => (["en", "ta", "hi"] as LanguageCode[]).flatMap((code) =>
@@ -152,7 +155,8 @@ function toolAnswers(): string {
     ["update_workout, save_and_advise", "It could not be saved", refused("CONFLICT")],
     ["report_pain", "Urgent", painText("other", true)], ["report_pain", "A part of the body that we know", painText(AREAS.find((area) => area === "knee")!, false)],
     ["report_pain", "Another part", painText("other", false)], ["save_and_advise", "Something may hurt", ASK_ABOUT_PAIN],
-    ["save_and_advise", "Saved. The first sentence is from Sarvam 105B when it passes our check", shortAnswer(doc, nextAfter(doc, ctx, workout), ctx)],
+    ["save_and_advise", "No number was understood, and nothing is saved. Our answer about rest and the next workout follows", LOG_IT],
+    ["save_and_advise", "Saved. In the style save it begins with \"Your sets are saved.\" The first sentence is from Sarvam 105B when it passes our check", shortAnswer(doc, nextAfter(doc, ctx, workout), ctx)],
   ]);
 }
 
@@ -228,13 +232,13 @@ export const PROMPTS: Prompt[] = [
   },
   {
     name: "The short call: the log and how to rest",
-    why: "Turns what the person told on the phone into sets and reps, and writes one sentence on how to rest tonight.",
-    when: "In the short call after a workout, when the agent uses the tool `save_and_advise`.",
-    fills: "The day, the planned moves, and the person's own words about the sets and the feeling.",
+    why: "Turns what the person told on the phone into sets and reps, and writes one sentence on how to rest.",
+    when: "In a call after a workout that has no numbers yet, when the agent uses the tool `save_and_advise`.",
+    fills: "The day, whether the evening is still to come, the planned moves, and the person's own words about the sets and the feeling.",
     back: `${CHECKED_JSON} Only numbers that were really said are kept. The sentence must be about rest alone. Otherwise the coach says a fixed one. When something may hurt, nothing is saved and the coach asks about it.`,
     files: ["src/domain/advice.ts", "src/domain/second-reading.ts", "src/services/advice.ts"],
     places: ["src/services/advice.ts ask \"advice\""],
-    shown: [{ title: "After abs day", work: () => askForAdvice(model, { sets: "three sets of 15 crunches and three planks of 30 seconds", feeling: "tired but good" }, short.workout, dayName(short.doc, short.workout)) }],
+    shown: [{ title: "After abs day", work: () => askForAdvice(model, { sets: "three sets of 15 crunches and three planks of 30 seconds", feeling: "tired but good" }, short.workout, { day: dayName(short.doc, short.workout) }) }],
   },
   {
     name: "Reading the words of a call",
@@ -270,11 +274,12 @@ export const PROMPTS: Prompt[] = [
     name: "Hearing commands in a workout",
     why: "Lets people say \"done\" or \"stop\" while the phone lies on the floor.",
     when: "In a workout with the microphone switched on, for each short piece of speech.",
-    fills: "The sound. The words to listen for, `keyterms`, are always the same.",
+    fills: "The sound. The language to listen for, and the words to expect, `keyterms`. Both follow the language of the person: Tamil, Hindi, or English for all others.",
     back: "The words. Only a known command counts, and any word for pain leads to a question. The words are not saved.",
     files: ["src/domain/commands.ts", "src/adapters/sarvam/hearing.ts"],
     places: ["src/services/commands.ts hear"],
-    shown: [{ title: "A piece of speech", work: () => hearCommand({ ...depsFor(before), hearing: sarvamHearing(KEY) }, user, { workoutId: before.workout.id, audio: toWav(new Float32Array(160)) }) }],
+    shown: [{ title: "A piece of speech from somebody who chose Tamil", work: () => hearCommand({ ...depsFor(before), hearing: sarvamHearing(KEY) }, user, { workoutId: before.workout.id, audio: toWav(new Float32Array(160)) }) },
+      { title: "A piece of speech from somebody who chose English", isWhole: true, work: () => hearCommand({ ...depsFor(inEnglish), hearing: sarvamHearing(KEY) }, user, { workoutId: inEnglish.workout.id, audio: toWav(new Float32Array(160)) }) }],
   },
   {
     name: "Reading a page",

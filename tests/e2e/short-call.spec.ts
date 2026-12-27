@@ -40,3 +40,24 @@ test("after abs day the coach rings, hears the sets and says what is next, and c
     await page.goto("/app/home");
   }
 });
+
+test("somebody who has trained and logged nothing lets the coach ring, and the coach saves the sets", async ({ page }) => {
+  const sarvam = await fakeSarvam(page);
+  await page.context().request.post("/api/v1/invite", { data: { code: "test-invite" }, headers: { origin: VOICE.origin } });
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Asha, just started" }).click();
+  await expect(page.getByRole("button", { name: "Let the coach call you" })).toBeVisible({ timeout: 20_000 });
+  // The workout has begun, but no set is saved.
+  const home = await (await page.request.get("/api/v1/home")).json() as { next: { id: string } };
+  expect((await page.request.post(`/api/v1/workouts/${home.next.id}/start`, { data: { virtualPt: false }, headers: { origin: VOICE.origin } })).ok()).toBe(true);
+  await page.reload();
+  await page.getByRole("button", { name: "Let the coach call you" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Yes, call me" }).click();
+  await page.getByRole("button", { name: "I have trained. Call me to save it" }).click();
+  await expect(page.getByRole("heading", { name: "Coach is calling" })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Answer", exact: true }).click();
+  await expect.poll(() => sarvam.messages.find(({ type }) => type === "client.action.interaction_start"))
+    .toMatchObject({ agent_variables: { call_style: "save", workout_status: "not_logged" } });
+  await page.getByRole("button", { name: "End call" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Call ended" })).toBeVisible();
+});

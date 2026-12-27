@@ -1,5 +1,6 @@
 import type { Ctx } from './ctx';
-import { dayName, isShortCall, shortAnswer } from './demo';
+import { callStyle } from './call-style';
+import { dayName, shortAnswer } from './demo';
 import { DomainError } from './errors';
 import { EXERCISES } from './library/exercises';
 import { FAULTS } from './library/faults';
@@ -18,6 +19,9 @@ type SecondCallFact = SharedFact | 'workout_status' | 'workout_summary' | 'next_
   | 'call_style' | 'day_name' | 'short_answer';
 export type FirstCallFacts = Record<FirstCallFact, string>;
 export type SecondCallFacts = Record<SecondCallFact, string>;
+
+/** Said when the numbers did not get through, so that nobody believes that they are saved. */
+export const LOG_IT = 'I did not get your sets, so please log them in the app.';
 
 const NONE = 'none';
 /** For a workout that pain ended. The coach hears no reason, and nothing to praise. */
@@ -50,7 +54,7 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', t
   };
   if (call.kind === 'post_workout') {
     const next = nextAfter(doc, ctx, workout);
-    const isShort = isShortCall(doc, workout);
+    const style = callStyle(doc, workout, ctx.now, call);
     return tidy<SecondCallFact>({
       ...shared,
       workout_status: isHurt ? STOPPED : workout.state === 'done' || workout.state === 'skipped' ? workout.state : 'not_logged',
@@ -58,9 +62,9 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', t
       next_plan: next ? capitalise(sayPlan(next.items)) : '',
       next_start: next ? sayWhen(next.startAt, ctx.now, tz) : NONE,
       recovery_tip: isHurt ? NONE : tips?.stretches.join(' ') ?? NONE,
-      call_style: isShort ? 'short' : 'normal',
+      call_style: style,
       day_name: dayName(doc, workout)?.toLowerCase() ?? '',
-      short_answer: isShort ? shortAnswer(doc, next, ctx) : '',
+      short_answer: style === 'normal' ? '' : `${style === 'save' ? `${LOG_IT} ` : ''}${shortAnswer(doc, next, ctx)}`,
     });
   }
   const last = lastBefore(doc, workout);

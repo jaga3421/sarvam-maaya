@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { webPushSender } from "@/adapters/push/web-push";
+import { subjectOf, webPushSender } from "@/adapters/push/web-push";
 
 const { sendNotification, WebPushError } = vi.hoisted(() => ({
   sendNotification: vi.fn(),
@@ -10,7 +10,7 @@ beforeEach(() => void sendNotification.mockReset());
 
 const device = { endpoint: "https://fcm.googleapis.com/fcm/send/a", keys: { p256dh: "p", auth: "a" } };
 const message = { title: "Coach is calling", body: "Tap to answer.", navigate: "https://maaya.test/app/live?call=1", tag: "2f1c0000-0000-4000-8000-000000000000" };
-const sender = webPushSender(() => ({ publicKey: "public", privateKey: "private" }));
+const sender = webPushSender(() => ({ subject: "https://maaya.test", publicKey: "public", privateKey: "private" }));
 
 it("sends the declarative payload, urgent and short-lived", async () => {
   sendNotification.mockResolvedValue({ statusCode: 201 });
@@ -19,9 +19,13 @@ it("sends the declarative payload, urgent and short-lived", async () => {
   expect(to).toEqual(device);
   expect(JSON.parse(payload)).toEqual({ web_push: 8030, notification: { ...message, lang: "en", silent: false } });
   expect(options).toEqual({
-    vapidDetails: { subject: "https://sarvam-maaya.vercel.app", publicKey: "public", privateKey: "private" },
+    vapidDetails: { subject: "https://maaya.test", publicKey: "public", privateKey: "private" },
     TTL: 120, urgency: "high", topic: "2f1c0000000040008000000000000000", timeout: 8000,
   });
+});
+
+it("names our own address, and never one without https", () => {
+  expect(["https://maaya.test", "http://localhost:3000"].map(subjectOf)).toEqual(["https://maaya.test", "https://localhost"]);
 });
 
 it("makes no sound for a ring that is over, and tells nobody's ticket", async () => {

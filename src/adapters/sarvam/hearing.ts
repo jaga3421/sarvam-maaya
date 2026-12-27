@@ -14,12 +14,12 @@ function refuse(status: number | string, code: ErrorCode = "UPSTREAM"): never {
 
 /** Asked once: whoever was not heard says it again. */
 export const sarvamHearing = (apiKey: string): Hearing => ({
-  async hear(audio, keyterms) {
+  async hear(audio, keyterms, language) {
     const form = new FormData();
     form.set("file", new Blob([audio], { type: "audio/wav" }), "piece.wav");
     form.set("model", "saaras:v4");
     form.set("mode", "transcribe");
-    form.set("language_code", "en-IN");
+    form.set("language_code", language);
     form.set("keyterms", JSON.stringify(keyterms));
     let status: number | string;
     try {

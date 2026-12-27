@@ -1,4 +1,4 @@
 export interface Hearing {
-  /** The words in a short piece of English speech, sent as WAV. Throws UPSTREAM or UNSUPPORTED_MEDIA. */
-  hear(audio: Uint8Array<ArrayBuffer>, keyterms: string[]): Promise<string>;
+  /** The words in a short piece of speech, sent as WAV. `language` is a speech code, such as ta-IN. Throws UPSTREAM or UNSUPPORTED_MEDIA. */
+  hear(audio: Uint8Array<ArrayBuffer>, keyterms: string[], language: string): Promise<string>;
 }

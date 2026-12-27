@@ -51,7 +51,7 @@ Turn **Include in context** on for every variable except `call_token`.
 
 ## 4. Greeting and instructions
 
-1. **Greeting:** `Hi {{user_name}}, this is Maaya. How are you after the workout?` The app sends its own greeting for each call: in English one of three in turn after a workout that is logged, one of two on a day without one, and "Is it okay to talk for a minute?" after a workout that pain ended. A short call begins with `Hi {{user_name}}, this is Maaya, your AI coach. How was your day, and which sets and reps did you do on {{day_name}}?`
+1. **Greeting:** `Hi {{user_name}}, this is Maaya. How are you after the workout?` The app sends its own greeting for each call: in English one of three in turn after a workout that is logged, one of two on a day without one, and "Is it okay to talk for a minute?" after a workout that pain ended. A short call begins with `Hi {{user_name}}, this is Maaya, your AI coach. How was your day, and which sets and reps did you do on {{day_name}}?` When nothing is logged and the coach can save it, the greeting asks whether they trained, in one of two ways.
 2. **Instructions:** paste all of `instructions.md`, and check that every variable and every `tool:` name became a chip.
 
 ## 5. Settings
@@ -90,9 +90,17 @@ Add the four tools from `tools.json` as for the first agent. The addresses and t
 
 To switch only this call back to the short version, set `ENGINE_POST=scripted`. While a value is missing, over a limit, or when the service does not answer, the short version plays by itself.
 
-## The short call for a demo
+## The call that saves the sets
 
-The sample person "Demo: after abs day" gets `call_style` = `short`, and everybody else gets `normal`.
+| `call_style` | For whom |
+|---|---|
+| `save` | Everybody whose workout of today is not logged and has no sets in the app. The coach asks whether they trained, saves what they tell, and the workout is done |
+| `short` | The sample person "Demo: after abs day", whose day is already done |
+| `normal` | All others, such as somebody who has just logged the workout in the app |
+
+The call comes two hours after the start of the workout, or when the person taps **I have trained. Call me to save it** on Home. A version of the agent that does not know `save` yet holds the normal call and asks them to log it in the app.
+
+## The short call for a demo
 
 1. Commit the agent with the new variables and the new tool **before** the app that sends them goes live, and set `SARVAM_POST_AGENT_VERSION` to that version.
 2. On the phone, sign in with the card "Demo: after abs day", tap **Let the coach call you** once, and allow notifications if the phone is to be locked.
@@ -104,4 +112,4 @@ Only the person and their history are made up. The sets and reps go into the log
 
 ## What happens to the words
 
-The page keeps the words of a live call only in memory and sends them once, with the end of the call. The server uses them only when the agent's notes did not come, and never saves or logs them. In a short call the agent also sends the words about the sets and the feeling to `save_and_advise`. The app reads them once with Sarvam 105B, keeps only the numbers and "easy", "right" or "hard", and never saves or logs the words.
+The page keeps the words of a live call only in memory and sends them once, with the end of the call. The server uses them only when the agent's notes did not come, and never saves or logs them. In a call with `call_style` `short` or `save` the agent also sends the words about the sets and the feeling to `save_and_advise`. The app reads them once with Sarvam 105B, keeps only the numbers and "easy", "right" or "hard", and never saves or logs the words.

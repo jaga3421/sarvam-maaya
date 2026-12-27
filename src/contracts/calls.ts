@@ -45,6 +45,8 @@ export interface HomeView {
   serverNow: Instant; timeZone: string; displayName: string; demo: boolean;
   next: WorkoutCard | null; upcoming: WorkoutCard[];
   /** For the sample person whose call after the workout is short: the day that is done, and what its log holds. */
+  /** The workout of today has begun or is due, and nothing of it is saved: the coach can ring and save it. */
+  canTell?: true;
   shortCall?: { name: string; logged: { name: string; amounts: string }[] };
   streak: { current: number; best: number };
   week: { done: number; goal: number; days: { date: LocalDate; mark: DayMark }[] };

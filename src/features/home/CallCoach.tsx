@@ -44,15 +44,15 @@ export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => 
   // Once it rings, the countdown has done its work, also when the page saw the ring first.
   if (coming && home.activeCall) setComing(null);
 
-  // The short call goes straight to the ringing screen, with its sound, whoever sees the ring first.
+  // A call about what was done goes straight to the ringing screen, with its sound, whoever sees the ring first.
   const router = useRouter();
   const asked = useRef<Id | null>(null);
   const { activeCall } = home;
   useEffect(() => {
-    if (!isShort || activeCall?.state !== "ringing" || activeCall.id !== asked.current) return;
+    if (activeCall?.state !== "ringing" || activeCall.id !== asked.current) return;
     asked.current = null;
     router.push(`/app/live?call=${activeCall.id}`);
-  }, [isShort, activeCall, router]);
+  }, [activeCall, router]);
 
   // The tapped button is often gone afterwards. Then the keyboard goes on in this section.
   const section = useRef<HTMLElement>(null);
@@ -61,7 +61,7 @@ export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => 
     if (wasUsed.current && document.activeElement === document.body) section.current?.focus({ preventScroll: true });
   }, [home.callsConsent, home.activeCall, coming, busy]);
 
-  const call = async (delaySeconds: Delay) => {
+  const call = async (delaySeconds: Delay, kind: CreateCall["kind"] = isShort ? "post_workout" : "pre_workout") => {
     // This tap also lets the ring make a sound.
     unlockSound();
     wasUsed.current = true;
@@ -69,8 +69,8 @@ export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => 
     setBusy(true);
     setProblem(null);
     try {
-      const { call: made } = await api.createCall({ kind: isShort ? "post_workout" : "pre_workout", delaySeconds });
-      asked.current = made.id;
+      const { call: made } = await api.createCall({ kind, delaySeconds });
+      asked.current = kind === "post_workout" ? made.id : null;
       setComing({ callId: made.id, ringsAt: Date.now() + delaySeconds * 1000 });
     } catch (error) {
       setProblem(problemOf(error));
@@ -119,6 +119,7 @@ export function CallCoach({ home, onChange }: { home: HomeView; onChange: () => 
         <div className={styles.calls}>
           <Button busy={busy} busyText="Calling…" disabled={home.activeCall !== null} onClick={() => void call(isShort ? 5 : 0)}>{isShort ? "Ring me now" : "Call coach now"}</Button>
           <Button tone="plain" disabled={busy || home.activeCall !== null} onClick={() => setChoosing(true)}>Ring me later</Button>
+          {home.canTell && <Button tone="plain" disabled={busy || home.activeCall !== null} onClick={() => void call(5, "post_workout")}>I have trained. Call me to save it</Button>}
         </div>
       )}
       {problem && <ErrorNote error={problem} />}

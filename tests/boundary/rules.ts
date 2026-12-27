@@ -194,6 +194,8 @@ export function checkFile(path: string, source: string): string[] {
     if (toFolder && MAY_IMPORT[folder]!.includes(toFolder)) continue;
     const isServerSession = /^server\/session(\.ts)?$/.test(to);
     if (isServerSession && UI.includes(folder) && !isClient) continue;
+    // Only the outermost layout, for the address of the site.
+    if (path === "app/layout.tsx" && /^server\/config(\.ts)?$/.test(to) && !isClient) continue;
     report(`${folder} must not import "${specifier}"`);
   }
 

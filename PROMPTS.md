@@ -50,7 +50,7 @@ When somebody changed only a setting in the dashboard, change it in `settings.md
 | Code 2 | What our tools answer the voice agent | During a live call, each time the agent uses a tool. |
 | Code 3 | The sentence about the last workout | While the phone rings, before a workout. People who do not use English get it twice: in their language for the live coach, and in English for the short call. |
 | Code 4 | Ideas for food and stretching | While the phone rings, before and after a workout. Asked a second time when a topic is missing. |
-| Code 5 | The short call: the log and how to rest | In the short call after a workout, when the agent uses the tool `save_and_advise`. |
+| Code 5 | The short call: the log and how to rest | In a call after a workout that has no numbers yet, when the agent uses the tool `save_and_advise`. |
 | Code 6 | Reading the words of a call | After a live call, and only when both other ways gave nothing: the agent's tool, and asking Sarvam for its notes. |
 | Code 7 | Reading a workout note again | After somebody spoke or typed a note about a workout, behind the page. |
 | Code 8 | Writing down a spoken note | When somebody speaks a note after a workout. |
@@ -297,10 +297,10 @@ If it is urgent, say the message and end the call.
 
 | The live version |  |
 | --- | --- |
-| Version in the dashboard | 1 |
-| SHA-256 of its instructions | `0052961a33af7a1b30a5fa7ccb74178d7e5e45ef76cd572dfca458555baf331e` |
-| SHA-256 of the instructions below | `0052961a33af7a1b30a5fa7ccb74178d7e5e45ef76cd572dfca458555baf331e` |
-| The same? | Yes. Version 1 was made from the text below. |
+| Version in the dashboard | 2 |
+| SHA-256 of its instructions | `76a8a566db21e3a2b255ec5f094aa04d4159a57631d3c3692fd1809a84c0ad48` |
+| SHA-256 of the instructions below | `76a8a566db21e3a2b255ec5f094aa04d4159a57631d3c3692fd1809a84c0ad48` |
+| The same? | Yes. Version 2 was made from the text below. |
 | Last looked at | 2026-12-27 |
 
 **Greeting.** Our app sends its own greeting for each call. This one is only for a call without it.
@@ -352,14 +352,19 @@ You may answer a simple general question about training in one or two sentences,
 - Today was: {{day_name}}
 - Short answer: {{short_answer}}
 
-# The call, if the call style is "short"
+# The call, if the call style is "short" or "save"
 Follow this section, "Let them finish", "Listen first", "Pain" and "Limits", and neither "How you hold the call, for every status" nor any section for a status.
-Your goal: a short, real conversation in which you hear how they are, and then tell them how to rest tonight and what comes tomorrow. Keep every turn of yours to one short sentence.
+Your goal: a short, real conversation in which you hear how they are, and then tell them how to rest and what comes next. Keep every turn of yours to one short sentence.
 
 What you want to find out, in any order:
 - which sets and reps they did today,
 - how they feel now.
-The greeting has asked how their day was and which sets and reps they did, so do not greet or ask that again before they have answered.
+The greeting has already asked something, so do not greet again and do not repeat its question before they have answered.
+
+Only if the call style is "save": nothing of today's workout is saved yet, and you do not know whether they trained.
+- They trained: ask which sets and reps they did, if they have not said it. Go on as below.
+- They did not train, or they still want to: go on with the section for the status "not_logged", and do not call tool:save_and_advise then.
+- Say that their sets are saved only after the tool has said so.
 
 How you talk:
 - First react to what they really said, with their own words, in a few words: "Three sets of planks, nice." or "A long day, I hear you." Repeat only numbers that they said.
@@ -408,7 +413,7 @@ Do not call tool:update_workout here, because this workout is closed.
 Your goal: find out kindly what happened today, and leave them with a clear next step. You do not know whether they trained, so do not guess.
 
 Tell them, without blame, that you see no workout saved for today, and ask how it went. Then go with what they say:
-- They trained: be glad with them, and let them tell you about it if they want to. Ask them to log it in the app after the call, because you cannot save it for them. Do not say that it is saved.
+- They trained: if the call style is "save", go back to that section and let them tell you their sets. Otherwise be glad with them, and let them tell you about it if they want to. Then ask them to log it in the app after the call, because you cannot save it for them, and do not say that it is saved.
 - They still want to train today: encourage them. They can start it in the app. Do not call a tool.
 - They did not train: say that this is fine, and react to their reason if they give one. Offer tomorrow once.
   - On a yes, call tool:update_workout with action "move" and day "tomorrow". Fill in the time only if they named one, as 24-hour HH:MM.
@@ -508,12 +513,12 @@ If it is urgent, say the message and end the call.
 
 | Part | Text |
 | --- | --- |
-| Description | Only when the call style is "short". Saves the sets and reps and how the person feels, and gives the answer to say: how to rest tonight and what comes tomorrow. Call it when they have finished telling both, never while they are still speaking. Call it again if they correct a number. |
+| Description | Only when the call style is "short" or "save", and the person has trained. Saves the sets and reps and how the person feels, and gives the answer to say: how to rest and what comes next. Call it when they have finished telling both, never while they are still speaking. Call it again if they correct a number. |
 | The agent fills in `sets_and_reps` | Everything the person said about their exercises, in their own words, with every number they said, such as: three sets of 15 crunches and three planks of 30 seconds. Never add a number. Empty if they said nothing about it |
 | The agent fills in `feeling` | What the person said about how they feel and how hard it was, in their own words, such as: tired but good, it was hard. Empty if they said nothing about it |
 | Longest wait | 5 seconds |
 | How our answer reaches the agent | Result ok={{ok}}. Tell the person: {{say}} |
-| If it fails | Take it easy tonight and sleep well. Your next workout is in the app. |
+| If it fails | I could not save your sets, so please log them in the app. Take it easy and sleep well. |
 
 **`call_ended`** (runs by itself when the call is over)
 
@@ -590,6 +595,10 @@ Each text below was made by the code that sends it in the app, for an invented p
 | After a workout that pain ended | English | Hi Asha, this is Maaya, your AI coach. Is it okay to talk for a minute? |
 | After a workout that pain ended | Tamil | Hi Asha, நான் Maaya, உங்க AI workout coach. இப்போ பேசலாமா? |
 | After a workout that pain ended | Hindi | Hi Asha, मैं Maaya, आपकी AI workout coach. अभी बात कर सकते हैं? |
+| After a workout that is not logged, when the coach can save it | English | Hi Asha, this is Maaya, your AI coach. How was your day, and did you get your workout in? |
+| After a workout that is not logged, when the coach can save it | English | Hello Asha, Maaya here, your AI coach. How are you, and did you get to train today? |
+| After a workout that is not logged, when the coach can save it | Tamil | Hi Asha, நான் Maaya, உங்க AI workout coach. இப்போ பேசலாமா? |
+| After a workout that is not logged, when the coach can save it | Hindi | Hi Asha, मैं Maaya, आपकी AI workout coach. अभी बात कर सकते हैं? |
 | The short call | English | Hi Asha, this is Maaya, your AI coach. How was your day, and which sets and reps did you do on abs day? |
 | The short call | Tamil | Hi Asha, this is Maaya, your AI coach. How was your day, and which sets and reps did you do on abs day? |
 | The short call | Hindi | Hi Asha, this is Maaya, your AI coach. How was your day, and which sets and reps did you do on abs day? |
@@ -644,9 +653,9 @@ Each text below was made by the code that sends it in the app, for an invented p
 | `next_plan` | The moves of the next workout | Cat-cow 2 sets of 8, downward dog 2 holds of 15 seconds, Warrior II 1 hold of 20 seconds each side, tree pose 1 hold of 15 seconds each side |
 | `next_start` | When the next workout starts | tomorrow at 7:00 PM |
 | `recovery_tip` | Up to three ideas for stretching and rest from Sarvam 105B | &lt;a stretching idea> |
-| `call_style` | short for the sample person of the short call, normal for everybody else | normal |
+| `call_style` | save when nothing is logged yet and the coach may save it, short for the sample person of the short call, normal for everybody else | normal |
 | `day_name` | The name of today in the person's own plan | none |
-| `short_answer` | What the coach says in a short call when the tool does not answer | none |
+| `short_answer` | What the coach says in a call with the style short or save when the tool does not answer | none |
 
 **The short call after a workout**
 
@@ -664,9 +673,9 @@ Each text below was made by the code that sends it in the app, for an invented p
 | `next_plan` | The moves of the next workout | Push-ups 3 sets of 10, floor presses 3 sets of 10, shoulder presses 3 sets of 8 |
 | `next_start` | When the next workout starts | tomorrow at 7:00 PM |
 | `recovery_tip` | Up to three ideas for stretching and rest from Sarvam 105B | &lt;a stretching idea> |
-| `call_style` | short for the sample person of the short call, normal for everybody else | short |
+| `call_style` | save when nothing is logged yet and the coach may save it, short for the sample person of the short call, normal for everybody else | short |
 | `day_name` | The name of today in the person's own plan | abs day |
-| `short_answer` | What the coach says in a short call when the tool does not answer | Take it easy tonight, and sleep at your usual time. Tomorrow is push day, starting with push-ups at 7:00 PM. |
+| `short_answer` | What the coach says in a call with the style short or save when the tool does not answer | Take it easy tonight, and sleep at your usual time. Tomorrow is push day, starting with push-ups at 7:00 PM. |
 
 ### 2. What our tools answer the voice agent
 
@@ -696,7 +705,8 @@ Each text below was made by the code that sends it in the app, for an invented p
 | report_pain | A part of the body that we know | Stop that exercise now. I have taken out the moves that load your knee. If it still hurts, see a doctor or a physiotherapist before you train it again. |
 | report_pain | Another part | Stop that exercise now. If it still hurts, see a doctor or a physiotherapist before you train it again. |
 | save_and_advise | Something may hurt | Let us stop here for a moment. Where does it hurt, and do you have chest pain, feel faint, or cannot catch your breath? |
-| save_and_advise | Saved. The first sentence is from Sarvam 105B when it passes our check | Take it easy tonight, and sleep at your usual time. Tomorrow is push day, starting with push-ups at 7:00 PM. |
+| save_and_advise | No number was understood, and nothing is saved. Our answer about rest and the next workout follows | I did not get your sets, so please log them in the app. |
+| save_and_advise | Saved. In the style save it begins with "Your sets are saved." The first sentence is from Sarvam 105B when it passes our check | Take it easy tonight, and sleep at your usual time. Tomorrow is push day, starting with push-ups at 7:00 PM. |
 
 ### 3. The sentence about the last workout
 
@@ -916,9 +926,9 @@ The person has heard these already, so give none of them and nothing nearly the 
 
 ### 5. The short call: the log and how to rest
 
-- **What it is for:** Turns what the person told on the phone into sets and reps, and writes one sentence on how to rest tonight.
-- **When it runs:** In the short call after a workout, when the agent uses the tool `save_and_advise`.
-- **What is filled in:** The day, the planned moves, and the person's own words about the sets and the feeling.
+- **What it is for:** Turns what the person told on the phone into sets and reps, and writes one sentence on how to rest.
+- **When it runs:** In a call after a workout that has no numbers yet, when the agent uses the tool `save_and_advise`.
+- **What is filled in:** The day, whether the evening is still to come, the planned moves, and the person's own words about the sets and the feeling.
 - **What comes back, and how we check it:** JSON. A reply in another shape, or one that comes too late, is thrown away. Only numbers that were really said are kept. The sentence must be about rest alone. Otherwise the coach says a fixed one. When something may hurt, nothing is saved and the coach asks about it.
 - **Files:** `src/domain/advice.ts`, `src/domain/second-reading.ts`, `src/services/advice.ts`
 
@@ -941,7 +951,7 @@ Fill in JSON:
 - A correction such as "no, ten" or "no wait, five" replaces the number before it. The exercise and its other sets stay.
 - felt: "easy", "right" or "hard": how much effort it took, in the person's own words, else null. "Tired" or "good" alone says nothing about effort: null.
 - pain_area: the part of the body when something hurts, else null. Tired or burning muscles are not pain.
-- advice: one warm sentence of 8 to 16 words on how to rest tonight, in natural spoken English. Pick up how they feel only if they told it, and do not repeat their words like a report. Only about resting, sleeping, an easy evening, drinking water or slow breathing. No number, no time, no exercise, no stretching, no food, no medicine, no part of the body, no promise, no question, no name, nothing about tomorrow.
+- advice: one warm sentence of 8 to 16 words on how to rest tonight, in natural spoken English. Pick up how they feel only if they told it, and do not repeat their words like a report. Only about resting, sleeping, an easy evening, drinking water or slow breathing. No number, no time, no exercise, no stretching, no food, no medicine, no part of the body, no promise, no question, no name, nothing about tomorrow. When "early" is true, the evening is still far away: then speak about the rest of the day, not about tonight.
 Reply only with JSON: {"felt","pain_area","entries":[{"move","said","amounts"}],"advice"}.
 Example: {"plan":["squat"],"sets":"two sets of squats, nine and nine","feeling":"worn out, that was tough"} -> {"felt":"hard","pain_area":null,"entries":[{"move":"squat","said":"squats","amounts":[9,9]}],"advice":"That was tough, so keep the evening slow and get a good long sleep."}
 Example: {"plan":["plank","crunch"],"sets":"planks and some skipping","feeling":"fresh"} -> {"felt":null,"pain_area":null,"entries":[{"move":"plank","said":"planks","amounts":[]},{"move":"unknown","said":"skipping","amounts":[]}],"advice":"Lovely that you feel fresh, just drink some water and sleep well tonight."}
@@ -1243,9 +1253,45 @@ Never guess a number that was not said.
 
 - **What it is for:** Lets people say "done" or "stop" while the phone lies on the floor.
 - **When it runs:** In a workout with the microphone switched on, for each short piece of speech.
-- **What is filled in:** The sound. The words to listen for, `keyterms`, are always the same.
+- **What is filled in:** The sound. The language to listen for, and the words to expect, `keyterms`. Both follow the language of the person: Tamil, Hindi, or English for all others.
 - **What comes back, and how we check it:** The words. Only a known command counts, and any word for pain leads to a question. The words are not saved.
 - **Files:** `src/domain/commands.ts`, `src/adapters/sarvam/hearing.ts`
+
+**A piece of speech from somebody who chose Tamil**
+
+| Setting | Value |
+| --- | --- |
+| Address | https://api.sarvam.ai/speech-to-text |
+| `file` | the file (audio/wav) |
+| `model` | saaras:v4 |
+| `mode` | transcribe |
+| `language_code` | ta-IN |
+| We wait at most | 4 seconds |
+
+`keyterms`:
+
+```json
+[
+  "முடிஞ்சது",
+  "அடுத்தது",
+  "இன்னும் கொஞ்சம் ரெஸ்ட்",
+  "இன்னும் எத்தனை",
+  "நிறுத்து",
+  "வலிக்குது",
+  "done",
+  "next",
+  "rest more",
+  "how many left",
+  "stop",
+  "it hurts",
+  "hurts",
+  "pain",
+  "valikkudhu",
+  "dard"
+]
+```
+
+**A piece of speech from somebody who chose English**
 
 | Setting | Value |
 | --- | --- |

@@ -1,6 +1,6 @@
 import type { Ctx } from './ctx';
 import { endedForPain } from './rest';
-import { addDays, addMinutes, epochDay, localDate, sayWhen, toInstant } from './time';
+import { addDays, addMinutes, epochDay, isEvening, localDate, sayWhen, toInstant } from './time';
 import { spokenName } from './library/names';
 import type { Instant, UserDoc, Workout } from './types';
 
@@ -56,8 +56,9 @@ export const isShortCall = (doc: UserDoc, workout: Workout): boolean => isDemo(d
 export const dayName = ({ ownPlan }: Pick<UserDoc, 'ownPlan'>, { ownDay }: Pick<Workout, 'ownDay'>): string | undefined =>
   (ownDay === undefined ? undefined : ownPlan?.days[ownDay]?.name);
 
-/** Only for when the language model does not answer in time. */
-export const REST_TONIGHT = 'Take it easy tonight, and sleep at your usual time.';
+/** Only for when the language model does not answer in time. For the sample person it is always evening. */
+export const restWords = (doc: UserDoc, { now }: Pick<Ctx, 'now'>): string =>
+  `Take it easy ${isDemo(doc) || isEvening(now, doc.profile?.timeZone ?? 'UTC') ? 'tonight' : 'today'}, and sleep at your usual time.`;
 
 /** "Tomorrow is push day, starting with push-ups at 7:00 PM." Empty when nothing is planned. */
 export function sayNext(doc: UserDoc, next: Workout | undefined, { now }: Pick<Ctx, 'now'>): string {
@@ -69,5 +70,5 @@ export function sayNext(doc: UserDoc, next: Workout | undefined, { now }: Pick<C
 }
 
 /** The answer without a language model. */
-export const shortAnswer = (doc: UserDoc, next: Workout | undefined, ctx: Pick<Ctx, 'now'>, rest = REST_TONIGHT): string =>
+export const shortAnswer = (doc: UserDoc, next: Workout | undefined, ctx: Pick<Ctx, 'now'>, rest = restWords(doc, ctx)): string =>
   `${rest} ${sayNext(doc, next, ctx)}`.trim();

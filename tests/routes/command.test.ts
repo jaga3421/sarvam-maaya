@@ -40,15 +40,23 @@ const say = (id: string, cookie: string | null, body: Uint8Array<ArrayBuffer> = 
   params(id));
 const errorOf = async (response: Response) => ((await response.json()) as ErrorBody).error;
 
-it("gives the command alone, and neither saves nor logs the words", async () => {
+it("gives the command alone, listens in the language of the person, and neither saves nor logs the words", async () => {
   const { cookie, id, view } = await person();
   const before = await view();
   const hear = vi.spyOn(fakeHearing, "hear").mockResolvedValueOnce("Done.").mockResolvedValueOnce("My secret plan is done");
   expect(await (await say(id, cookie)).json()).toEqual({ command: "done" });
   expect(await (await say(id, cookie)).json()).toEqual({ command: null });
-  expect(hear.mock.calls[0]).toEqual([PIECE, KEYTERMS]);
+  expect(hear.mock.calls[0]).toEqual([PIECE, expect.arrayContaining(["முடிஞ்சது", ...KEYTERMS]), "ta-IN"]);
   expect(await view()).toEqual(before);
   expect(JSON.stringify(lines())).not.toMatch(/secret|done/i);
+});
+
+it("listens in English for somebody who chose it", async () => {
+  const { cookie, userId, id } = await person();
+  await getStores().store.update({ kind: "user", userId }, (doc) => ({ doc: { ...doc, profile: { ...doc.profile!, language: { code: "en", mix: false } } }, result: null }));
+  const hear = vi.spyOn(fakeHearing, "hear").mockResolvedValueOnce("Next.");
+  expect(await (await say(id, cookie)).json()).toEqual({ command: "next" });
+  expect(hear.mock.calls[0]).toEqual([PIECE, KEYTERMS, "en-IN"]);
 });
 
 it("hears nobody outside, no closed workout, and nothing but a short piece", async () => {

@@ -263,3 +263,13 @@ it("a pain report gives the fixed text and a changed plan, once", async () => {
   expect(urgent.text).toContain("dial 112");
   expect(urgent.home.next?.when).not.toContain("today");
 });
+
+it("takes made-up form results only from a sample person", async () => {
+  const actor = await enter();
+  const workoutId = await nextId(actor);
+  await edit(actor, (doc) => ({ ...doc, kind: "real" }));
+  await expect(recordSet(deps, actor, { workoutId, set: pushUpSet(workoutId) })).rejects.toMatchObject({ code: "INVALID_INPUT", details: { fields: ["source"] } });
+  expect((await read(actor)).sets.some((set) => set.workoutId === workoutId)).toBe(false);
+  await recordSet(deps, actor, { workoutId, set: pushUpSet(workoutId, { source: "typed", perRep: [] }) });
+  expect((await read(actor)).sets.some((set) => set.workoutId === workoutId)).toBe(true);
+});

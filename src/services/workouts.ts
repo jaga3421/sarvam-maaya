@@ -35,6 +35,8 @@ export const start = (deps: Deps, actor: Actor, input: { workoutId: Id } & Start
 export const recordSet = (deps: Deps, actor: Actor, { workoutId, set }: { workoutId: Id; set: SetResult }): Promise<SetSaved> =>
   change(deps, actor, (doc, ctx) => {
     if (set.workoutId !== workoutId) throw new DomainError("INVALID_INPUT", { fields: ["workoutId"] });
+    // Made-up results come from the test page, for a sample person. In a real account they would look like a real form check.
+    if (set.source === "simulated" && doc.kind !== "sample") throw new DomainError("INVALID_INPUT", { fields: ["source"] });
     const isKnown = doc.sets.some((other) => other.id === set.id && other.workoutId === workoutId);
     const isRecent = set.endedAt >= addMinutes(ctx.now, -DAY_MINUTES) && set.endedAt <= addMinutes(ctx.now, DAY_MINUTES);
     if (!isKnown && !isRecent) throw new DomainError("INVALID_INPUT", { fields: ["endedAt"] });

@@ -1,9 +1,11 @@
 import { mergeOutcome, saveFelt } from './answered';
 import { currentWorkout } from './calls';
 import type { Ctx } from './ctx';
-import { isShortCall } from './demo';
+import { callStyle } from './call-style';
 import { DomainError } from './errors';
+import { LOG_IT } from './facts';
 import { LIMITS } from './limits';
+import { confirmLog } from './log';
 import { painWords } from './pain-words';
 import { AREAS, reportPain } from './safety';
 import { applyDecision, type Decision, type DecisionResult } from './schedule';
@@ -170,11 +172,13 @@ export function painByVoice(
 }
 
 export interface SaidReply { ok: boolean; say: string }
+const SAVED = 'Your sets are saved.';
+const NOT_CHANGED = 'I did not get the change. You can make it in the app.';
 
-/** The workout of a short call. Everybody else confirms their log on the screen, so for them this tool does nothing. */
-export function shortWorkout(doc: UserDoc, call: Call): Workout | null {
+/** The workout whose sets the coach may save. One that is logged already is changed on the screen, so for it this tool does nothing. */
+export function shortWorkout(doc: UserDoc, { now }: Pick<Ctx, 'now'>, call: Call): Workout | null {
   const workout = call.kind === 'post_workout' ? doc.workouts.find(({ id }) => id === call.workoutId) : undefined;
-  return workout && isShortCall(doc, workout) ? workout : null;
+  return workout && callStyle(doc, workout, now, call) !== 'normal' ? workout : null;
 }
 
 /** The answer that this call has already got for the same words. */
@@ -183,16 +187,25 @@ export const saidBefore = (call: Call, key: string): SaidReply | null => {
   return latest?.key === key ? latest.response as unknown as SaidReply : null;
 };
 
-/** Saves what was told in a short call. Told again, with a correction, it takes the place of the first. */
+/**
+ * Saves what was told in a call. Told again, with a correction, it takes the place of the first. A workout that is still
+ * open is only done once a number was understood.
+ */
 export function saveByVoice(
   doc: UserDoc, ctx: Ctx, call: Call, { key, entries, felt, say }: { key: string; entries: LogEntry[]; felt: Felt | null; say: string },
 ): { doc: UserDoc; result: SaidReply } {
-  return once(doc, ctx, call, 'save_and_advise', key, () => {
-    const workout = shortWorkout(doc, call);
+  return once<SaidReply>(doc, ctx, call, 'save_and_advise', key, () => {
+    const workout = shortWorkout(doc, ctx, call);
     if (!workout) throw new DomainError('WORKOUT_CLOSED');
-    const next = entries.length === 0 ? doc : applyNextTargets({ ...doc, workouts: doc.workouts.map((item) => (item === workout
-      ? { ...workout, log: { entries, ...(felt && { felt }), source: 'voice' as const, confirmedAt: ctx.now } } : item)) }, workout.id);
-    return { doc: next, response: { ok: true, say }, ...(felt && { outcome: { ...call.outcome, felt, source: 'tool' as const } }) };
+    const canSaveAll = callStyle(doc, workout, ctx.now, call) === 'save';
+    if (canSaveAll && entries.length === 0) return { doc, response: { ok: false, say: workout.log ? NOT_CHANGED : `${LOG_IT} ${say}` } };
+    const log = { entries, ...(felt && { felt }), source: 'voice' as const };
+    return {
+      doc: entries.length === 0 ? doc : workout.state !== 'done' ? confirmLog(doc, ctx, { workoutId: workout.id, log }).doc
+        : applyNextTargets({ ...doc, workouts: doc.workouts.map((item) => (item === workout ? { ...workout, log: { ...log, confirmedAt: ctx.now } } : item)) }, workout.id),
+      response: { ok: true, say: canSaveAll ? `${SAVED} ${say}` : say },
+      ...(felt && { outcome: { ...call.outcome, felt, source: 'tool' as const } }),
+    };
   });
 }
 

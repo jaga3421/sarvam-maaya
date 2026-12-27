@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ADVICE_RULES, checkAdvice, checkHeard, painTold, type RawAdvice, readTold } from '@/domain/advice';
-import { REST_TONIGHT } from '@/domain/demo';
+import { restWords } from '@/domain/demo';
+import { docOf } from './build';
 
 const items = [{ exerciseId: 'plank', sets: 3, holdSeconds: 30, eachSide: false }, { exerciseId: 'glute_bridge', sets: 3, reps: 12, eachSide: false }];
 const heard = (sets: string, entries: RawAdvice['entries'], feeling = '', felt: string | null = null, pain_area: string | null = null) =>
@@ -48,7 +49,7 @@ it('takes only text, on one line and not too long', () => {
 
 describe('the sentence about rest', () => {
   const inRules = [...ADVICE_RULES.matchAll(/"advice":"([^"]+)"/g)].map((match) => match[1]!);
-  it.each([...inRules, REST_TONIGHT, "It was hard, so have a quiet evening and get a good night's sleep."])('says: %s', (text) => expect(checkAdvice(text)).toBe(text));
+  it.each([...inRules, ...['2026-12-26T03:30:00.000Z', '2026-12-26T14:30:00.000Z'].map((now) => restWords(docOf(), { now })), "It was hard, so have a quiet evening and get a good night's sleep."])('says: %s', (text) => expect(checkAdvice(text)).toBe(text));
   it.each([
     'Sleep for 8 hours tonight.', 'Sleep for eight hours tonight.', 'Rest, and put ice on it.', 'Drink a protein shake and rest.', 'Rest your back tonight.',
     'Rest now, and tomorrow do some squats.', 'Well done, that was great today.', 'Rest well, this will heal you.', 'Are you going to sleep early?', 'Take a pill and sleep well.',

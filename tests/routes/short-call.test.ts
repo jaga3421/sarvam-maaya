@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CallTicket, HomeView } from "@/contracts/calls";
+import type { UserDoc } from "@/domain/types";
 import type { LanguageModel } from "@/ports/language-model";
 import { lines, ORIGIN, post, setUpServer } from "./setup";
 
@@ -72,8 +73,9 @@ async function person(persona = "after_abs_day") {
     return { id, agent: ticket.agent, end: () => call(app.finish, id, { by: "coach", seconds: 25 }) };
   };
   const home = async () => (await call(app.home)) as HomeView;
+  const edit = (rule: (doc: UserDoc) => UserDoc) => app.getStores().store.update(actor, (doc) => ({ doc: rule(doc), result: null }));
   const read = async () => (await app.getStores().store.read(actor))!;
-  return { take, home, read };
+  return { take, home, read, edit };
 }
 async function tool(token: string, told: object = TOLD, secret = SECRET) {
   const response = await app.save(post("/api/hooks/voice/x", { call_token: token, ...told }, { authorization: `Bearer ${secret}`, origin: null }), { params: Promise.resolve({}) });
@@ -156,4 +158,84 @@ it("only the agent, with the token of a running call, and only in a short call",
   const bad = { sets_and_reps: { a: 1 }, feeling: ["x"] };
   expect((await tool(agent.callToken, bad)).body).toEqual({ ok: true, say: FIXED });
   expect(model.ask).not.toHaveBeenCalled();
+});
+
+describe("when nothing of today is logged", () => {
+  const SQUATS = { sets_and_reps: "Two sets of 8 squats", feeling: "It was easy" };
+  const HEARD_SQUATS = { felt: "easy", pain_area: null, advice: "Nicely done, now have a quiet evening and sleep well.", entries: [{ move: "squat", said: "squats", amounts: [8, 8] }] };
+  /** Somebody with an own account, 8:30 PM, with the workout of 7 PM still open. */
+  const real = async (now = "2026-12-26T15:00:00.000Z") => {
+    vi.setSystemTime(new Date(now));
+    model.ask.mockResolvedValue(HEARD_SQUATS);
+    const one = await person("sample_beginner");
+    const { id } = (await one.home()).next!;
+    await one.edit((doc) => ({
+      ...doc, kind: "real", profile: { ...doc.profile!, language: { code: "en", mix: false } },
+      workouts: doc.workouts.map((item) => (item.id === id ? { ...item, startAt: "2026-12-26T13:30:00.000Z" } : item)),
+    }));
+    return { ...one, id, workout: async () => (await one.read()).workouts.find((workout) => workout.id === id)! };
+  };
+
+  it("the coach asks, saves the sets, and the workout is done", async () => {
+    const { take, home, workout, read } = await real();
+    expect(await home()).toMatchObject({ canTell: true, demo: false });
+    const { id, agent, end } = await take();
+    expect(agent).toMatchObject({ greeting: expect.stringMatching(/did you get (?:your workout in|to train today)\?$/), variables: { workout_status: "not_logged", call_style: "save", short_answer: expect.stringMatching(/^I did not get your sets/) } });
+    const { body } = await tool(agent.callToken, SQUATS);
+    expect(body).toEqual({ ok: true, say: expect.stringMatching(/^Your sets are saved\. Nicely done, now have a quiet evening and sleep well\. Tomorrow is your next workout, starting with .+ at 7:00 PM\.$/) });
+    expect(await workout()).toMatchObject({ state: "done", log: { source: "voice", felt: "easy", entries: [{ exerciseId: "squat", sets: [{ reps: 8 }, { reps: 8 }] }] } });
+    await end();
+    expect(await home()).not.toHaveProperty("canTell");
+    expect(await home()).not.toHaveProperty("shortCall");
+    // Nobody rings a second time for the same workout.
+    expect((await read()).calls.filter((call) => call.kind === "post_workout" && call.state === "scheduled" && call.workoutId === id)).toEqual([]);
+  });
+
+  it("a correction in the same call counts, and one that is not understood changes nothing", async () => {
+    const { take, workout } = await real();
+    const { agent } = await take();
+    await tool(agent.callToken, SQUATS);
+    model.ask.mockResolvedValue({ ...HEARD_SQUATS, entries: [{ move: "squat", said: "squats", amounts: [6, 6] }] });
+    expect((await tool(agent.callToken, { ...SQUATS, sets_and_reps: "No, two sets of 6 squats" })).body.ok).toBe(true);
+    expect((await workout()).log?.entries[0]?.sets).toEqual([{ reps: 6 }, { reps: 6 }]);
+    model.ask.mockResolvedValue({ ...HEARD_SQUATS, entries: [] });
+    expect((await tool(agent.callToken, { ...SQUATS, sets_and_reps: "Hm, some more" })).body).toEqual({ ok: false, say: "I did not get the change. You can make it in the app." });
+    expect((await workout()).log?.entries[0]?.sets).toEqual([{ reps: 6 }, { reps: 6 }]);
+  });
+
+  it("without a number that was said, the workout stays open and the coach says so", async () => {
+    const { take, workout } = await real();
+    const { agent } = await take();
+    model.ask.mockResolvedValue({ ...HEARD_SQUATS, entries: [{ move: "squat", said: "squats", amounts: [50] }] });
+    expect((await tool(agent.callToken, SQUATS)).body).toEqual({ ok: false, say: expect.stringMatching(/^I did not get your sets, so please log them in the app\./) });
+    expect(await workout()).toMatchObject({ state: "planned" });
+    expect(await workout()).not.toHaveProperty("log");
+  });
+
+  it("pain comes first, and nothing is saved", async () => {
+    const { take, workout } = await real();
+    const { agent } = await take();
+    expect((await tool(agent.callToken, { ...SQUATS, feeling: "My knee hurts" })).body).toMatchObject({ ok: false, say: expect.stringContaining("Where does it hurt") });
+    expect(await workout()).not.toHaveProperty("log");
+  });
+
+  it("sets that were counted in the app are never replaced by a memory", async () => {
+    const { take, home, edit, id, workout } = await real();
+    const at = new Date().toISOString();
+    await edit((doc) => ({ ...doc, sets: [...doc.sets, { id: crypto.randomUUID(), workoutId: id, exerciseId: "squat", source: "typed", startedAt: at, endedAt: at, reps: 10, perRep: [], faultyReps: {} }] }));
+    expect(await home()).not.toHaveProperty("canTell");
+    await expect(take()).rejects.toThrow();
+    expect(await workout()).not.toHaveProperty("log");
+  });
+
+  it("in the morning the coach speaks about today, and home offers nothing before the start", async () => {
+    const { take, home, edit, id } = await real("2026-12-26T03:30:00.000Z");
+    expect(await home()).not.toHaveProperty("canTell");
+    await edit((doc) => ({ ...doc, workouts: doc.workouts.map((item) => (item.id === id ? { ...item, state: "in_progress" } : item)) }));
+    expect(await home()).toMatchObject({ canTell: true });
+    const { agent } = await take();
+    model.ask.mockResolvedValue({ ...HEARD_SQUATS, advice: "" });
+    expect((await tool(agent.callToken, SQUATS)).body.say).toContain("Take it easy today, and sleep at your usual time.");
+    expect(JSON.parse(model.ask.mock.calls[0]![0].input)).toMatchObject({ early: true });
+  });
 });

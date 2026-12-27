@@ -63,6 +63,12 @@ export function localTime(at: Instant, tz: string): LocalTime {
   return zoned(at, tz).toPlainTime().toString({ smallestUnit: 'minute' });
 }
 
+/** Late enough to speak about tonight. */
+export function isEvening(at: Instant, tz: string): boolean {
+  const { hour } = zoned(at, tz);
+  return hour >= 16 || hour < 4;
+}
+
 /** Moves a clock time, going round at midnight. */
 export function addHours(time: LocalTime, hours: number): LocalTime {
   return Temporal.PlainTime.from(time).add({ hours }).toString({ smallestUnit: 'minute' });

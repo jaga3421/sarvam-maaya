@@ -27,6 +27,7 @@ describe("the check itself", () => {
     ["app/(app)/app/home/page.tsx", `import { getConfig } from "@/server/config";`],
     ["app/(app)/app/home/page.tsx", `import { GET } from "../../../api/v1/me/route";`],
     ["features/home/Home.tsx", `"use client"; import { getActor } from "@/server/session";`],
+    ["app/page.tsx", `import { siteAddress } from "@/server/config";`],
     ["live/run.ts", `import data from "../../tests/fixtures/a.json";`],
     ["helpers/a.ts", ``],
   ])("refuses in %s: %s", (path, source) => {
@@ -38,6 +39,7 @@ describe("the check itself", () => {
     ["contracts/profile.ts", `import { z } from "zod"; import type { Id } from "@/domain/types";`],
     ["server/container.ts", `import { store } from "@/adapters/memory/store"; import { people } from "@/dummy/people";`],
     ["app/api/v1/me/route.ts", `import { route } from "@/server/http"; import { me } from "@/contracts/me";`],
+    ["app/layout.tsx", `import { siteAddress } from "@/server/config";`],
     ["app/(app)/app/home/page.tsx", `import { getActor } from "@/server/session"; import s from "./home.module.css";`],
     ["features/home/Home.tsx", `"use client"; import { Card } from "@/components/Card"; import { run } from "@/live/run";`],
     ["features/home/Home.tsx", `// import { getConfig } from "@/server/config";\nexport const A = () => <p>don't import "@/server/config"</p>;`],

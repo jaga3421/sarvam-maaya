@@ -184,6 +184,11 @@ const voice = {
 
 export const isDevelopment = (): boolean => process.env.NODE_ENV === "development";
 export const getConfig = once(() => readConfig(process.env));
+/** For the links in the intro page, which has to load without any setting. Then Next.js finds an address itself. */
+export const siteAddress = (): URL | undefined => {
+  const { success, data } = origin.safeParse(process.env.APP_ORIGIN?.trim());
+  return success ? new URL(data) : undefined;
+};
 export const getPushConfig = once(() => readPushConfig(process.env));
 export const getFcmConfig = once(() => readFcmConfig(process.env));
 /** Whether a ring can get to the Android app. A broken setting counts as none, and a push to it names what is wrong. */

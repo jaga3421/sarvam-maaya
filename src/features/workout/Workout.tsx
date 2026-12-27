@@ -240,7 +240,7 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
         }}
         onHold={startHold}
         doneRef={pressDone}
-        handsFree={<HandsFree handsFree={handsFree} />}
+        handsFree={<HandsFree handsFree={handsFree} ownLanguage={workout.ownLanguage} />}
         header={
           <>
             {safety}

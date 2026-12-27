@@ -33,7 +33,7 @@ const AFTER: typeof GREETINGS = {
 
 type Greet = (name: string) => string;
 /** Several for each moment, so that two calls in a row do not begin alike. Only in English, for the same reason as below. */
-const IN_ENGLISH: Record<'before' | 'done' | 'missed' | 'stopped', [Greet, ...Greet[]]> = {
+const IN_ENGLISH: Record<'before' | 'done' | 'missed' | 'untold' | 'stopped', [Greet, ...Greet[]]> = {
   before: [
     (name) => `Hi ${name}, this is Maaya, your AI workout coach. Is this a good time?`,
     (name) => `Hi ${name}, Maaya here, your AI coach. How are you doing today?`,
@@ -47,6 +47,10 @@ const IN_ENGLISH: Record<'before' | 'done' | 'missed' | 'stopped', [Greet, ...Gr
   missed: [
     (name) => `Hi ${name}, this is Maaya, your AI coach. How was your day?`,
     (name) => `Hello ${name}, Maaya here, your AI coach. How are things today?`,
+  ],
+  untold: [
+    (name) => `Hi ${name}, this is Maaya, your AI coach. How was your day, and did you get your workout in?`,
+    (name) => `Hello ${name}, Maaya here, your AI coach. How are you, and did you get to train today?`,
   ],
   stopped: [(name) => `Hi ${name}, this is Maaya, your AI coach. Is it okay to talk for a minute?`],
 };
@@ -67,8 +71,8 @@ export function voiceWords(facts: FirstCallFacts | SecondCallFacts, code: Langua
   const name = nameForVoice(facts.user_name);
   const language = GREETINGS[code] ? code : 'en';
   const status = 'workout_status' in facts ? facts.workout_status : null;
-  const isShort = 'call_style' in facts && facts.call_style === 'short';
-  const english = IN_ENGLISH[status === null ? 'before' : status === 'done' ? 'done' : status === STOPPED ? 'stopped' : 'missed'];
+  const after = 'call_style' in facts ? facts : null;
+  const english = IN_ENGLISH[status === null ? 'before' : status === 'done' ? 'done' : status === STOPPED ? 'stopped' : after?.call_style === 'save' ? 'untold' : 'missed'];
   const greet = (status === 'done' && AFTER[language]) || GREETINGS[language] || english[turn % english.length]!;
-  return { languageName: LANGUAGE_NAMES[language], greeting: isShort ? shortGreeting(name, facts.day_name) : greet(name), variables: { ...facts, user_name: name } };
+  return { languageName: LANGUAGE_NAMES[language], greeting: after?.call_style === 'short' ? shortGreeting(name, after.day_name) : greet(name), variables: { ...facts, user_name: name } };
 }

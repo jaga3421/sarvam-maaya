@@ -1,4 +1,5 @@
 import { painWords } from './pain-words';
+import type { LanguageCode } from './types';
 
 // The few words that work in a workout while the phone lies on the floor. Whatever else was said is dropped.
 
@@ -13,6 +14,45 @@ const PHRASES: Record<Command, [string, ...string[]]> = {
   stop: ['stop'],
   hurts: ['it hurts', 'that hurts', 'this hurts', 'something hurts', 'it is hurting', 'its hurting'],
 };
+/**
+ * The same in the languages in which we know how the speech service writes them: checked with its own voice on 27
+ * December. It writes English words in the letters of that language too, so those are here as well. The first one of each
+ * is shown on the screen. [SPEAKER] marks what somebody who speaks the language every day must still read.
+ */
+const OWN_PHRASES = {
+  // [SPEAKER]
+  ta: {
+    done: ['முடிஞ்சது', 'முடிஞ்சுது', 'முடிஞ்சுட்டேன்', 'முடித்துட்டேன்', 'முடிச்சுட்டேன்', 'முடிச்சிட்டேன்', 'டன்', 'டான்'],
+    next: ['அடுத்தது', 'அடுத்து', 'நெக்ஸ்ட்'],
+    rest_more: ['இன்னும் கொஞ்சம் ரெஸ்ட்', 'இன்னும் ரெஸ்ட்', 'ரெஸ்ட் மோர்', 'மோர் ரெஸ்ட்'],
+    left: ['இன்னும் எத்தனை', 'எத்தனை இருக்கு', 'இன்னும் எத்தனை இருக்கு'],
+    stop: ['நிறுத்து', 'நிறுத்துங்க', 'ஸ்டாப்'],
+    hurts: ['வலிக்குது'],
+  },
+  // [SPEAKER]
+  hi: {
+    done: ['हो गया', 'हो गया है', 'डन'],
+    next: ['अगला', 'नेक्स्ट'],
+    rest_more: ['और आराम', 'थोड़ा और आराम', 'रेस्ट मोर', 'मोर रेस्ट'],
+    left: ['कितने बाकी हैं', 'कितने बचे हैं', 'कितने बाकी', 'कितने बचे'],
+    stop: ['रुको', 'बंद करो', 'स्टॉप'],
+    hurts: ['दर्द हो रहा है'],
+  },
+} satisfies Partial<Record<LanguageCode, Record<Command, [string, ...string[]]>>>;
+type OwnCode = keyof typeof OWN_PHRASES;
+const hasPhrases = (code: LanguageCode): code is OwnCode => Object.hasOwn(OWN_PHRASES, code);
+
+/** What to say for each command in the person's language. Null where the commands are only in English. */
+export const ownCommands = (code: LanguageCode): string[] | null =>
+  (hasPhrases(code) ? COMMANDS.map((command) => OWN_PHRASES[code][command][0]) : null);
+
+/** The language to listen for, and the words to expect in it. */
+export const listeningFor = (code: LanguageCode): { language: string; terms: string[] } => (hasPhrases(code)
+  ? { language: `${code}-IN`, terms: [...ownCommands(code)!, ...KEYTERMS] } : { language: 'en-IN', terms: KEYTERMS });
+
+const normal = (text: string): string => text.normalize('NFC').toLowerCase().replace(/['\u2018\u2019]/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+const phrasesOf = (command: Command): string[] => [PHRASES, ...Object.values(OWN_PHRASES)].flatMap((phrases) => phrases[command].map(normal));
+
 /**
  * Helps the speech service to expect these words. It writes everything in Latin letters, and without the Tamil and the
  * Hindi word here it once wrote "malikkuthu" for "valikkudhu", which no list knows.
@@ -32,10 +72,10 @@ const URGENT: readonly Command[] = ['stop', 'hurts'];
  * word for it counts, in every language of the pain list: a needless question does no harm, and a missed report can.
  */
 export function commandIn(transcript: string): Command | null {
-  const said = transcript.normalize('NFC').toLowerCase().replace(/['\u2018\u2019]/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+  const said = normal(transcript);
   const isOnly = (phrase: string, command: Command) =>
     said === phrase || (URGENT.includes(command) && new RegExp(`^${phrase}(?: ${phrase})+$`).test(said));
-  const exact = COMMANDS.find((command) => PHRASES[command].some((phrase) => isOnly(phrase, command)));
+  const exact = COMMANDS.find((command) => phrasesOf(command).some((phrase) => isOnly(phrase, command)));
   if (exact) return exact;
   return !DENIAL.test(said) && (CRY.test(said) || painWords(transcript)) ? 'hurts' : null;
 }

@@ -1,4 +1,4 @@
-import { type Command, commandIn, isPiece, KEYTERMS } from "@/domain/commands";
+import { type Command, commandIn, isPiece, listeningFor } from "@/domain/commands";
 import { DomainError } from "@/domain/errors";
 import { assertDayHasCome, assertWorkoutTransition } from "@/domain/transitions";
 import type { Id } from "@/domain/types";
@@ -17,17 +17,17 @@ export type CommandDeps = Deps & { hearing: Hearing; rate: RateStore; countForAd
 export async function hearCommand(
   deps: CommandDeps, actor: Actor & { kind: "user" }, { workoutId, audio }: { workoutId: Id; audio: Uint8Array<ArrayBuffer> },
 ): Promise<{ command: Command | null }> {
-  await change(deps, actor, (doc, { now }) => {
+  const { language, terms } = await change(deps, actor, (doc, { now }) => {
     const workout = doc.workouts.find((item) => item.id === workoutId);
     if (!workout) throw new DomainError("NOT_FOUND");
     assertWorkoutTransition(workout.state, "done");
     assertDayHasCome(doc, workout, now);
-    return { doc, result: null };
+    return { doc, result: listeningFor(doc.profile?.language.code ?? "en") };
   });
   if (!isPiece(audio)) throw new DomainError("UNSUPPORTED_MEDIA");
   // The person comes first, so that one of them cannot use up a shared address.
   await countToday(deps.rate, "command", actor.userId, PIECES_A_DAY.person);
   await deps.countForAddress();
   await countToday(deps.rate, "commands", "app", PIECES_A_DAY.app);
-  return { command: commandIn(await deps.hearing.hear(audio, KEYTERMS)) };
+  return { command: commandIn(await deps.hearing.hear(audio, terms, language)) };
 }

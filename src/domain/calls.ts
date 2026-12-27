@@ -10,6 +10,19 @@ const KINDS: CallKind[] = ['pre_workout', 'reminder', 'post_workout'];
 export const isOpen = (call: Call): boolean =>
   call.state === 'scheduled' || call.state === 'ringing' || call.state === 'in_call';
 
+const NOT_CLOSED: readonly Workout['state'][] = ['planned', 'confirmed', 'in_progress'];
+
+/**
+ * Whether the person can tell the coach what they did. Not when sets were counted in the app: those are more exact than
+ * what somebody remembers, and they wait there to be saved.
+ */
+export const canTell = ({ profile, sets }: UserDoc, { id, state, date }: Workout, now: Instant): boolean =>
+  !!profile && NOT_CLOSED.includes(state) && date <= localDate(now, profile.timeZone) && !sets.some(({ workoutId }) => workoutId === id);
+
+/** The workout of today that has begun or is due, and that the person can ask the coach to save. */
+export const toTell = (doc: UserDoc, now: Instant): Workout | undefined => doc.workouts.findLast((workout) =>
+  (workout.state === 'in_progress' || workout.startAt <= now) && workout.date === localDate(now, doc.profile?.timeZone ?? 'UTC') && canTell(doc, workout, now));
+
 /** The workout as it stands now: a change of date closes the old one and makes a copy. */
 export function currentWorkout(doc: UserDoc, workoutId: Id): Workout | undefined {
   let workout = doc.workouts.find((item) => item.id === workoutId);
@@ -117,7 +130,9 @@ export function askForCall(
   const byStart = [...doc.workouts].sort((a, b) => a.startAt.localeCompare(b.startAt));
   const workout = kind === 'pre_workout'
     ? byStart.find(({ state }) => state === 'planned' || state === 'confirmed' || state === 'in_progress')
-    : byStart.findLast(({ state, date }) => date === today && (state === 'done' || state === 'skipped'));
+    // Without a closed workout, the one of today that the person wants to tell about.
+    : byStart.findLast(({ state, date }) => date === today && (state === 'done' || state === 'skipped'))
+      ?? toTell(doc, ctx.now);
   if (!workout) throw new DomainError('NOT_FOUND');
 
   const waiting = doc.calls.find((call) => call.workoutId === workout.id && call.kind === kind && call.state === 'scheduled');

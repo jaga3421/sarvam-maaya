@@ -37,14 +37,14 @@ Fill in JSON:
 - A correction such as "no, ten" or "no wait, five" replaces the number before it. The exercise and its other sets stay.
 - felt: "easy", "right" or "hard": how much effort it took, in the person's own words, else null. "Tired" or "good" alone says nothing about effort: null.
 - pain_area: the part of the body when something hurts, else null. Tired or burning muscles are not pain.
-- advice: one warm sentence of 8 to 16 words on how to rest tonight, in natural spoken English. Pick up how they feel only if they told it, and do not repeat their words like a report. Only about resting, sleeping, an easy evening, drinking water or slow breathing. No number, no time, no exercise, no stretching, no food, no medicine, no part of the body, no promise, no question, no name, nothing about tomorrow.
+- advice: one warm sentence of 8 to 16 words on how to rest tonight, in natural spoken English. Pick up how they feel only if they told it, and do not repeat their words like a report. Only about resting, sleeping, an easy evening, drinking water or slow breathing. No number, no time, no exercise, no stretching, no food, no medicine, no part of the body, no promise, no question, no name, nothing about tomorrow. When "early" is true, the evening is still far away: then speak about the rest of the day, not about tonight.
 Reply only with JSON: {"felt","pain_area","entries":[{"move","said","amounts"}],"advice"}.
 Example: {"plan":["squat"],"sets":"two sets of squats, nine and nine","feeling":"worn out, that was tough"} -> {"felt":"hard","pain_area":null,"entries":[{"move":"squat","said":"squats","amounts":[9,9]}],"advice":"That was tough, so keep the evening slow and get a good long sleep."}
 Example: {"plan":["plank","crunch"],"sets":"planks and some skipping","feeling":"fresh"} -> {"felt":null,"pain_area":null,"entries":[{"move":"plank","said":"planks","amounts":[]},{"move":"unknown","said":"skipping","amounts":[]}],"advice":"Lovely that you feel fresh, just drink some water and sleep well tonight."}
 Example: {"plan":["reverse_lunge","squat"],"sets":"lunges 8, then 6, no wait 5","feeling":"okay"} -> {"felt":null,"pain_area":null,"entries":[{"move":"reverse_lunge","said":"lunges","amounts":[8,5]}],"advice":"Nicely done, now have a quiet evening and go to bed on time."}`;
 
-export const adviceInput = ({ sets, feeling }: Told, { items }: Pick<Workout, 'items'>, day?: string): string =>
-  JSON.stringify({ ...(day && { day }), plan: items.map(({ exerciseId }) => exerciseId), sets, feeling });
+export const adviceInput = ({ sets, feeling }: Told, { items }: Pick<Workout, 'items'>, day?: string, isEarly = false): string =>
+  JSON.stringify({ ...(day && { day }), ...(isEarly && { early: true }), plan: items.map(({ exerciseId }) => exerciseId), sets, feeling });
 
 const HOLDS = new Set(EXERCISES.filter(({ measure }) => measure === 'hold').map(({ id }) => id));
 
