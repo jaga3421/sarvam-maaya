@@ -1,0 +1,39 @@
+name: Android release
+
+# Makes a GitHub release for every app file in releases/ that has none yet.
+on:
+  push:
+    branches: [main]
+    paths: ["releases/*.apk"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: android-release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the files
+        working-directory: releases
+        run: sha256sum --check *.apk.sha256
+      - name: Make the missing releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for apk in releases/maaya-*.apk; do
+            version=$(basename "$apk" .apk | sed 's/^maaya-//')
+            tag="android-v$version"
+            if gh release view "$tag" > /dev/null 2>&1; then
+              echo "$tag exists already"
+              continue
+            fi
+            gh release create "$tag" "$apk" "$apk.sha256" \
+              --target "$GITHUB_SHA" \
+              --title "Maaya for Android $version" \
+              --notes "Download the .apk on an Android phone and open it to install."
+          done

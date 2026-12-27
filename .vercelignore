@@ -8,3 +8,5 @@ docs
 # The Android app. It opens the live site, and its folder can hold files that must not leave this machine.
 /android
 /mobile
+/releases
+/.github

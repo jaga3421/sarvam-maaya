@@ -12,6 +12,10 @@ Maaya is a web app: a workout coach for beginners who calls before and after a w
 
 Never edit `PROMPTS.md` by hand. A test fails when it is out of date.
 
+## Android releases
+
+After a change in `android/`, `mobile/` or `capacitor.config.ts`, make a new version: raise `versionCode` and `versionName` in `android/app/build.gradle`, run `pnpm release:android`, and commit the new files in `releases/`. When they reach `main`, `.github/workflows/android-release.yml` makes the GitHub release. The steps are in `releases/README.md`.
+
 ## Facts that every change needs
 
 - `src/domain` holds the rules and imports nothing from outside. Models and stores are behind `src/ports`, and `tests/boundary` checks who may import what.
