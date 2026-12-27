@@ -14,6 +14,8 @@ interface Props {
   focus: WorkoutView["focus"];
   /** The language of the person, when there are translations in it. */
   ownLanguage: WorkoutView["ownLanguage"];
+  /** Asks for the steps in that language, when they are not prepared. */
+  onTranslate: () => Promise<boolean>;
   isEnglish: boolean;
   onEnglish: (isEnglish: boolean) => void;
   /** From 1. */
@@ -33,8 +35,29 @@ interface Props {
   onHold: () => void;
 }
 
+/** A tap translates the steps of this move. Without a good translation the English ones stay. */
+function Translate({ name, onTranslate }: { name: string; onTranslate: () => Promise<boolean> }) {
+  const [state, setState] = useState<"ready" | "busy" | "failed">("ready");
+  return (
+    <div className={styles.language}>
+      <p role="status">{state === "failed" && `No good translation into ${name} now. Please follow the English steps.`}</p>
+      <Button
+        tone="quiet"
+        busy={state === "busy"}
+        busyText="Translating…"
+        onClick={async () => {
+          setState("busy");
+          if (!(await onTranslate())) setState("failed");
+        }}
+      >
+        Show in {name}
+      </Button>
+    </div>
+  );
+}
+
 /** One move: what to do, how, and the button for the set that is on. */
-export function Move({ move, focus, ownLanguage, isEnglish, onEnglish, set, isSettled, isOtherSide, tellsOff, header, handsFree, footer, doneRef, onReps, onHold }: Props) {
+export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEnglish, set, isSettled, isOtherSide, tellsOff, header, handsFree, footer, doneRef, onReps, onHold }: Props) {
   const { name, sets, reps, holdSeconds, eachSide, weightKg, formCheck } = move;
   const own = ownLanguage && move.own;
   const { steps, cue } = own && !isEnglish ? own : move;
@@ -70,6 +93,7 @@ export function Move({ move, focus, ownLanguage, isEnglish, onEnglish, set, isSe
             <Button tone="quiet" onClick={() => onEnglish(!isEnglish)}>Show in {isEnglish ? ownLanguage.name : "English"}</Button>
           </div>
         )}
+        {ownLanguage?.isLive && !own && <Translate name={ownLanguage.name} onTranslate={onTranslate} />}
         <FormCheck state={formCheck} tellsOff={tellsOff} />
         {handsFree}
       </div>

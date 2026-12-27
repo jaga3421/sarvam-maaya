@@ -314,11 +314,11 @@ export const PROMPTS: Prompt[] = [
   {
     name: "Translating how to do a move",
     why: "Our own texts about the moves in the languages of India.",
-    when: "Never in the app. Somebody runs `pnpm translate:moves`, reads the result and commits it.",
-    fills: "One of our fixed texts. Names of moves are hidden before and put back after. When a reply is not polite enough, the script asks again with \"Please\" in front and takes that word out again.",
-    back: "The translation. Our check looks at the script, the names and the numbers. What does not pass stays in English.",
-    files: ["scripts/translate-moves.ts", "scripts/plain-english.ts", "src/adapters/sarvam/translate.ts"],
-    places: ["scripts/translate-moves.ts sarvamTranslate"],
+    when: "In a workout, when somebody who chose Bengali, Marathi, Gujarati, Punjabi, Odia or Assamese taps \"Show in …\". For Tamil, Hindi, Telugu, Kannada and Malayalam somebody runs `pnpm translate:moves`, reads the result and commits it.",
+    fills: "Our fixed texts, never a word of the person. Names of moves are hidden before and put back after. When a reply is not polite enough, the script asks again with \"Please\" in front and takes that word out again.",
+    back: "The translation. Our check looks at the script, the names, the joints and the numbers. What does not pass stays in English.",
+    files: ["src/services/steps.ts", "src/adapters/sarvam/translate.ts", "scripts/translate-moves.ts", "scripts/plain-english.ts"],
+    places: ["src/services/steps.ts translate", "src/server/steps.ts sarvamTranslate", "scripts/translate-moves.ts sarvamTranslate"],
     shown: [{ title: "A text", work: () => sarvamTranslate(KEY)("Keep your back straight.", "ta") }],
   },
 ];

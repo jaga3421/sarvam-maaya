@@ -5,6 +5,7 @@ import type { Hearing } from "@/ports/hearing";
 import type { PainSense } from "@/ports/pain-sense";
 import type { LanguageModel } from "@/ports/language-model";
 import type { Speech } from "@/ports/speech";
+import type { Translator } from "@/ports/translator";
 import type { VoiceLinks } from "@/ports/voice";
 
 // Used when SARVAM_FAKE is 1. Nothing here reaches the network.
@@ -31,6 +32,13 @@ export const fakeDictate: Dictate = {
 
 /** Hears no command. */
 export const fakeHearing: Hearing = { hear: async () => "" };
+
+/** Never answers, so the steps stay in English. */
+export const fakeTranslator: Translator = {
+  translate: async () => {
+    throw new DomainError("UPSTREAM");
+  },
+};
 
 /** Notices nothing, so the word list decides alone. */
 export const fakePainSense: PainSense = { signsIn: async () => ({ pain: 0, faint: 0 }) };

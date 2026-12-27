@@ -14,6 +14,7 @@ import { GoHome } from "../live/actions";
 import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { sendPain } from "../pain/send";
+import { useApi } from "../useApi";
 import { ChangeType } from "./ChangeType";
 import { HandsFree } from "./HandsFree";
 import { Move } from "./Move";
@@ -53,6 +54,9 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
   const [isStopped, setStopped] = useState(false);
   /** Kept from move to move. */
   const [isEnglish, setEnglish] = useState(false);
+  /** Steps that were translated during this workout, by move. */
+  const [translated, setTranslated] = useState<Record<string, MoveView["own"]>>({});
+  const api = useApi();
   useWakeLock(isOpen && !isStopped);
 
   const { sets: savedSets } = workout;
@@ -225,9 +229,16 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
     screen = (
       <Move
         key={exerciseId}
-        move={move}
+        move={translated[exerciseId] ? { ...move, own: translated[exerciseId] } : move}
         focus={workout.focus}
         ownLanguage={workout.ownLanguage}
+        onTranslate={async () => {
+          const own = (await api.translateSteps(workout.id, exerciseId).catch(() => null))?.own;
+          if (!own) return false;
+          setEnglish(false);
+          setTranslated((all) => ({ ...all, [exerciseId]: own }));
+          return true;
+        }}
         isEnglish={isEnglish}
         onEnglish={setEnglish}
         set={count + 1}

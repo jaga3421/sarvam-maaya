@@ -28,7 +28,7 @@ export interface WorkoutView extends WorkoutCard {
   /** The one mistake to work on. `point` says what went wrong in the latest checked set, `rate` how often. */
   focus?: { exerciseId: string; fault: FaultCode; cue: string; point: string; state: MistakeState; rate: number; own?: { cue: string; point: string } };
   /** The language of every `own` here. `isChecked`: a speaker has read the translations. */
-  ownLanguage?: { code: LanguageCode; name: string; isChecked: boolean };
+  ownLanguage?: { code: LanguageCode; name: string; isChecked: boolean; /** Not prepared: the page asks for the steps of a move. */ isLive?: true };
   restSeconds: number;
   reason?: Workout["reason"];                     // why it was closed
   sets: { id: Id; exerciseId: string; source: SetSource; reps?: number; holdSeconds?: number; weightKg?: number; faultyReps: Partial<Record<FaultCode, number>> }[];

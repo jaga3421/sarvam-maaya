@@ -13,6 +13,14 @@ it("sends one text with its language, and gives the translation", async () => {
   expect(JSON.parse(String(options!.body))).toMatchObject({ input: "Stand up.", source_language_code: "en-IN", target_language_code: "ta-IN", model: "sarvam-translate:v1" });
 });
 
+it("uses the code that Translate has for Odia, and keeps a reply for everybody", async () => {
+  const mock = vi.fn<typeof fetch>(async () => Response.json({ translated_text: "ଠିଆ ହୁଅନ୍ତୁ।" }));
+  vi.stubGlobal("fetch", mock);
+  await sarvamTranslate("test-key")("Stand up.", "or");
+  expect(JSON.parse(String(mock.mock.calls[0]![1]!.body))).toMatchObject({ target_language_code: "od-IN" });
+  expect(mock.mock.calls[0]![1]!.cache).toBe("force-cache");
+});
+
 it.each([
   ["429", async () => Response.json({ error: { message: "test-key" } }, { status: 429 })],
   ["200", async () => Response.json({ other: "test-key" })],

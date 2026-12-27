@@ -8,7 +8,7 @@ import { EXERCISES } from "@/domain/library/exercises";
 import { FAULTS } from "@/domain/library/faults";
 import { howTo } from "@/domain/library/how-to";
 import { LANGUAGE_NAMES } from "@/domain/library/names";
-import { hasOwn, OWN, ownFault, ownMove, type OwnTexts } from "@/domain/library/own-language";
+import { hasOwn, isLive, OWN, ownFault, ownMove, type OwnTexts } from "@/domain/library/own-language";
 import { LIMITS } from "@/domain/limits";
 import { waitsForConfirm } from "@/domain/log";
 import { currentMistake, sessionOf } from "@/domain/mistakes";
@@ -77,6 +77,7 @@ export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutV
   return {
     ...workoutCard(doc, workout, profile, now),
     ...(own && { ownLanguage: { code, name: LANGUAGE_NAMES[code], isChecked: own.isChecked } }),
+    ...(isLive(code) && { ownLanguage: { code, name: LANGUAGE_NAMES[code], isChecked: false, isLive: true as const } }),
     items: workout.items.map((item) => moveView(item, profile)),
     virtualPt: workout.virtualPt,
     ...(mistake && { focus: focusOf(mistake, doc, own) }),

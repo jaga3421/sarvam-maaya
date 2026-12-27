@@ -115,11 +115,27 @@ test("the steps are in the language of the person, and in English with one tap",
   await expect(steps.locator("li")).toHaveText(second.own!.steps);
 });
 
-test("a language without translations shows English, and no switch", async ({ page }) => {
+test("the steps are translated during the workout for a language that has no prepared texts", async ({ page }) => {
   const workout = await speak(page, "bn");
   await open(page, workout);
-  await expect(page.locator("main ol li")).toHaveText(workout.items[0].steps);
-  await expect(button(page, /^Show in/)).toHaveCount(0);
+  const [first, second] = workout.items;
+  const steps = page.locator("main ol");
+  await expect(steps.locator("li")).toHaveText(first.steps);
+  // No translation: the English steps stay.
+  await button(page, "Show in Bengali").click();
+  await expect(page.getByText("No good translation into Bengali now. Please follow the English steps.")).toBeVisible();
+  await expect(steps.locator("li")).toHaveText(first.steps);
+  const own = { steps: ["সোজা হয়ে দাঁড়ান।", "ধীরে বসুন।"], cue: "পিঠ সোজা রাখুন।" };
+  await page.route("**/api/v1/workouts/*/steps", (route) => route.fulfill({ json: { own } }));
+  await button(page, "Show in Bengali").click();
+  await expect(steps.locator("li")).toHaveText(own.steps);
+  await expect(steps).toHaveAttribute("lang", "bn");
+  await expect(page.getByText("No speaker has checked it yet.")).toBeVisible();
+  await button(page, "Show in English").click();
+  await expect(steps.locator("li")).toHaveText(first.steps);
+  await button(page, "Skip this move").click();
+  await expect(steps.locator("li")).toHaveText(second.steps);
+  await expect(button(page, "Show in Bengali")).toBeVisible();
 });
 
 for (const code of ["ta", "hi", "te", "kn", "ml"]) {

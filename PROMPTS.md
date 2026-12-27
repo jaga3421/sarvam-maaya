@@ -58,7 +58,7 @@ When somebody changed only a setting in the dashboard, change it in `settings.md
 | Code 10 | Reading a page | When somebody uploads a page and has allowed it. |
 | Code 11 | Noticing pain in a note | When a note has none of the words on our list. |
 | Code 12 | Speaking a line | For each line of a scripted call. |
-| Code 13 | Translating how to do a move | Never in the app. Somebody runs `pnpm translate:moves`, reads the result and commits it. |
+| Code 13 | Translating how to do a move | In a workout, when somebody who chose Bengali, Marathi, Gujarati, Punjabi, Odia or Assamese taps "Show in …". For Tamil, Hindi, Telugu, Kannada and Malayalam somebody runs `pnpm translate:moves`, reads the result and commits it. |
 
 ## On Sarvam's side
 
@@ -1478,10 +1478,10 @@ Never guess a number that was not said.
 ### 13. Translating how to do a move
 
 - **What it is for:** Our own texts about the moves in the languages of India.
-- **When it runs:** Never in the app. Somebody runs `pnpm translate:moves`, reads the result and commits it.
-- **What is filled in:** One of our fixed texts. Names of moves are hidden before and put back after. When a reply is not polite enough, the script asks again with "Please" in front and takes that word out again.
-- **What comes back, and how we check it:** The translation. Our check looks at the script, the names and the numbers. What does not pass stays in English.
-- **Files:** `scripts/translate-moves.ts`, `scripts/plain-english.ts`, `src/adapters/sarvam/translate.ts`
+- **When it runs:** In a workout, when somebody who chose Bengali, Marathi, Gujarati, Punjabi, Odia or Assamese taps "Show in …". For Tamil, Hindi, Telugu, Kannada and Malayalam somebody runs `pnpm translate:moves`, reads the result and commits it.
+- **What is filled in:** Our fixed texts, never a word of the person. Names of moves are hidden before and put back after. When a reply is not polite enough, the script asks again with "Please" in front and takes that word out again.
+- **What comes back, and how we check it:** The translation. Our check looks at the script, the names, the joints and the numbers. What does not pass stays in English.
+- **Files:** `src/services/steps.ts`, `src/adapters/sarvam/translate.ts`, `scripts/translate-moves.ts`, `scripts/plain-english.ts`
 
 | Setting | Value |
 | --- | --- |

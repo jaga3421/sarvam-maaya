@@ -19,9 +19,9 @@ Powered by [Sarvam AI](https://www.sarvam.ai). Built for the Sarvam Year-End Hac
 - **Plans your week** from your goal, your days and the equipment you have.
 - **Reads your papers.** Take a photo of a plan or of your body measurements, check what was read, and save it.
 - **Takes notes by voice.** Say "squats 10, 9, 8" and see the sets before they are saved.
-- **Goes hands-free.** With the phone on the floor, say "done" or "next" during a set.
+- **Goes hands-free.** With the phone on the floor, say "done" or "next" during a set, in English, Tamil or Hindi.
 - **Is careful with pain.** When you mention pain, fixed safety advice follows. No model writes those words.
-- **Knows Indian languages.** Live calls in English, Tamil and Hindi. Exercise steps also in Telugu, Kannada and Malayalam.
+- **Knows Indian languages.** Live calls in English, Tamil and Hindi. Exercise steps in all 11 that you can choose.
 
 Maaya is not a doctor and gives no medical advice.
 
@@ -33,10 +33,12 @@ Maaya is not a doctor and gives no medical advice.
 | **Sarvam 105B** | Writes advice, tips and week notes, and understands what was said | [`language-model.ts`](src/adapters/sarvam/language-model.ts) |
 | **Bulbul** | The coach's voice outside live calls, in English | [`speech.ts`](src/adapters/sarvam/speech.ts) |
 | **Saaras** | Hears the hands-free commands | [`hearing.ts`](src/adapters/sarvam/hearing.ts) |
-| **Dictate** | Turns voice notes into text | [`dictate.ts`](src/adapters/sarvam/dictate.ts) |
-| **Prism** | Notices pain in a note, beside our own word list | [`pain-sense.ts`](src/adapters/sarvam/pain-sense.ts) |
-| **Document AI** | Reads photos and PDFs of plans and measurements | [`documents.ts`](src/adapters/sarvam/documents.ts) |
-| **Translate** | Exercise steps in Indian languages | [`translate.ts`](src/adapters/sarvam/translate.ts) |
+| **Dictate** | Turns "squats 10, 9, 8, that was hard" into sets you can check and save | [`dictate.ts`](src/adapters/sarvam/dictate.ts) |
+| **Prism** | Reads each workout note for signs of pain or fainting that a word list misses, and then the app asks what hurts | [`pain-sense.ts`](src/adapters/sarvam/pain-sense.ts) |
+| **Document AI** | Turns a photo or PDF of your own plan into a week in the app, and fills in body measurements | [`documents.ts`](src/adapters/sarvam/documents.ts) |
+| **Translate** | Shows how to do a move in your language, during the workout | [`translate.ts`](src/adapters/sarvam/translate.ts), [`steps.ts`](src/services/steps.ts) |
+
+A wrong word can hurt somebody. So the app checks each translated step, and shows English when a number, a joint or the name of a move is not right. Sets and plans are saved only after you have seen them.
 
 Every text we send to a model is in [`PROMPTS.md`](PROMPTS.md).
 

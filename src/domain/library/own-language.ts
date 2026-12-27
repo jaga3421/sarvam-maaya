@@ -23,6 +23,12 @@ export type OwnLanguage = keyof typeof OWN;
 export const OWN_LANGUAGES = Object.keys(OWN) as OwnLanguage[];
 export const hasOwn = (code: LanguageCode): code is OwnLanguage => Object.hasOwn(OWN, code);
 
+/** These have no prepared texts. The app asks Sarvam Translate for them during a workout, when the person wants them. */
+export const LIVE_LANGUAGES = ['bn', 'mr', 'gu', 'pa', 'or', 'as'] as const satisfies readonly LanguageCode[];
+export type LiveLanguage = (typeof LIVE_LANGUAGES)[number];
+export const isLive = (code: LanguageCode): code is LiveLanguage => (LIVE_LANGUAGES as readonly LanguageCode[]).includes(code);
+type Translated = OwnLanguage | LiveLanguage;
+
 /** Stand for "how many" and "of how many" in the texts that are translated. 1 is its own text, because words change with it. */
 const [MANY, TOTAL] = [7, 12];
 
@@ -62,31 +68,32 @@ export const showNames = (own: string, english: string): string => {
   return own.replace(/\[M(\d+)\]/g, (mark, number) => names[Number(number) - 1] ?? mark);
 };
 
-const LETTERS: Record<OwnLanguage, RegExp> = {
+const LETTERS: Record<Translated, RegExp> = {
   ta: /\p{Script=Tamil}/u, hi: /\p{Script=Devanagari}/u, te: /\p{Script=Telugu}/u, kn: /\p{Script=Kannada}/u, ml: /\p{Script=Malayalam}/u,
+  bn: /\p{Script=Bengali}/u, as: /\p{Script=Bengali}/u, mr: /\p{Script=Devanagari}/u, gu: /\p{Script=Gujarati}/u, pa: /\p{Script=Gurmukhi}/u, or: /\p{Script=Oriya}/u,
 };
 /** The "you" and the orders for a child or a close friend, which the translator uses now and then. करें and रखें are polite. खींचे is खींचें without its mark. */
-const TOO_CLOSE: Partial<Record<OwnLanguage, RegExp>> = {
+const TOO_CLOSE: Partial<Record<Translated, RegExp>> = {
   ta: /(?<!\p{L})(உன்|உன்னுடைய|நீ|போ)(?![\p{L}\p{M}])/u,
   hi: new RegExp(`(?<![\\p{L}\\p{M}])(तू|तुम|तेर[ेाी]|तुम्हार[ेाी]|[\\p{L}\\p{M}]*ाओ|${['रखो', 'करो', 'बैठो', 'मोड़ो', 'देखो', 'पकड़ो', 'झुको', 'खींचो', 'रहो', 'लेटो', 'रुको', 'खींचे'].join('|')}|दो(?=[।.\\s]*$))(?![\\p{L}\\p{M}])`.normalize('NFC'), 'u'),
   te: /(?<!\p{L})(చాపు|తిప్పు|వెళ్ళు|వెళ్లు|ఉంచు|వంచు|ఎత్తు)[.\s]*$/u,
 };
 /** The joints in each language. A knee that becomes an elbow is the mistake that can hurt somebody. */
-const JOINTS: [RegExp, Record<OwnLanguage, RegExp>][] = [
+const JOINTS: [RegExp, Record<Translated, RegExp>][] = [
   // ബുദ്ധിമുട്ട് is "strain", and has the letters of the knee in it.
-  [/knee/i, { ta: /முழங்கால|மூட்டு/, hi: /घुटन/, te: /మోకా/, kn: /ಮೊಣಕಾಲ|ಮಂಡಿ/, ml: /(?<!കൈ|ബുദ്ധി)മുട്ട/ }],
-  [/elbow/i, { ta: /முழங்கை/, hi: /कोहनि|कोहनी/, te: /మోచే/, kn: /ಮೊಣಕೈ/, ml: /കൈമുട്ട/ }],
-  [/shoulder/i, { ta: /தோள்/, hi: /कंध/, te: /భుజ/, kn: /ಭುಜ|ಹೆಗಲ/, ml: /തോൾ|തോള|ചുമൽ|ചുമല/ }],
-  [/ankle/i, { ta: /கணுக்கால/, hi: /टखन/, te: /చీలమండ/, kn: /ಕಣಕಾಲ|ಪಾದದ ಕೀಲ/, ml: /കണങ്കാ/ }],
-  [/wrist/i, { ta: /மணிக்கட்டு/, hi: /कला[ईइ]/, te: /మణికట్టు/, kn: /ಮಣಿಕಟ್ಟ/, ml: /കൈത്തണ്ട|മണിബന്ധ/ }],
-  [/chest/i, { ta: /மார்ப/, hi: /छाती/, te: /ఛాతీ|ఛాతి/, kn: /ಎದೆ/, ml: /നെഞ്ച/ }],
+  [/knee/i, { ta: /முழங்கால|மூட்டு/, hi: /घुटन/, te: /మోకా/, kn: /ಮೊಣಕಾಲ|ಮಂಡಿ/, ml: /(?<!കൈ|ബുദ്ധി)മുട്ട/, bn: /হাঁটু/, mr: /गुडघ/, gu: /ઘૂંટણ|ઘુંટણ|ઢીંચણ/, pa: /ਗੋਡ/, or: /ଆଣ୍ଠ/, as: /আঁঠু/ }],
+  [/elbow/i, { ta: /முழங்கை/, hi: /कोहनि|कोहनी/, te: /మోచే/, kn: /ಮೊಣಕೈ/, ml: /കൈമുട്ട/, bn: /কনুই/, mr: /कोपर/, gu: /કોણી/, pa: /ਕੂਹਣ/, or: /କହୁଣି/, as: /কিলাকুটি/ }],
+  [/shoulder/i, { ta: /தோள்/, hi: /कंध/, te: /భుజ/, kn: /ಭುಜ|ಹೆಗಲ/, ml: /തോൾ|തോള|ചുമൽ|ചുമല/, bn: /কাঁধ/, mr: /खांद/, gu: /ખભ/, pa: /ਮੋਢ/, or: /କାନ୍ଧ/, as: /কান্ধ/ }],
+  [/ankle/i, { ta: /கணுக்கால/, hi: /टखन/, te: /చీలమండ/, kn: /ಕಣಕಾಲ|ಪಾದದ ಕೀಲ/, ml: /കണങ്കാ/, bn: /গোড়ালি|গোড়ালি/, mr: /घोट/, gu: /ઘૂંટી/, pa: /ਗਿੱਟ/, or: /ଗୋଇଠି|ବଳାଗଣ୍ଠି/, as: /সৰুগাঁঠি|গোৰোহা/ }],
+  [/wrist/i, { ta: /மணிக்கட்டு/, hi: /कला[ईइ]/, te: /మణికట్టు/, kn: /ಮಣಿಕಟ್ಟ/, ml: /കൈത്തണ്ട|മണിബന്ധ/, bn: /কব্জি|কবজি/, mr: /मनगट/, gu: /કાંડ/, pa: /ਗੁੱਟ/, or: /କଚଟି|ମଣିବନ୍ଧ/, as: /মণিবন্ধ|কব্জি/ }],
+  [/chest/i, { ta: /மார்ப/, hi: /छाती/, te: /ఛాతీ|ఛాతి/, kn: /ಎದೆ/, ml: /നെഞ്ച/, bn: /বুক/, mr: /छाती/, gu: /છાતી/, pa: /ਛਾਤੀ/, or: /ଛାତି/, as: /বুকু/ }],
 ];
 /** Hindi and Telugu have a word for the hips and one for the waist. Bending at the waist is what hurts a back. */
-const HIPS: Partial<Record<OwnLanguage, RegExp>> = { hi: /कूल्ह|नितंब/, te: /తుంటి|తుంట|పిరుదు/ };
+const HIPS: Partial<Record<Translated, RegExp>> = { hi: /कूल्ह|नितंब/, te: /తుంటి|తుంట|పిరుదు/ };
 const numbersIn = (text: string) => (text.match(/\d+/g) ?? []).sort().join();
 
 /** What a program can see to be wrong with a translation of this English, or null. It cannot see whether it reads well. */
-export function problemWith(given: string, english: string, code: OwnLanguage): string | null {
+export function problemWith(given: string, english: string, code: Translated): string | null {
   const own = given.normalize('NFC');
   if (!own.trim() || /[\r\n]/.test(own)) return 'empty or more than one line';
   if (numbersIn(own) !== numbersIn(english)) return 'other numbers';

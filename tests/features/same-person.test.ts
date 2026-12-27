@@ -42,6 +42,7 @@ const CALLS: { [Name in Exclude<keyof Api, "owner">]: () => unknown } = {
   getWorkout: () => api.getWorkout("w"),
   decide: () => api.decide("w", { action: "skip" }),
   stop: () => api.stop("w"),
+  translateSteps: () => api.translateSteps("w", "squat"),
   changeType: () => api.changeType("w", {} as never),
   startWorkout: () => api.startWorkout("w", {} as never),
   sendSet: () => api.sendSet("w", {} as never),

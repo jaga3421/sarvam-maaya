@@ -16,7 +16,7 @@ it("PROMPTS.md is what the sources give", async () => {
 });
 
 /** The one method of each port behind which a model answers. "start" is a common word, so there the reader is looked for. */
-const ASKS = ["ask", "listen", "hear", "signsIn", "speak"];
+const ASKS = ["ask", "listen", "hear", "signsIn", "speak", "translate"];
 /** The same words for something else: the voice of the browser itself, and the request of the page to our own server. */
 const NO_MODEL = ["src/features/live/useCall.ts speak", "src/live/say.ts speak"];
 type Node = { type: string } & Record<string, unknown>;

@@ -3,6 +3,7 @@ import type {
   FinishSaved, HomeView, Line, LiveView, RespondRequest, RespondSaved, WorkoutView,
 } from "@/contracts/calls";
 import type { CommandHeard } from "@/contracts/commands";
+import type { StepsReply } from "@/contracts/steps";
 import type { DocumentKind, DocumentReply, DocumentSent, DocumentTest } from "@/contracts/documents";
 import type { DictateTest, LogDraft } from "@/contracts/logs";
 import type { PainNoteReply } from "@/contracts/notes";
@@ -73,6 +74,8 @@ export function apiFor(owner: string | null) {
     sendLog: (id: Id, body: LogRequest) => request<LogSaved>("POST", workout(id, "/log"), body),
     sendPiece: (id: Id, sound: Blob, signal: AbortSignal) =>
       request<CommandHeard>("POST", workout(id, "/command"), sound, { limitMs: PIECE_LIMIT_MS, signal }),
+    /** Sarvam may be asked twice. */
+    translateSteps: (id: Id, exerciseId: string) => request<StepsReply>("POST", workout(id, "/steps"), { exerciseId }, { limitMs: 28_000 }),
     parseNote: (id: Id, recording: Blob, signal: AbortSignal) =>
       request<LogDraft>("POST", `/logs/parse?workout=${encodeURIComponent(id)}`, recording, { limitMs: NOTE_LIMIT_MS, signal }),
     /** Whether these words sound like pain. True without an answer in time: a needless question is better than a missed faint. */
