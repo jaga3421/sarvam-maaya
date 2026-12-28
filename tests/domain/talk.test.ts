@@ -181,6 +181,20 @@ describe('another time', () => {
   it('is no move when it is the same', () => {
     for (const time of ['19:00', '07:00']) expect(turn({ action: 'move', time }, 'at 7')).toEqual({ say: 'It is today at 7:00 PM already. Which time is good?', askPain: null, propose: null });
   });
+  it('is tomorrow only when somebody said so, or when it is over today', () => {
+    const at = (words: string, time: string, ...before: string[]) =>
+      turn({ action: 'move', day: 'tomorrow', time }, words, { history: before.map((text, i) => ({ who: i % 2 ? 'maaya' : 'you', text })) }).propose;
+    const today = { to: { day: 'today', time: '20:00' } };
+    const tomorrow = { to: { day: 'tomorrow', time: '20:00' } };
+    expect(at('8 PM', '20:00', 'Can we move my workout', 'Sure. Which time is good?')).toMatchObject(today);
+    expect(at('at 8', '08:00')).toMatchObject(today);
+    expect(at('8 PM', '20:00', 'Can we do it tomorrow?', 'Sure. Which time is good?')).toMatchObject(tomorrow);
+    expect(at('8 PM', '20:00', 'Can we move it?', 'Which time tomorrow?')).toMatchObject(tomorrow);
+    expect(at("move today's workout to tomorrow at 8 PM", '20:00')).toMatchObject(tomorrow);
+    expect(at('today at 8 PM', '20:00', 'Can we do it tomorrow?', 'Which time?')).toMatchObject(today);
+    expect(at('at 4 PM', '16:00')).toMatchObject({ to: { day: 'tomorrow', time: '16:00' } });
+    expect(at('at 8 in the morning', '08:00')).toMatchObject({ to: { day: 'tomorrow', time: '08:00' } });
+  });
   it('is never chosen by the model', () => {
     const later = (words: string, day: 'today' | 'tomorrow' = 'today', time = '20:30') => turn({ action: 'move', day, time }, words);
     expect(later('I will be late, make it later')).toEqual({ say: 'Sure. Which time is good?', askPain: null, propose: null });

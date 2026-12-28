@@ -12,7 +12,7 @@ import { assertRested, endedForPain, stoppedEarly } from './rest';
 import { resolveStart } from './schedule';
 import { checkReading, MOVES_LINE, type RawReading, SETS_RULES } from './second-reading';
 import { HURT_QUESTION, type OpenLog, type Proposal } from './talk';
-import { amountsAlone, asksNumber, correctSets, dayTold, dayWanted, hasTime, inOrderOf, isOnlyCount, isOnlyEffort, isOnlyPlanned, isQuestion, isSkip, isYes, movesIn, movesOut, saysAmount, saysTime, setsAlone, withoutZeros, wordsAbout, yesTo } from './talk-heard';
+import { amountsAlone, asksNumber, correctSets, dayTold, dayWanted, hasTime, inOrderOf, isOnlyCount, isOnlyEffort, isOnlyPlanned, isQuestion, isSkip, isTomorrowSaid, isYes, movesIn, movesOut, saysAmount, saysTime, setsAlone, withoutZeros, wordsAbout, yesTo } from './talk-heard';
 import { checkSay, clocksIn } from './talk-say';
 import { addDays, localDate, localTime, sayClock, sayNow, sayPastDay, sayWhen } from './time';
 import type { BodyArea, Felt, Id, Instant, LocalDate, LocalTime, Profile, UserDoc, Workout } from './types';
@@ -367,13 +367,15 @@ function checkMove({ day: dayRead, time }: RawTalk, doc: UserDoc, now: Instant, 
   const source = clock && sourceOf(clock, said);
   const wanted = dayWanted(words, today) ?? (source ? dayWanted(source, today) : null);
   if (wanted === 'far') return only('I can only move it to today or tomorrow. Which time is good?');
-  const day = wanted ?? dayRead;
+  // The model sometimes says tomorrow by itself. Today counts then, unless that time is over.
+  const isGuess = wanted === null && dayRead === 'tomorrow' && !isTomorrowSaid(words, said.history.map(({ text }) => text), today);
+  const day = wanted ?? (isGuess ? 'today' : dayRead);
   // The model likes to choose a time by itself. "Tomorrow, same time" is the one that nobody has to say.
   const isSame = clock === localTime(workout.startAt, profile.timeZone) && day === 'tomorrow' && !hasTime(words);
   if (clock === null && hasTime(words)) return only('Which time is good?');
   if (clock === null || (source === null && !isSame)) return only('Sure. Which time is good?');
-  const startOf = (at: LocalTime) => {
-    const to = { day: day ?? 'today' as const, time: at };
+  const startOf = (at: LocalTime, on = day ?? 'today') => {
+    const to = { day: on, time: at };
     return { to, startAt: resolveStart(to, now, profile) };
   };
   const find = () => {
@@ -382,7 +384,10 @@ function checkMove({ day: dayRead, time }: RawTalk, doc: UserDoc, now: Instant, 
     } catch (error) {
       // "At 7" in the afternoon is 7 in the evening.
       const isOver = error instanceof DomainError && error.code === 'TIME_PAST' && clock < '12:00' && !MORNING.test((source ?? words).toLowerCase());
-      if (!isOver) throw error;
+      if (!isOver) {
+        if (isGuess && error instanceof DomainError && error.code === 'TIME_PAST') return startOf(clock, 'tomorrow');
+        throw error;
+      }
       return startOf(`${Number(clock.slice(0, 2)) + 12}${clock.slice(2)}`);
     }
   };

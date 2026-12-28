@@ -50,7 +50,7 @@ export function ProposalCard({ proposal, workout, unsavedId, onDone, onGone, onS
       );
     case "skip":
       return (
-        <Ask className={place} title="Skip today’s workout?" yes="Yes, skip it" workoutId={proposal.workoutId}
+        <Ask className={place} title="Skip today’s workout?" yes="Yes, skip it" workoutId={proposal.workoutId} hasUnsaved={unsavedId === proposal.workoutId}
           decision={{ action: "skip" }} onDone={onDone} onGone={onGone} onStale={onStale} />
       );
     case "call":
@@ -85,7 +85,7 @@ function Ask({ className, title, yes, workoutId, decision, hasUnsaved = false, o
   const [isStopped, setStopped] = useState(false);
 
   const send = async (wanted: Decision) => {
-    // A workout that has moved away takes no sets any more.
+    // A workout that has moved away or was skipped takes no sets any more.
     setStopped(hasUnsaved);
     if (hasUnsaved) return;
     setSaving(wanted);

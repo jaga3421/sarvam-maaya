@@ -300,14 +300,15 @@ test("no and yes can also be said to the question about pain", async ({ page }) 
   expect(asked[1]).toMatchObject({ words: "My knee hurts", painAsked: true });
 });
 
-test("a workout with sets that are not saved does not move", async ({ page }) => {
+test("a workout with sets that are not saved does not move, and is not skipped", async ({ page }) => {
   const { next } = await open(page);
   const [move] = next!.moves;
   const { items } = (await (await page.context().request.get(`/api/v1/workouts/${next!.id}`)).json()) as WorkoutView;
   const sets = [{ reps: 10, holdSeconds: null, weightKg: null, check: false }];
-  await play(page, ["Ten", "Tomorrow at seven"], [
+  await play(page, ["Ten", "Tomorrow at seven", "Skip it"], [
     { propose: { kind: "log", workoutId: next!.id, felt: null, entries: [{ exerciseId: items[0]!.exerciseId, said: move!.name, check: false, sets }] } },
     { propose: { kind: "move", workoutId: next!.id, to: { day: "tomorrow", time: "07:00" }, when: "tomorrow at 7:00 AM" } },
+    { propose: { kind: "skip", workoutId: next!.id } },
   ]);
   await say(page);
   await expect(button(page, "Save my workout")).toBeVisible();
@@ -315,6 +316,11 @@ test("a workout with sets that are not saved does not move", async ({ page }) =>
   await expect(button(page, "Yes, move it")).toBeVisible();
   await page.waitForTimeout(650);
   await button(page, "Yes, move it").click();
+  await expect(page.getByRole("log")).toContainText("Save your sets first, or they are lost.");
+  await say(page);
+  await expect(button(page, "Yes, skip it")).toBeVisible();
+  await page.waitForTimeout(650);
+  await button(page, "Yes, skip it").click();
   await expect(page.getByRole("log")).toContainText("Save your sets first, or they are lost.");
   await button(page, "Save my workout").click();
   await expect(page.getByText("Saved ✓")).toBeVisible();
