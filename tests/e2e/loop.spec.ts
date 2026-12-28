@@ -179,8 +179,12 @@ test.describe("the loop of the demo", () => {
   }
   /** The day and the time of this run must not matter: a strength workout that starts in five minutes. */
   async function trainToday(page: Page): Promise<HomeView> {
-    const { next } = await homeOf(page);
-    if (!next!.when.startsWith("today")) await post(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } });
+    let { next } = await homeOf(page);
+    if (!next!.when.startsWith("today")) {
+      await post(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } });
+      // On its new day it is another workout.
+      ({ next } = await homeOf(page));
+    }
     if (next!.type !== "calisthenics") await post(page, `/workouts/${next!.id}/type`, { type: "calisthenics" });
     await page.reload();
     await expect(heading(page, /^Today’s workout: /)).toBeVisible();
