@@ -172,6 +172,7 @@ function Flow({ userId, initial, isAgain = false }: { userId: string; initial: S
     const timer = setTimeout(() => setSettledPage(page), SETTLE_MS);
     return () => clearTimeout(timer);
   }, [page]);
+  const saved = isAgain ? initial.draft : undefined;
   const frame = settledPage === page ? styles.setup : `${styles.setup} ${styles.fresh}`;
 
   // Each page is a history entry, so the browser's Back button goes one page back. An entry also names the page
@@ -219,7 +220,7 @@ function Flow({ userId, initial, isAgain = false }: { userId: string; initial: S
   /** Saving the same answers again changes nothing, so a lost answer can be asked for again. */
   const save = async (complete: Draft) => {
     const now = new Date().toISOString();
-    const wrong = firstWrong(complete, now);
+    const wrong = firstWrong(complete, now, saved);
     if (wrong) return showWrong(wrong.page, wrong.problems);
     setSaving(true);
     setProblem(null);
@@ -243,7 +244,7 @@ function Flow({ userId, initial, isAgain = false }: { userId: string; initial: S
     event.preventDefault();
     if (isSaving) return;
     const complete = page === PAGE.body ? { ...draft, skipsBody: false } : draft;
-    const found = checkPage(page, complete, new Date().toISOString());
+    const found = checkPage(page, complete, new Date().toISOString(), saved);
     if (Object.keys(found).length > 0) return showProblems(found);
     if (page === PAGE.times) return void save(complete);
     setDraft(complete);

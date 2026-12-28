@@ -239,15 +239,16 @@ function check(fields: (keyof Draft)[], draft: Draft, now: Instant): Problems {
   return Object.fromEntries(Object.entries(problems).filter(([field]) => fields.includes(field as keyof Draft)));
 }
 export const checkStep = (step: number, draft: Draft, now: Instant): Problems => check(STEPS[step - 1] ?? [], draft, now);
-export const checkPage = (page: number, draft: Draft, now: Instant): Problems => ({
-  ...(page === PAGE.times && callsTooLate(draft) && { callTime: `At least ${CALL_BEFORE.least} minutes before.` }),
+/** `saved` is what the pages showed first when the setup is gone through once more. Times that are saved already may stay. */
+export const checkPage = (page: number, draft: Draft, now: Instant, saved?: Draft): Problems => ({
+  ...(page === PAGE.times && callsTooLate(draft) && !(saved?.workoutTime === draft.workoutTime && saved.callTime === draft.callTime) && { callTime: `At least ${CALL_BEFORE.least} minutes before.` }),
   ...check(PAGES[page - 1] ?? [], draft, now),
 });
 
 /** The first page with something wrong, or null. */
-export function firstWrong(draft: Draft, now: Instant): { page: number; problems: Problems } | null {
+export function firstWrong(draft: Draft, now: Instant, saved?: Draft): { page: number; problems: Problems } | null {
   for (let page = 1; page <= PAGES.length; page++) {
-    const problems = checkPage(page, draft, now);
+    const problems = checkPage(page, draft, now, saved);
     if (Object.keys(problems).length > 0) return { page, problems };
   }
   return null;

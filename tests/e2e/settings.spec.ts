@@ -139,6 +139,17 @@ test("each newer fact can be seen and changed", async ({ page }) => {
   expect(await profileOf(page)).toMatchObject({ bornOn: "1990-02-03", place: "Chennai", callAfterMinutes: 120, handsFree: true });
 });
 
+test("one training day leaves one workout a week", async ({ page }) => {
+  await open(page);
+  await change(page, "Times");
+  const days = sheet(page).getByRole("group", { name: "Rest days" });
+  for (const day of await days.getByRole("checkbox").all()) await day.setChecked((await day.getAttribute("value")) !== "6", { force: true });
+  await expect(sheet(page).getByText("You train on one day, so this is 1.")).toBeVisible();
+  await sheet(page).getByLabel("Workouts each week", { exact: true }).fill("2");
+  await save(page);
+  await expect(sheet(page).getByText("You train on one day, so enter 1.")).toBeVisible();
+});
+
 test("a link can lead to the times", async ({ page }) => {
   await open(page);
   await page.goto("/app/home");

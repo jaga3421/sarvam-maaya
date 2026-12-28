@@ -565,11 +565,5 @@ test("a number that cannot be read stops the step and stays in the box", async (
   await expect(load).toHaveValue("5 kg");
   await load.fill("");
   await next(page);
-
-  for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri"]) await tap(page, day);
-  const goal = page.getByLabel("Workouts each week", { exact: true });
-  await expect(page.getByText("You train on one day, so this is 1.")).toBeVisible();
-  await goal.fill("2");
-  await next(page);
-  await expect(page.getByText("You train on one day, so enter 1.")).toBeVisible();
+  await expect(heading(page)).toHaveText("Set your times");
 });

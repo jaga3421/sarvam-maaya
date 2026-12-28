@@ -75,6 +75,12 @@ describe("the time of the call before", () => {
     expect(say("00:10", "00:00")).toEqual({});
     expect(say("19:00", "")).toEqual({ callTime: "Choose a time." });
   });
+  it("may stay later when it is saved like that, until one of the times is changed", () => {
+    const saved = { ...full, workoutTime: "19:00", callTime: "20:30" };
+    const say = (changes: object) => checkPage(PAGE.times, { ...saved, ...changes }, NOW, saved);
+    expect([say({}), firstWrong(saved, NOW, saved)]).toEqual([{}, null]);
+    for (const changes of [{ callTime: "20:00" }, { workoutTime: "18:00" }]) expect(say(changes)).toHaveProperty("callTime");
+  });
 });
 
 describe("the numbers of the body", () => {
