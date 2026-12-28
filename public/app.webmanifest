@@ -10,6 +10,6 @@
     { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "screenshots": [
-    { "src": "/screenshots/today.png", "sizes": "824x1244", "type": "image/png", "form_factor": "narrow", "label": "The workout of today" }
+    { "src": "/screenshots/today.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "The workout of today" }
   ]
 }

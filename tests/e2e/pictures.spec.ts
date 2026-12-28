@@ -5,7 +5,8 @@ import type { TalkHeard, TalkReply } from "@/contracts/talk";
 import { expect, type Page, test } from "./test";
 
 // Takes the pictures of the README, as the made-up Asha: `PICTURES=1 pnpm test:e2e pictures.spec`. Look at both before
-// you commit them, and change their alt texts in README.md when they show something else. Without PICTURES it does nothing.
+// you commit them, and change their alt texts in README.md when they show something else. The first one is also in
+// public/app.webmanifest, with its size. Without PICTURES this does nothing.
 const FOLDER = "public/screenshots";
 // Chrome plays a beep as the microphone, so nobody's voice is recorded.
 test.use({
