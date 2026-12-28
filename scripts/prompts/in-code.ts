@@ -16,6 +16,7 @@ import { LANGUAGE_NAMES } from "@/domain/library/names";
 import { AREAS, painText } from "@/domain/safety";
 import type { Decision, DecisionResult } from "@/domain/schedule";
 import { LINES } from "@/domain/script/lines";
+import { talkFacts, talkInput } from "@/domain/talk-turn";
 import { KITCHENS, type TipFacts, tipFacts, tipInput } from "@/domain/tips";
 import type { FoodPreference, LanguageCode, Profile } from "@/domain/types";
 import { readUpdate, sayDecided, sayRefused, type UpdateInput } from "@/domain/voice-tools";
@@ -27,8 +28,9 @@ import { startReading } from "@/services/documents";
 import { readAgain, writeLine, writeTips } from "@/services/language";
 import { parseVoiceNote } from "@/services/logs";
 import { soundsLikePain } from "@/services/pain-sense";
+import { talk, type TalkDeps } from "@/services/talk";
 import { depsFor, type Sample, sample } from "./sample";
-import { table } from "./text";
+import { block, table } from "./text";
 
 // Everything that our code sends to a model at Sarvam. The words here are written by hand. The prompts are not: each one is
 // made by the code that sends it in the app, for an invented person.
@@ -73,6 +75,21 @@ const wordsFor = (one: Sample) => () => {
   const deps = { ...depsFor(one), model, results: () => null, usage: {} } as unknown as ResultDeps;
   const words = [{ who: "coach", text: "How are you after the workout?" }, { who: "you", text: "Tired. It was hard today." }] as const;
   return collectResults(deps, { userId: one.doc.userId, callId: one.call.id, words });
+};
+
+const askTalk = () => {
+  const deps: TalkDeps = {
+    ...depsFor(before), model, painSense: { signsIn: async () => ({ pain: 0, faint: 0 }) }, lines: { sign: () => "", isOurs: () => true }, voices: ["en-IN"],
+  };
+  return talk(deps, user, { words: "What is the plan for today?", history: [], workoutId: null, log: null, painAsked: false });
+};
+/** Only what is said and the open card differ from one turn to the next. */
+const correction = (): string => {
+  const { open_log, history, words } = JSON.parse(talkInput(talkFacts(before.doc, before.ctx.now, before.workout, ""), {
+    words: "No, the last one was 7", history: [{ who: "you", text: "Squats 10, 10 and 8" }, { who: "maaya", text: "Here is what I heard. Is this right?" }], painAsked: false,
+    log: { workoutId: before.workout.id, felt: null, entries: [{ exerciseId: "squat", sets: [{ reps: 10 }, { reps: 10 }, { reps: 8 }] }] },
+  })) as Record<string, unknown>;
+  return block(JSON.stringify({ open_log, history, words }), "json");
 };
 
 const PDF = new TextEncoder().encode("%PDF-1.4");
@@ -251,6 +268,17 @@ export const PROMPTS: Prompt[] = [
     shown: [{ title: "After a workout", work: wordsFor(after) }, { title: "Before a workout", work: wordsFor(before) }],
   },
   {
+    name: "One turn of the chat",
+    why: "Lets people talk with the coach at any time: tell their sets, ask about today, or move the workout.",
+    when: "Each time somebody says something in the chat. When the words are on our list for pain, no model is asked.",
+    fills: "The day, the plan, the last and the next workout, the first name, the last 8 bubbles, the sets on the open card, and what the person just said. Weight, height, waist, date of birth, place, injuries, notes and the user ID are never sent.",
+    back: `${CHECKED_JSON} A sentence is only shown without words about health, without a number that nobody said, and when it does not claim that something is done. Sets, a new time, a skip or a call become a card, and only the tap of the person saves it. For those, our code says fixed words.`,
+    files: ["src/domain/talk-turn.ts", "src/domain/second-reading.ts", "src/services/talk.ts"],
+    places: ["src/services/talk.ts ask \"talk\""],
+    shown: [{ title: "A question", work: askTalk }],
+    more: () => ["**These parts of the input when a card is open**", correction()].join("\n\n"),
+  },
+  {
     name: "Reading a workout note again",
     why: "A second, careful reading of a note, to find what the first one missed.",
     when: "After somebody spoke or typed a note about a workout, behind the page.",
@@ -263,11 +291,11 @@ export const PROMPTS: Prompt[] = [
   {
     name: "Writing down a spoken note",
     why: "Turns a recording into words, and the words into a draft of the log.",
-    when: "When somebody speaks a note after a workout.",
+    when: "When somebody speaks a note after a workout, or speaks in the chat.",
     fills: "The recording, the language of the person (`auto` for those who mix), and the names of today's moves as `vocabulary`.",
     back: "The words, and one text made by the rules. That text must be JSON. Everything lands in a form that the person checks before it is saved.",
     files: ["src/domain/voice-note.ts", "src/adapters/sarvam/dictate.ts"],
-    places: ["src/services/logs.ts listen"],
+    places: ["src/services/logs.ts listen", "src/services/talk.ts listen"],
     shown: [{ title: "A recording", work: () => parseVoiceNote({ ...depsFor(before), dictate: sarvamDictate(KEY) }, user, { workoutId: before.workout.id, audio: new Uint8Array(1), type: "audio/webm" }) }],
   },
   {
@@ -303,12 +331,12 @@ export const PROMPTS: Prompt[] = [
   },
   {
     name: "Speaking a line",
-    why: "Gives the coach a voice in the short scripted call, when no live call is possible.",
-    when: "For each line of a scripted call.",
-    fills: "The line. There is no instruction beside it: the model says the text as it is. The lines are in `src/domain/script/lines.ts`.",
+    why: "Gives the coach a voice in the short scripted call, when no live call is possible, and in the chat.",
+    when: "For each line of a scripted call, and for each answer in the chat.",
+    fills: "The line. There is no instruction beside it: the model says the text as it is. The lines of the call are in `src/domain/script/lines.ts`.",
     back: "A sound file. Without one, the page shows the words.",
     files: ["src/adapters/sarvam/speech.ts", "src/adapters/sarvam/voices.ts"],
-    places: ["src/services/calls.ts speak"],
+    places: ["src/services/calls.ts speak", "src/services/talk.ts speak"],
     shown: [{ title: "A line", work: () => sarvamSpeech(KEY).speak({ text: LINES.hello("Asha"), lang: "en-IN" }) }],
   },
   {

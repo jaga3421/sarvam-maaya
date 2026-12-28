@@ -11,7 +11,7 @@ import { countToday } from "./daily";
  */
 export const LIKELY: Signs = { pain: 0.85, faint: 0.3 };
 export const isLikely = ({ pain, faint }: Signs) => pain >= LIKELY.pain || faint >= LIKELY.faint;
-const A_DAY = { person: 60, app: 3_000 };
+const A_DAY = { person: 120, app: 5_000 };
 
 export interface PainSenseDeps { store: Pick<UserStore, "read">; painSense: PainSense; rate: RateStore; countForAddress: () => Promise<unknown> }
 

@@ -31,12 +31,12 @@ it("asks when there is no answer", async () => {
   expect(await sense(() => Promise.reject(new DomainError("UPSTREAM"))).ask()).toEqual({ ask: true });
 });
 
-it("stops asking the service after 60 notes of one person in a day, and goes on for others", async () => {
+it("stops asking the service after 120 notes of one person in a day, and goes on for others", async () => {
   const { painSense, ask } = sense(async () => NOTHING);
-  for (let i = 0; i < 60; i++) expect(await ask()).toEqual({ ask: false });
+  for (let i = 0; i < 120; i++) expect(await ask()).toEqual({ ask: false });
   // Over the limit nobody looks at the note, so the person is asked.
   expect(await ask()).toEqual({ ask: true });
-  expect(painSense.signsIn).toHaveBeenCalledTimes(60);
+  expect(painSense.signsIn).toHaveBeenCalledTimes(120);
   expect(await ask(QUIET, { kind: "user", userId: "two" })).toEqual({ ask: false });
 });
 

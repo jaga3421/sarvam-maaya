@@ -104,7 +104,8 @@ function tidy<Name extends string>(facts: Record<Name, string>): Record<Name, st
   return Object.fromEntries(entries) as Record<Name, string>;
 }
 
-function languageStyle({ code, mix }: LanguageChoice): string {
+/** How the coach speaks this language. */
+export function languageStyle({ code, mix }: LanguageChoice): string {
   const words = 'mixed with common English words such as workout, set, time and push-up.';
   if (code === 'en') return 'Simple Indian English.';
   if (!mix) return `Everyday spoken ${LANGUAGE_NAMES[code]}. Keep exercise names in English.`;

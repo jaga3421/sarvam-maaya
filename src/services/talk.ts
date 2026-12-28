@@ -1,0 +1,106 @@
+import { z } from "zod";
+import type { Line, SpeechRequest } from "@/contracts/calls";
+import type { TalkHeard, TalkReply, TalkRequest } from "@/contracts/talk";
+import { DomainError } from "@/domain/errors";
+import { painWords } from "@/domain/pain-words";
+import { TALK_WORDS } from "@/domain/talk";
+import { aboutWorkout, askPain, canLog, checkTalk, type RawTalk, SLOW, speakIn, TALK_RULES, talkFacts, talkInput, type TalkTurn } from "@/domain/talk-turn";
+import { noteLanguage, type NoteType, OUTPUT_RULES, readNote, vocabularyOf } from "@/domain/voice-note";
+import type { Dictate } from "@/ports/dictate";
+import type { LanguageModel } from "@/ports/language-model";
+import type { PainSense } from "@/ports/pain-sense";
+import type { RateStore } from "@/ports/rate";
+import type { Speech } from "@/ports/speech";
+import type { Actor } from "@/ports/store";
+import { type LineSigner, SPEECH_A_DAY } from "./calls";
+import { countToday } from "./daily";
+import { change, type Deps } from "./deps";
+import { soundsLikePain } from "./pain-sense";
+import { needProfile } from "./views";
+
+/** [TUNE] */
+const TURNS_A_DAY = { person: 80, app: 3_000 };
+const RECORDINGS_A_DAY = { person: 80, app: 2_000 };
+const MAX_SPEECH = 20;
+const SPEECH_WINDOW_SECONDS = 600;
+const TALK_WAIT_MS = 8_000;
+/** So that she does not always answer with the same words. [TUNE] */
+const TALK_FREEDOM = 0.3;
+
+type User = Actor & { kind: "user" };
+type Limited = Deps & { rate: RateStore; countForAddress: () => Promise<unknown> };
+export type HearDeps = Limited & { dictate: Dictate };
+export type TalkDeps = Limited & { model: LanguageModel; painSense: PainSense; lines: LineSigner; /** The languages that can be spoken. */ voices: readonly string[] };
+export type TalkSpeechDeps = Limited & { lines: LineSigner; speech: Speech };
+
+const amount = z.number().nullable();
+const Raw: z.ZodType<RawTalk> = z.object({
+  say: z.string(), action: z.enum(["none", "log", "move", "skip", "call_before", "call_after", "pain"]),
+  day: z.enum(["today", "tomorrow"]).nullable(), time: z.string().nullable(), felt: z.enum(["easy", "right", "hard"]).nullable(),
+  entries: z.array(z.object({ move: z.string(), said: z.string(), sets: z.array(z.object({ reps: amount, seconds: amount, weight_kg: amount })) })),
+});
+
+/** One after the other, so that a person who is over the limit does not use up what everybody shares. */
+async function count({ rate, countForAddress }: Limited, { userId }: User, name: [person: string, app: string], most: { person: number; app: number }): Promise<void> {
+  await countToday(rate, name[0], userId, most.person);
+  await countForAddress();
+  await countToday(rate, name[1], "app", most.app);
+}
+
+/** The words of a recording, with a draft of the log when a workout can be logged. Saves nothing. */
+export async function hearTalk(deps: HearDeps, actor: User, { workoutId, audio, type }: { workoutId: string | null; audio: Uint8Array<ArrayBuffer>; type: NoteType }): Promise<TalkHeard> {
+  const { workout, language } = await change(deps, actor, (doc, { now }) => {
+    const profile = needProfile(doc);
+    const about = aboutWorkout(doc, now, workoutId);
+    return { doc, result: { workout: about && canLog(doc, about, now) ? about : null, language: noteLanguage(profile.language) } };
+  });
+  if (audio.length === 0) throw new DomainError("UNSUPPORTED_MEDIA");
+  await count(deps, actor, ["talk-hear", "talk-hears"], RECORDINGS_A_DAY);
+  const items = workout?.items ?? [];
+  const heard = await deps.dictate.listen({ audio, type, language, vocabulary: vocabularyOf(items), rules: OUTPUT_RULES });
+  // A pain that only one of the two texts names must not get lost.
+  const words = [heard.text, heard.transcript].find((one) => painWords(one)) ?? (heard.text.trim() || heard.transcript);
+  const draft = workout && readNote(heard, items);
+  return { words: words.trim().slice(0, TALK_WORDS).trim(), draft: draft?.entries.length ? draft : null, workoutId: workout?.id ?? null };
+}
+
+/** One turn of the chat. It changes nothing: what she offers is a card, and the person decides. */
+export async function talk(deps: TalkDeps, actor: User, request: TalkRequest): Promise<TalkReply> {
+  const { words, painAsked } = request;
+  const { doc, now, asked, lang } = await change(deps, actor, (current, ctx) => {
+    const { style, lang: own } = speakIn(needProfile(current), deps.voices);
+    const about = aboutWorkout(current, ctx.now, request.workoutId ?? request.log?.workoutId ?? null);
+    return { doc: current, result: { doc: current, now: ctx.now, lang: own, asked: { ...request, about, facts: talkFacts(current, ctx.now, about, style) } } };
+  });
+  const reply = ({ isOwn, ...turn }: TalkTurn): TalkReply => ({ ...turn, line: lineOf(deps, turn.say, isOwn ? lang : "en-IN") });
+
+  // Before every limit: this costs nothing, and nobody who is hurt may hear "too many tries".
+  if (!painAsked && painWords(words)) return reply(askPain(words));
+  await count(deps, actor, ["talk", "talks"], TURNS_A_DAY);
+
+  const [hurts, raw] = await Promise.all([
+    // The turn is counted for this address already.
+    painAsked ? false : soundsLikePain({ ...deps, countForAddress: async () => undefined }, actor, words).then(({ ask }) => ask),
+    // The adapter has logged the reason, without the words.
+    deps.model.ask({
+      job: "talk", rules: TALK_RULES, input: talkInput(asked.facts, request), reply: Raw, effort: "fast", freedom: TALK_FREEDOM, waitMs: TALK_WAIT_MS,
+    }).catch(() => null),
+  ]);
+  if (hurts) return reply(askPain(words));
+  if (!raw) return { ...reply({ say: SLOW, askPain: null, propose: null }), isDown: true };
+  return reply(checkTalk(raw, doc, now, asked));
+}
+
+function lineOf({ lines, voices }: TalkDeps, speech: string, lang: string): Line | null {
+  return voices.includes(lang) ? { display: speech, speech, lang, sig: lines.sign({ lang, speech }) } : null;
+}
+
+/** Speaks a line of the chat. Only lines that our server wrote, or this would be free speech for anyone. */
+export async function speakTalk(deps: TalkSpeechDeps, actor: User, line: SpeechRequest): Promise<Uint8Array<ArrayBuffer>> {
+  await change(deps, actor, (doc) => ({ doc, result: needProfile(doc).displayName }));
+  if (!deps.lines.isOurs(line)) throw new DomainError("FORBIDDEN");
+  if ((await deps.rate.hit("talk-speech", actor.userId, SPEECH_WINDOW_SECONDS)) > MAX_SPEECH) throw new DomainError("RATE_LIMITED");
+  // The same counters as the lines of a call.
+  await count(deps, actor, ["speech-person", "speeches"], SPEECH_A_DAY);
+  return deps.speech.speak({ text: line.speech, lang: line.lang });
+}

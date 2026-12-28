@@ -31,7 +31,7 @@ export interface LineSigner {
 const MAX_SPEECH = 20;
 const SPEECH_WINDOW_SECONDS = 600;
 /** A call has about 6 lines. Over these, calls go on with the words alone. An address has a limit too. [TUNE] */
-const SPEECH_A_DAY = { person: 100, app: 6_000 };
+export const SPEECH_A_DAY = { person: 100, app: 6_000 };
 
 function cardOf(doc: UserDoc, call: Call, now: Instant): CallCard {
   const card = callCard(doc, call, now);
