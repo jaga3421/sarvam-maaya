@@ -95,18 +95,18 @@ To switch only this call back to the short version, set `ENGINE_POST=scripted`. 
 | `call_style` | For whom |
 |---|---|
 | `save` | Everybody whose workout of today is not logged and has no sets in the app. The coach asks whether they trained, saves what they tell, and the workout is done |
-| `short` | The sample person "Demo: after abs day", whose day is already done |
+| `short` | The sample person `after_abs_day`, whose day is already done |
 | `normal` | All others, such as somebody who has just logged the workout in the app |
 
-The call comes two hours after the start of the workout, or when the person taps **I have trained. Call me to save it** on Home. A version of the agent that does not know `save` yet holds the normal call and asks them to log it in the app.
+The call comes one hour after the start of the workout, or 45, 90 or 120 minutes after it when the person has chosen that. It also comes when they ask for it in the chat and tap the call that Maaya offers there. **Talk about it** on Home is for a workout that is done already, so it gives the normal call. A version of the agent that does not know `save` yet holds the normal call and asks them to log it in the app.
 
 ## The short call for a demo
 
 1. Commit the agent with the new variables and the new tool **before** the app that sends them goes live, and set `SARVAM_POST_AGENT_VERSION` to that version.
-2. On the phone, sign in with the card "Demo: after abs day", tap **Let the coach call you** once, and allow notifications if the phone is to be locked.
-3. Tap **Ring me now**. It rings after 5 seconds. Answer, and turn the loudspeaker on.
+2. This person has no card on the sign-in page any more. Only a request opens it: `POST /api/v1/session` with `{"persona":"after_abs_day"}`, as in `tests/e2e/short-call.spec.ts`.
+3. On Home, tap **Talk about it**. The first time, agree with **Yes, call me**. It rings at once. Answer, and turn the loudspeaker on.
 4. Say for example: "It was good. Three sets of 15 crunches and three planks of 30 seconds." Then: "Tired, but good."
-5. For the next take, tap **Ring me now** again. Each ring forgets the numbers of the take before. Signing out and in gives a new person.
+5. For the next take, tap **Talk about it** again. Each ring forgets the numbers of the take before.
 
 Only the person and their history are made up. The sets and reps go into the log of today's workout and stand on Home after the call. The advice comes from Sarvam 105B, and the next day, its first move and its time come from the saved plan. The app knows crunches, sit-ups, leg raises, planks and all its other moves. A move that it does not know is not saved. When someone says that something hurts, the coach goes on with "Pain", and the short call is over.
 

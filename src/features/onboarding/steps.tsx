@@ -67,7 +67,7 @@ function TimeZone({ draft, problems, change, isNew = false }: Props & { isNew?: 
 }
 
 const BornOn = ({ draft, problems, change, required = false }: Props & { required?: boolean }) => (
-  <Field type="date" label="Date of birth" value={draft.bornOn} error={problems.bornOn} required={required} autoComplete="bday" min="1900-01-01"
+  <Field type="date" label="Date of birth" hint="Only to check that you are 18 or older." value={draft.bornOn} error={problems.bornOn} required={required} autoComplete="bday" min="1900-01-01"
     max={todayIn(draft.timeZone)} onChange={(event) => change({ bornOn: event.target.value })} />
 );
 const Place = ({ draft, problems, change }: Props) => (

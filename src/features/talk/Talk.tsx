@@ -8,7 +8,7 @@ import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { WorkoutView } from "@/contracts/calls";
-import { VOICE_NOTE_TEXT } from "@/domain/notices";
+import { TALK_TEXT } from "@/domain/notices";
 import type { Id } from "@/domain/types";
 import { useHome } from "../home/useHome";
 import { PainAdvice } from "../pain/PainAdvice";
@@ -215,7 +215,7 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
           {CHIPS.map((words) => <Button key={words} tone="plain" disabled={!isFree || off === "today"} onClick={() => choose(words)}>{words}</Button>)}
         </div>
       )}
-      {turns.length === 1 && <p className={styles.soft}>{VOICE_NOTE_TEXT}</p>}
+      {turns.length === 1 && <p className={styles.soft}>{TALK_TEXT}</p>}
 
       <TalkMic
         step={step} off={off} trouble={trouble} meter={meter} typing={about ? "/app/live?log=yesterday" : "/app/live?log=1"}
