@@ -18,11 +18,11 @@ const FIELDS: Record<Part, (keyof ProfileInput)[]> = {
 /** The profile as the forms of the setup show it. */
 export function draftOf(profile: Profile): Draft {
   const { language, equipment, loadKg, measurements, injuries, weeklyGoal, experience, food, goals } = profile;
-  const { heightCm, weightKg, waistCm } = measurements.at(-1)!;
+  const { heightCm = null, weightKg = null, waistCm = null } = measurements.at(-1) ?? {};
   const open = injuries.filter(({ cleared }) => !cleared).map(({ area }) => area);
   return {
     displayName: profile.displayName, code: language.code, mix: language.mix, timeZone: profile.timeZone, adult: true,
-    heightCm, weightKg, waistCm: waistCm ?? null, ...NOT_READ, experience, kit: equipment.length > 0 ? equipment : ["nothing"], loadKg: loadKg ?? null,
+    heightCm, weightKg, waistCm, ...NOT_READ, experience, kit: equipment.length > 0 ? equipment : ["nothing"], loadKg: loadKg ?? null,
     workoutTime: profile.workoutTime, callTime: profile.callTime, restDays: profile.restDays, weeklyGoal, goalChosen: true,
     reminderMinutes: profile.reminderMinutes, goals, food, hurts: open.length > 0 ? open : ["nothing"], sent: [],
   };

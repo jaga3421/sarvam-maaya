@@ -6,6 +6,7 @@ import { GET as live } from "@/app/api/v1/live/route";
 import { POST as pain } from "@/app/api/v1/pain/route";
 import { GET as readProfile, PUT as saveProfile } from "@/app/api/v1/profile/route";
 import { POST as askToken, PUT as keep } from "@/app/api/v1/session/guest/route";
+import { POST as tour } from "@/app/api/v1/tour/route";
 import { DELETE as leave, POST as enter, PUT as replace } from "@/app/api/v1/session/route";
 import { POST as decision } from "@/app/api/v1/workouts/[id]/decision/route";
 import { POST as log } from "@/app/api/v1/workouts/[id]/log/route";
@@ -350,6 +351,18 @@ describe("a day", () => {
     expect(saved.status).toBe(200);
     expect(await call(saveProfile, cookie, { method: "PUT", body: profile })).toEqual(saved);
     expect((await call(readProfile, cookie)).body).toMatchObject({ kind: "fresh", profile: { displayName: "Asha" } });
+  });
+  it("refuses a date of birth under 18 by its name", async () => {
+    const cookie = await signIn("fresh_start");
+    const wrong = await call(saveProfile, cookie, { method: "PUT", body: { ...withoutIds(profileOf()), bornOn: "2010-01-01" } });
+    expect(wrong).toMatchObject({ status: 400, body: { error: { code: "INVALID_INPUT", details: { fields: ["bornOn"] } } } });
+  });
+  it("remembers the tour, for somebody with a profile", async () => {
+    expect((await call(tour, "", { method: "POST" })).status).toBe(401);
+    expect(outcome(await call(tour, await signIn("fresh_start"), { method: "POST" }))).toEqual([409, "PROFILE_NEEDED"]);
+    const cookie = await signIn();
+    for (let i = 0; i < 2; i++) expect(await call(tour, cookie, { method: "POST" })).toMatchObject({ status: 204, body: null });
+    expect((await homeOf(cookie)).tourSeen).toBe(true);
   });
   it("rests after an urgent report", async () => {
     const cookie = await signIn();

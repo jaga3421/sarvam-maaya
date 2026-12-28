@@ -14,9 +14,11 @@ import type { ConsentRequest, ConsentSaved, ProfileInput, ProfileSaved, ProfileV
 import type {
   DecisionSaved, LogRequest, LogSaved, PainRequest, PainSaved, SetSaved, StartRequest, TypeRequest,
 } from "@/contracts/workouts";
+import type { FormHeard, FormReply, FormRequest } from "@/contracts/forms";
 import type { AccountRequest, GuestKept, GuestToken } from "@/contracts/session";
+import type { TalkHeard, TalkReply, TalkRequest } from "@/contracts/talk";
 import type { Decision } from "@/domain/schedule";
-import type { Id, Instant, SetResult } from "@/domain/types";
+import type { Id, Instant, LanguageCode, SetResult } from "@/domain/types";
 import { personHeader, requestFor } from "./request";
 
 export { ApiError } from "./request";
@@ -32,6 +34,9 @@ const NOTE_LIMIT_MS = 25_000;
 const PIECE_LIMIT_MS = 6_000;
 /** Somebody waits for this with a finished log. */
 const PAIN_NOTE_LIMIT_MS = 2_000;
+const FORM_PIECE_LIMIT_MS = 8_000;
+const FORM_LIMIT_MS = 12_000;
+const TALK_LIMIT_MS = 15_000;
 
 /** A photo of a few MB on a slow connection. */
 const PAGE_LIMIT_MS = 45_000;
@@ -45,6 +50,14 @@ export type Api = ReturnType<typeof apiFor>;
 
 export function apiFor(owner: string | null) {
   const request = requestFor(owner);
+  /** The sound of one line, or null. The page goes on as text without it, so there is no error to show. */
+  const sound = async (path: string, { speech, lang, sig }: Line): Promise<ArrayBuffer | null> => {
+    const response = await fetch(`/api/v1${path}`, {
+      method: "POST", headers: { "Content-Type": "application/json", ...personHeader(owner) }, body: JSON.stringify({ speech, lang, sig }),
+      signal: AbortSignal.timeout(SPEECH_LIMIT_MS),
+    }).catch(() => null);
+    return response?.ok ? response.arrayBuffer().catch(() => null) : null;
+  };
   return {
     owner,
     endSession: () => request<void>("DELETE", "/session"),
@@ -99,14 +112,16 @@ export function apiFor(owner: string | null) {
     connected: (id: Id, body: ConnectedRequest) => request<void>("POST", call(id, "/connected"), body),
     finish: (id: Id, body: FinishRequest) =>
       request<FinishSaved>("POST", call(id, "/finish"), body, { keepalive: true, staysHere: true }),
-    /** The sound of one line, or null. The call goes on as text without it, so there is no error to show. */
-    speak: async (id: Id, { speech, lang, sig }: Line): Promise<ArrayBuffer | null> => {
-      const response = await fetch(`/api/v1${call(id, "/speech")}`, {
-        method: "POST", headers: { "Content-Type": "application/json", ...personHeader(owner) }, body: JSON.stringify({ speech, lang, sig }),
-        signal: AbortSignal.timeout(SPEECH_LIMIT_MS),
-      }).catch(() => null);
-      return response?.ok ? response.arrayBuffer() : null;
-    },
+    speak: (id: Id, line: Line) => sound(call(id, "/speech"), line),
+    /** One piece of speech while a form is open. */
+    hearForm: (lang: LanguageCode, piece: Blob, signal: AbortSignal) =>
+      request<FormHeard>("POST", `/forms/hear?lang=${lang}`, piece, { limitMs: FORM_PIECE_LIMIT_MS, signal }),
+    readForm: (body: FormRequest, signal: AbortSignal) => request<FormReply>("POST", "/forms/read", body, { limitMs: FORM_LIMIT_MS, signal }),
+    hearTalk: (workoutId: Id | null, recording: Blob, signal: AbortSignal) =>
+      request<TalkHeard>("POST", workoutId ? `/talk/hear?workout=${encodeURIComponent(workoutId)}` : "/talk/hear", recording, { limitMs: NOTE_LIMIT_MS, signal }),
+    talk: (body: TalkRequest, signal: AbortSignal) => request<TalkReply>("POST", "/talk", body, { limitMs: TALK_LIMIT_MS, signal }),
+    speakTalk: (line: Line) => sound("/talk/speech", line),
+    seeTour: () => request<void>("POST", "/tour"),
     reportPain: (body: PainRequest) => request<PainSaved>("POST", "/pain", body, { keepalive: true, staysHere: true }),
   };
 }

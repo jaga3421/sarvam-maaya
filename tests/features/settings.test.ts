@@ -94,3 +94,13 @@ it("says in words what is saved", () => {
   expect(sayPart("times", profile)).toEqual(["Workout at 7:00 PM, call at 8:00 AM", "Rest days: Sun", "4 workouts a week, reminder 30 minutes before"]);
   expect(sayPart("body", profile)).toEqual(["64 kg, 162 cm"]);
 });
+
+it("shows a person without numbers, and takes the first ones", () => {
+  const empty = profileOf({ measurements: [] });
+  expect(draftOf(empty)).toMatchObject({ heightCm: null, weightKg: null, waistCm: null });
+  expect(sayPart("body", empty)).toEqual(["Not added yet"]);
+  const { measurements } = withPart(empty, "body", { ...draftOf(empty), heightCm: 160, weightKg: 60 }, NOW);
+  expect(measurements).toMatchObject([{ heightCm: 160, weightKg: 60 }]);
+  expect(sayBodySaved(empty, { ...empty, measurements })).toBe("Saved.");
+  expect(withPart(empty, "food", { ...draftOf(empty), food: "vegan" }, NOW)).toMatchObject({ food: "vegan", measurements: [] });
+});

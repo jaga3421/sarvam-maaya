@@ -21,10 +21,10 @@ export const sayNumbers = ({ weightKg, heightCm }: Measurement): string => `${we
 
 /** Numbers of an earlier day are kept, but the page goes on showing the newest ones, so it has to say so. */
 export function sayBodySaved(before: Profile, { measurements }: Profile): string {
-  const newest = measurements.at(-1)!;
+  const newest = measurements.at(-1);
   const known = before.measurements.map((one) => JSON.stringify(one));
   const added = measurements.find((one) => !known.includes(JSON.stringify(one)));
-  return added && added.date < newest.date ? `Saved for ${sayDate(added.date)}. Your newest numbers are from ${sayDate(newest.date)}.` : "Saved.";
+  return added && newest && added.date < newest.date ? `Saved for ${sayDate(added.date)}. Your newest numbers are from ${sayDate(newest.date)}.` : "Saved.";
 }
 
 /** What is saved now, in one line for each fact. */
@@ -35,7 +35,8 @@ export function sayPart(part: Part, profile: Profile): string[] {
       return [profile.displayName, profile.language.mix ? `${language}, mixed with English` : language];
     }
     case "body": {
-      return [sayNumbers(profile.measurements.at(-1)!)];
+      const newest = profile.measurements.at(-1);
+      return [newest ? sayNumbers(newest) : "Not added yet"];
     }
     case "food": return [labelOf(FOOD, profile.food)];
     case "experience": return [labelOf(EXPERIENCE, profile.experience)];

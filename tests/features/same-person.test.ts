@@ -65,6 +65,12 @@ const CALLS: { [Name in Exclude<keyof Api, "owner">]: () => unknown } = {
   finish: () => api.finish("c", {} as never),
   speak: () => api.speak("c", { speech: "x", lang: "en-IN", sig: "s" } as never),
   reportPain: () => api.reportPain({} as never),
+  hearForm: () => api.hearForm("ta", sound, signal),
+  readForm: () => api.readForm({} as never, signal),
+  hearTalk: () => api.hearTalk(null, sound, signal),
+  talk: () => api.talk({} as never, signal),
+  speakTalk: () => api.speakTalk({ speech: "x", lang: "en-IN", sig: "s" } as never),
+  seeTour: () => api.seeTour(),
 };
 
 it.each(Object.keys(api).filter((name) => name !== "owner") as (keyof typeof CALLS)[])("%s names the person of its page, also once the next one has the page", async (name) => {

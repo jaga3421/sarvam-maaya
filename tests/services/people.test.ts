@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { memoryUserStore } from "@/adapters/memory/stores";
 import type { ProfileInput } from "@/contracts/profile";
+import { makeRoom } from "@/domain/shorten";
 import { addMinutes } from "@/domain/time";
 import type { Id, PersonaId, Profile, SetResult, UserDoc } from "@/domain/types";
 import { buildPersona } from "@/dummy/personas";
@@ -9,7 +10,7 @@ import type { Actor, UserStore } from "@/ports/store";
 import type { Deps } from "@/services/deps";
 import { getHome, getLive, getWorkout } from "@/services/home";
 import { report } from "@/services/pain";
-import { getProfile, saveProfile, setConsent } from "@/services/profile";
+import { getProfile, saveProfile, setConsent, tourSeen } from "@/services/profile";
 import { startSession } from "@/services/session";
 import { changeType, confirmLog, decide, recordSet, start } from "@/services/workouts";
 import { profileOf } from "../domain/build";
@@ -230,6 +231,43 @@ describe("profile", () => {
     const { home } = await saveProfile(deps, actor, input(profile, { workoutTime: "20:00", restDays: [1], weeklyGoal: 4 }));
     expect(home.next?.when).toBe("today at 8:00 PM");
     expect(home.upcoming.map((item) => item.date)).not.toContain("2026-12-28");
+  });
+  const FACTS = {
+    bornOn: "1999-05-04", place: "Madurai", units: { height: "ft", weight: "lb" }, callAfterMinutes: 90, handsFree: true, tourSeen: true,
+  } as const;
+  it("keeps the newer facts when an older page saves without them, and takes changed ones", async () => {
+    const actor = await enter("fresh_start");
+    const older = input(profileOf());
+    expect((await saveProfile(deps, actor, { ...older, ...FACTS })).profile).toMatchObject(FACTS);
+    expect((await saveProfile(deps, actor, older)).profile).toMatchObject(FACTS);
+    expect((await getProfile(deps, actor)).profile).toMatchObject(FACTS);
+    expect((await saveProfile(deps, actor, { ...older, place: "", handsFree: false })).profile).toMatchObject({ ...FACTS, place: "", handsFree: false });
+    const doc = await read(actor);
+    expect(makeRoom({ ...doc }, doc, now, true, 1).profile).toEqual(doc.profile);
+  });
+  it("adds none of the newer facts to an older profile", async () => {
+    const actor = await enter();
+    const { profile } = await getProfile(deps, actor);
+    const saved = (await saveProfile(deps, actor, input(profile))).profile;
+    for (const key of Object.keys(FACTS)) expect(saved).not.toHaveProperty(key);
+  });
+  it("refuses a date of birth under 18, in the future or before 1900, by the day of the person", async () => {
+    const actor = await enter("fresh_start");
+    const born = (bornOn: string) => saveProfile(deps, actor, input(profileOf({ bornOn })));
+    for (const day of ["2008-12-27", "2030-01-01", "1899-12-31"]) {
+      await expect(born(day)).rejects.toMatchObject({ code: "INVALID_INPUT", details: { fields: ["bornOn"] } });
+    }
+    expect((await read(actor)).profile).toBeNull();
+    expect((await born("2008-12-26")).profile.bornOn).toBe("2008-12-26");
+  });
+  it("remembers that the tour was seen", async () => {
+    const actor = await enter();
+    expect((await getHome(deps, actor)).tourSeen).toBe(false);
+    await tourSeen(deps, actor);
+    const doc = await read(actor);
+    expect((await getHome(deps, actor)).tourSeen).toBe(true);
+    await tourSeen(deps, actor);
+    expect(await read(actor)).toEqual(doc);
   });
   it("keeps injury IDs, and an injury that was reported while the form was open", async () => {
     const actor = await enter();

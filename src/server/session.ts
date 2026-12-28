@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { AUTH_COOKIE } from "@/adapters/auth/session";
 import type { AccountView, SessionStarted, SignInWays } from "@/contracts/session";
 import { DomainError } from "@/domain/errors";
+import type { UserDoc } from "@/domain/types";
 import type { Actor } from "@/ports/store";
 import { supabaseVisitor } from "./auth";
 import { ConfigError, getConfig, getVoiceConfig, getVoiceHookSecret } from "./config";
@@ -99,5 +100,27 @@ export async function placeOfVisitor(): Promise<SessionStarted["next"] | null> {
   const userId = await visitorId();
   if (userId === null) return null;
   const doc = await getStores().store.read({ kind: "user", userId });
-  return doc && (doc.profile ? "/app/home" : "/app/onboarding");
+  return doc && placeOf(doc);
+}
+const placeOf = ({ profile }: UserDoc): SessionStarted["next"] => (profile ? "/app/home" : "/app/onboarding");
+
+export interface Visitor {
+  place: SessionStarted["next"]; owner: string;
+  /** Empty before the setup is finished. */
+  name: string;
+  isDemo: boolean; hasAccount: boolean;
+}
+/** What a page needs to know about its visitor. Null without a session, or when the person is gone. One read of the document. */
+export async function visitor(): Promise<Visitor | null> {
+  const cookie = await readCookie("maaya_session");
+  const { supabase } = getConfig();
+  const signedIn = supabase && (await supabaseVisitor(supabase));
+  const userId = supabase ? signedIn?.userId : unseal(cookie)?.uid;
+  if (typeof userId !== "string") return null;
+  const actor: Actor = { kind: "user", userId };
+  const doc = await getStores().store.read(actor);
+  return doc && {
+    place: placeOf(doc), owner: ownerOf(actor), name: doc.profile?.displayName ?? "", isDemo: doc.kind === "sample",
+    hasAccount: signedIn?.isAnonymous === false,
+  };
 }
