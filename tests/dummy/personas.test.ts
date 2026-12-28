@@ -64,6 +64,13 @@ describe('the evening start', () => {
   });
 });
 
+it.each(['09:00', '18:10', '21:00', '22:30', '23:50'])('at %s the settings show the workout of today, with the call before it', (now) => {
+  const doc = build('sample_beginner', now);
+  const { workoutTime, callTime } = doc.profile!;
+  expect(at(workoutTime)).toBe(doc.workouts.find(({ state }) => state === 'planned')!.startAt);
+  expect(callTime < workoutTime).toBe(true);
+});
+
 it.each(SAMPLES)('%s can train today and get the call after it, also just before midnight', (id) => {
   for (const time of ['22:00', '23:30', '23:59']) {
     const made = { ...build(id, time), consents: { calls: { granted: true, at: at(time) } } } as UserDoc;

@@ -91,7 +91,10 @@ export function buildPersona(id: PersonaId, ctx: Ctx): UserDoc {
   const planned = fillPlan(add(doc, newWorkout(ctx, doc, profile, today, 'calisthenics', startAt)), ctx);
   // Today always has push-ups, whatever the week says, so tomorrow must not be a second strength day beside it.
   const tomorrow = planned.workouts.find(({ date }) => date === addDays(today, 1));
-  return tomorrow ? changeType(planned, { workoutId: tomorrow.id, type: 'yoga' }) : planned;
+  const week = tomorrow ? changeType(planned, { workoutId: tomorrow.id, type: 'yoga' }) : planned;
+  // The settings show one workout time and one call time. In the evening both are the ones of today, so the call never
+  // seems to come after the workout. The other days keep their planned time.
+  return startAt ? { ...week, profile: { ...profile, workoutTime: localTime(startAt, TIME_ZONE) } } : week;
 }
 
 const move = (exerciseId: string, amount: number, weightKg?: number): OwnMove =>
