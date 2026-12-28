@@ -66,7 +66,7 @@ export function CallsConsent({ open, onClose, onAnswer, onSaved }: Props) {
       </div>
       {error && <ErrorNote error={error} />}
       <div className={styles.answers}>
-        <Button busy={saving} busyText="Saving…" onClick={agree}>Yes, call me</Button>
+        <Button busy={saving} busyText={asking ? "Now allow notifications…" : "Saving…"} onClick={agree}>Yes, call me</Button>
         {asking
           ? <Button tone="plain" onClick={() => finish(false)}>Go on without notifications</Button>
           : <Button tone="plain" disabled={saving} onClick={() => onAnswer(false)}>Not now</Button>}

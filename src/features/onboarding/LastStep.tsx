@@ -81,7 +81,7 @@ export function LastStep({ top, hasPlan, onUnsaved, onDone }: Props) {
             <>
               <p>Maaya is an AI coach, not a person. She calls you before and after a workout.</p>
               <div role="status">{saidNo && <p>No calls. You can change this in Settings.</p>}</div>
-              <Button tone="plain" onClick={() => setAsking(true)}>Allow calls</Button>
+              <Button onClick={() => setAsking(true)}>Allow calls</Button>
             </>
           )}
           {allowsCalls && <DeviceSteps />}
