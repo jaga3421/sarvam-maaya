@@ -4,6 +4,8 @@ import type { HomeView } from "@/contracts/calls";
 
 // The whole loop in one browser, by taps only: docs 02a, section 11.1, point 2. The other files test each part closely.
 test.describe.configure({ timeout: 180_000 });
+// Chrome plays a beep as the microphone, so nobody's voice is recorded. The app hears a fixed note in it: see adapters/sarvam/fake.ts.
+test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
 
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
@@ -155,4 +157,114 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     await expect(page.getByRole("heading", { name: `${streak.current} workouts in a row` })).toBeVisible();
     expect(insight.text).toContain("push-up depth: 3 of 10 reps");
   });
+});
+
+test.describe("the loop of the demo", () => {
+  test.use({ tour: true });
+
+  const post = async (page: Page, path: string, data: unknown) => {
+    const response = await page.context().request.post(`/api/v1${path}`, { data, headers: { origin: test.info().project.use.baseURL! } });
+    expect(response.ok(), `${path}: ${response.status()}`).toBe(true);
+  };
+  /** The page ignores what comes right after a tap, because that was meant for what stood there before. */
+  const settle = (page: Page) => page.waitForTimeout(700);
+
+  async function seeTour(page: Page, name: string) {
+    const tour = page.getByRole("dialog", { name: "A short tour" });
+    await expect(tour).toBeVisible({ timeout: 20_000 });
+    await shot(page, `${name}-tour`);
+    for (let step = 0; step < 6 && !(await tour.getByRole("button", { name: "Done" }).isVisible()); step++) await tour.getByRole("button", { name: "Next" }).click();
+    await tour.getByRole("button", { name: "Done" }).click();
+    await expect(tour).toBeHidden();
+  }
+  /** The day and the time of this run must not matter: a strength workout that starts in five minutes. */
+  async function trainToday(page: Page): Promise<HomeView> {
+    const { next } = await homeOf(page);
+    if (!next!.when.startsWith("today")) await post(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } });
+    if (next!.type !== "calisthenics") await post(page, `/workouts/${next!.id}/type`, { type: "calisthenics" });
+    await page.reload();
+    await expect(heading(page, /^Today’s workout: /)).toBeVisible();
+    return homeOf(page);
+  }
+  async function answerCall(page: Page) {
+    await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 30_000 });
+    await settle(page);
+    await button(page, "Answer").click();
+    await expect(button(page, "End call")).toBeVisible({ timeout: 30_000 });
+  }
+  async function endCall(page: Page) {
+    await button(page, "End call").click();
+    await expect(heading(page, "Call ended")).toBeVisible({ timeout: 25_000 });
+    await settle(page);
+    await page.getByRole("link", { name: "Home" }).click();
+  }
+
+  const PEOPLE = [
+    { name: "Asha", choose: (page: Page) => page.getByRole("button", { name: /Asha, about to work out/ }).click() },
+    { name: "Ravi", choose: (page: Page) => page.getByRole("button", { name: /Ravi, missed yesterday/ }).click() },
+    {
+      name: "Meena", choose: async (page: Page) => {
+        await setUpFresh(page);
+        await button(page, "Allow calls").click();
+        await button(page, "Yes, call me").click();
+        await expect(page.getByText("Yes, she may call you.")).toBeVisible();
+        await button(page, "Begin").click();
+      },
+    },
+  ];
+  for (const { name, choose } of PEOPLE) {
+    test(`${name}: the tour, a call before, the sets by voice in the chat, a call after, and a longer streak`, async ({ page }) => {
+      if (page.viewportSize()!.width < 400) await page.setViewportSize({ width: 360, height: 640 });
+      await post(page, "/invite", { code: "test-invite" });
+      await page.goto("/login?demo");
+      await choose(page);
+      await expect(page.getByText(`Welcome ${name}`)).toBeVisible({ timeout: 20_000 });
+      await seeTour(page, name);
+      const before = await trainToday(page);
+      await expect(page.getByRole("dialog", { name: "A short tour" })).toHaveCount(0);
+      await shot(page, `${name}-home`);
+
+      await test.step("the call before", async () => {
+        await button(page, "Talk now").click();
+        // A new person has said yes in the setup.
+        if (!before.callsConsent) await button(page, "Yes, call me").click();
+        await answerCall(page);
+        await shot(page, `${name}-before`);
+        await endCall(page);
+      });
+
+      await test.step("the sets, by voice", async () => {
+        await page.getByRole("link", { name: "Workout done" }).click();
+        await expect(page).toHaveURL(/\/app\/talk\?log=today$/);
+        await expect(page.getByRole("log")).toContainText(`Well done, ${name}. Tell me what you did.`);
+        const mic = button(page, "Talk");
+        await settle(page);
+        await mic.click();
+        await expect(mic).toHaveAttribute("aria-pressed", "true");
+        await page.waitForTimeout(1_000);
+        await mic.click();
+        const sets = page.getByRole("region", { name: "Your sets" });
+        await expect(sets).toBeVisible({ timeout: 20_000 });
+        await expect(page.getByRole("log")).toContainText("Push-ups 10, 8 and squats 12.");
+        await expect(sets.getByRole("listitem")).toHaveText([/push-up.*10, 8/i, /squat.*12/i]);
+        await expect(sets.getByLabel("Hard", { exact: true })).toBeChecked();
+        await settle(page);
+        await shot(page, `${name}-sets`);
+        await sets.getByRole("button", { name: "Save my workout" }).click();
+        await expect(page.getByText("Saved ✓")).toBeVisible();
+      });
+
+      await test.step("the call after opens by itself", async () => {
+        await answerCall(page);
+        await shot(page, `${name}-after`);
+        await endCall(page);
+      });
+
+      await expect(heading(page, "Done for today. Nice work.")).toBeVisible({ timeout: 20_000 });
+      const { streak, week } = await homeOf(page);
+      expect([streak.current, week.done]).toEqual([before.streak.current + 1, before.week.done + 1]);
+      await expect(page.getByRole("heading", { name: new RegExp(`^${streak.current} workouts? in a row$`) })).toBeVisible();
+      await shot(page, `${name}-done`);
+    });
+  }
 });

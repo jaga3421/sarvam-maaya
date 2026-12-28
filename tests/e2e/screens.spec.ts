@@ -4,6 +4,8 @@ import type { CallCard, HomeView } from "@/contracts/calls";
 
 // Each screen can be read (contrast), heard (names, one title, language) and used with the keyboard alone.
 test.describe.configure({ timeout: 90_000 });
+// Chrome plays a beep as the microphone, so nobody's voice is recorded.
+test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
 
 const origin = () => ({ origin: test.info().project.use.baseURL! });
@@ -279,4 +281,47 @@ test("a hold and the advice for urgent pain", async ({ page }) => {
   await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(heading(page, "Get help now")).toBeVisible();
   await expectAccessible(page, "urgent");
+});
+
+test("the chat with its sets", async ({ page }) => {
+  await signInToday(page);
+  await page.goto("/app/talk");
+  await expect(button(page, "Log my workout")).toBeVisible();
+  await expectAccessible(page, "chat");
+  await page.goto("/app/talk?log=today");
+  await expect(page.getByRole("log")).toContainText("Tell me what you did.");
+  await page.waitForTimeout(700);
+  await button(page, "Talk").click();
+  await expect(button(page, "Talk")).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(1_000);
+  await button(page, "Talk").click();
+  await expect(page.getByRole("region", { name: "Your sets" })).toBeVisible({ timeout: 20_000 });
+  await expectAccessible(page, "chat, the sets");
+  await button(page, "Change by hand").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expectAccessible(page, "chat, by hand");
+});
+
+test("the plan, form check and the menu", async ({ page }) => {
+  await signInToday(page);
+  for (const path of ["/app/plan", "/app/form-check"]) {
+    await page.goto(path);
+    await expect(heading(page, /\S/)).toBeVisible();
+    await expectAccessible(page, path);
+  }
+  await page.goto("/app/home");
+  await button(page, "Menu").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expectAccessible(page, "menu");
+});
+
+test.describe("with the tour", () => {
+  test.use({ tour: true });
+  test("the tour", async ({ page }) => {
+    await signInToday(page);
+    await page.addInitScript(() => sessionStorage.setItem("maaya.tour", "1"));
+    await page.goto("/app/home");
+    await expect(page.getByRole("dialog", { name: "A short tour" })).toBeVisible();
+    await expectAccessible(page, "tour");
+  });
 });
