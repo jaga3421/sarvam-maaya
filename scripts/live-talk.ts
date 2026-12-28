@@ -64,7 +64,10 @@ export async function talk(page: Page, origin: string, inviteCode: string, { lan
   };
 
   if (inviteCode) await send("POST", "/invite", { code: inviteCode });
-  await send("POST", "/session", { persona: "sample_beginner" });
+  // Online the browser gets its session from the page, so the demo is chosen there, as a visitor does.
+  await page.goto(`${origin}/login?demo`);
+  await page.getByRole("button", { name: /Asha/ }).click();
+  await page.waitForURL("**/app/home", { timeout: CONNECT_MS });
   const { profile } = await read<ProfileView>("/profile");
   await send("PUT", "/profile", { ...profile, language, injuries: profile!.injuries.map(({ area, since, cleared, source, exerciseId }) => ({ area, since, cleared, source, ...(exerciseId && { exerciseId }) })) });
   await send("POST", "/consents", { kind: "calls", granted: true });
