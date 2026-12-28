@@ -9,6 +9,8 @@ export const TYPE_NAMES: Record<WorkoutType, string> = { calisthenics: "Strength
 
 /** The words beside the streak. Of the days only the latest three count, today with them. */
 export function kindWords(current: number, days: readonly Pick<DayTile, "mark">[]): string {
+  const last = days.findLast(({ mark }) => mark === "done" || mark === "stopped" || mark === "skipped");
+  if (last?.mark === "stopped") return "Rest well. Your health comes first.";
   if (current >= 7) return "Wow. This is who you are now.";
   if (current >= 3) return "You are building a habit.";
   if (current >= 1) return "Good start. Keep going.";
@@ -30,7 +32,7 @@ const MARKS: Record<DayMark, string> = {
 /** "Monday 27: done, Strength", for somebody who does not see the tile. */
 export function tileLabel({ date, mark, type, name }: DayTile, today: LocalDate): string {
   const isToday = date === today;
-  const words = [isToday && "today", isToday && mark === "planned" ? "planned" : MARKS[mark], name ?? (type && TYPE_NAMES[type])];
+  const words = [isToday && "today", isToday && mark === "planned" ? "planned" : isToday && mark === "skipped" ? "skipped" : MARKS[mark], name ?? (type && TYPE_NAMES[type])];
   return `${weekdayOf(date)} ${dayNumber(date)}: ${words.filter(Boolean).join(", ")}`;
 }
 

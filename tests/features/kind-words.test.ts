@@ -20,6 +20,8 @@ it.each([
   [0, marks("skipped", "none", "none", "planned"), "Your first day counts the most."],
   [0, [], "Your first day counts the most."],
   [1, marks("skipped", "done", "planned"), "Good start. Keep going."], [2, [], "Good start. Keep going."],
+  [1, marks("stopped", "planned"), "Rest well. Your health comes first."], [8, marks("done", "stopped", "rest"), "Rest well. Your health comes first."],
+  [2, marks("stopped", "done", "planned"), "Good start. Keep going."],
   [3, [], "You are building a habit."], [6, [], "You are building a habit."],
   [7, [], "Wow. This is who you are now."], [40, [], "Wow. This is who you are now."],
 ])("a streak of %i after %j says %s", (current, days, words) => expect(kindWords(current, days)).toBe(words));
@@ -29,6 +31,7 @@ it("each tile has words of its own", () => {
   expect(label("done")).toBe("Sunday 27: done, Strength");
   expect(label("stopped", { type: "yoga" })).toBe("Sunday 27: stopped early, Yoga");
   expect(label("skipped", { type: "resistance" })).toBe("Sunday 27: missed, Resistance");
+  expect(label("skipped", { date: TODAY })).toBe("Monday 28: today, skipped, Strength");
   expect(label("planned")).toBe("Sunday 27: not logged yet, Strength");
   expect(label("planned", { date: TODAY, name: "Push day" })).toBe("Monday 28: today, planned, Push day");
   expect(label("done", { date: TODAY })).toBe("Monday 28: today, done, Strength");

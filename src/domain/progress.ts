@@ -5,7 +5,7 @@ import { capitalise } from './text';
 import { addDays, localDate, weekday, weekStart } from './time';
 import type { Instant, LocalDate, Mistake, MistakeState, Profile, UserDoc, Workout } from './types';
 
-/** `stopped`: it counts, but pain ended it, so nothing praises it. */
+/** `stopped`: pain ended it, with or without a log, so nothing praises it. */
 export type DayMark = 'done' | 'stopped' | 'skipped' | 'planned' | 'rest' | 'none';
 
 /** Closed for a rest day or an injury: the person did not choose to skip. */
@@ -57,6 +57,7 @@ function markFor(onDay: Workout[], date: LocalDate, profile: Profile, isStopped:
   const done = onDay.filter((workout) => workout.state === 'done');
   if (done.length > 0) return done.some(isStopped) ? 'stopped' : 'done';
   if (onDay.some((workout) => ['planned', 'confirmed', 'in_progress'].includes(workout.state))) return 'planned';
+  if (onDay.some((workout) => workout.state === 'skipped' && isStopped(workout))) return 'stopped';
   if (onDay.some((workout) => workout.state === 'skipped' && !notTheirChoice(workout))) return 'skipped';
   return profile.restDays.includes(weekday(date)) ? 'rest' : 'none';
 }

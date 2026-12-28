@@ -52,6 +52,10 @@ describe('lastDays', () => {
     expect(days.map(({ date }) => date)).toEqual(Array.from({ length: 7 }, (_, index) => addDays('2026-12-20', index)));
     expect(days.map(({ mark }) => mark)).toEqual(['rest', 'stopped', 'skipped', 'none', 'none', 'planned', 'planned']);
   });
+  it('knows a workout that pain ended before anything was logged', () => {
+    const closed = [workout('2026-12-24', 'skipped', 'pain'), workout('2026-12-25', 'skipped', 'pain')];
+    expect(marks(closed, profileOf(), NOW, ({ date }) => date === '2026-12-24').slice(4)).toEqual(['stopped', 'none', 'none']);
+  });
   it('has nothing for the days before the first workout, also when they are rest days', () => {
     const profile = profileOf({ restDays: [5, 6, 7] });
     expect(marks([workout('2026-12-24', 'done')], profile, NOW)).toEqual(['none', 'none', 'none', 'none', 'done', 'rest', 'rest']);
