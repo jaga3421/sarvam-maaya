@@ -41,7 +41,9 @@ async function expectAround(page: Page, target: string) {
   await expect.poll(async () => {
     const [part, bright, box] = [await page.locator(`[data-tour="${target}"]`).boundingBox(), await hole(page).boundingBox(), await tour(page).getByRole("status").boundingBox()];
     if (!part || !bright || !box) return "missing";
-    if (Math.abs(part.x - 6 - bright.x) > 1 || Math.abs(part.y - 6 - bright.y) > 1) return "beside";
+    // The round button of "Call Maaya" reaches over the top of its link.
+    const over = target === "call-maaya" ? 20 : 0;
+    if (Math.abs(part.x - 6 - bright.x) > 1 || Math.abs(part.y - over - 6 - bright.y) > 1) return "beside";
     return box.y >= bright.y + bright.height || box.y + box.height <= bright.y ? "good" : "over";
   }, { message: target }).toBe("good");
 }

@@ -83,7 +83,7 @@ export function Home({ owner }: { owner: string }) {
 
   return (
     <main ref={main} tabIndex={-1} className={styles.home}>
-      <p role="alert" className={styles.unseen}>{isRinging && "Maaya is calling."}</p>
+      <div role="alert" className={styles.unseen}>{isRinging && "Maaya is calling."}</div>
       {/* Trying again does not help when somebody else is signed in. SignedIn.tsx says that. */}
       {problem && problem.code !== "OTHER_PERSON" && (
         <Banner tone="warn">

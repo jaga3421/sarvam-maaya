@@ -42,10 +42,18 @@ const POINTER = 14;
 
 interface Place { hole: { top: number; left: number; width: number; height: number } | null; top: number; pointer: { side: "top" | "bottom"; left: number } | null }
 
+/** With what reaches over its edge, such as the round button of "Call Maaya". */
+function around(part: Element): DOMRect {
+  const all = [part, ...part.children].map((element) => element.getBoundingClientRect()).filter(({ width }) => width > 0);
+  if (all.length === 0) return new DOMRect();
+  const [left, top] = [Math.min(...all.map((rect) => rect.left)), Math.min(...all.map((rect) => rect.top))];
+  return new DOMRect(left, top, Math.max(...all.map((rect) => rect.right)) - left, Math.max(...all.map((rect) => rect.bottom)) - top);
+}
+
 /** The box goes under the bright part, else above it, and only without room for either onto it. */
 function placeBox(part: Element | null, box: HTMLElement): Place {
   const { innerHeight: height, innerWidth: width } = window;
-  const rect = part?.getBoundingClientRect();
+  const rect = part && around(part);
   if (!rect || rect.width === 0) return { hole: null, top: Math.max(EDGE, (height - box.offsetHeight) / 2), pointer: null };
   const hole = { top: rect.top - GAP, left: rect.left - GAP, width: rect.width + 2 * GAP, height: rect.height + 2 * GAP };
   const side = box.getBoundingClientRect();

@@ -11,7 +11,7 @@
 .box[data-pointer="top"]::before { top: -7px; }
 .box[data-pointer="bottom"]::before { bottom: -7px; }
 /* Large text in a low window: the words scroll, and the pointer has no place then. */
-.box:not([data-pointer]) { overflow-y: auto; }
+.box:not([data-pointer]) { overflow-y: auto; box-shadow: 0 0 0 3px var(--ink); }
 .count { color: var(--ink-soft); font-weight: 600; }
 .text { font-size: 1.25rem; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
 .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
