@@ -83,7 +83,9 @@ export function commandIn(transcript: string): Command | null {
 /** A piece of speech: 16-bit sound with one channel, which is what the speech service reads best. */
 export const PIECE = { rate: 16_000, seconds: 4 };
 const HEADER = 44;
-export const PIECE_BYTES = HEADER + PIECE.rate * PIECE.seconds * 2;
+/** The size of the longest piece. */
+export const pieceBytes = (seconds: number): number => HEADER + PIECE.rate * seconds * 2;
+export const PIECE_BYTES = pieceBytes(PIECE.seconds);
 
 export function toWav(samples: Float32Array): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(HEADER + samples.length * 2);
@@ -106,8 +108,8 @@ export function toWav(samples: Float32Array): Uint8Array<ArrayBuffer> {
 }
 
 /** Only sound that `toWav` made. The length costs money, so nothing else may claim to be short. */
-export function isPiece(bytes: Uint8Array): boolean {
-  if (bytes.length <= HEADER || bytes.length > PIECE_BYTES || bytes.length % 2 !== 0) return false;
+export function isPiece(bytes: Uint8Array, seconds = PIECE.seconds): boolean {
+  if (bytes.length <= HEADER || bytes.length > pieceBytes(seconds) || bytes.length % 2 !== 0) return false;
   const ours = toWav(new Float32Array((bytes.length - HEADER) / 2));
   return bytes.subarray(0, HEADER).every((byte, i) => byte === ours[i]);
 }

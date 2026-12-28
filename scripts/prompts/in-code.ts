@@ -12,6 +12,7 @@ import { dayName, shortAnswer } from "@/domain/demo";
 import type { DocumentKind } from "@/domain/documents";
 import { DomainError } from "@/domain/errors";
 import { buildFacts, type FirstCallFacts, LOG_IT, nextAfter, type SecondCallFacts, STOPPED } from "@/domain/facts";
+import type { FormPage } from "@/domain/form-fields";
 import { LANGUAGE_NAMES } from "@/domain/library/names";
 import { AREAS, painText } from "@/domain/safety";
 import type { Decision, DecisionResult } from "@/domain/schedule";
@@ -25,6 +26,7 @@ import { askForAdvice } from "@/services/advice";
 import { collectResults, type ResultDeps } from "@/services/call-results";
 import { hearCommand } from "@/services/commands";
 import { startReading } from "@/services/documents";
+import { hearForm, readForm } from "@/services/forms";
 import { readAgain, writeLine, writeTips } from "@/services/language";
 import { parseVoiceNote } from "@/services/logs";
 import { soundsLikePain } from "@/services/pain-sense";
@@ -191,6 +193,8 @@ function tipWords(): string {
   ]);
 }
 
+const readPageOf = (page: FormPage, words: string) => () => readForm({ ...depsFor(before), model }, user, { page, words, timeZone: "Asia/Kolkata" });
+
 const CHECKED_JSON = "JSON. A reply in another shape, or one that comes too late, is thrown away.";
 
 export const PROMPTS: Prompt[] = [
@@ -308,6 +312,31 @@ export const PROMPTS: Prompt[] = [
     places: ["src/services/commands.ts hear"],
     shown: [{ title: "A piece of speech from somebody who chose Tamil", work: () => hearCommand({ ...depsFor(before), hearing: sarvamHearing(KEY) }, user, { workoutId: before.workout.id, audio: toWav(new Float32Array(160)) }) },
       { title: "A piece of speech from somebody who chose English", isWhole: true, work: () => hearCommand({ ...depsFor(inEnglish), hearing: sarvamHearing(KEY) }, user, { workoutId: inEnglish.workout.id, audio: toWav(new Float32Array(160)) }) }],
+  },
+  {
+    name: "Hearing answers in the setup",
+    why: "Lets people talk instead of typing when they set up the app.",
+    when: "While the listening panel is open on a page of the setup, for each piece of speech up to 12 seconds.",
+    fills: "The sound. The language that the person chose, and the words to expect, `keyterms`, which are always the same.",
+    back: "The words. They are shown to the person and read by the next prompt. They are not saved.",
+    files: ["src/domain/spoken-form.ts", "src/adapters/sarvam/hearing.ts"],
+    places: ["src/services/forms.ts hear"],
+    shown: [{ title: "A piece of speech in Tamil", work: () => hearForm({ ...depsFor(before), hearing: sarvamHearing(KEY) }, user, { lang: "ta", audio: toWav(new Float32Array(160)) }) }],
+  },
+  {
+    name: "Filling in the setup from speech",
+    why: "Turns what a person said into the fields of one page of the setup.",
+    when: "After each piece of speech on that page. Words about chest pain or fainting are not sent: the app shows its fixed advice at once.",
+    fills: "Today's date, and all words since the panel was opened, at most 600 letters. Nothing from the saved profile.",
+    back: `${CHECKED_JSON} Our code checks each value: numbers must have been said, dates must be real, and only known choices count. What fails is left out. The person sees the rest in the form and saves it.`,
+    files: ["src/domain/spoken-form.ts", "src/services/forms.ts"],
+    places: ["src/services/forms.ts ask \"spoken-form\""],
+    shown: [
+      { title: "About you", work: readPageOf("about", "I am Asha, born 5 May 98, no, the 6th. I live in Madurai.") },
+      { title: "Your body", work: readPageOf("body", "5 foot 4 and sixty kilos"), isWhole: true },
+      { title: "Your training", work: readPageOf("training", "Tamil with English. I am new, I have a mat, and nothing hurts."), isWhole: true },
+      { title: "Your times", work: readPageOf("times", "7 in the evening, call me half an hour before, Sunday is my rest day"), isWhole: true },
+    ],
   },
   {
     name: "Reading a page",
