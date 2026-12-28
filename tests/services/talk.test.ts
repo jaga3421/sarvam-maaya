@@ -12,7 +12,7 @@ import { hearTalk, speakTalk, talk } from "@/services/talk";
 import { decide } from "@/services/workouts";
 
 const QUIET: Signs = { pain: 0, faint: 0 };
-const GOOD = { say: "Ready when you are.", action: "none", day: null, time: null, felt: null, entries: [] };
+const GOOD = { understood: "", say: "Ready when you are.", action: "none", day: null, time: null, felt: null, entries: [] };
 const NOW = "2026-12-26T03:30:00.000Z";
 const audio = new Uint8Array([1, 2]);
 

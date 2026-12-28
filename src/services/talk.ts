@@ -4,7 +4,7 @@ import type { TalkHeard, TalkReply, TalkRequest } from "@/contracts/talk";
 import { DomainError } from "@/domain/errors";
 import { painWords } from "@/domain/pain-words";
 import { TALK_WORDS } from "@/domain/talk";
-import { aboutWorkout, askPain, canLog, checkTalk, type RawTalk, SLOW, speakIn, TALK_RULES, talkFacts, talkInput, type TalkTurn } from "@/domain/talk-turn";
+import { aboutWorkout, askPain, canLog, checkTalk, type RawTalk, setsOf, SLOW, speakIn, TALK_RULES, talkFacts, talkInput, type TalkTurn } from "@/domain/talk-turn";
 import { noteLanguage, type NoteType, OUTPUT_RULES, readNote, vocabularyOf } from "@/domain/voice-note";
 import type { Dictate } from "@/ports/dictate";
 import type { LanguageModel } from "@/ports/language-model";
@@ -33,11 +33,12 @@ export type HearDeps = Limited & { dictate: Dictate };
 export type TalkDeps = Limited & { model: LanguageModel; painSense: PainSense; lines: LineSigner; /** The languages that can be spoken. */ voices: readonly string[] };
 export type TalkSpeechDeps = Limited & { lines: LineSigner; speech: Speech };
 
-const amount = z.number().nullable();
-const Raw: z.ZodType<RawTalk> = z.object({
-  say: z.string(), action: z.enum(["none", "log", "move", "skip", "call_before", "call_after", "pain"]),
+/** The model fills this in from the first to the last. `understood` helps it to get the rest right, and nobody reads it. */
+const Told = z.object({
+  understood: z.string(), action: z.enum(["none", "log", "move", "skip", "call_before", "call_after", "pain"]),
   day: z.enum(["today", "tomorrow"]).nullable(), time: z.string().nullable(), felt: z.enum(["easy", "right", "hard"]).nullable(),
-  entries: z.array(z.object({ move: z.string(), said: z.string(), sets: z.array(z.object({ reps: amount, seconds: amount, weight_kg: amount })) })),
+  entries: z.array(z.object({ move: z.string(), said: z.string(), unit: z.enum(["reps", "seconds"]), numbers: z.array(z.number()), weights_kg: z.array(z.number()) })),
+  say: z.string(),
 });
 
 /** One after the other, so that a person who is over the limit does not use up what everybody shares. */
@@ -83,8 +84,8 @@ export async function talk(deps: TalkDeps, actor: User, request: TalkRequest): P
     painAsked ? false : soundsLikePain({ ...deps, countForAddress: async () => undefined }, actor, words).then(({ ask }) => ask),
     // The adapter has logged the reason, without the words.
     deps.model.ask({
-      job: "talk", rules: TALK_RULES, input: talkInput(asked.facts, request), reply: Raw, effort: "fast", freedom: TALK_FREEDOM, waitMs: TALK_WAIT_MS,
-    }).catch(() => null),
+      job: "talk", rules: TALK_RULES, input: talkInput(asked.facts, request), reply: Told, effort: "fast", freedom: TALK_FREEDOM, waitMs: TALK_WAIT_MS,
+    }).then((told): RawTalk => ({ ...told, entries: told.entries.map(setsOf) })).catch(() => null),
   ]);
   if (hurts) return reply(askPain(words));
   if (!raw) return { ...reply({ say: SLOW, askPain: null, propose: null }), isDown: true };

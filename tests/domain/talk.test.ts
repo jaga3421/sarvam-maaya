@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OpenLog } from '@/domain/talk';
-import { aboutWorkout, type Asked, checkSay, checkTalk, HERE_FOR_YOU, type RawTalk, type Said, speakIn, talkFacts, talkInput } from '@/domain/talk-turn';
+import { aboutWorkout, type Asked, checkSay, checkTalk, HERE_FOR_YOU, type RawTalk, type Said, setsOf, speakIn, talkFacts, talkInput } from '@/domain/talk-turn';
 import type { LogEntry, UserDoc, Workout } from '@/domain/types';
 import { docOf, injury, profileOf, workoutOn } from './build';
 
@@ -26,6 +26,13 @@ const amounts = (result: ReturnType<typeof turn>) => (result.propose?.kind === '
   ? result.propose.entries.map(({ exerciseId, sets }) => [exerciseId, sets.map((one) => one.reps ?? one.holdSeconds)]) : null);
 
 describe('sets that were told', () => {
+  it('come as one number for each set', () => {
+    const told = { move: 'squat', said: 'squats', unit: 'reps' as const };
+    expect(setsOf({ ...told, numbers: [10, 8], weights_kg: [] })).toEqual(move('squat', 'squats', set(10), set(8)));
+    expect(setsOf({ ...told, numbers: [10, 8], weights_kg: [4] }).sets.map((one) => one.weight_kg)).toEqual([4, 4]);
+    expect(setsOf({ ...told, numbers: [10, 8], weights_kg: [4, 6] }).sets.map((one) => one.weight_kg)).toEqual([4, 6]);
+    expect(setsOf({ ...told, unit: 'seconds', numbers: [30], weights_kg: [] }).sets).toEqual([set(null, 30)]);
+  });
   const told = { action: 'log' as const, entries: [move('push_up', 'push-ups', set(10), set(8))] };
   it('become a card, and she asks whether it is right', () => {
     const result = turn({ ...told, felt: 'hard' }, 'push-ups 10 and 8, it was hard');
@@ -82,10 +89,10 @@ describe('a correction of the open card', () => {
 
 describe('another time', () => {
   it('is offered with the day and the time in words', () => {
-    expect(turn({ action: 'move', day: 'tomorrow', time: '07:00' })).toEqual({
+    expect(turn({ action: 'move', day: 'tomorrow', time: '07:00' }, 'tomorrow at 7')).toEqual({
       say: 'Shall I move it?', askPain: null, propose: { kind: 'move', workoutId: 'mon', to: { day: 'tomorrow', time: '07:00' }, when: 'tomorrow at 7:00 AM' },
     });
-    expect(turn({ action: 'move', time: '20:00' }).propose).toMatchObject({ to: { day: 'today', time: '20:00' }, when: 'today at 8:00 PM' });
+    expect(turn({ action: 'move', time: '20:00' }, 'at 8 tonight').propose).toMatchObject({ to: { day: 'today', time: '20:00' }, when: 'today at 8:00 PM' });
   });
   it.each<[string, Partial<RawTalk>, string, UserDoc?]>([
     ['is over', { day: 'today', time: '16:00' }, 'That time is over. Which time is good?'],
@@ -94,7 +101,13 @@ describe('another time', () => {
     ['is for a workout that is done', { day: 'today', time: '21:00' }, 'There is no workout to move today.', week({ state: 'done' })],
     ['is for a workout that has begun', { day: 'today', time: '21:00' }, 'There is no workout to move today.', week({ state: 'in_progress' })],
     ['is for a day without a workout', { day: 'today', time: '21:00' }, 'There is no workout to move today.', week(null)],
-  ])('is asked for again when it %s', (_, answer, say, doc) => expect(turn({ action: 'move', ...answer }, '', doc ? { doc } : {})).toEqual({ say, askPain: null, propose: null }));
+  ])('is asked for again when it %s', (_, answer, say, doc) => expect(turn({ action: 'move', ...answer }, 'at 9', doc ? { doc } : {})).toEqual({ say, askPain: null, propose: null }));
+  it('is never chosen by the model', () => {
+    const later = (words: string, day: 'today' | 'tomorrow' = 'today', time = '20:30') => turn({ action: 'move', day, time }, words);
+    expect(later('I will be late, make it later')).toEqual({ say: 'Sure. Which time is good?', askPain: null, propose: null });
+    for (const words of ['at half past eight', 'ek ghante baad', 'एक घंटे बाद', 'எட்டு மணிக்கு', 'in an hour']) expect(later(words).propose).toMatchObject({ kind: 'move' });
+    expect(later('tomorrow, same time', 'tomorrow', '19:00').propose).toMatchObject({ kind: 'move', to: { day: 'tomorrow', time: '19:00' } });
+  });
 });
 
 it('offers to skip only an open workout', () => {
