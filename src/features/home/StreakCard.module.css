@@ -1,19 +1,20 @@
 .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; padding: 20px; border-radius: 1.75rem; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
 
-.head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.5rem 0.75rem; }
-.flame { width: clamp(36px, 3rem, 56px); fill: var(--line-strong); }
+/* The flame stands above the words when both do not fit in one row. */
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.flame { flex: none; width: clamp(36px, 3rem, 56px); fill: var(--line-strong); }
 .flame path + path { fill: var(--card); }
 .flame[data-lit="true"] { fill: var(--rani); }
 .flame[data-lit="true"] path + path { fill: var(--sun); }
-.card .count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem; font: 800 1.375rem/1.1 var(--font-display), system-ui, sans-serif; font-stretch: 88%; }
+.card .count { flex: 1 1 min-content; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem; font: 800 1.375rem/1.1 var(--font-display), system-ui, sans-serif; font-stretch: 88%; }
 .count strong { font-size: 3.5rem; line-height: 0.9; font-weight: 850; font-variant-numeric: tabular-nums; }
-.words { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; font-weight: 600; }
+.words { flex: 0 0 100%; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; font-weight: 600; }
 .best { color: var(--ink-soft); }
 
 /* Closer to the edge than the words, so that a tile is wide enough for a finger on the smallest screen. */
 .card .strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin: 0 -18px; padding: 0; list-style: none; container-type: inline-size; }
 /* Sizes in px here have room for the number at any size of text. The whole words are in the label and in the sheet. */
-.tile { display: grid; grid-template-rows: 1.25rem auto minmax(1rem, auto); justify-items: center; align-content: start; gap: 0.25rem; width: 100%; min-height: 5.25rem; padding: 0.25rem 0; border: 0; border-radius: 0.75rem; background: none; color: var(--ink); font: 700 1rem/1 var(--font-body), system-ui, sans-serif; cursor: pointer; }
+.tile { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1.25rem auto minmax(1rem, auto); justify-items: center; align-content: start; gap: 0.25rem; width: 100%; min-height: 5.25rem; padding: 0.25rem 0; border: 0; border-radius: 0.75rem; background: none; color: var(--ink); font: 700 1rem/1 var(--font-body), system-ui, sans-serif; cursor: pointer; }
 .tile:hover { background: var(--tint); }
 .sign { display: grid; place-items: center; font: 800 min(0.8125rem, 3.8cqw)/1 var(--font-display), system-ui, sans-serif; font-stretch: 78%; }
 .sign svg { width: min(1.25rem, 9cqw); fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
@@ -31,7 +32,7 @@
 .type { max-width: 100%; font: 700 0.75rem/1.2 var(--font-display), system-ui, sans-serif; font-stretch: 75%; white-space: nowrap; }
 .type > :last-child { display: none; }
 /* Too narrow for "Resistance": the first letter. */
-@container (max-width: 19.5rem) {
+@container (max-width: 26rem) {
   .type > :first-child { display: none; }
   .type > :last-child { display: inline; }
 }
