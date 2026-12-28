@@ -1,0 +1,248 @@
+import { randomUUID } from "node:crypto";
+import type { HomeView } from "@/contracts/calls";
+import type { TalkHeard, TalkReply, TalkRequest } from "@/contracts/talk";
+import { toWav } from "@/domain/commands";
+import { expectReachable, largeText, SMALL } from "./layout";
+import { expect, type Page, test } from "./test";
+
+// Chrome plays a beep as the microphone, so nobody's voice is recorded.
+test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
+test.describe.configure({ timeout: 60_000 });
+
+test.beforeEach(async ({ context }) => {
+  await context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() });
+  await context.addInitScript(() => {
+    const all: MediaStream[] = [];
+    const clips: AudioBufferSourceNode[] = [];
+    const playing = { now: 0 };
+    Object.assign(window, { microphones: all, playing });
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (wanted) => {
+      if (sessionStorage.getItem("refuse")) throw new DOMException("no", "NotAllowedError");
+      const stream = await open(wanted);
+      all.push(stream);
+      return stream;
+    };
+    const { start, stop } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (...when) {
+      clips.push(this);
+      playing.now++;
+      return start.apply(this, when);
+    };
+    AudioBufferSourceNode.prototype.stop = function (...when) {
+      if (clips.includes(this)) playing.now--;
+      return stop.apply(this, when);
+    };
+  });
+});
+const microphonesOn = (page: Page) => page.evaluate(() =>
+  (window as unknown as { microphones: MediaStream[] }).microphones.filter((one) => one.getTracks().some(({ readyState }) => readyState === "live")).length);
+const playing = (page: Page) => page.evaluate(() => (window as unknown as { playing: { now: number } }).playing.now);
+
+async function send<T>(page: Page, path: string, data: unknown): Promise<T> {
+  const response = await page.context().request.post(`/api/v1${path}`, { data, headers: { origin: test.info().project.use.baseURL! } });
+  expect(response.ok(), `${path}: ${response.status()}`).toBe(true);
+  return (await response.text().then((text) => (text ? JSON.parse(text) : null))) as T;
+}
+/** Signs in as the person with a workout, which is moved to today when it is not. */
+async function open(page: Page, address = "/app/talk"): Promise<HomeView> {
+  await send(page, "/invite", { code: "test-invite" });
+  await send(page, "/session", { persona: "sample_beginner" });
+  let home = (await (await page.context().request.get("/api/v1/home")).json()) as HomeView;
+  if (!home.next!.when.startsWith("today")) {
+    ({ home } = await send<{ home: HomeView }>(page, `/workouts/${home.next!.id}/decision`, { action: "move", to: { inMinutes: 5 } }));
+  }
+  await page.goto(address);
+  await expect(bubbles(page).first()).toBeVisible();
+  return home;
+}
+
+const bubbles = (page: Page) => page.getByRole("log").locator(":scope > div");
+const mic = (page: Page) => page.getByRole("button", { name: "Talk", exact: true });
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const line = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
+const shot = async (page: Page, name: string) => {
+  if (!process.env.SHOTS) return;
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${process.env.SHOTS}/talk-${name}-${page.viewportSize()!.width}.png` });
+};
+
+/** Plays the server: the words of each recording, and her answers. Gives what was asked. */
+async function play(page: Page, words: string[], replies: Partial<TalkReply>[]): Promise<TalkRequest[]> {
+  const asked: TalkRequest[] = [];
+  let [heard, told] = [0, 0];
+  await page.route(/\/talk\/hear/, (route) => route.fulfill({ json: { words: words[heard++] ?? "", draft: null, workoutId: null } satisfies TalkHeard }));
+  await page.route(/\/api\/v1\/talk$/, (route) => {
+    asked.push(route.request().postDataJSON() as TalkRequest);
+    return route.fulfill({ json: { say: "Good.", line: null, askPain: null, propose: null, ...replies[told++] } satisfies TalkReply });
+  });
+  await page.route(/\/talk\/speech/, (route) => route.fulfill({ contentType: "audio/wav", body: Buffer.from(toWav(new Float32Array(16_000 * 20))) }));
+  return asked;
+}
+async function say(page: Page) {
+  // The page ignores the second tap of a double tap.
+  await page.waitForTimeout(650);
+  await mic(page).click();
+  await expect(line(page, "Listening… tap when you are done")).toBeVisible();
+  await page.waitForTimeout(650);
+  await mic(page).click();
+}
+const spoken = (say: string): Partial<TalkReply> => ({ say, line: { display: say, speech: say, lang: "en-IN", sig: "x" } });
+
+test("two turns in a row, with her voice, and a reload forgets them", async ({ page }) => {
+  const asked = await play(page, ["Is today hard?", "Thank you"], [spoken("No, it is an easy day."), {}]);
+  const home = await open(page);
+  await expect(bubbles(page)).toHaveText([new RegExp(`Hi ${home.displayName}\\. What do you want to talk about\\?`)]);
+  await shot(page, "start");
+  expect(await microphonesOn(page)).toBe(0);
+  await page.waitForTimeout(650);
+  await mic(page).click();
+  await expect(mic(page)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => microphonesOn(page)).toBe(1);
+  await expect(line(page, "Listening… tap when you are done")).toBeVisible();
+  await shot(page, "recording");
+  await page.waitForTimeout(650);
+  await mic(page).click();
+  await expect(bubbles(page)).toHaveCount(3);
+  await expect(bubbles(page).nth(1)).toContainText("Is today hard?");
+  await expect(bubbles(page).nth(2)).toContainText("No, it is an easy day.");
+  expect(await microphonesOn(page)).toBe(0);
+  await expect(line(page, "Maaya is talking")).toBeVisible();
+  await expect.poll(() => playing(page)).toBe(1);
+  await shot(page, "speaking");
+
+  // A tap stops her and records at once.
+  await say(page);
+  expect(await playing(page)).toBe(0);
+  await expect(bubbles(page)).toHaveCount(5);
+  await expect(line(page, "Tap and talk")).toBeVisible();
+  expect(asked[0]).toMatchObject({ words: "Is today hard?", painAsked: false, log: null, workoutId: null });
+  expect(asked[1]!.history.map(({ who }) => who)).toEqual(["maaya", "you", "maaya"]);
+
+  await page.reload();
+  await expect(bubbles(page)).toHaveCount(1);
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(page).toHaveURL(/\/app\/home$/);
+});
+
+test("her sound stops with its button and stays off with the switch", async ({ page }) => {
+  await play(page, ["Hello", "Hello again"], [spoken("Hi there."), spoken("Hi again.")]);
+  await open(page);
+  await say(page);
+  await expect.poll(() => playing(page)).toBe(1);
+  await button(page, "Stop the sound").click();
+  expect(await playing(page)).toBe(0);
+  await expect(line(page, "Tap and talk")).toBeVisible();
+  await button(page, "Sound on").click();
+  await say(page);
+  await expect(bubbles(page).last()).toContainText("Hi again.");
+  await expect(line(page, "Tap and talk")).toBeVisible();
+  expect(await playing(page)).toBe(0);
+});
+
+test("a chip acts like spoken words", async ({ page }) => {
+  const asked = await play(page, [], [{ say: "Squats today." }]);
+  await open(page);
+  await button(page, "What do I do today?").click();
+  await expect(bubbles(page).last()).toContainText("Squats today.");
+  await expect(button(page, "Log my workout")).toHaveCount(0);
+  expect(asked[0]!.words).toBe("What do I do today?");
+});
+
+test("nothing heard, no connection, and the limit of the day", async ({ page }) => {
+  const asked = await play(page, ["", "Hello"], []);
+  await open(page);
+  await say(page);
+  await expect(bubbles(page).last()).toContainText("I did not hear you. Please say it again.");
+
+  await page.route(/\/api\/v1\/talk$/, (route) => route.abort("internetdisconnected"), { times: 1 });
+  await say(page);
+  await expect(line(page, "No connection.")).toBeVisible();
+  await shot(page, "offline");
+  await button(page, "Try again").click();
+  await expect(bubbles(page).last()).toContainText("Good.");
+  expect(asked).toHaveLength(1);
+  await expect(bubbles(page).filter({ hasText: "Hello" })).toHaveCount(1);
+
+  await page.route(/\/talk\/hear/, (route) => route.fulfill({ status: 429, json: { error: { code: "RATE_LIMITED", message: "x", retryable: false } } }));
+  await say(page);
+  await expect(line(page, "That was all for today. You can type your sets.")).toBeVisible();
+  await expect(mic(page)).toBeDisabled();
+  await expect(page.getByRole("link", { name: "Type my sets" })).toHaveAttribute("href", "/app/live?log=1");
+});
+
+test("without a microphone it says so, and a hidden page turns it off", async ({ page }) => {
+  let sent = 0;
+  await page.route(/\/talk\/hear/, (route) => {
+    sent++;
+    return route.abort();
+  });
+  await open(page);
+  await page.waitForTimeout(650);
+  await mic(page).click();
+  await expect.poll(() => microphonesOn(page)).toBe(1);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => microphonesOn(page)).toBe(0);
+  await expect(line(page, "Tap and talk")).toBeVisible();
+  expect(sent).toBe(0);
+  await page.evaluate(() => sessionStorage.setItem("refuse", "1"));
+  await page.waitForTimeout(650);
+  await mic(page).click();
+  await expect(line(page, "Microphone is off. Turn it on in your browser.")).toBeVisible();
+  await expect(mic(page)).toBeDisabled();
+});
+
+test("pain leads to the fixed questions, and no is an answer", async ({ page }) => {
+  const asked = await play(page, ["My knee hurts", "My knee hurts"], [
+    { say: "Did something hurt?", askPain: "knee" }, { say: "Good that nothing hurts." }, { say: "Did something hurt?", askPain: "knee" },
+  ]);
+  await open(page);
+  await say(page);
+  const sheet = page.getByRole("dialog", { name: "Did something hurt?" });
+  await expect(sheet.getByLabel("Knee")).toBeChecked();
+  await shot(page, "pain");
+  // Put away, the question stays.
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await button(page, "Answer the question").click();
+  await sheet.getByRole("button", { name: "No, nothing hurts" }).click();
+  await expect(bubbles(page).last()).toContainText("Good that nothing hurts.");
+  expect(asked[1]).toMatchObject({ words: "My knee hurts", painAsked: true });
+
+  await say(page);
+  await sheet.getByRole("radio", { name: "Yes" }).check();
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Get help now" })).toBeVisible();
+  await page.waitForTimeout(650);
+  await button(page, "Close").click();
+  await expect(bubbles(page).last()).toContainText("Rest now. Your health comes first.");
+});
+
+test("the address says what the talk is about", async ({ page }) => {
+  const home = await open(page, "/app/talk?log=today");
+  await expect(bubbles(page).first()).toContainText(`Well done, ${home.displayName}. Tell me what you did.`);
+  await expect(bubbles(page).first().getByRole("listitem")).toHaveCount(home.next!.moves.length);
+  await shot(page, "today");
+  await page.goto("/app/talk?log=yesterday");
+  await expect(bubbles(page).first()).toContainText("This workout is saved already.");
+});
+
+test("fits small phones and large text", async ({ page }) => {
+  await play(page, [], [{ say: "A long answer that needs more than one line on every phone, so that we see how it breaks." }]);
+  await open(page);
+  for (const size of [...SMALL, { width: 740, height: 360 }]) {
+    for (const isLarge of [false, true]) {
+      await page.setViewportSize(size);
+      await page.goto("/app/talk?log=today");
+      await expect(bubbles(page).first()).toBeVisible();
+      if (isLarge) await largeText(page);
+      await expectReachable(page, `${size.width} ${isLarge ? "large" : "normal"}`);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await shot(page, `fit-${isLarge ? "large" : "normal"}`);
+      await expect(mic(page)).toBeInViewport({ ratio: 1 });
+    }
+  }
+});
