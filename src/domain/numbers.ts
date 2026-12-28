@@ -73,8 +73,11 @@ export function amountsIn(text: string): Set<number> {
   };
   if (amounts.has(0.5) || /point five|साढ़े|saadhe|sadhe|யரை|[a-z]arai(?![a-z])/.test(lower)) add((one) => one + 0.5);
   if (MINUTES.test(lower)) {
+    const parts = [...amounts];
     amounts.add(1);
     add((one) => one * 60);
+    // "1 minute 30" and "a minute thirty" are 90.
+    for (const one of [1, ...parts]) for (const two of parts) if (Number.isInteger(one) && one <= 30 && two < 60) amounts.add(one * 60 + two);
   }
   return amounts;
 }

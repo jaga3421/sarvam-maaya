@@ -1,19 +1,21 @@
-import { HEALTH } from './advice';
+import { feltSaid, isCountSaid } from './advice';
 import { currentWorkout, toTell } from './calls';
 import { DomainError } from './errors';
 import { languageStyle, lastBefore, nextAfter, plannedMoves, saidMoves, STOPPED } from './facts';
 import { EXERCISES } from './library/exercises';
 import { howTo } from './library/how-to';
 import { assertCanLog } from './log';
-import { amountsIn, numbersOf } from './numbers';
+import { numbersOf } from './numbers';
+import { painIn } from './pain-denied';
 import { painWords } from './pain-words';
 import { streak } from './progress';
 import { assertRested, endedForPain } from './rest';
 import { resolveStart } from './schedule';
 import { checkReading, MOVES_LINE, type RawReading, SETS_RULES } from './second-reading';
 import type { OpenLog, Proposal } from './talk';
+import { checkSay } from './talk-say';
 import { addDays, localDate, localTime, sayClock, sayNow, sayPastDay, sayWhen } from './time';
-import type { BodyArea, Felt, Id, Instant, LocalDate, Profile, UserDoc, Workout } from './types';
+import type { BodyArea, Felt, Id, Instant, LocalDate, LocalTime, Profile, UserDoc, Workout } from './types';
 import { type DraftEntry, type DraftSet, matchMove, MOST } from './voice-note';
 import { nameForVoice } from './voice-ticket';
 
@@ -75,6 +77,9 @@ export const setsOf = ({ move, said, unit, numbers, weights_kg: weights }: ToldM
 
 export const HURT_QUESTION = 'Did something hurt?';
 export const SLOW = 'I am a bit slow right now.';
+const TAP_SAVE = 'Then tap Save.';
+const NO_PAIN = 'Good that nothing hurts. What did you do today?';
+const TELL_SETS = 'Tell me the move and the numbers, like: squats 10, 10, 8.';
 export const HERE_FOR_YOU = 'I am here for your workout. Tell me your sets, or ask me about today.';
 
 const isHold = (id: string): boolean => EXERCISES.some((move) => move.id === id && move.measure === 'hold');
@@ -164,39 +169,6 @@ const openSets = ({ entries, felt }: OpenLog) => ({
 export const talkInput = (facts: TalkFacts, { words, history, log }: Said): string =>
   JSON.stringify({ ...facts, open_log: log && openSets(log), history, words });
 
-/** "Number" and "coached" have "numb" and "ache" in them, and are no words about health. */
-const HARMLESS = /number|coach|reach|teach/g;
-const HEALTHY = new RegExp(HEALTH);
-/** She does nothing by herself, so she may not say so. */
-const CLAIMS = /(?<![a-z])(?:saved|logged|moved|booked|changed|cancell?ed|skipped (?:for you|it)|i skipped|i(?: wi|')ll call|i(?: ha|')ve)(?![a-z])/;
-/** What only the rules speak about. */
-const INSIDE = /(?<![a-z])(?:cards?|cue|input|json)(?![a-z])/;
-
-/** The numbers in a sentence, with "twenty five" as one. "One" alone is mostly no number, as in "that one". */
-function numbersSaid(text: string): number[] {
-  const numbers: number[] = [];
-  let tens = false;
-  for (const { value, isWord } of numbersOf(text)) {
-    if (tens && isWord && value >= 1 && value < 10) numbers.push(numbers.pop()! + value);
-    else if (!isWord || value !== 1) numbers.push(value);
-    tens = isWord && value >= 20 && value < 100 && value % 10 === 0;
-  }
-  return numbers;
-}
-
-const MOST_LETTERS = 300;
-
-/** The sentence of the model on one line, or null when she must not say it. */
-export function checkSay(say: string, facts: TalkFacts, { words, history }: Pick<Said, 'words' | 'history'>): string | null {
-  const text = say.normalize('NFC').replace(/[\u2018\u2019]/g, '\'').replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim();
-  const lower = text.toLowerCase();
-  if (text.length === 0 || text.length > MOST_LETTERS) return null;
-  if (painWords(text) || HEALTHY.test(lower.replace(HARMLESS, '')) || CLAIMS.test(lower) || INSIDE.test(lower)) return null;
-  const told = [words, ...history.filter(({ who }) => who === 'you').map((one) => one.text)];
-  const known = new Set([...numbersOf(JSON.stringify(facts)).map(({ value }) => value), ...told.flatMap((one) => [...amountsIn(one)])]);
-  return numbersSaid(text).every((value) => known.has(value)) ? text : null;
-}
-
 export interface TalkTurn {
   say: string; askPain: BodyArea | 'somewhere' | null; propose: Proposal | null;
   /** The sentence is the model's, in the language of the person. All others are fixed and in English. */
@@ -210,10 +182,23 @@ export const askPain = (words: string): TalkTurn => ({ say: HURT_QUESTION, askPa
 const needsLook = (exerciseId: string | null, { reps, holdSeconds }: Pick<DraftSet, 'reps' | 'holdSeconds'>): boolean =>
   (exerciseId && isHold(exerciseId) ? holdSeconds : reps ?? (exerciseId ? null : holdSeconds)) === null;
 
+const CORRECTED = /(?<![a-z])(?:no|sorry|wait|i mean|actually|illa|nahi|nahin)(?![a-z])|இல்ல|नही/;
+
+/** A move of the open card is known by its ID, however the model names it. Another move that was really named stays that one. */
+function nameIn(open: OpenLog | null, { move, said }: RawTalk['entries'][number]): string {
+  const has = (id: string) => open?.entries.some(({ exerciseId }) => exerciseId === id) ?? false;
+  if (!has(move)) return said;
+  const own = matchMove(said, []);
+  const isOther = own.exerciseId !== null && !own.check && own.exerciseId !== move
+    && (has(own.exerciseId) || !nameOf(move).toLowerCase().includes(said.trim().toLowerCase().replace(/s$/, '')));
+  return isOther ? said : nameOf(move);
+}
+
 /** What the model understood, as far as it was really said. A set whose number nobody said stays, empty and marked. */
-function readEntries(raw: RawTalk, heard: string, today: readonly string[]): DraftEntry[] {
+function readEntries(raw: RawTalk, heard: string, today: readonly string[], words: string, open: OpenLog | null): DraftEntry[] {
   const found: DraftEntry[] = [];
-  for (const entry of raw.entries.slice(0, MOST.moves)) {
+  for (const told of raw.entries.slice(0, MOST.moves)) {
+    const entry = { ...told, said: nameIn(open, told) };
     // Set by set, because the check leaves out a set without numbers.
     const read = (sets: typeof entry.sets) => checkReading({ felt: null, pain_area: null, entries: [{ ...entry, sets }] }, heard, today).moves[0];
     const move = read([]);
@@ -224,12 +209,21 @@ function readEntries(raw: RawTalk, heard: string, today: readonly string[]): Dra
       const amount = !exerciseId ? { reps, holdSeconds } : isHold(exerciseId) ? { reps: null, holdSeconds: holdSeconds ?? reps } : { reps, holdSeconds: null };
       return { ...amount, weightKg, check: needsLook(exerciseId, amount) };
     });
-    // One move can be told in two parts.
     const before = found.find((one) => (exerciseId ? one.exerciseId === exerciseId : one.exerciseId === null && one.said === said));
-    if (before) before.sets = [...before.sets, ...sets].slice(0, MOST.sets);
-    else found.push({ exerciseId, said, sets, check: exerciseId === null || matchMove(said, today).exerciseId !== exerciseId });
+    const isOpen = open?.entries.some((one) => one.exerciseId === exerciseId) ?? false;
+    if (!before) found.push({ exerciseId, said, sets, check: exerciseId === null || (!isOpen && matchMove(said, today).exerciseId !== exerciseId) });
+    // The old and the corrected sets of one move, or one move that was told in two parts.
+    else if (sets.length > 0 && (isOpen || (CORRECTED.test(words.toLowerCase()) && sets.length === before.sets.length))) before.sets = sets;
+    else before.sets = [...before.sets, ...sets].slice(0, MOST.sets);
   }
   return found;
+}
+
+const amountOf = ({ reps, holdSeconds }: Pick<DraftSet, 'reps' | 'holdSeconds'>): number | null => reps ?? holdSeconds;
+/** Marks all sets when nobody said how many there were. */
+function markCount(entry: DraftEntry, text: string): DraftEntry {
+  const amounts = entry.sets.flatMap((one) => amountOf(one) ?? []);
+  return amounts.length < 2 || isCountSaid(amounts, text) ? entry : { ...entry, sets: entry.sets.map((one) => ({ ...one, check: true })) };
 }
 
 const draftOf = ({ exerciseId, sets }: OpenLog['entries'][number]): DraftEntry => ({
@@ -237,29 +231,107 @@ const draftOf = ({ exerciseId, sets }: OpenLog['entries'][number]): DraftEntry =
   sets: sets.map(({ reps = null, holdSeconds = null, weightKg = null }) => ({ reps, holdSeconds, weightKg, check: needsLook(exerciseId, { reps, holdSeconds }) })),
 });
 
+const ONE_SET = /(?<![a-z])(?:(?:one|1|single|ek|oru) set(?!s)|(?:only|just) (?:one|1|once))(?![a-z])/;
+const ONE_MORE = /(?<![a-z])(?:another|one more|1 more|ek aur|innoru|innum oru)(?![a-z])/;
+const WHICH = [/(?<![a-z])(?:first|1st|pehla|pehle|mudhal)(?![a-z])/, /(?<![a-z])(?:second|2nd|doosra|dusra|rendavadhu)(?! ?s)(?![a-z])/, /(?<![a-z])(?:third|3rd|teesra|moonavadhu)(?![a-z])/];
+const NO_WEIGHT = /(?<![a-z])(?:without|no) (?:any |the )?weights?(?![a-z])/;
+
+/** A changed move together with what the card has. One set alone is a correction of one set, mostly the last. */
+function mergeSets(old: DraftSet[], change: DraftEntry, words: string): DraftEntry {
+  const text = words.toLowerCase();
+  let { sets } = change;
+  const [one] = sets;
+  if (one && sets.length === 1 && old.length > 0 && ONE_MORE.test(text)) sets = [...old, one].slice(0, MOST.sets);
+  else if (one && sets.length === 1 && old.length > 1 && !ONE_SET.test(text)) {
+    const named = WHICH.findIndex((which) => which.test(text));
+    const at = named >= 0 && named < old.length ? named : old.length - 1;
+    sets = old.map((set, i) => (i === at ? one : set));
+  }
+  const last = old.at(-1)?.weightKg ?? null;
+  // A weight that was left out has not changed.
+  return { ...change, sets: NO_WEIGHT.test(text) ? sets : sets.map((set, i) => ({ ...set, weightKg: set.weightKg ?? (old[i] ? old[i].weightKg : last) })) };
+}
+
+/** [SPEAKER] How hard it was, in Hindi and Tamil. */
+const EFFORT: [Felt, RegExp][] = [
+  ['hard', /(?<![a-z])(?:mushkil|kathin|kashta|kashtam|kashtama)(?![a-z])|मुश्किल|कठिन|கஷ்ட|கடின/], ['easy', /(?<![a-z])(?:aasaa?n|asaa?n|sulabam|sulabama)(?![a-z])|आसान|சுலப|எளி/],
+  ['right', /(?<![a-z])(?:theek|thik) (?:tha|thaa)(?![a-z])|ठीक था/],
+];
+const NOT_IT = /(?<![a-z])(?:nahi|nahin|illa|illai)(?![a-z])|नही|இல்ல/;
+/** The effort, only when the person said it. */
+function feltOf(felt: Felt | null, words: string): Felt | null {
+  const text = words.normalize('NFC').toLowerCase();
+  const own = NOT_IT.test(text) ? [] : EFFORT.filter(([, pattern]) => pattern.test(text));
+  const said = feltSaid({ sets: '', feeling: words }) ?? (own.length === 1 ? own[0]![0] : null);
+  return felt !== null && felt === said ? felt : null;
+}
+
+/** [SPEAKER] A yes and nothing against it. */
+const YES = /(?<![a-z])(?:yes|yeah|yep|yup|right|correct|perfect|ok|okay|fine|haan|haa|sahi|theek|thik|aama|aamaa|aamam|seri|sari)(?![a-z])|हाँ|हां|सही|ठीक|ஆமா|சரி/;
+const NO = /(?<![a-z])(?:no|not|wrong|but|nahi|nahin|galat|illa|illai|thappu)(?![a-z])|n't|नही|गलत|இல்ல|தப்பு/;
+const isYes = (words: string): boolean => {
+  const text = words.normalize('NFC').toLowerCase().replace(/\u2019/g, '\'');
+  return YES.test(text) && !NO.test(text) && numbersOf(text).length === 0;
+};
+
+/** [SPEAKER] "Kal" is also tomorrow, but nobody has done sets tomorrow. "Harder than yesterday" is about today. */
+const YESTERDAY = /(?<![a-z])(?<!(?:than|as|like) )(?:yesterday|last night|kal|nethu|netru|nettru|neththu)(?![a-z])|(?<!\p{L})कल(?![\p{L}\p{M}])|நேத்து|நேற்று/u;
+const TODAY = /(?<![a-z])(?:today|tonight|aaj|innaikku|inniku|indru)(?![a-z])|आज|இன்னை|இன்று/;
+
 export interface Asked extends Said { about: Workout | undefined; facts: TalkFacts }
 
-function checkLog(raw: RawTalk, doc: UserDoc, now: Instant, { about, words, log }: Asked): TalkTurn {
-  if (!about || !canLog(doc, about, now)) return only(about?.state === 'done' ? 'This workout is saved already.' : 'There is no workout to log today.');
-  const open = log?.workoutId === about.id ? log : null;
+const openOf = (log: OpenLog | null, about: Workout | undefined): OpenLog | null => (log && log.workoutId === about?.id ? log : null);
+const sameSets = (one: DraftEntry[], two: DraftEntry[]): boolean => {
+  const sets = (entries: DraftEntry[]) => JSON.stringify(entries.map((entry) => [entry.exerciseId, entry.sets.map(({ reps, holdSeconds, weightKg }) => [reps, holdSeconds, weightKg])]));
+  return sets(one) === sets(two);
+};
+
+function checkLog(raw: RawTalk, doc: UserDoc, now: Instant, { about: named, words, log }: Asked): TalkTurn {
+  const text = words.normalize('NFC').toLowerCase();
+  const today = localDate(now, profileOf(doc).timeZone);
+  const isYesterday = openOf(log, named) === null && named?.date !== addDays(today, -1) && YESTERDAY.test(text) && !TODAY.test(text);
+  const about = isYesterday ? workoutOf(doc, addDays(today, -1)) : named;
+  if (!about || !canLog(doc, about, now)) {
+    if (about?.state === 'done') return only(isYesterday ? 'The workout of yesterday is saved already.' : 'This workout is saved already.');
+    return only(isYesterday ? 'There is no workout of yesterday to log.' : 'There is no workout to log today.');
+  }
+  const open = openOf(log, about);
   // The names and numbers of the open card were said before.
   const heard = open ? `${words} ; ${openSets(open).entries.map(({ name, sets }) =>
     `${name} ${sets.flatMap(({ reps, seconds, weight_kg: kg }) => [reps, seconds, kg].filter((one) => one !== null)).join(' ')}`).join(' ; ')}` : words;
-  const read = readEntries(raw, heard, about.items.map(({ exerciseId }) => exerciseId));
-  const felt = raw.felt ?? open?.felt ?? null;
+  const read = readEntries(raw, heard, about.items.map(({ exerciseId }) => exerciseId), words, open);
+  const said = feltOf(raw.felt, words);
   if (!open) {
-    if (read.length === 0) return only('Tell me the move and the numbers, like: squats 10, 10, 8.');
-    return only('Here is what I heard. Is this right?', { kind: 'log', workoutId: about.id, entries: read, felt });
+    if (read.length === 0) return only(TELL_SETS);
+    const entries = read.map((entry) => markCount(entry, words));
+    return only(isYesterday ? 'Here is what I heard for yesterday. Is this right?' : 'Here is what I heard. Is this right?', { kind: 'log', workoutId: about.id, entries, felt: said });
   }
+  const felt = said ?? open.felt;
+  const old = open.entries.map(draftOf);
   // A move that only was named changes nothing, and no move is ever dropped.
-  const changes = read.filter(({ exerciseId, sets }) => sets.length > 0 || !open.entries.some((entry) => entry.exerciseId === exerciseId));
-  if (changes.length === 0 && felt === open.felt) return only('Tell me the move and the numbers, like: squats 10, 10, 8.');
-  const kept = open.entries.map((entry) => changes.find(({ exerciseId }) => exerciseId === entry.exerciseId) ?? draftOf(entry));
-  const entries = [...kept, ...changes.filter((entry) => !kept.includes(entry))];
+  const changes = read.filter(({ exerciseId, sets }) => sets.length > 0 || !old.some((entry) => entry.exerciseId === exerciseId));
+  const kept = old.map((entry) => {
+    const change = changes.find(({ exerciseId }) => exerciseId === entry.exerciseId);
+    if (!change) return entry;
+    const merged = mergeSets(entry.sets, change, words);
+    return merged.sets.length > entry.sets.length + 1 ? markCount(merged, heard) : merged;
+  });
+  const added = changes.filter(({ exerciseId }) => exerciseId === null || !old.some((entry) => entry.exerciseId === exerciseId)).map((entry) => markCount(entry, words));
+  const entries = [...kept, ...added];
+  if (felt === open.felt && sameSets(entries, old)) return only(isYes(words) ? TAP_SAVE : TELL_SETS);
   return only('I changed it. Is it right now?', { kind: 'log', workoutId: about.id, entries, felt });
 }
 
-const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const CLOCK = /^(\d{1,2})(?:[:.](\d\d))?(?::\d\d)?\s*([ap])?\.?(?:m\.?)?$/;
+/** "20:00", "8:00 PM" and "20:00:00" as HH:MM, or null. */
+function readClock(time: string | null): LocalTime | null {
+  const [, hourSaid, minute = '00', half] = CLOCK.exec(time?.trim().toLowerCase() ?? '') ?? [];
+  const hour = half ? (Number(hourSaid) % 12) + (half === 'p' ? 12 : 0) : Number(hourSaid);
+  if (hourSaid === undefined || hour > 23 || Number(minute) > 59 || (half && (Number(hourSaid) > 12 || Number(hourSaid) === 0))) return null;
+  return `${String(hour).padStart(2, '0')}:${minute}`;
+}
+/** [SPEAKER] */
+const MORNING = /(?<![a-z])(?:a\.?m|morning|subah|kaalai|kaalaila|kalaila)(?![a-z])|सुबह|காலை/;
 const canMove = (workout: Workout | undefined): workout is Workout => workout?.state === 'planned' || workout?.state === 'confirmed';
 
 /** Noon and "in an hour" have no number in them. */
@@ -270,14 +342,28 @@ function checkMove({ day, time }: RawTalk, doc: UserDoc, now: Instant, { words }
   const profile = profileOf(doc);
   const workout = workoutOf(doc, localDate(now, profile.timeZone));
   if (!canMove(workout)) return only('There is no workout to move today.');
-  const clock = time?.trim().padStart(5, '0') ?? '';
+  const clock = readClock(time);
   // The model likes to choose a time by itself. "Tomorrow, same time" is the one that nobody has to say.
   const isSame = clock === localTime(workout.startAt, profile.timeZone) && day === 'tomorrow';
   if (!hasTime(words) && !isSame) return only('Sure. Which time is good?');
-  if (!TIME.test(clock)) return only('Which time is good?');
-  const to = { day: day ?? 'today', time: clock };
+  if (clock === null) return only('Which time is good?');
+  const startOf = (at: LocalTime) => {
+    const to = { day: day ?? 'today' as const, time: at };
+    return { to, startAt: resolveStart(to, now, profile) };
+  };
+  const find = () => {
+    try {
+      return startOf(clock);
+    } catch (error) {
+      // "At 7" in the afternoon is 7 in the evening.
+      const isOver = error instanceof DomainError && error.code === 'TIME_PAST' && clock < '12:00' && !MORNING.test(words.toLowerCase());
+      if (!isOver) throw error;
+      return startOf(`${Number(clock.slice(0, 2)) + 12}${clock.slice(2)}`);
+    }
+  };
   try {
-    const startAt = resolveStart(to, now, profile);
+    const { to, startAt } = find();
+    if (startAt === workout.startAt) return only(`It is ${sayWhen(startAt, now, profile.timeZone)} already. Which time is good?`);
     assertRested(doc, now, startAt);
     return only('Shall I move it?', { kind: 'move', workoutId: workout.id, to, when: sayWhen(startAt, now, profile.timeZone) });
   } catch (error) {
@@ -305,7 +391,7 @@ function checkCall({ action }: RawTalk, doc: UserDoc, now: Instant): TalkTurn | 
 export function checkTalk(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked): TalkTurn {
   switch (raw.action) {
     case 'pain':
-      return asked.painAsked ? only('Good that nothing hurts. What did you do today?') : askPain(asked.words);
+      return asked.painAsked ? only(NO_PAIN) : askPain(asked.words);
     case 'log':
       return checkLog(raw, doc, now, asked);
     case 'move':
@@ -319,6 +405,9 @@ export function checkTalk(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked
       if (call) return call;
     }
   }
+  if (openOf(asked.log, asked.about) && canLog(doc, asked.about, now) && isYes(asked.words)) return only(TAP_SAVE);
+  // They said no to the question, but the words are still about pain: nothing that the model says about it.
+  if (asked.painAsked && painIn(asked.words) !== 'none') return only(NO_PAIN);
   const say = checkSay(raw.say, asked.facts, asked);
   return say === null ? only(HERE_FOR_YOU) : { ...only(say), isOwn: true };
 }

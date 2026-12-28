@@ -48,7 +48,7 @@ export const adviceInput = ({ sets, feeling }: Told, { items }: Pick<Workout, 'i
 const HOLDS = new Set(EXERCISES.filter(({ measure }) => measure === 'hold').map(({ id }) => id));
 
 /** "Three sets of 12" names the count, and "12, 10 and 8" shows it. Anything else is a count that nobody said. */
-function isCountSaid(amounts: readonly number[], text: string): boolean {
+export function isCountSaid(amounts: readonly number[], text: string): boolean {
   if (amountsIn(text).has(amounts.length)) return true;
   const said: number[] = [];
   numbersOf(text, true).forEach(({ value, isWord }) => {
@@ -73,7 +73,7 @@ const EFFORT: [Felt, RegExp][] = [
   ['right', /(?<![a-z])(?:just|about) right(?![a-z])/],
 ];
 const DENIED = /(?<![a-z])(?:not|wasn't|isn't|never|no)(?: [a-z]+){0,2} (?:hard|tough|difficult|challenging|intense|easy|light|simple)(?![a-z])/;
-function feltSaid({ sets, feeling }: Told): Felt | null {
+export function feltSaid({ sets, feeling }: Told): Felt | null {
   const text = `${sets}. ${feeling}`.toLowerCase().replace(/[\u2018\u2019]/g, '\'');
   const said = EFFORT.filter(([, pattern]) => pattern.test(text));
   return said.length === 1 && !DENIED.test(text) ? said[0]![0] : null;

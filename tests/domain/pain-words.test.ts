@@ -44,6 +44,14 @@ describe('pain that is not urgent, with the area when it is said in English', ()
   ])('%s', (text, area) => expect(painWords(text)).toEqual({ area, urgent: false }));
 });
 
+describe('an injury', () => {
+  it.each([
+    'I got a cramp in my calf', 'leg cramps', 'sprained my ankle', 'twisted my left knee', 'my ankle got twisted', 'pulled a muscle', 'pulled my hamstring', 'my wrist is swollen', 'my nose is bleeding', 'I was vomiting',
+    'pair dukh raha hai', 'पैर दुख रहा है', 'moch aa gayi', 'मोच आ गई', 'chot lag gayi', 'चोट लगी', 'sulukku', 'சுளுக்கு',
+  ])('%s', (text) => expect(painWords(text)).toMatchObject({ urgent: false }));
+  it.each(['sore throat', 'twisted crunches', 'pulled my shoulder blades together', 'I had a mocha', 'choti si walk', 'बहुत दुखी', 'चोटी', 'छोटी', 'मोची'])('is not in "%s"', (text) => expect(painWords(text)).toBeNull());
+});
+
 describe('no pain', () => {
   it.each([
     '', 'chest press 10 reps', 'Good workout, painting later', 'painted the wall', 'வலிமை பயிற்சி', 'வலிமையான', 'standard push-ups',

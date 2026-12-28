@@ -12,6 +12,13 @@ const PAIN = [
   /(?<!stan)dard(?![a-z])/,                        // kamardard, not standard
   /வலி(?!மை|யுறுத்)/,                               // நெஞ்சுவலி; not வலிமை (strength) or வலியுறுத்து (insist)
   /दर्द/,
+  /(?<![a-z])cramp/, /(?<![a-z])sprain/, /(?<![a-z])(?:swollen|swelling)/, /(?<![a-z])bleed(?:ing|s)?(?![a-z])/, /(?<![a-z])vomit/,
+  /(?<![a-z])pulled (?:a|my) (?:(?:left|right) )?(?:muscle|hamstring|groin|calf)/,
+  // Not a twisted crunch.
+  /(?<![a-z])twisted (?:(?:my|the|an|a|left|right) ){0,2}(?:ankle|knee|wrist|foot|leg|arm|elbow|shoulder|neck|back|finger|toe)/,
+  /(?<![a-z])(?:ankle|knee|wrist|foot|leg|arm|elbow|shoulder|neck|back|finger|toe) (?:(?:got|is|was|has) ){1,2}twisted/,
+  // [SPEAKER] dukh raha hai, dukhta hai; moch aa gayi; chot lagi; sulukku. Not dukhi (sad), choti (small) or mocha.
+  /(?<![a-z])dukh ?(?:ra|ta|ti|te|ne)/, /(?<![a-z])(?:moch|chot)(?![a-z])/, /दुख(?!ी|द)/, /(?<!\p{L})(?:मोच|चोट)(?!ी|ा)/u, /(?<![a-z])sul+uk+u/, /சுளுக்/,
   // Numb, also from ordinary effort. "Marathu pose" is the tree pose.
   /(?<![a-z])numb(?!e?r)/, /(?<![a-z])tingl/, /pins and needles/, /(?<![a-z])no feeling in/, /(?<![a-z])(?:arm|hand|finger|foot|leg|toe)s? (?:(?:fell|went|is|was|are|were|has|have|had|gone|go) ){1,2}(?:asleep|dead)(?![a-z])/,
   // [SPEAKER] maruthu pochu, marathu pochu; sunn ho gaya, sunn pad gaya, jhunjhuni

@@ -56,9 +56,21 @@ describe("a turn", () => {
     deps.painSense.signsIn.mockResolvedValue({ pain: 0, faint: 1 });
     expect(await say("Woke up on the mat")).toMatchObject({ say: "Did something hurt?", askPain: "somewhere", propose: null });
   });
-  it("does not ask again after a no", async () => {
-    expect(await say("my knee hurts", { painAsked: true })).toMatchObject({ say: GOOD.say, askPain: null });
+  it("does not ask again after a no, and never lets the model speak about it", async () => {
+    expect(await say("my knee hurts", { painAsked: true })).toMatchObject({ say: "Good that nothing hurts. What did you do today?", askPain: null, propose: null });
     expect(deps.painSense.signsIn).not.toHaveBeenCalled();
+  });
+  it("still offers a card for the sets in such words", async () => {
+    deps.model.ask.mockResolvedValue({ ...GOOD, action: "log", entries: [{ move: "squat", said: "squats", unit: "reps", numbers: [10], weights_kg: [] }] });
+    expect(await say("squats 10, my knee hurts a bit", { painAsked: true })).toMatchObject({ askPain: null, propose: { kind: "log" } });
+  });
+  it("asks again after a no for urgent words, and for an unknown workout too", async () => {
+    expect(await say("my chest hurts", { painAsked: true })).toMatchObject({ say: "Did something hurt?", askPain: "somewhere", line: { lang: "en-IN" } });
+    expect(await say("my knee hurts", { workoutId: randomUUID() })).toMatchObject({ askPain: "knee" });
+    expect(deps.model.ask).not.toHaveBeenCalled();
+  });
+  it.each(["Nothing hurts", "No pain today"])("has no question for \"%s\"", async (words) => {
+    expect(await say(words)).toMatchObject({ say: GOOD.say, askPain: null });
   });
   it("still asks about pain when the model is down", async () => {
     deps.model.ask.mockRejectedValue(new DomainError("UPSTREAM"));
@@ -111,6 +123,19 @@ describe("a recording", () => {
     expect((await hear()).words).toHaveLength(600);
     deps.dictate.listen.mockResolvedValueOnce({ ...heard, text: "All fine.", transcript: "my knee hurts" });
     expect((await hear()).words).toBe("my knee hurts");
+    // The urgent one of two.
+    deps.dictate.listen.mockResolvedValueOnce({ ...heard, text: "my knee hurts", transcript: "my chest hurts" });
+    expect((await hear()).words).toBe("my chest hurts");
+  });
+  it.each(["my chest hurts", "my knee hurts"])("keeps a pain after letter 600: %s", async (pain) => {
+    const heard = await fakeDictate.listen({} as never);
+    for (const count of [58, 59, 60, 65, 71, 90, 130]) {
+      deps.dictate.listen.mockResolvedValueOnce({ ...heard, text: `${"squats 10, ".repeat(count)}${pain} and then planks` });
+      const { words } = await hear();
+      expect(words.length).toBeLessThanOrEqual(600);
+      expect(words).toContain(pain);
+      expect(words).toMatch(/^squats 10/);
+    }
   });
   it("needs a sound, and stops after 80 a day", async () => {
     await expect(hear(null, new Uint8Array())).rejects.toMatchObject({ code: "UNSUPPORTED_MEDIA" });

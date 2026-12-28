@@ -9,7 +9,7 @@ const END = `(?: (?:at all|anywhere|today|tonight|now|right now))*(?: in (?:my|t
 /** "My knee", but never a pain word in the place of the knee. */
 const WHO = `(?:(?:it|that|this|everything|(?:my|the) (?:(?:left|right|lower|upper) )?${PART}) )?`;
 const DENIED = [
-  `(?<![a-z])(?:there is |there's |i have |i had |i feel |i felt |with )?(?:no|without|without any|not any|zero) (?:(?:real|${PART}) )?(?:pains?|aches?|injur(?:y|ies))${END}`,
+  `(?<![a-z])(?:there is |there's |i have |i had |i feel |i felt |with )?(?:no|without|without any|not any|zero) (?:(?:real|${PART}) )?(?:pains?|aches?|injur(?:y|ies)|cramps?|swelling|bleeding)${END}`,
   `(?<![a-z])(?:i )?(?:do not|don't|did not|didn't) (?:have|feel) any (?:${PART} )?pains?${END}`,
   `(?<![a-z])(?:nothing|nowhere)(?: is| was)?(?: really)? (?:hurts?|hurting|pains?|paining|painful)${END}`,
   `(?<![a-z])${WHO}(?:does not|doesn't|did not|didn't|is not|isn't|was not|wasn't|not) (?:hurt|hurting|pain|paining|painful)${END}`,

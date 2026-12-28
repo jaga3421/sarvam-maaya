@@ -2,9 +2,10 @@ import { z } from "zod";
 import type { Line, SpeechRequest } from "@/contracts/calls";
 import type { TalkHeard, TalkReply, TalkRequest } from "@/contracts/talk";
 import { DomainError } from "@/domain/errors";
+import { painIn } from "@/domain/pain-denied";
 import { painWords } from "@/domain/pain-words";
 import { TALK_WORDS } from "@/domain/talk";
-import { aboutWorkout, askPain, canLog, checkTalk, type RawTalk, setsOf, SLOW, speakIn, TALK_RULES, talkFacts, talkInput, type TalkTurn } from "@/domain/talk-turn";
+import { aboutWorkout, askPain, canLog, checkTalk, HURT_QUESTION, type RawTalk, setsOf, SLOW, speakIn, TALK_RULES, talkFacts, talkInput, type TalkTurn } from "@/domain/talk-turn";
 import { noteLanguage, type NoteType, OUTPUT_RULES, readNote, vocabularyOf } from "@/domain/voice-note";
 import type { Dictate } from "@/ports/dictate";
 import type { LanguageModel } from "@/ports/language-model";
@@ -48,6 +49,19 @@ async function count({ rate, countForAddress }: Limited, { userId }: User, name:
   await countToday(rate, name[1], "app", most.app);
 }
 
+const PART = 200;
+/** As many words as a request may have. A pain after them takes the place of the last ones. */
+function shorten(words: string): string {
+  const [start, pain] = [words.slice(0, TALK_WORDS).trim(), painWords(words)];
+  if (!pain || painWords(start)?.urgent === pain.urgent) return start;
+  for (let at = TALK_WORDS - PART; at < words.length; at += PART / 4) {
+    // From a new word on, because half a word can look like another one.
+    const part = `${words} `.slice(at, at + PART).replace(/^\S*\s+|\S*$/g, "").trim();
+    if (painWords(part)?.urgent === pain.urgent) return `${words.slice(0, TALK_WORDS - PART - 2).trim()} ; ${part}`.slice(0, TALK_WORDS);
+  }
+  return start;
+}
+
 /** The words of a recording, with a draft of the log when a workout can be logged. Saves nothing. */
 export async function hearTalk(deps: HearDeps, actor: User, { workoutId, audio, type }: { workoutId: string | null; audio: Uint8Array<ArrayBuffer>; type: NoteType }): Promise<TalkHeard> {
   const { workout, language } = await change(deps, actor, (doc, { now }) => {
@@ -59,15 +73,21 @@ export async function hearTalk(deps: HearDeps, actor: User, { workoutId, audio, 
   await count(deps, actor, ["talk-hear", "talk-hears"], RECORDINGS_A_DAY);
   const items = workout?.items ?? [];
   const heard = await deps.dictate.listen({ audio, type, language, vocabulary: vocabularyOf(items), rules: OUTPUT_RULES });
+  const texts = [heard.text, heard.transcript].map((one) => one.trim());
   // A pain that only one of the two texts names must not get lost.
-  const words = [heard.text, heard.transcript].find((one) => painWords(one)) ?? (heard.text.trim() || heard.transcript);
+  const words = texts.find((one) => painWords(one)?.urgent) ?? texts.find((one) => painWords(one)) ?? (texts[0] || texts[1]!);
   const draft = workout && readNote(heard, items);
-  return { words: words.trim().slice(0, TALK_WORDS).trim(), draft: draft?.entries.length ? draft : null, workoutId: workout?.id ?? null };
+  return { words: shorten(words), draft: draft?.entries.length ? draft : null, workoutId: workout?.id ?? null };
 }
 
 /** One turn of the chat. It changes nothing: what she offers is a card, and the person decides. */
 export async function talk(deps: TalkDeps, actor: User, request: TalkRequest): Promise<TalkReply> {
   const { words, painAsked } = request;
+  // Before every limit, and before we look for the workout: this costs nothing, and nobody who is hurt may hear "too
+  // many tries" or "not found". What is urgent is asked again after a no.
+  const pain = painIn(words);
+  if (pain === "urgent" || (pain === "ask" && !painAsked)) return { ...askPain(words), line: lineOf(deps, HURT_QUESTION, "en-IN") };
+
   const { doc, now, asked, lang } = await change(deps, actor, (current, ctx) => {
     const { style, lang: own } = speakIn(needProfile(current), deps.voices);
     const about = aboutWorkout(current, ctx.now, request.workoutId ?? request.log?.workoutId ?? null);
@@ -75,13 +95,11 @@ export async function talk(deps: TalkDeps, actor: User, request: TalkRequest): P
   });
   const reply = ({ isOwn, ...turn }: TalkTurn): TalkReply => ({ ...turn, line: lineOf(deps, turn.say, isOwn ? lang : "en-IN") });
 
-  // Before every limit: this costs nothing, and nobody who is hurt may hear "too many tries".
-  if (!painAsked && painWords(words)) return reply(askPain(words));
   await count(deps, actor, ["talk", "talks"], TURNS_A_DAY);
 
   const [hurts, raw] = await Promise.all([
-    // The turn is counted for this address already.
-    painAsked ? false : soundsLikePain({ ...deps, countForAddress: async () => undefined }, actor, words).then(({ ask }) => ask),
+    // "Nothing hurts" has a word for pain, and is no question. The turn is counted for this address already.
+    painAsked || painWords(words) ? false : soundsLikePain({ ...deps, countForAddress: async () => undefined }, actor, words).then(({ ask }) => ask),
     // The adapter has logged the reason, without the words.
     deps.model.ask({
       job: "talk", rules: TALK_RULES, input: talkInput(asked.facts, request), reply: Told, effort: "fast", freedom: TALK_FREEDOM, waitMs: TALK_WAIT_MS,
