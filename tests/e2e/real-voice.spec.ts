@@ -54,3 +54,27 @@ test("somebody new tells Maaya everything", async ({ page, context, baseURL }) =
   await next(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Last step");
 });
+
+test("a picture of a plan on paper becomes the plan of Asha", async ({ page, context, baseURL }) => {
+  await context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() });
+  const send = (path: string, data: unknown) => context.request.post(`/api/v1${path}`, { data, headers: { origin: baseURL! } });
+  await send("/invite", { code: "test-invite" });
+  await send("/session", { persona: "sample_beginner" });
+  await send("/consents", { kind: "documents", granted: true });
+  // An invented plan, drawn by the browser.
+  const paper = await context.newPage();
+  await paper.setContent("<body style='font:34px Georgia;padding:40px;width:640px'><h2>My plan</h2><h3>Day 1</h3><p>Push-ups 3 x 8</p><p>Plank 2 x 30 seconds</p><h3>Day 2</h3><p>Squats 3 x 12</p><p>Glute bridge 2 x 10</p></body>");
+  const picture = await paper.screenshot({ type: "png" });
+  await paper.close();
+
+  await page.goto("/app/settings");
+  await expect(page.getByRole("button", { name: /from a photo$/ })).toBeEnabled();
+  await page.getByLabel("Photo or PDF").setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: picture });
+  await page.getByRole("button", { name: /^Use this (photo|picture)$/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Check your plan" })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByLabel("Push-up, reps", { exact: true })).toHaveValue("8");
+  await expect(page.getByLabel("Plank, seconds", { exact: true })).toHaveValue("30");
+  await expect(page.getByLabel("Squat, reps", { exact: true })).toHaveValue("12");
+  await page.getByRole("button", { name: "Use this plan", exact: true }).click();
+  await expect(page.getByText("You use your own plan.")).toBeVisible({ timeout: 15_000 });
+});

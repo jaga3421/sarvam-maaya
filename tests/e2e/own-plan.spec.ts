@@ -3,11 +3,14 @@ import type { HomeView } from "@/contracts/calls";
 import type { PlanDraft, PlanMove } from "@/contracts/documents";
 import type { ProfileView } from "@/contracts/profile";
 import { expectColumn, expectReachable, largeText, SMALL, WINDOWS } from "./layout";
+import { REAL } from "./mic";
 import { expect, type Page, test } from "./test";
 
 // The fake service always reads: Pushups 3 x 8, Plank 2 x 30 seconds, and Skipping 50, which we do not know.
 
 test.describe.configure({ timeout: 90_000 });
+// The real Document AI reads a real picture in real-voice.spec.ts.
+test.skip(REAL, "Its page is made up by the stand-in.");
 test.beforeEach(async ({ context, page, baseURL }) => {
   await context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() });
   const send = (path: string, data: unknown) => context.request.post(`/api/v1${path}`, { data, headers: { origin: baseURL! } });

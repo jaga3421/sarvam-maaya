@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { expectReachable, largeText, SMALL, WINDOWS } from "./layout";
 import { type BrowserContext, expect, type Page, SUPABASE, test } from "./test";
 
+// Two tests look at what starts the tour.
+test.use({ tour: true });
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
 const headers = () => ({ origin: test.info().project.use.baseURL! });
 const invite = (context: BrowserContext) => context.request.post("/api/v1/invite", { data: { code: "test-invite" }, headers: headers() });

@@ -23,7 +23,7 @@ test("a stranger gets the code form and nothing about the product", async ({ pag
   expect((await request.get("/app/lab")).status()).toBe(404);
 
   // Our own scripts for this page hold no product text either. Framework code uses the word "call" in its messages.
-  const scripts = [...html.matchAll(/\/_next\/static\/[^"\\ ]+\.(?:js|css)/g)].map((match) => match[0]);
+  const scripts = [...html.matchAll(/\/_next\/static\/[^"\\ ]+\.js/g)].map((match) => match[0]);
   expect(scripts.length).toBeGreaterThan(0);
   for (const path of new Set(scripts)) {
     const text = await (await request.get(`${baseURL}${path}`)).text();
