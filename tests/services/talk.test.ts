@@ -219,6 +219,6 @@ describe("the voice", () => {
   it("shares the count of the day with the lines of a call", async () => {
     const hit = vi.spyOn(deps.rate, "hit");
     await speakTalk(deps, actor, line);
-    expect(hit.mock.calls.map(([name]) => name)).toEqual(["talk-speech", "speech-person", "speeches"]);
+    expect(hit.mock.calls.map(([name]) => name)).toEqual(["talk-speech", "talk-speech-person", "speeches"]);
   });
 });

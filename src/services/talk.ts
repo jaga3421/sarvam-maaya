@@ -131,7 +131,7 @@ export async function speakTalk(deps: TalkSpeechDeps, actor: User, line: SpeechR
   await change(deps, actor, (doc) => ({ doc, result: needProfile(doc).displayName }));
   if (!deps.lines.isOurs(line)) throw new DomainError("FORBIDDEN");
   if ((await deps.rate.hit("talk-speech", actor.userId, SPEECH_WINDOW_SECONDS)) > MAX_SPEECH) throw new DomainError("RATE_LIMITED");
-  // The same counters as the lines of a call.
-  await count(deps, actor, ["speech-person", "speeches"], SPEECH_A_DAY);
+  // A long chat must not take the voice from a call later that day. Only the total of the app is one for both.
+  await count(deps, actor, ["talk-speech-person", "speeches"], SPEECH_A_DAY);
   return deps.speech.speak({ text: line.speech, lang: line.lang });
 }
