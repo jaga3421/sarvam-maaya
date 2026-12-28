@@ -23,6 +23,8 @@ interface Props {
   meter: RefObject<HTMLDivElement | null>;
   /** Where the sets can be typed. */
   typing: string;
+  /** They came to tell their sets, so typing is offered from the start. */
+  offersTyping: boolean;
   /** What the talk is about has not loaded yet. */
   isWaiting: boolean;
   onTap: () => void; onQuiet: () => void; onRetry: () => void;
@@ -31,14 +33,14 @@ interface Props {
 }
 
 /** The lower part of the chat: what happens now, and the one large microphone. */
-export function TalkMic({ step, off, trouble, meter, typing, isWaiting, onTap, onQuiet, onRetry, onQuestion }: Props) {
+export function TalkMic({ step, off, trouble, meter, typing, offersTyping, isWaiting, onTap, onQuiet, onRetry, onQuestion }: Props) {
   const button = useRef<HTMLButtonElement>(null);
   const isOn = step === "opening" || step === "recording";
   return (
     <div ref={meter} className={styles.mic}>
       {onQuestion && <Button tone="plain" disabled={step !== "ready" && step !== "speaking"} onClick={onQuestion}>Answer the question</Button>}
       <p role="status">{off ? OFF[off] : trouble ?? (isWaiting ? "First we need your workout of yesterday." : LINES[step])}</p>
-      {off && <a href={typing} className={styles.link}>Type my sets</a>}
+      {(off || (offersTyping && step === "ready")) && <a href={typing} className={styles.link}>Type my sets</a>}
       {!off && trouble && step === "ready" && <Button tone="quiet" onClick={onRetry}>Try again</Button>}
       {step === "speaking" && (
         <Button tone="quiet" onClick={() => {

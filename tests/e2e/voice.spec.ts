@@ -33,9 +33,8 @@ async function todaysWorkout(page: Page) {
   if (next!.when.startsWith("today")) return next!;
   return (await send<{ home: HomeView }>(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } })).home.next!;
 }
-/** The sample person speaks Tamil. */
-const DEAF = "Live coach இப்போ வர முடியல, அதனால இது short call: நீங்க பேசுறது இதுக்கு கேட்காது, பதிலை tap பண்ணுங்க.";
-const AGAIN = "Live call மறுபடியும் try பண்ணுங்க";
+const DEAF = "The live coach is not available right now, so this is the short call: it cannot hear you, so tap your answers.";
+const AGAIN = "Try the live call again";
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
 async function shot(page: Page, name: string) {
@@ -228,7 +227,7 @@ test("a refused microphone gives the call by taps", async ({ page }) => {
   await signIn(page);
   await page.goto(`/app/live?call=${await ring(page)}`);
   await button(page, "Answer").click();
-  await page.getByText("Microphone இல்ல, அதனால பதிலை tap பண்ணுங்க.").click();
+  await page.getByText("No microphone, so tap your answers.").click();
   await expect(page.getByText(/^On iPhone: Settings/)).toBeVisible();
   await expect(button(page, "Yes, that works")).toBeVisible({ timeout: 30_000 });
 });
@@ -248,7 +247,7 @@ test("after the minutes of the day nobody is asked for the microphone", async ({
   await expect(button(page, "Answer")).toBeVisible();
   await expect(page.getByText("Uses your microphone.")).toBeHidden();
   await button(page, "Answer").click();
-  await expect(page.getByText("இன்னைக்கு உங்க live நிமிஷங்கள் முடிஞ்சிருச்சு, அதனால இது short call")).toBeVisible();
+  await expect(page.getByText("Your live minutes for today are used up, so this is the short call: it cannot hear you, so tap your answers.")).toBeVisible();
   await expect(button(page, AGAIN)).toBeHidden();
   await shot(page, "no-minutes");
   expect(await microphones.opened()).toBe(0);

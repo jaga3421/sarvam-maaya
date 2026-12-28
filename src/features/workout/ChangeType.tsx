@@ -13,7 +13,7 @@ import { readProgress } from "./storage";
 import { useApi } from "../useApi";
 
 const TYPES: { type: WorkoutType; label: string }[] = [
-  { type: "calisthenics", label: "Calisthenics" }, { type: "yoga", label: "Yoga" }, { type: "resistance", label: "Resistance" },
+  { type: "calisthenics", label: "Strength" }, { type: "yoga", label: "Yoga" }, { type: "resistance", label: "Resistance" },
 ];
 
 interface Props {

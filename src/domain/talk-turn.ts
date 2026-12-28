@@ -62,6 +62,7 @@ Examples, with only the parts that matter:
 - open_log has squats 9, 9, 5 and they say "the last one was six": understood "Squats 9, 9, 6", action "log", entries [{"move":"squat","said":"Squat","unit":"reps","numbers":[9,9,6],"weights_kg":[]}].
 - open_log has squats 9, 9, 5 and they say "also rows 7": understood "Add rows 7", action "log", entries [{"move":"bent_over_row","said":"rows","unit":"reps","numbers":[7],"weights_kg":[]}].
 - "Can we do it later?": no time was said, action "none", say "Sure. Which time is good for you?"
+- "What do I do tomorrow?": action "none", and say what "next" is.
 - "I don't feel like it today": action "none", say "That happens. Shall we start with one easy move and see?"
 Reply only with JSON: {"understood","action","day","time","felt","entries":[{"move","said","unit","numbers","weights_kg"}],"say"}. "numbers" has one number for each set, and "weights_kg" one for each set or none.`;
 
@@ -140,9 +141,12 @@ export function talkFacts(doc: UserDoc, now: Instant, about: Workout | undefined
   const isClosed = (workout: Workout) => isHurt(workout) && !stoppedEarly(doc, workout);
   const statusOf = (workout: Workout) => (isClosed(workout) ? 'none' : isHurt(workout) ? STOPPED : workout.state === 'confirmed' ? 'planned' : workout.state);
   // After pain, nothing about the moves, so that she cannot bring it up.
+  // Once it is done, a move has what was logged in place of its plan, or she tells them that they did all of it.
+  const did = about?.state === 'done' ? saidMoves(about) : null;
   const moves = !about || isHurt(about) ? [] : about.items.map((item) => {
     const [planned] = plannedMoves([item]);
-    return { move: item.exerciseId, name: planned!.name, target: planned!.amounts, cue: howTo(item, profile.equipment)?.cue ?? '' };
+    const target = did ? did.find(({ exerciseId }) => exerciseId === item.exerciseId)?.amounts ?? 'not done' : planned!.amounts;
+    return { move: item.exerciseId, name: planned!.name, target, cue: howTo(item, profile.equipment)?.cue ?? '' };
   });
   return {
     now: sayNow(now, timeZone).replace(/ .*,/, ''), name: nameForVoice(profile.displayName), speak,
@@ -493,6 +497,8 @@ export function yesToPain({ words, history }: Pick<Said, 'words' | 'history'>): 
   return isYes(words) ? yesTo(history.findLast(({ who }) => who === 'maaya')?.text ?? '') : null;
 }
 
+const ASKS_NEXT = /^\W*(?:(?:and|so|okay|ok) )*what(?:'s|s)?\b[^.?!]*\btomorrow\b/i;
+
 /** What she says and offers, once everything is gone that was not said or cannot be done. */
 export function checkTalk(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked): TalkTurn {
   switch (actionOf(raw, asked)) {
@@ -501,7 +507,9 @@ export function checkTalk(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked
     case 'log':
       return checkLog(raw, doc, now, asked);
     case 'move':
-      return checkMove(raw, doc, now, asked);
+      // "What do I do tomorrow?" was once taken for a wish to move today's workout.
+      return asked.facts.next && ASKS_NEXT.test(asked.words) && !/\b(?:move|shift|change|time|instead)\b/i.test(asked.words)
+        ? only(`Your next workout is ${asked.facts.next.start}: ${asked.facts.next.moves}.`) : checkMove(raw, doc, now, asked);
     case 'skip': {
       const workout = workoutOf(doc, localDate(now, profileOf(doc).timeZone));
       return canMove(workout) ? only('Rest is fine too. Shall I skip it?', { kind: 'skip', workoutId: workout.id }) : only('There is no workout to skip today.');

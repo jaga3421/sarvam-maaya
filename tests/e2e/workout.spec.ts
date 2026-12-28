@@ -48,7 +48,7 @@ test("a whole workout, move by move, to its end", async ({ page }) => {
   await expect.poll(() => stateOf(page, workout)).toBe("in_progress");
   await button(page, "Show in English").click();
   await expect(page.getByText("3 of 10 push-ups were not deep enough.")).toBeVisible();
-  await expect(page.getByText("No form check for this move yet.")).toBeVisible();
+  await expect(page.getByText("Form check with the camera is coming soon.")).toBeVisible();
   await shot(page, "move");
 
   await stayWithTheLog(page);

@@ -26,6 +26,21 @@ const turn = (answer: Partial<RawTalk>, words = '', { doc = week(), now = EVENIN
 const amounts = (result: ReturnType<typeof turn>) => (result.propose?.kind === 'log'
   ? result.propose.entries.map(({ exerciseId, sets }) => [exerciseId, sets.map((one) => one.reps ?? one.holdSeconds)]) : null);
 
+it('knows of a workout that is done what was logged, and what was not done', () => {
+  const { facts } = askedOf(week({ state: 'done', log: { entries: reps(10), source: 'voice', confirmedAt: EVENING } }), '');
+  const targets = Object.fromEntries(facts.today.moves.map(({ move: id, target }) => [id, target]));
+  expect(targets.push_up).toBe('1 set of 10');
+  expect(Object.entries(targets).filter(([id]) => id !== 'push_up').map(([, target]) => target)).toEqual(facts.today.moves.slice(1).map(() => 'not done'));
+});
+
+it('tells the next workout to somebody who asks what comes tomorrow, and still moves one when they want that', () => {
+  const answer = { action: 'move' as const, day: 'tomorrow' as const, time: null };
+  for (const words of ['What do I do tomorrow?', "And what's tomorrow?", 'So what comes tomorrow']) {
+    expect(turn(answer, words)).toMatchObject({ say: expect.stringMatching(/^Your next workout is tomorrow at .*: ./), propose: null });
+  }
+  for (const words of ['What if we move it to tomorrow', 'Can we do it tomorrow']) expect(turn(answer, words).say).not.toMatch(/^Your next workout/);
+});
+
 describe('sets that were told', () => {
   it('come as one number for each set', () => {
     const told = { move: 'squat', said: 'squats', unit: 'reps' as const };

@@ -86,16 +86,16 @@ export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEngli
             <p lang={said === mistake ? undefined : lang}>{said.point}. <strong>{said.cue}.</strong></p>
           </section>
         )}
-        <ol className={styles.steps} lang={lang}>
-          {steps.map((step) => <li key={step}>{step}</li>)}
-        </ol>
-        <p className={styles.cue} lang={lang}>{cue}</p>
         {own && (
           <div className={styles.language}>
             {lang && !ownLanguage.isChecked && <p>Translated by a computer. No speaker has checked it yet.</p>}
             <Button tone="quiet" onClick={() => onEnglish(!isEnglish)}>Show in {isEnglish ? ownLanguage.name : "English"}</Button>
           </div>
         )}
+        <ol className={styles.steps} lang={lang}>
+          {steps.map((step) => <li key={step}>{step}</li>)}
+        </ol>
+        <p className={styles.cue} lang={lang}>{cue}</p>
         {ownLanguage?.isLive && !own && <Translate name={ownLanguage.name} onTranslate={onTranslate} />}
         <FormCheck state={formCheck} tellsOff={tellsOff} />
         {handsFree}
@@ -147,7 +147,7 @@ function FormCheck({ state, tellsOff }: { state: MoveView["formCheck"]; tellsOff
         </label>
       );
     case "not_yet":
-      return <p className={styles.soft}>No form check for this move yet.</p>;
+      return <p className={styles.soft}>Form check with the camera is coming soon.</p>;
     case "off":
       return tellsOff ? <p className={styles.soft}>Form check is built for beginners, so it is off for you. Your calls and logging still work.</p> : null;
   }

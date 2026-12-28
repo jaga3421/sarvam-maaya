@@ -269,7 +269,7 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
         {turns.length <= 1 && <p className={styles.soft}>{TALK_TEXT}</p>}
 
         <TalkMic
-          step={step} off={off} trouble={trouble} meter={meter} typing={about ? "/app/live?log=yesterday" : "/app/live?log=1"}
+          step={step} off={off} trouble={trouble} meter={meter} offersTyping={wants !== null && turns.length <= 1} typing={about ? "/app/live?log=yesterday" : "/app/live?log=1"}
           onTap={tap} onQuiet={stopSound} onRetry={sendAgain} isWaiting={wants === "yesterday" && !isGreeted}
           onQuestion={hasQuestion ? () => setClosedAsk(null) : null}
         />

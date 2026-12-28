@@ -90,19 +90,19 @@ export function CallView({ call, news, talk, meter, onChoose, onHurts, onMute, o
   );
 }
 
-function NotLive({ talk: { mic, fallback, language }, onTryLive }: { talk: Talk; onTryLive: () => void }) {
+function NotLive({ talk: { mic, fallback }, onTryLive }: { talk: Talk; onTryLive: () => void }) {
   const isRefused = mic === "denied" || mic === "missing";
-  const { lang, text, again } = sayNotLive(isRefused ? "mic" : fallback, language);
+  const { text, again } = sayNotLive(isRefused ? "mic" : fallback);
   return (
     <div className={styles.note}>
       {isRefused ? (
         <details>
-          <summary lang={lang}>{text}</summary>
+          <summary>{text}</summary>
           <p>{isPhoneApp() ? "Open the settings of your phone: Apps, Maaya, Permissions, Microphone."
             : "On iPhone: Settings, Apps, your browser, Microphone. On Android: tap the icon beside the address."}</p>
         </details>
-      ) : <p role="status" lang={lang}>{text}</p>}
-      {again && <button type="button" lang={lang} className={styles.option} onClick={onTryLive}>{again}</button>}
+      ) : <p role="status">{text}</p>}
+      {again && <button type="button" className={styles.option} onClick={onTryLive}>{again}</button>}
     </div>
   );
 }

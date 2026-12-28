@@ -215,7 +215,7 @@ function Connecting({ usesMic, onHangUp }: { usesMic?: boolean; onHangUp: () => 
     <main className={`${styles.dark} ${styles.incoming}`}>
       <div className={styles.who}>
         <FocusHeading>Connecting to your coach…</FocusHeading>
-        {usesMic && <p>This can take up to half a minute. Speak when you hear the coach.</p>}
+        {usesMic && <p>If your browser asks for the microphone, tap Allow. Then speak when you hear the coach. Without a microphone you can tap your answers in a moment.</p>}
       </div>
       <Coach isRinging />
       <div className={styles.answers}>

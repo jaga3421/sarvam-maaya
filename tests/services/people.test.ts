@@ -73,7 +73,7 @@ describe("home", () => {
       { name: "Glute bridge", target: "2 × 10" }, { name: "Plank", target: "2 × 15 s" }]);
     expect(home.upcoming.length).toBeGreaterThan(3);
     expect(home.week.days.map((day) => day.mark)).toEqual(["done", "rest", "done", "done", "done", "planned", "planned"]);
-    expect(home.week).toMatchObject({ done: 4, goal: 4 });
+    expect(home.week).toMatchObject({ done: 4, goal: 6 });
   });
   it("saves nothing when nothing changed, and catches up when time has passed", async () => {
     const actor = await enter();

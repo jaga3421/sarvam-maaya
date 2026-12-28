@@ -1,9 +1,9 @@
 /** How long the voice service keeps a call. Change it only after the owner has changed the setting there. */
-export const RETENTION_TEXT = 'Recordings are kept until we delete them.';
+export const RETENTION_TEXT = 'Call recordings are kept until we delete them.';
 
 /** What the coach's ideas are made from. Shown where calls are agreed to, and in Settings. */
 export const CALL_IDEAS_TEXT =
-  'Before a call, your workout, how it felt, the time of day and how you eat go to Sarvam, so that the coach has ideas for food and stretching. Injuries and your name do not.';
+  'For ideas about food and stretching, your workout, how it felt, the time of day and how you eat go to Sarvam before a call. Your injuries and your name are left out of that.';
 
 /** Beside the switch for the hands-free workout. */
 export const HANDS_FREE_TEXT =
@@ -18,7 +18,7 @@ export const VOICE_NOTE_TEXT =
 
 /** Under the first words of the chat. */
 export const TALK_TEXT =
-  'What you say goes to Sarvam to be written down. Your words, your name and your workouts are read there, so that Maaya can answer. We do not keep the recording or this talk. We do not know how long Sarvam keeps them.';
+  'In this chat, what you say goes to Sarvam to be written down. Your words, your name and your workouts are read there, so that Maaya can answer. We do not keep this recording or this talk. We do not know how long Sarvam keeps them.';
 
 /** Said before the first photo of a page. Sarvam's own pages say 45 days and 8 days. Change it when the owner has an answer. */
 export const DOCUMENT_TEXT = 'Sarvam may keep it for up to 45 days. We cannot delete it sooner.';

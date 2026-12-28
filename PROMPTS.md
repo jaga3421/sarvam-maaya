@@ -1204,6 +1204,7 @@ Examples, with only the parts that matter:
 - open_log has squats 9, 9, 5 and they say "the last one was six": understood "Squats 9, 9, 6", action "log", entries [{"move":"squat","said":"Squat","unit":"reps","numbers":[9,9,6],"weights_kg":[]}].
 - open_log has squats 9, 9, 5 and they say "also rows 7": understood "Add rows 7", action "log", entries [{"move":"bent_over_row","said":"rows","unit":"reps","numbers":[7],"weights_kg":[]}].
 - "Can we do it later?": no time was said, action "none", say "Sure. Which time is good for you?"
+- "What do I do tomorrow?": action "none", and say what "next" is.
 - "I don't feel like it today": action "none", say "That happens. Shall we start with one easy move and see?"
 Reply only with JSON: {"understood","action","day","time","felt","entries":[{"move","said","unit","numbers","weights_kg"}],"say"}. "numbers" has one number for each set, and "weights_kg" one for each set or none.
 ```

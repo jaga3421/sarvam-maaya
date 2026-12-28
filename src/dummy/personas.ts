@@ -18,11 +18,11 @@ type Day = [daysBefore: number, type: WorkoutType, end: 'done' | 'skipped'];
 interface Sample { person: Partial<Profile>; heightCm: number; weightKg: number; days: Day[]; hasShallowPushUps: boolean }
 
 const ASHA: Partial<Profile> = {
-  displayName: 'Asha', language: { code: 'ta', mix: true }, experience: 'new', loadKg: 3, food: 'veg', weeklyGoal: 4,
+  displayName: 'Asha', language: { code: 'ta', mix: true }, experience: 'new', loadKg: 3, food: 'veg', weeklyGoal: 6,
   bornOn: '1998-05-05', callAfterMinutes: 60,
 };
 const RAVI: Partial<Profile> = {
-  displayName: 'Ravi', language: { code: 'en', mix: false }, experience: 'returning', loadKg: 10, food: 'non_veg', weeklyGoal: 5,
+  displayName: 'Ravi', language: { code: 'en', mix: false }, experience: 'returning', loadKg: 10, food: 'non_veg', weeklyGoal: 6,
   bornOn: '1998-05-05', callAfterMinutes: 60,
 };
 
