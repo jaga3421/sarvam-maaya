@@ -22,6 +22,8 @@ android {
     buildTypes {
         release {
             minifyEnabled false
+            // The key of the first versions. With another one Android refuses the update.
+            signingConfig signingConfigs.debug
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }

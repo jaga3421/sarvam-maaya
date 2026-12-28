@@ -19,8 +19,8 @@ fi
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}"
 export ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}"
 pnpm exec cap sync android
-(cd android && ./gradlew assembleDebug)
+(cd android && ./gradlew assembleRelease)
 
-cp android/app/build/outputs/apk/debug/app-debug.apk "releases/$file"
+cp android/app/build/outputs/apk/release/app-release.apk "releases/$file"
 (cd releases && shasum -a 256 "$file" > "$file.sha256")
 echo "Ready: releases/$file"

@@ -15,8 +15,10 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.WebBackForwardList;
 import android.webkit.WebView;
 import android.widget.TextView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -123,7 +125,33 @@ public class MainActivity extends BridgeActivity {
         addContentView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setCovered(false);
         ContextCompat.registerReceiver(this, unlocked, new IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED);
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                goBack();
+            }
+        });
         if (Ringing.isAnswered()) waitForCall();
+    }
+
+    /**
+     * Back goes one step back in the pages, which also closes a sheet. Without this, Android would leave the app from every
+     * page. The start page is the first one, whatever came before it, such as the sign-in.
+     */
+    private void goBack() {
+        // Above the lock screen there is nothing to go back to, and a call goes on.
+        if (isOverLock) {
+            if (isAfterCall && !isAdviceOn) leaveLock();
+            return;
+        }
+        WebView view = bridge.getWebView();
+        WebBackForwardList pages = view.copyBackForwardList();
+        int at = pages.getCurrentIndex();
+        String path = at > 0 ? Uri.parse(pages.getItemAtIndex(at).getUrl()).getPath() : null;
+        // A sheet has an entry of its own with the same address.
+        boolean isStart = START_PAGE.equals(path) && !START_PAGE.equals(Uri.parse(pages.getItemAtIndex(at - 1).getUrl()).getPath());
+        if (isCallOn || at <= 0 || isStart) moveTaskToBack(true);
+        else view.goBack();
     }
 
     /** Also called for the intent of a fresh start. */

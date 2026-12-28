@@ -14,7 +14,7 @@ Never edit `PROMPTS.md` by hand. A test fails when it is out of date.
 
 ## Android releases
 
-The web app and the Android app have one version: `version` in `package.json`. To make a new one, raise it there, run `pnpm release:android`, and commit the new files in `releases/`. A change in `android/`, `mobile/` or `capacitor.config.ts` always needs one. When they reach `main`, `.github/workflows/android-release.yml` makes the GitHub release. The steps are in `releases/README.md`.
+The web app and the Android app have one version: `version` in `package.json`. To make a new one, raise it there, run `pnpm release:android`, and commit the new files in `releases/`. A change in `android/`, `mobile/` or `capacitor.config.json` always needs one. When they reach `main`, `.github/workflows/android-release.yml` makes the GitHub release. The steps are in `releases/README.md`.
 
 ## Facts that every change needs
 
