@@ -18,7 +18,9 @@ import { sendPain } from "../pain/send";
 import { STILL_SAVING, STOPPED_TITLE, type Stopped, useStopped } from "../stopped";
 import { resumeUnsent } from "../unsent";
 import { useApi } from "../useApi";
+import type { DoneSets } from "../workout/progress";
 import { StartWorkout } from "../workout/StartWorkout";
+import { hasKeptSets } from "../workout/storage";
 import { Workout } from "../workout/Workout";
 import { CallCoach, GoHome } from "./actions";
 import { CallView } from "./CallView";
@@ -101,6 +103,16 @@ export function Live({ owner, callId, wants, wantsHandsFree = false }: { owner: 
     hangUp();
   };
 
+  /**
+   * The sets are checked in the chat, which reads them from this device. Without them there, without a connection and
+   * after a pain the log opens here, because it needs none of that. The chat takes the place of this page in the
+   * history: going back would only finish the same workout again.
+   */
+  const finish = (workout: WorkoutView, done: DoneSets, isHurt: boolean) => {
+    if (!isHurt && navigator.onLine && hasKeptSets(workout.id)) window.location.replace("/app/talk?log=today");
+    else dispatch({ type: "log", workout, done });
+  };
+
   const train = (workout: WorkoutView) => dispatch({ type: "train", workout });
 
   if (shown) {
@@ -155,7 +167,7 @@ export function Live({ owner, callId, wants, wantsHandsFree = false }: { owner: 
       case "idle":
         return <Idle workout={state.workout} note={state.note} restUntil={state.restUntil ?? null} onStart={train} />;
       case "workout":
-        return <Workout owner={owner} key={state.workout.id} workout={state.workout} wantsHandsFree={wantsHandsFree} onFinish={(workout, done) => dispatch({ type: "log", workout, done })} />;
+        return <Workout owner={owner} key={state.workout.id} workout={state.workout} wantsHandsFree={wantsHandsFree} onFinish={finish} />;
       case "log":
         return (
           <Log

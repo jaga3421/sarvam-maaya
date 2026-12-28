@@ -159,8 +159,9 @@ test("a hold starts with next, and stop ends it at once and not the workout", as
   await expect(status(page)).toHaveText("Hold stopped.");
   await expect(button(page, /^Take back (set 1|the first side)/)).toBeVisible();
   await say(page, "stop");
-  await expect(heading(page, "How did it go?")).toBeVisible();
-  expect(await isOn(page)).toBe(0);
+  // The sets are checked in the chat, and leaving the page turns the microphone off.
+  await expect(page).toHaveURL(/\/app\/talk\?log=today$/);
+  await expect(page.getByRole("region", { name: "Your sets" })).toBeVisible();
 });
 
 test("it hurts opens the questions at once, and the microphone is off behind them", async ({ page }) => {

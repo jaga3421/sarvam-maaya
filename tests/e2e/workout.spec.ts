@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page, test } from "./test";
+import { expect, type Page, stayWithTheLog, test } from "./test";
 import type { HomeView, WorkoutView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
 import { expectColumn, expectReachable, largeText, SMALL, WINDOWS } from "./layout";
@@ -51,6 +51,7 @@ test("a whole workout, move by move, to its end", async ({ page }) => {
   await expect(page.getByText("No form check for this move yet.")).toBeVisible();
   await shot(page, "move");
 
+  await stayWithTheLog(page);
   for (const [index, move] of workout.items.entries()) {
     await expect(heading(page, move.name)).toBeVisible();
     await expect(page.getByText(`Move ${index + 1} of ${workout.items.length}`)).toBeVisible();
@@ -509,6 +510,7 @@ test("the last set can be taken back, in the rest, in the next move and at the e
   await button(page, `Set ${first.sets} done`).click();
 
   // To the end, where the last move is skipped by mistake.
+  await stayWithTheLog(page);
   for (const item of workout.items.slice(1)) {
     await expect(heading(page, item.name)).toBeVisible();
     await button(page, "Skip this move").click();
@@ -605,6 +607,7 @@ test("the log takes back the set that was done last, not the last one in the lis
   const workout = await today(page);
   const [first, ...others] = workout.items;
   await open(page, workout);
+  await stayWithTheLog(page);
   await button(page, "Skip this move").click();
   await button(page, "Set 1 done").click();
   await button(page, "Skip this move").click();
@@ -624,6 +627,7 @@ test("the log takes back the set that was done last, not the last one in the lis
   await page.reload();
   await button(page, "Skip rest").click();
   await expect(button(page, "Take back set 1")).toBeVisible();
+  await stayWithTheLog(page);
   await button(page, "Set 2 done").click();
   await expect(heading(page, "How did it go?")).toBeVisible();
   await button(page, `Take back set 2 of ${first.name}`).click();
@@ -783,6 +787,7 @@ test("while taps are ignored the main button is paler, and \"Something hurts\" w
   await expect(button(page, "Skip rest")).toHaveCSS("opacity", "1");
   await button(page, "Skip rest").click();
   await page.clock.runFor(1_000);
+  await stayWithTheLog(page);
   await button(page, "Finish").click();
   await expect(heading(page, "How did it go?")).toBeVisible();
   await expect(page.locator("main")).toHaveCSS("pointer-events", "none");

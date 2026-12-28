@@ -31,8 +31,8 @@ interface Props {
   workout: WorkoutView;
   /** The person asked for voice help in the setup. */
   wantsHandsFree?: boolean;
-  /** After the last set, or "Finish" before that. */
-  onFinish: (workout: WorkoutView, done: DoneSets) => void;
+  /** After the last set, or "Finish" before that. `isHurt`: something hurt on the way. */
+  onFinish: (workout: WorkoutView, done: DoneSets, isHurt: boolean) => void;
 }
 
 /** For "rest more". [TUNE] */
@@ -70,7 +70,7 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
   const restUntil = count > 0 ? progress.restUntil : null;
   const view = [pain && "pain", move?.exerciseId, count, progress.firstSide, restUntil, holdStart].join();
   const isSettled = useSettled(view);
-  const finish = () => onFinish({ ...workout, items }, progress.done);
+  const finish = () => onFinish({ ...workout, items }, progress.done, pain !== null || hurting.length > 0);
 
   const saveSet = (item: MoveView, amount: DoneSet) => save(item, { ...amount, ...(item.weightKg !== undefined && { weightKg: item.weightKg }) });
   const held = (item: MoveView, seconds: number) => {

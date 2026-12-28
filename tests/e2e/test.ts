@@ -8,6 +8,9 @@ export const SUPABASE = process.env.SUPABASE_TEST_URL;
 /** The cookies of the session, with either store. Without them nobody is signed in. */
 export const SESSION = /^maaya_(session|auth)/;
 
+/** Without a connection the log opens on the page of the workout, and not in the chat. Only the page is told: requests still work. */
+export const stayWithTheLog = (page: Page) => page.evaluate(() => Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false }));
+
 /** With Supabase the browser signs in there first. A test that starts with a request of its own does the same here. */
 async function signInFirst(context: BrowserContext, origin: string): Promise<void> {
   const reply = await fetch(`${SUPABASE}/auth/v1/signup`, { method: "POST", headers: { apikey: process.env.SUPABASE_TEST_PUBLISHABLE_KEY! }, body: "{}" });

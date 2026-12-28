@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page, test } from "./test";
+import { expect, type Page, stayWithTheLog, test } from "./test";
 import type { CallTicket, HomeView, WorkoutView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
 import { expectColumn, expectReachable, largeText, SMALL, WINDOWS } from "./layout";
@@ -57,6 +57,7 @@ test("from the last set to the ring, on one page", async ({ page }) => {
   await box(page, "Reps done").fill("9");
   await button(page, "Set 1 done").click();
   await button(page, "Skip rest").click();
+  await stayWithTheLog(page);
   await button(page, "Finish").click();
   await expect(heading(page, "How did it go?")).toBeVisible();
   const [address, length] = await page.evaluate(() => [location.href, history.length]);
@@ -296,12 +297,29 @@ test("the sets survive a closed app, and counted ones cannot be changed", async 
   } });
   const again = await context.newPage();
   await again.goto("/app/live");
+  await stayWithTheLog(again);
   await button(again, "Finish").click();
   await expect(box(again, "Knee push-up, set 1, reps")).toHaveValue("7");
   await expect(again.getByText("5 reps, counted")).toBeVisible();
   await expect(box(again, "Knee push-up, set 2, reps")).toHaveCount(0);
   await button(again, "Confirm and save").click();
   await expect(again.getByRole("listitem")).toHaveText(["Knee push-up7, 5"]);
+});
+
+test("after the workout the chat has the sets, and Back does not lead into the workout again", async ({ page }) => {
+  await today(page);
+  await page.goto("/app/home");
+  await page.getByRole("link", { name: "Start workout" }).click();
+  await box(page, "Reps done").fill("9");
+  await button(page, "Set 1 done").click();
+  await button(page, "Skip rest").click();
+  await button(page, "Finish").click();
+  await expect(page).toHaveURL(/\/app\/talk\?log=today$/);
+  const sets = page.getByRole("region", { name: "Your sets" });
+  await expect(sets.getByRole("listitem")).toHaveText([/^Knee push-up.*9/]);
+  await shot(page, "chat");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/app\/home$/);
 });
 
 test("\"I did train\" in a call ends it and opens the log", async ({ page }) => {

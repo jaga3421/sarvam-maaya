@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page, test } from "./test";
+import { expect, type Page, stayWithTheLog, test } from "./test";
 import type { CallCard, HomeView } from "@/contracts/calls";
 
 // Each screen can be read (contrast), heard (names, one title, language) and used with the keyboard alone.
@@ -252,6 +252,7 @@ test("the workout, pain and the log", async ({ page }) => {
   await expectAccessible(page, "where it hurts");
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await button(page, "Skip rest").click();
+  await stayWithTheLog(page);
   await button(page, "Finish").click();
   await expect(heading(page, "How did it go?")).toBeVisible();
   await expectAccessible(page, "log");
