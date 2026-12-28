@@ -8,7 +8,7 @@ import { noteFormat, recordNote } from "@/live/recorder";
 import { unlockSound } from "@/live/sound";
 import { ApiError } from "../api";
 import { useApi } from "../useApi";
-import { forDay, historyOf, NOT_HEARD, reduce, START, type Told } from "./turns";
+import { forDay, historyOf, NOT_HEARD, painAnswerIn, reduce, START, type Told } from "./turns";
 
 /** Longer than the time between the two taps of a double tap. */
 const SETTLE_MS = 600;
@@ -26,13 +26,13 @@ interface About {
 }
 
 /** The talk: one recording, her answer, and her voice. It lives as long as the page. */
-export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number) => void) {
+export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number) => void, onPainYes: () => void) {
   const api = useApi();
   const [state, dispatch] = useReducer(reduce, START);
   const [isMuted, setMuted] = useState(false);
   /** Set after each drawing of the page. A request that is under way must use what the page says now. */
-  const now = useRef({ state, isMuted, workoutId, yesterday, onLevel });
-  useEffect(() => void (now.current = { state, isMuted, workoutId, yesterday, onLevel }));
+  const now = useRef({ state, isMuted, workoutId, yesterday, onLevel, onPainYes });
+  useEffect(() => void (now.current = { state, isMuted, workoutId, yesterday, onLevel, onPainYes }));
 
   /** The one recording, until its microphone is off. `drop` forgets it, `stop` keeps it. */
   const recording = useRef<Recording | null>(null);
@@ -91,8 +91,9 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
       const reply = await ask(told, painAsked, signal);
       if (isLate()) return;
       dispatch({ type: "answered", reply, told, isAsked: painAsked });
+      const isOver = reply.propose?.kind === "log" && now.current.state.saved.includes(reply.propose.workoutId);
       // Then the page says something else than the line.
-      if (!reply.isDown && !(painAsked && reply.askPain)) void speak(reply.line);
+      if (!isOver && !reply.isDown && !(painAsked && reply.askPain)) void speak(reply.line);
     } catch (error) {
       if (!isLate()) fail(error, () => void answer(told, painAsked));
     }
@@ -113,8 +114,18 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
   };
   const tell = (words: Omit<Told, "history">) => {
     const heard = forDay(words, now.current.workoutId, now.current.yesterday);
-    const history = historyOf(now.current.state.turns);
+    const { state: before } = now.current;
+    const history = historyOf(before.turns);
     dispatch({ type: "said", words: heard.words });
+    const said = painAnswerIn(heard.words, before);
+    if (said === "yes") {
+      dispatch({ type: "step", step: "ready" });
+      return now.current.onPainYes();
+    }
+    if (said === "no") {
+      dispatch({ type: "painAnswered" });
+      return void answer(before.ask!.told, true);
+    }
     void answer({ ...heard, history });
   };
   const notHeard = () => {

@@ -44,10 +44,17 @@ export function sayRow({ sets, isHold, hasWeight }: MoveRow): { amounts: string;
   return { amounts: shown.map(say).join(", "), isUnsure: shown.some(({ isUnsure, said }) => isUnsure || said !== undefined) };
 }
 
+/** A set as it goes with the next words. Without its number it still has its place, and maybe its weight. */
+function setsIn(row: MoveRow, set: SetRow): OpenLog["entries"][number]["sets"] {
+  const read = (one: SetRow) => readRows([{ ...row, sets: [one] }]).entries[0]?.sets ?? [];
+  if (!isMissing(set)) return read(set);
+  const [weighed] = read({ ...set, amount: "1" });
+  return [weighed?.weightKg ? { weightKg: weighed.weightKg } : {}];
+}
+
 /** What goes with the next words. A move without sets is in it too, or the ones of the guided workout would come back. */
 export function openLog(workoutId: Id, rows: readonly MoveRow[], felt: Felt | null, done: DoneSets): OpenLog {
-  const { entries } = readRows(rows);
-  const known = entries.map(({ exerciseId, sets }) => ({ exerciseId, sets }));
+  const known = rows.map((row) => ({ exerciseId: row.exerciseId, sets: row.sets.flatMap((set) => setsIn(row, set)) })).filter(({ sets }) => sets.length > 0);
   const out = Object.keys(done).filter((id) => done[id]!.length > 0 && !known.some(({ exerciseId }) => exerciseId === id));
   return { workoutId, felt, entries: [...known, ...out.map((exerciseId) => ({ exerciseId, sets: [] }))].slice(0, MOST_MOVES) };
 }

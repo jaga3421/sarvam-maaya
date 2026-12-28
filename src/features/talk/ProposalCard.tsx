@@ -9,6 +9,7 @@ import type { HomeView, WorkoutView } from "@/contracts/calls";
 import type { DraftEntry } from "@/contracts/logs";
 import type { OpenLog, Proposal } from "@/contracts/talk";
 import type { Decision } from "@/domain/schedule";
+import type { Id } from "@/domain/types";
 import { ApiError } from "../api";
 import { TalkNow } from "../home/TalkNow";
 import { type Problem, problemOf } from "../home/useHome";
@@ -19,6 +20,7 @@ import styles from "./cards.module.css";
 import { LogCard } from "./LogCard";
 
 export interface ProposalNews { kind: "logged" | "moved" | "skipped"; home: HomeView; text: string }
+const SAVE_FIRST = "Save your sets first, or they are lost.";
 const CHANGED = "Your plan has changed already. You can see it on your home page.";
 
 interface Props {
@@ -26,12 +28,14 @@ interface Props {
   onDone: (news: ProposalNews) => void; onGone: () => void;
   /** The server has another plan than this page, for example because an answer got lost. */
   onStale: () => void;
+  /** The workout whose sets are on another card and not saved yet. */
+  unsavedId: Id | null;
   /** `unknown`: moves that were heard and still have no name. */
   onChange: (log: OpenLog, unknown: DraftEntry[]) => void;
 }
 
 /** What Maaya offers to do. Nothing happens before the tap on its first button. */
-export function ProposalCard({ proposal, workout, onDone, onGone, onStale, onChange }: Props) {
+export function ProposalCard({ proposal, workout, unsavedId, onDone, onGone, onStale, onChange }: Props) {
   // A second tap was meant for what stood here before.
   const place = `${styles.card} ${useSettled("card") ? "" : styles.settling}`;
   switch (proposal.kind) {
@@ -41,7 +45,7 @@ export function ProposalCard({ proposal, workout, onDone, onGone, onStale, onCha
         : <Skeleton height="10rem" />;
     case "move":
       return (
-        <Ask className={place} title={`Move your workout to ${proposal.when}?`} yes="Yes, move it" workoutId={proposal.workoutId}
+        <Ask className={place} title={`Move your workout to ${proposal.when}?`} yes="Yes, move it" workoutId={proposal.workoutId} hasUnsaved={unsavedId === proposal.workoutId}
           decision={{ action: "move", to: proposal.to }} onDone={onDone} onGone={onGone} onStale={onStale} />
       );
     case "skip":
@@ -70,16 +74,20 @@ function Frame({ title, className, children }: { title: string; className: strin
   );
 }
 
-interface AskProps extends Pick<Props, "onDone" | "onGone" | "onStale"> { className: string; title: string; yes: string; workoutId: string; decision: Decision }
+interface AskProps extends Pick<Props, "onDone" | "onGone" | "onStale"> { className: string; title: string; yes: string; workoutId: string; decision: Decision; hasUnsaved?: boolean }
 
 /** Another time, or no workout. */
-function Ask({ className, title, yes, workoutId, decision, onDone, onGone, onStale }: AskProps) {
+function Ask({ className, title, yes, workoutId, decision, hasUnsaved = false, onDone, onGone, onStale }: AskProps) {
   const api = useApi();
   const [saving, setSaving] = useState<Decision | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [suggestion, setSuggestion] = useState<string | null>(null);
+  const [isStopped, setStopped] = useState(false);
 
   const send = async (wanted: Decision) => {
+    // A workout that has moved away takes no sets any more.
+    setStopped(hasUnsaved);
+    if (hasUnsaved) return;
     setSaving(wanted);
     setProblem(null);
     setSuggestion(null);
@@ -105,6 +113,7 @@ function Ask({ className, title, yes, workoutId, decision, onDone, onGone, onSta
   const isOver = problem !== null && !problem.retryable;
   return (
     <Frame className={className} title={title}>
+      <div role="alert">{isStopped && hasUnsaved && <p className={styles.stop}>{SAVE_FIRST}</p>}</div>
       {problem && <ErrorNote error={problem} onRetry={() => void send(decision)} />}
       {other && <Button onClick={() => void send(other)}>Yes, {suggestion}</Button>}
       {!problem && <Button busy={saving !== null} busyText="Saving…" onClick={() => void send(decision)}>{yes}</Button>}

@@ -152,6 +152,28 @@ describe('an answer that is clear without a model', () => {
     ] });
     for (const words of ['12', '12, 10 and 8', '2 sets of 10']) expect(alone(words, each)).toMatchObject({ say: 'Tell me the move and the numbers, like: squats 10, 10, 8.', propose: null });
   });
+  it('asks for the numbers when only the count of the sets was told', () => {
+    const how = [maaya('How many sets of squats did you do?')];
+    for (const words of ['3', 'three', '3 sets', 'I did 3 sets']) {
+      expect(alone(words, how)).toMatchObject({ say: 'How many did you do in each set of squats?', propose: null });
+      expect(alone(words, how, { log })?.propose).toBeNull();
+    }
+    expect(alone('3', [you('I did squats'), maaya('How many sets?')])).toMatchObject({ say: 'How many did you do in each set of squats?' });
+    expect(alone('3', [maaya('How many sets?')])).toMatchObject({ say: 'Tell me the move and the numbers, like: squats 10, 10, 8.' });
+    expect(amounts(alone('10, 10 and 8', [...how, you('3'), maaya('How many did you do in each set of squats?')])!)).toEqual([[10, 10, 8]]);
+    expect(amounts(alone('3 sets of 10', how)!)).toEqual([[10, 10, 10]]);
+  });
+  it('takes a named move out of the open card', () => {
+    const out = (words: string) => alone(words, [], { log });
+    expect(out('remove the squats')).toMatchObject({ say: 'I changed it. Is it right now?', propose: { entries: [{ exerciseId: 'squat', said: '', sets: [] }, { exerciseId: 'push_up', sets: [{ reps: 6 }] }] } });
+    expect(out('remove the squats and the push-ups')).toMatchObject({ say: expect.stringContaining('Change by hand'), propose: null });
+    for (const words of ["don't remove the squats", 'remove the last set of squats', 'remove the plank', 'did you remove the squats?']) expect(out(words)).toBeNull();
+  });
+  it('is no set when it is zero', () => {
+    expect(alone('zero', many)).toMatchObject({ say: expect.stringContaining('Tell me the move'), propose: null });
+    expect(amounts(turn({ entries: [move('squat', 'squats', 0), move('push_up', 'push-ups', 9)] }, 'squats zero, push-ups 9'))).toEqual([[9]]);
+    expect(amounts(turn({ entries: [move('push_up', 'push-ups', 0)] }, 'push-ups zero', { log }))).toEqual([[10, 10, 8], []]);
+  });
   it('sets the effort on the open card', () => {
     const felt = (words: string, open = log) => alone(words, [], { log: open })?.propose;
     for (const [words, one] of [['it was easy', 'easy'], ['That was hard.', 'hard'], ['very hard', 'hard'], ['it was just right', 'right'], ['bahut mushkil tha', 'hard'], ['ரொம்ப கஷ்டமா இருந்துச்சு', 'hard']] as const) {

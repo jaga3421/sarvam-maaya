@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { HomeView } from "@/contracts/calls";
+import type { HomeView, WorkoutView } from "@/contracts/calls";
 import type { TalkHeard, TalkReply, TalkRequest } from "@/contracts/talk";
 import { toWav } from "@/domain/commands";
 import { expectReachable, largeText, SMALL } from "./layout";
@@ -260,6 +260,12 @@ test("pain leads to the fixed questions, and no is an answer", async ({ page }) 
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
   await expect(button(page, "Answer the question")).toBeInViewport({ ratio: 1 });
+  // Back closes only the sheet.
+  await button(page, "Answer the question").click();
+  await expect(sheet).toBeVisible();
+  await page.goBack();
+  await expect(sheet).toBeHidden();
+  await expect(page).toHaveURL(/\/app\/talk$/);
   await button(page, "Answer the question").click();
   await sheet.getByRole("button", { name: "No, nothing hurts" }).click();
   await expect(bubbles(page).last()).toContainText("Good that nothing hurts.");
@@ -274,6 +280,44 @@ test("pain leads to the fixed questions, and no is an answer", async ({ page }) 
   await expect(bubbles(page).last()).toContainText("Rest now. Your health comes first.");
   await expect(bubbles(page).last()).toBeInViewport({ ratio: 1 });
   await expect(bubbles(page).last()).toBeFocused();
+});
+
+test("no and yes can also be said to the question about pain", async ({ page }) => {
+  const hurt = { say: "Did something hurt?", askPain: "knee" } as const;
+  const asked = await play(page, ["My knee hurts", "Yes", "No, nothing hurts"], [hurt, { say: "Good that nothing hurts." }]);
+  await open(page);
+  const sheet = page.getByRole("dialog", { name: "Did something hurt?" });
+  await say(page);
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await say(page);
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await say(page);
+  await expect(bubbles(page).last()).toContainText("Good that nothing hurts.");
+  await expect(button(page, "Answer the question")).toHaveCount(0);
+  expect(asked).toHaveLength(2);
+  expect(asked[1]).toMatchObject({ words: "My knee hurts", painAsked: true });
+});
+
+test("a workout with sets that are not saved does not move", async ({ page }) => {
+  const { next } = await open(page);
+  const [move] = next!.moves;
+  const { items } = (await (await page.context().request.get(`/api/v1/workouts/${next!.id}`)).json()) as WorkoutView;
+  const sets = [{ reps: 10, holdSeconds: null, weightKg: null, check: false }];
+  await play(page, ["Ten", "Tomorrow at seven"], [
+    { propose: { kind: "log", workoutId: next!.id, felt: null, entries: [{ exerciseId: items[0]!.exerciseId, said: move!.name, check: false, sets }] } },
+    { propose: { kind: "move", workoutId: next!.id, to: { day: "tomorrow", time: "07:00" }, when: "tomorrow at 7:00 AM" } },
+  ]);
+  await say(page);
+  await expect(button(page, "Save my workout")).toBeVisible();
+  await say(page);
+  await expect(button(page, "Yes, move it")).toBeVisible();
+  await page.waitForTimeout(650);
+  await button(page, "Yes, move it").click();
+  await expect(page.getByRole("log")).toContainText("Save your sets first, or they are lost.");
+  await button(page, "Save my workout").click();
+  await expect(page.getByText("Saved ✓")).toBeVisible();
 });
 
 test("the address says what the talk is about", async ({ page }) => {

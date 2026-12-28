@@ -2,7 +2,8 @@ import type { HomeView, WorkoutView } from "@/contracts/calls";
 import type { DraftEntry, LogDraft } from "@/contracts/logs";
 import { MOST_SETS } from "@/contracts/workouts";
 import { type OpenLog, type Proposal, TALK_KEPT, TALK_TURNS, TALK_WORDS, type TalkReply, type TalkRequest } from "@/contracts/talk";
-import { correctSets, dayTold } from "@/domain/talk-heard";
+import { correctSets, dayTold, denies, isYes, namesOnlySet, withoutZeros } from "@/domain/talk-heard";
+import { HURT_QUESTION } from "@/domain/talk";
 import type { BodyArea, Id, WorkoutState } from "@/domain/types";
 
 // What the chat shows, and what one answer of the server changes in it. The microphone and the sound are in useTalk.ts.
@@ -36,8 +37,10 @@ export interface TalkState {
   log: OpenLog | null;
   /** The moves of that card that still have no name. */
   unknown: DraftEntry[];
+  /** The workouts that were saved here. An answer can come after that. */
+  saved: Id[];
 }
-export const START: TalkState = { turns: [], step: "ready", off: null, trouble: null, ask: null, log: null, unknown: [] };
+export const START: TalkState = { turns: [], step: "ready", off: null, trouble: null, ask: null, log: null, unknown: [], saved: [] };
 
 export type TalkEvent =
   | { type: "step"; step: Step }
@@ -64,6 +67,7 @@ export const NOT_HEARD = "I did not hear you. Please say it again.";
 export const FIRST_CARD = "Here is what I heard. Is this right?";
 const TRY_LATER = "I am a bit slow right now. Please try again in a moment.";
 const WHICH_MOVE = "I did not understand which move you mean. Your sets are as they were. Say it with the move, like: squats 10, 10, 7.";
+const TOO_LATE = "Your workout was saved already, without this change.";
 const THANKS = "Thank you for telling me. What do you want to do now?";
 const NOTHING_HURTS = "Good that nothing hurts. What do you want to do now?";
 
@@ -87,22 +91,22 @@ function add(state: TalkState, turn: Omit<Turn, "id" | "card">, proposal?: Propo
   };
 }
 
-/** What the server needs to understand a correction. A set without a number says nothing yet. */
+/** What the server needs to understand a correction. A set without its number keeps its place, and a move without sets was taken out. */
 function openLogOf({ workoutId, felt, entries }: Proposal & { kind: "log" }): OpenLog {
   return {
     workoutId, felt,
-    entries: entries.flatMap(({ exerciseId, sets }) => {
-      const known = sets.flatMap(({ reps, holdSeconds, weightKg }) => (reps === null && holdSeconds === null ? [] : [{
+    entries: entries.flatMap(({ exerciseId, said, sets }) => {
+      const known = sets.map(({ reps, holdSeconds, weightKg }) => ({
         ...(reps !== null && { reps }), ...(holdSeconds !== null && { holdSeconds }), ...(weightKg !== null && { weightKg }),
-      }]));
-      return exerciseId && known.length > 0 ? [{ exerciseId, sets: known }] : [];
+      }));
+      return exerciseId ? [{ exerciseId, sets: known.length > 0 || said === "" ? known : [{}] }] : [];
     }),
   };
 }
 
 const draftOf = ({ exerciseId, sets }: OpenLog["entries"][number]): DraftEntry => ({
   exerciseId, said: "", check: false,
-  sets: sets.map(({ reps = null, holdSeconds = null, weightKg = null }) => ({ reps, holdSeconds, weightKg, check: false })),
+  sets: sets.map(({ reps = null, holdSeconds = null, weightKg = null }) => ({ reps, holdSeconds, weightKg, check: reps === null && holdSeconds === null })),
 });
 
 type LogProposal = Proposal & { kind: "log" };
@@ -133,13 +137,16 @@ const NAMES_A_SET = /(?<![a-z])(?:last|first|second|third|sorry|actually|i mean)
  * it is a correction that fits more than one move.
  */
 function readAlone({ words, draft, workoutId }: Told, log: OpenLog | null): LogProposal | "unclear" | null {
-  if (!draft?.entries.length || !workoutId) return null;
+  const heard = withoutZeros(draft?.entries ?? []);
+  if (!draft || heard.length === 0 || !workoutId) return null;
   const kept = log?.workoutId === workoutId ? log : null;
   const old = (kept?.entries ?? []).map(draftOf);
+  const there = old.filter(({ sets }) => sets.length > 0);
   // Their numbers are only on the open card.
-  const isSet = ({ exerciseId }: DraftEntry) => exerciseId === null && old.length > 0 && NAMES_A_SET.test(words.toLowerCase());
-  if (draft.entries.some(isSet) && old.length > 1) return "unclear";
-  const told = draft.entries.map((entry) => (isSet(entry) ? { ...entry, exerciseId: old[0]!.exerciseId } : entry));
+  const isSet = ({ exerciseId, said }: DraftEntry) =>
+    exerciseId === null && there.length > 0 && NAMES_A_SET.test(words.toLowerCase()) && namesOnlySet(said, words);
+  if (heard.some(isSet) && there.length > 1) return "unclear";
+  const told = heard.map((entry) => (isSet(entry) ? { ...entry, exerciseId: there[0]!.exerciseId } : entry));
   const changed = old.map((entry): DraftEntry => {
     const change = told.find(({ exerciseId }) => exerciseId === entry.exerciseId);
     if (!change?.sets.length) return entry;
@@ -153,8 +160,27 @@ function readAlone({ words, draft, workoutId }: Told, log: OpenLog | null): LogP
 }
 
 /** The server never hears about a move without a name, so it stays on the card until somebody clears it up. */
-const withUnknown = (proposal: Proposal | null, { log, unknown }: TalkState): Proposal | null =>
-  (proposal?.kind === "log" && proposal.workoutId === log?.workoutId ? { ...proposal, entries: [...proposal.entries, ...unknown] } : proposal);
+function withUnknown(proposal: Proposal | null, { log, unknown }: TalkState): Proposal | null {
+  if (proposal?.kind !== "log" || proposal.workoutId !== log?.workoutId) return proposal;
+  const nameOf = ({ said }: DraftEntry) => said.trim().toLowerCase().replace(/s$/, "");
+  const isSame = (one: DraftEntry, other: DraftEntry) => one.exerciseId === null && nameOf(one) === nameOf(other);
+  // Said again, it is the same move with other numbers. Its name alone changes nothing.
+  const entries = proposal.entries.filter((entry) => entry.sets.length > 0 || !unknown.some((one) => isSame(entry, one)));
+  return { ...proposal, entries: [...entries, ...unknown.filter((one) => !entries.some((entry) => isSame(entry, one)))] };
+}
+const isSaved = (proposal: Proposal | null, { saved }: TalkState): boolean => proposal?.kind === "log" && saved.includes(proposal.workoutId);
+
+/**
+ * What spoken words say to the open question about pain. "yes" only opens the questions. A bare yes or no belongs to the
+ * last thing that she said, so after other words of hers it is no answer to this one.
+ */
+export function painAnswerIn(words: string, { ask, turns }: Pick<TalkState, "ask" | "turns">): "yes" | "no" | null {
+  if (!ask) return null;
+  const denied = denies(words);
+  if (denied === "pain") return "no";
+  if (turns.findLast(({ who }) => who === "maaya")?.text !== HURT_QUESTION) return null;
+  return denied === "bare" ? "no" : isYes(words) ? "yes" : null;
+}
 
 /** The draft belongs to the workout that the recording was sent for. "Yesterday I did ten" is about another one. */
 export function forDay(told: Omit<Told, "history">, about: Id | null, yesterday: Id | null): Omit<Told, "history"> {
@@ -168,6 +194,14 @@ function together(before: Told | undefined, told: Told): Told {
   if (!before || before === told || before.words === told.words) return told;
   const { draft, workoutId } = told.draft ? told : before;
   return { words: `${before.words} ; ${told.words}`.slice(-TALK_WORDS).trim(), draft, workoutId, history: before.history };
+}
+
+/** The sets are saved. A correction that came meanwhile has made another card, and that one is over too. */
+function saveLog(state: TalkState, id: number, workoutId: Id): TalkState {
+  const isNewer = (turn: Turn) => turn.id !== id && isOpenLog(turn);
+  const turns = state.turns.map((turn): Turn => (turn.card && (turn.id === id || isNewer(turn)) ? { ...turn, card: { ...turn.card, state: turn.id === id ? "done" : "gone" } } : turn));
+  const next: TalkState = { ...state, turns, log: null, unknown: [], saved: [...state.saved, workoutId] };
+  return state.turns.some(isNewer) ? add(next, { who: "maaya", text: TOO_LATE }) : next;
 }
 
 export function reduce(state: TalkState, event: TalkEvent): TalkState {
@@ -196,6 +230,7 @@ export function reduce(state: TalkState, event: TalkEvent): TalkState {
       const alone = isAlone ? readAlone(told, state.log) : null;
       if (alone === "unclear") return add(ready, { who: "maaya", text: WHICH_MOVE });
       const made = isAlone ? alone : reply.propose?.kind === "log" && !state.log ? withDoubts(reply.propose, told.draft) : reply.propose;
+      if (isSaved(made, state)) return add(ready, { who: "maaya", text: TOO_LATE });
       const text = !isAlone ? reply.say : made ? FIRST_CARD : reply.askPain ? NOTHING_HURTS : TRY_LATER;
       return add(ready, { who: "maaya", text }, withUnknown(made, state));
     }
@@ -206,6 +241,7 @@ export function reduce(state: TalkState, event: TalkEvent): TalkState {
       // With an open card a server that changes nothing is right. Without one, what the reader found is not lost.
       const made = isRead ? reply.propose : !reply || reply.isDown || !state.log ? readAlone(told, state.log) : null;
       if (made === "unclear") return add(ready, { who: "maaya", text: WHICH_MOVE });
+      if (isSaved(made, state)) return add(ready, { who: "maaya", text: TOO_LATE });
       return add(ready, { who: "maaya", text: made ? (isRead ? reply.say : FIRST_CARD) : THANKS }, withUnknown(made, state));
     }
     case "failed": return { ...state, step: "ready", trouble: event.text };
@@ -213,6 +249,7 @@ export function reduce(state: TalkState, event: TalkEvent): TalkState {
     case "log": return { ...state, log: event.log, unknown: event.unknown };
     case "card": {
       const card = state.turns.find(({ id }) => id === event.id)?.card;
+      if (card?.proposal.kind === "log" && event.state === "done") return saveLog(state, event.id, card.proposal.workoutId);
       if (card?.state !== "open") return state;
       return {
         ...state, ...(card.proposal.kind === "log" && { log: null, unknown: [] }),

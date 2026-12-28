@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { HomeView, WorkoutView } from "@/contracts/calls";
 import type { DraftEntry, LogDraft } from "@/contracts/logs";
 import type { Proposal, TalkReply } from "@/contracts/talk";
-import { FIRST_CARD, forDay, greetingOf, historyOf, reduce, START, type TalkEvent, type TalkState, type Told } from "@/features/talk/turns";
+import { FIRST_CARD, forDay, greetingOf, historyOf, painAnswerIn, reduce, START, type TalkEvent, type TalkState, type Told } from "@/features/talk/turns";
 
 const run = (...events: TalkEvent[]): TalkState => events.reduce(reduce, START);
 const entry = (exerciseId: string | null, ...reps: (number | null)[]): DraftEntry =>
@@ -53,9 +53,56 @@ it("logs without the model, and keeps the moves that were not named", () => {
   expect(newest(run({ type: "answered", reply: down, told: told() })).text).toContain("try again in a moment");
 });
 
-it("leaves sets without a number and unknown moves out of what goes back to the server", () => {
+it("keeps the place of a set without a number in what goes back to the server, and leaves unknown moves out", () => {
   expect(run({ type: "maaya", text: "", proposal: log(entry("push_up", 10, null), entry(null, 5), entry("squat", null)) }).log?.entries)
-    .toEqual([{ exerciseId: "push_up", sets: [{ reps: 10 }] }]);
+    .toEqual([{ exerciseId: "push_up", sets: [{ reps: 10 }, {}] }, { exerciseId: "squat", sets: [{}] }]);
+  // Named without any set, or taken out by hand.
+  expect(run({ type: "maaya", text: "", proposal: log(entry("squat"), { ...entry("push_up"), said: "" }) }).log?.entries)
+    .toEqual([{ exerciseId: "squat", sets: [{}] }, { exerciseId: "push_up", sets: [] }]);
+});
+
+it("keeps one unclear move when it is told again", () => {
+  const burpees = (...reps: number[]) => ({ ...entry(null, ...reps), said: reps.length > 0 ? "burpees" : "Burpee" });
+  const open = run({ type: "maaya", text: "", proposal: log(burpees(12)) });
+  const again = (more: DraftEntry) => newest(reduce(open, { type: "answered", reply: reply({ propose: log(entry("squat", 9), more) }), told: told() })).card?.proposal;
+  expect(again(burpees(15))).toEqual(log(entry("squat", 9), burpees(15)));
+  expect(again(burpees())).toEqual(log(entry("squat", 9), burpees(12)));
+  expect(again({ ...burpees(5), said: "jumps" })).toEqual(log(entry("squat", 9), { ...burpees(5), said: "jumps" }, burpees(12)));
+});
+
+it("opens no card for a workout that was saved meanwhile", () => {
+  const open = run({ type: "maaya", text: "", proposal: log(entry("squat", 10)) }, { type: "said", words: "the last one was 7" });
+  const late: TalkEvent = { type: "answered", reply: reply({ propose: log(entry("squat", 7)) }), told: told() };
+  const save: TalkEvent = { type: "card", id: 1, state: "done" };
+  // The save was faster, or the answer.
+  for (const state of [[save, late], [late, save]].map((events) => events.reduce(reduce, open))) {
+    expect(state.turns.some(({ card }) => card?.state === "open")).toBe(false);
+    expect(state.turns[0]!.card?.state).toBe("done");
+    expect(state.log).toBeNull();
+    expect(newest(state).text).toBe("Your workout was saved already, without this change.");
+  }
+});
+
+it("does not take another move for a set of the card without the model", () => {
+  const open = run({ type: "maaya", text: "", proposal: log(entry("squat", 10, 10, 7)) });
+  const say = (words: string, said: string) => reduce(open, { type: "answered", reply: reply({ isDown: true }), told: told({ words, draft: draft({ ...entry(null, 12), said }) }) });
+  for (const [words, said] of [["Actually I also did burpees 12", "burpees"], ["first burpees 12", "burpees"], ["sorry, also 12", "it"]] as const) {
+    const next = say(words, said);
+    expect(next.log?.entries).toEqual([{ exerciseId: "squat", sets: [{ reps: 10 }, { reps: 10 }, { reps: 7 }] }]);
+    expect(next.unknown).toMatchObject([{ said, sets: [{ reps: 12 }] }]);
+  }
+  expect(say("sorry, the last one was 12", "the last one").log?.entries).toEqual([{ exerciseId: "squat", sets: [{ reps: 10 }, { reps: 10 }, { reps: 12 }] }]);
+});
+
+it("hears a clear no to the question about pain, and a yes only opens it", () => {
+  const asked = run({ type: "answered", reply: reply({ say: "Did something hurt?", askPain: "knee" }), told: told() });
+  for (const words of ["No.", "no, nothing hurts", "Nope, I'm fine", "nahi", "Nothing hurts"]) expect(painAnswerIn(words, asked)).toBe("no");
+  expect(painAnswerIn("Yes", asked)).toBe("yes");
+  for (const words of ["no, my knee hurts", "no, it hurts", "it hurts, no", "no, the last one was 7", "no, not good", "no pain, only in my knee", "I'm fine", "no?"]) expect(painAnswerIn(words, asked)).toBeNull();
+  // After another question a bare no belongs to that one.
+  const other = reduce(asked, { type: "maaya", text: "Shall I move it?" });
+  expect(["no", "yes", "nothing hurts"].map((words) => painAnswerIn(words, other))).toEqual([null, null, "no"]);
+  expect(painAnswerIn("no", START)).toBeNull();
 });
 
 it("asks about pain and shows no card", () => {

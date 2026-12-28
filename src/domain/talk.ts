@@ -6,8 +6,13 @@ export const TALK_WORDS = 600;
 export const TALK_TURNS = 8;
 /** Bubbles kept on the page. */
 export const TALK_KEPT = 40;
+/** The one question about pain. */
+export const HURT_QUESTION = 'Did something hurt?';
 
-/** The open card with the sets, sent back so that "no, the last one was 7" can be understood. */
+/**
+ * The open card with the sets, sent back so that "no, the last one was 7" can be understood. A set without its number was
+ * said, but the number was not clear. A move without any set was taken out by hand.
+ */
 export interface OpenLog {
   workoutId: Id; felt: Felt | null;
   entries: { exerciseId: string; sets: { reps?: number; holdSeconds?: number; weightKg?: number }[] }[];

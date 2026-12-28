@@ -9,6 +9,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { WorkoutView } from "@/contracts/calls";
 import { TALK_TEXT } from "@/domain/notices";
+import { HURT_QUESTION } from "@/domain/talk";
 import type { Id } from "@/domain/types";
 import { useHome } from "../home/useHome";
 import { PainAdvice } from "../pain/PainAdvice";
@@ -54,7 +55,7 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
   const main = useRef<HTMLElement>(null);
   const newest = useRef<HTMLDivElement>(null);
   const { state, dispatch, isFree, isMuted, tap, choose, mute, stopSound, retry: sendAgain, answerPain, readReported, dropCards } =
-    useTalk({ workoutId: about, yesterday: home?.toConfirm?.id ?? null }, (level) => meter.current?.style.setProperty("--level", level.toFixed(2)));
+    useTalk({ workoutId: about, yesterday: home?.toConfirm?.id ?? null }, (level) => meter.current?.style.setProperty("--level", level.toFixed(2)), () => setClosedAsk(null));
   const { turns, step, off, trouble, ask, log } = state;
 
   const greet = useEffectEvent(async () => {
@@ -113,6 +114,21 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
     // A tapped button can be gone with its card.
     if (document.activeElement === document.body) main.current?.focus({ preventScroll: true });
   }, [turns, isWaiting, isMissing, hasAdvice, hasQuestion]);
+  // The sheet about pain goes one step back in the history when it closes, and then the browser puts the page back where it was.
+  const hadSheet = useRef(false);
+  useEffect(() => {
+    const isClosed = hadSheet.current && !isAskShown;
+    hadSheet.current = isAskShown;
+    if (!isClosed || hasAdvice) return;
+    const show = () => requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight)));
+    show();
+    window.addEventListener("popstate", show);
+    const timer = setTimeout(() => window.removeEventListener("popstate", show), 1_000);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("popstate", show);
+    };
+  }, [isAskShown, hasAdvice]);
   const hadAdvice = useRef(false);
   useEffect(() => {
     if (hadAdvice.current && !hasAdvice) newest.current?.focus({ preventScroll: true });
@@ -127,26 +143,6 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
   useEffect(() => {
     if (ringId) openRing(ringId);
   }, [ringId, isFree]);
-
-  if (shownPain) {
-    const today = home?.plan.today.workout;
-    const canStop = !shownPain.urgent && !about && today && isOpen(today.state) && today.state !== "in_progress";
-    return (
-      <PainAdvice
-        pain={shownPain}
-        onStop={canStop ? async () => {
-          const { home: next } = await api.decide(today.id, { action: "skip" });
-          accept(next);
-          dropCards();
-        } : null}
-        onClose={() => {
-          setPain(null);
-          if (urgentCall) closeUrgent();
-          void refresh();
-        }}
-      />
-    );
-  }
 
   const report = async (told: Pain) => {
     const { told: words } = ask!;
@@ -173,6 +169,41 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
     answerPain(told);
   };
 
+  // Stays while the advice is shown, so that it can take its step out of the history again.
+  const painSheet = (
+    <Sheet open={isAskShown && !shownPain} title={HURT_QUESTION} onClose={() => setClosedAsk(ask?.told ?? null)}>
+      {ask && (
+        <>
+          <PainQuestions guess={ask.guess} onReport={report} />
+          <Button tone="quiet" disabled={isReporting} onClick={nothingHurts}>No, nothing hurts</Button>
+        </>
+      )}
+    </Sheet>
+  );
+
+  if (shownPain) {
+    const today = home?.plan.today.workout;
+    const canStop = !shownPain.urgent && !about && today && isOpen(today.state) && today.state !== "in_progress";
+    return (
+      <>
+        <PainAdvice
+          pain={shownPain}
+          onStop={canStop ? async () => {
+            const { home: next } = await api.decide(today.id, { action: "skip" });
+            accept(next);
+            dropCards();
+          } : null}
+          onClose={() => {
+            setPain(null);
+            if (urgentCall) closeUrgent();
+            void refresh();
+          }}
+        />
+        {painSheet}
+      </>
+    );
+  }
+
   const onDone = (turn: Turn, news: ProposalNews) => {
     dispatch({ type: "card", id: turn.id, state: "done" });
     accept(news.home);
@@ -183,76 +214,72 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
   const hasUnsaved = sets !== undefined && (state.unknown.length > 0 || log?.entries.some(({ sets }) => sets.length > 0) === true);
 
   return (
-    <main ref={main} tabIndex={-1} className={styles.talk}>
-      <div className={styles.top}>
-        <Link
-          href="/app/home" className={styles.link}
-          onClick={(event) => {
-            if (!hasUnsaved) return;
-            event.preventDefault();
-            setLeaving(true);
-          }}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Back
-        </Link>
-        <h1>Maaya</h1>
-        <button type="button" className={styles.link} onClick={mute}>Sound {isMuted ? "off" : "on"}</button>
-      </div>
-      <div role="alert" className={styles.alert}>
-        {ringing && <p className={styles.ringing}>Maaya is calling <a href={`/app/live?call=${ringing.id}`}>Answer</a></p>}
-      </div>
-      <ReportNote />
-      {!home && (problem ? <ErrorNote error={problem} onRetry={isRetrying ? undefined : retry} /> : <Skeleton height="6rem" />)}
-      {isLost && <ErrorNote error={{ message: "Your workout of yesterday did not load.", retryable: true }} onRetry={greetAgain} />}
-
-      <div role="log" aria-live="polite" aria-label="Talk with Maaya" className={styles.log}>
-        {turns.map((turn, i) => (
-          <div key={turn.id} ref={i === turns.length - 1 ? newest : undefined} tabIndex={-1} className={styles.turn}>
-            <Bubble who={turn.who}>
-              {turn.text}
-              {turn.moves && <ul>{turn.moves.map(({ name, target }) => <li key={name}><span>{name}</span> <span>{target}</span></li>)}</ul>}
-            </Bubble>
-            {turn.card?.state === "open" && (
-              <ProposalCard
-                proposal={turn.card.proposal}
-                workout={"workoutId" in turn.card.proposal ? workouts[turn.card.proposal.workoutId] ?? null : null}
-                onDone={(news) => onDone(turn, news)}
-                onGone={() => dispatch({ type: "card", id: turn.id, state: "gone" })}
-                onStale={() => void refresh()}
-                onChange={(next, unknown) => dispatch({ type: "log", log: next, unknown })}
-              />
-            )}
-            {turn.card?.state === "old" && <p className={styles.ended}>Changed</p>}
-            {turn.card?.state === "done" && <p className={styles.ended}>{ENDS[turn.card.proposal.kind]}</p>}
-          </div>
-        ))}
-        {isWaiting && <Bubble who="maaya" isWaiting>{null}</Bubble>}
-      </div>
-      {hasChips && isGreeted && turns.length === 1 && (
-        <div className={styles.chips}>
-          {CHIPS.map((words) => <Button key={words} tone="plain" disabled={!isFree || off === "today"} onClick={() => choose(words)}>{words}</Button>)}
+    <>
+      <main ref={main} tabIndex={-1} className={styles.talk}>
+        <div className={styles.top}>
+          <Link
+            href="/app/home" className={styles.link}
+            onClick={(event) => {
+              if (!hasUnsaved) return;
+              event.preventDefault();
+              setLeaving(true);
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Back
+          </Link>
+          <h1>Maaya</h1>
+          <button type="button" className={styles.link} onClick={mute}>Sound {isMuted ? "off" : "on"}</button>
         </div>
-      )}
-      {turns.length <= 1 && <p className={styles.soft}>{TALK_TEXT}</p>}
+        <div role="alert" className={styles.alert}>
+          {ringing && <p className={styles.ringing}>Maaya is calling <a href={`/app/live?call=${ringing.id}`}>Answer</a></p>}
+        </div>
+        <ReportNote />
+        {!home && (problem ? <ErrorNote error={problem} onRetry={isRetrying ? undefined : retry} /> : <Skeleton height="6rem" />)}
+        {isLost && <ErrorNote error={{ message: "Your workout of yesterday did not load.", retryable: true }} onRetry={greetAgain} />}
 
-      <TalkMic
-        step={step} off={off} trouble={trouble} meter={meter} typing={about ? "/app/live?log=yesterday" : "/app/live?log=1"}
-        onTap={tap} onQuiet={stopSound} onRetry={sendAgain} isWaiting={wants === "yesterday" && !isGreeted}
-        onQuestion={hasQuestion ? () => setClosedAsk(null) : null}
-      />
-
-      <Sheet keepHistory open={isAskShown} title="Did something hurt?" onClose={() => setClosedAsk(ask?.told ?? null)}>
-        {ask && (
-          <>
-            <PainQuestions guess={ask.guess} onReport={report} />
-            <Button tone="quiet" disabled={isReporting} onClick={nothingHurts}>No, nothing hurts</Button>
-          </>
+        <div role="log" aria-live="polite" aria-label="Talk with Maaya" className={styles.log}>
+          {turns.map((turn, i) => (
+            <div key={turn.id} ref={i === turns.length - 1 ? newest : undefined} tabIndex={-1} className={styles.turn}>
+              <Bubble who={turn.who}>
+                {turn.text}
+                {turn.moves && <ul>{turn.moves.map(({ name, target }) => <li key={name}><span>{name}</span> <span>{target}</span></li>)}</ul>}
+              </Bubble>
+              {turn.card?.state === "open" && (
+                <ProposalCard
+                  proposal={turn.card.proposal}
+                  workout={"workoutId" in turn.card.proposal ? workouts[turn.card.proposal.workoutId] ?? null : null}
+                  unsavedId={hasUnsaved ? needed : null}
+                  onDone={(news) => onDone(turn, news)}
+                  onGone={() => dispatch({ type: "card", id: turn.id, state: "gone" })}
+                  onStale={() => void refresh()}
+                  onChange={(next, unknown) => dispatch({ type: "log", log: next, unknown })}
+                />
+              )}
+              {turn.card?.state === "old" && <p className={styles.ended}>Changed</p>}
+              {turn.card?.state === "done" && <p className={styles.ended}>{ENDS[turn.card.proposal.kind]}</p>}
+            </div>
+          ))}
+          {isWaiting && <Bubble who="maaya" isWaiting>{null}</Bubble>}
+        </div>
+        {hasChips && isGreeted && turns.length === 1 && (
+          <div className={styles.chips}>
+            {CHIPS.map((words) => <Button key={words} tone="plain" disabled={!isFree || off === "today"} onClick={() => choose(words)}>{words}</Button>)}
+          </div>
         )}
-      </Sheet>
-      <Sheet keepHistory open={isLeaving} title="Leave without saving your sets?" onClose={() => setLeaving(false)}>
-        <Button onClick={() => setLeaving(false)}>Stay</Button>
-        <Button tone="danger" onClick={() => router.push("/app/home")}>Leave</Button>
-      </Sheet>
-    </main>
+        {turns.length <= 1 && <p className={styles.soft}>{TALK_TEXT}</p>}
+
+        <TalkMic
+          step={step} off={off} trouble={trouble} meter={meter} typing={about ? "/app/live?log=yesterday" : "/app/live?log=1"}
+          onTap={tap} onQuiet={stopSound} onRetry={sendAgain} isWaiting={wants === "yesterday" && !isGreeted}
+          onQuestion={hasQuestion ? () => setClosedAsk(null) : null}
+        />
+
+        <Sheet keepHistory open={isLeaving} title="Leave without saving your sets?" onClose={() => setLeaving(false)}>
+          <Button onClick={() => setLeaving(false)}>Stay</Button>
+          <Button tone="danger" onClick={() => router.push("/app/home")}>Leave</Button>
+        </Sheet>
+      </main>
+      {painSheet}
+    </>
   );
 }

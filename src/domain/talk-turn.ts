@@ -11,8 +11,8 @@ import { streak } from './progress';
 import { assertRested, endedForPain } from './rest';
 import { resolveStart } from './schedule';
 import { checkReading, MOVES_LINE, type RawReading, SETS_RULES } from './second-reading';
-import type { OpenLog, Proposal } from './talk';
-import { amountsAlone, asksNumber, correctSets, dayTold, dayWanted, hasTime, inOrderOf, isOnlyEffort, isOnlyPlanned, isQuestion, isSkip, isYes, movesIn, saysAmount, saysTime, setsAlone, wordsAbout, yesTo } from './talk-heard';
+import { HURT_QUESTION, type OpenLog, type Proposal } from './talk';
+import { amountsAlone, asksNumber, correctSets, dayTold, dayWanted, hasTime, inOrderOf, isOnlyCount, isOnlyEffort, isOnlyPlanned, isQuestion, isSkip, isYes, movesIn, movesOut, saysAmount, saysTime, setsAlone, withoutZeros, wordsAbout, yesTo } from './talk-heard';
 import { checkSay, clocksIn } from './talk-say';
 import { addDays, localDate, localTime, sayClock, sayNow, sayPastDay, sayWhen } from './time';
 import type { BodyArea, Felt, Id, Instant, LocalDate, LocalTime, Profile, UserDoc, Workout } from './types';
@@ -75,13 +75,14 @@ export const setsOf = ({ move, said, unit, numbers, weights_kg: weights }: ToldM
   })),
 });
 
-export const HURT_QUESTION = 'Did something hurt?';
 export const SLOW = 'I am a bit slow right now.';
 const TAP_SAVE = 'Then tap Save.';
 const NO_PAIN = 'Good that nothing hurts. What did you do today?';
 const NO_URGENT_PAIN = 'Okay. If it comes back, stop and rest. What did you do today?';
 const afterNo = (words: string): string => (painIn(words) === 'urgent' ? NO_URGENT_PAIN : NO_PAIN);
 const TELL_SETS = 'Tell me the move and the numbers, like: squats 10, 10, 8.';
+const CHANGED = 'I changed it. Is it right now?';
+const NONE_LEFT = 'Then no sets are left. You can take them out with Change by hand.';
 export const HERE_FOR_YOU = 'I am here for your workout. Tell me your sets, or ask me about today.';
 
 const isHold = (id: string): boolean => EXERCISES.some((move) => move.id === id && move.measure === 'hold');
@@ -161,8 +162,9 @@ export function speakIn({ language }: Pick<Profile, 'language'>, voices: readonl
   return voices.includes(lang) ? { style: languageStyle(language), lang } : { style: 'Simple Indian English.', lang: 'en-IN' };
 }
 
+/** The open card without the moves that were taken out of it. */
 const openSets = ({ entries, felt }: OpenLog) => ({
-  felt, entries: entries.map(({ exerciseId, sets }) => ({
+  felt, entries: entries.filter(({ sets }) => sets.length > 0).map(({ exerciseId, sets }) => ({
     move: exerciseId, name: nameOf(exerciseId),
     sets: sets.map(({ reps, holdSeconds, weightKg }) => ({ reps: reps ?? null, seconds: holdSeconds ?? null, weight_kg: weightKg ?? null })),
   })),
@@ -228,8 +230,9 @@ function markCount(entry: DraftEntry, text: string): DraftEntry {
   return amounts.length < 2 || isCountSaid(amounts, text) ? entry : { ...entry, sets: entry.sets.map((one) => ({ ...one, check: true })) };
 }
 
+/** A move that was taken out by hand has no words, and so the page does not ask for its number. */
 const draftOf = ({ exerciseId, sets }: OpenLog['entries'][number]): DraftEntry => ({
-  exerciseId, said: nameOf(exerciseId), check: false,
+  exerciseId, said: sets.length > 0 ? nameOf(exerciseId) : '', check: false,
   sets: sets.map(({ reps = null, holdSeconds = null, weightKg = null }) => ({ reps, holdSeconds, weightKg, check: needsLook(exerciseId, { reps, holdSeconds }) })),
 });
 
@@ -272,6 +275,11 @@ const sameSets = (one: DraftEntry[], two: DraftEntry[]): boolean => {
   return sets(one) === sets(two);
 };
 
+const takenOut = (entry: DraftEntry): DraftEntry => ({ ...entry, said: '', sets: [] });
+/** The new card. One without any set would say nothing, so then the old one stays. */
+const changed = (card: Proposal & { kind: 'log' }): TalkTurn =>
+  (card.entries.every(({ said, sets }) => said === '' && sets.length === 0) ? only(NONE_LEFT) : only(CHANGED, card));
+
 function checkLog(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked, question?: string): TalkTurn {
   const { about: named, words, log } = asked;
   const read = (heard: string, about: Workout | undefined, open: OpenLog | null) => {
@@ -302,8 +310,9 @@ function checkLog(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked, questi
   const found = open ? entries : entries.map((entry) => ({ ...entry, sets: inOrderOf(wordsAbout(words, [entry.said], entries.filter((one) => one !== entry).map((one) => one.said)), entry.sets) }));
   const said = feltOf(raw.felt, words) ?? (isPart ? feltOf(raw.felt, heard) : null);
   if (!open) {
-    if (found.length === 0) return only(TELL_SETS);
-    const checked = found.map((entry) => markCount(entry, heard));
+    const told = withoutZeros(found);
+    if (told.length === 0) return only(TELL_SETS);
+    const checked = told.map((entry) => markCount(entry, heard));
     return only(isYesterday ? 'Here is what I heard for yesterday. Is this right?' : 'Here is what I heard. Is this right?', { kind: 'log', workoutId: about.id, entries: checked, felt: said });
   }
   const felt = said ?? open.felt;
@@ -315,13 +324,14 @@ function checkLog(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked, questi
     const change = changes.find(({ exerciseId }) => exerciseId === entry.exerciseId);
     if (!change) return entry;
     const others = changes.filter((one) => one !== change).flatMap(namesOf);
-    const merged = mergeSets(entry.sets, change, wordsAbout(words, namesOf(change), others));
+    const [merged] = withoutZeros([mergeSets(entry.sets, change, wordsAbout(words, namesOf(change), others))]);
+    if (!merged) return takenOut(entry);
     return merged.sets.length > entry.sets.length + 1 ? markCount(merged, all) : merged;
   });
-  const added = changes.filter(({ exerciseId }) => exerciseId === null || !old.some((entry) => entry.exerciseId === exerciseId)).map((entry) => markCount(entry, heard));
+  const added = withoutZeros(changes).filter(({ exerciseId }) => exerciseId === null || !old.some((entry) => entry.exerciseId === exerciseId)).map((entry) => markCount(entry, heard));
   const next = [...kept, ...added];
   if (felt === open.felt && sameSets(next, old)) return only(isYes(words) ? TAP_SAVE : TELL_SETS);
-  return only('I changed it. Is it right now?', { kind: 'log', workoutId: about.id, entries: next, felt });
+  return changed({ kind: 'log', workoutId: about.id, entries: next, felt });
 }
 
 const CLOCK = /^(\d{1,2})(?:[:.](\d\d))?(?::\d\d)?\s*([ap])?\.?(?:m\.?)?$/;
@@ -414,8 +424,8 @@ const OTHER_TIME = /(?<![a-z])(?:call|calls|ring|phone|did|was|were|yesterday|be
 const ASKS_TIME = /(?<![a-z])(?:when|time|later|o'clock|am|pm|baje|mani)(?![a-z])|बजे|மணி/;
 
 /**
- * The answer to words that are clear without a model: a skip, only how hard it was, numbers alone after a question about
- * moves, and a yes to a question with one time. The model often gets these wrong. Null for all others.
+ * The answer to words that are clear without a model: a skip, only how hard it was, a move that goes out of the card, numbers
+ * alone after a question about moves, and a yes to a question with one time. The model often gets these wrong. Null for all others.
  */
 export function checkAlone(doc: UserDoc, now: Instant, asked: Asked): TalkTurn | null {
   const { words, history, log, about } = asked;
@@ -423,7 +433,18 @@ export function checkAlone(doc: UserDoc, now: Instant, asked: Asked): TalkTurn |
   const open = openOf(log, about);
   const felt = open && isOnlyEffort(words) ? feltIn(words) : null;
   if (felt) return felt === open!.felt ? only(TAP_SAVE) : checkLog({ ...BLANK, action: 'log', felt }, doc, now, asked);
+  const out = open && canLog(doc, about, now) ? movesOut(words, openSets(open).entries.map(({ move }) => move)) : [];
+  if (out.length > 0) {
+    const entries = open!.entries.map(draftOf).map((entry) => (entry.exerciseId && out.includes(entry.exerciseId) ? takenOut(entry) : entry));
+    return changed({ kind: 'log', workoutId: open!.workoutId, entries, felt: open!.felt });
+  }
   const question = history.at(-1)?.who === 'maaya' ? history.at(-1)!.text : '';
+  if (isOnlyCount(question, words)) {
+    const today = about?.items.map(({ exerciseId }) => exerciseId) ?? [];
+    const named = movesIn(question, today);
+    const [one, another] = named.length > 0 ? named : movesIn(recentWords({ history }).at(-1) ?? '', today);
+    return only(one && !another ? `How many did you do in each set of ${one.said}?` : TELL_SETS);
+  }
   if (log || !question || question.includes('[card:')) return null;
 
   const amounts = setsAlone(words);

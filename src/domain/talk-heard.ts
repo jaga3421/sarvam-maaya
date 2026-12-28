@@ -2,7 +2,7 @@ import { amountsIn, numbersOf } from './numbers';
 import { painWords } from './pain-words';
 import { addDays, weekday } from './time';
 import type { LocalDate, LocalTime } from './types';
-import { type DraftSet, matchMove, MOST } from './voice-note';
+import { type DraftEntry, type DraftSet, matchMove, MOST } from './voice-note';
 
 // What the words of a person say by themselves: a yes, a day, a time, and which set is meant. It holds the model to them.
 
@@ -21,6 +21,20 @@ export const isQuestion = (words: string): boolean => ASKS.test(plain(words).rep
 export function isYes(words: string): boolean {
   const text = plain(words).replace(/[,.!।;]+/g, ' ').replace(/ +/g, ' ').trim();
   return !isQuestion(text) && ONLY_YES.test(text) && text.split(' ').some((one) => YES.split('|').includes(one));
+}
+
+/** [SPEAKER] The whole sentence says that nothing hurts. */
+const NO = 'no|nope|nah|nahi|nahin|illa|illai|नहीं|नही|இல்ல|இல்லை';
+const NOTHING_HURTS = 'nothing (?:hurts?|is hurting)|(?:there is |i have )?no pain|(?:it|that) (?:does not|doesn\'t|did not|didn\'t) hurt|(?:koi |kuch )?dard nahin?(?: hai)?|vali illai?|(?:कोई )?दर्द (?:नहीं|नही)(?: है)?|வலி (?:இல்லை|இல்ல)';
+const CALM = 'thanks|thank you|maaya|really|at all|not at all|nothing|i am fine|i\'m fine|i am okay|i\'m okay|all good|everything is fine';
+const ONLY_NO = new RegExp(`^(?:(?:${NOTHING_HURTS}|${NO}|${CALM})(?: |$))+$`.normalize('NFC'));
+const HAS_NO = new RegExp(`(?:^| )(?:${NO})(?: |$)`.normalize('NFC'));
+const HAS_NO_PAIN = new RegExp(`(?:^| )(?:${NOTHING_HURTS})(?: |$)`.normalize('NFC'));
+/** A denial that adds nothing else: "no pain" says it by itself, and a bare "no" only right after the question. */
+export function denies(words: string): 'pain' | 'bare' | null {
+  const text = plain(words).replace(/[,.!।;]+/g, ' ').replace(/ +/g, ' ').trim();
+  if (isQuestion(words) || !ONLY_NO.test(text)) return null;
+  return HAS_NO_PAIN.test(text) ? 'pain' : HAS_NO.test(text) ? 'bare' : null;
 }
 
 /** A clear wish for no workout today, which the model misses now and then. One move alone is something else. */
@@ -226,6 +240,12 @@ export function movesIn(sentence: string, today: readonly string[]): { exerciseI
 const ASKS_NUMBER = /how (?:many|much|long)|(?<![a-z])(?:numbers?|reps?|sets?|kitn[aei]|ethana|ethanai|evvalavu|evlo)(?![a-z])|कितन|எத்தன|எவ்வளவு/;
 export const asksNumber = (question: string): boolean => ASKS_NUMBER.test(plain(question));
 
+/** [SPEAKER] A question about how many sets there were, and not about the numbers of each one. */
+const ASKS_COUNT = /(?:how many|(?<![a-z])(?:kitn[aei]|ethana|ethanai|evlo)|कितन[\p{L}\p{M}]*|எத்தன[\p{L}\p{M}]*) (?:sets?|rounds?|सेट|செட்)(?![a-z])/u;
+/** "3" after "How many sets?" is how many there were, and no set of three. */
+export const isOnlyCount = (question: string, words: string): boolean =>
+  ASKS_COUNT.test(plain(question)) && setsAlone(plain(words).replace(/(?<![a-z])(?:sets?|rounds?)(?![a-z])|सेट|செட்/g, ' '))?.length === 1;
+
 const ASKS_PAIN = /(?<![a-z])(?:hurts?|hurting|pains?|sore|aches?|dizzy|faint|dard|vali)(?![a-z])|दर्द|வலி/;
 const ASKS_HOW = /(?<![a-z])(?:feel|feels|feeling|breath[a-z]*|anything wrong|how are you)(?![a-z])|(?<![a-z])(?:are|is) (?:you|everything|your [a-z]+)(?: (?:still|feeling|doing))* (?:fine|ok|okay|alright|all right|well|good|better)(?![a-z])/;
 /** What a bare "yes" says yes to: a pain for sure, maybe one, or nothing of that kind. */
@@ -248,6 +268,27 @@ export function inOrderOf(words: string, sets: readonly DraftSet[]): DraftSet[] 
 }
 
 const REMOVED = word('remove|delete|drop|take out|take away|leave out|did not do|didn\'t do|hata do|hatao');
+const NOT_REMOVED = /(?<![a-z])(?:don't|do not|never|not) (?:remove|delete|drop|take|leave)(?![a-z])/;
+/** The moves of the card that somebody wants to have out of it, as a whole: "remove the plank". */
+export function movesOut(words: string, ids: readonly string[]): string[] {
+  const text = plain(words);
+  if (!REMOVED.test(text) || NOT_REMOVED.test(text) || isQuestion(words) || saidAmounts(text).length > 0 || placesIn(text, MOST.sets).length > 0) return [];
+  return movesIn(words, ids).map(({ exerciseId }) => exerciseId).filter((id) => ids.includes(id));
+}
+
+/** A set of zero did not happen. A move that has nothing else is left out. */
+export const withoutZeros = (entries: readonly DraftEntry[]): DraftEntry[] => entries.flatMap((entry) => {
+  const sets = entry.sets.filter((set) => amountOf(set) !== 0);
+  return sets.length === 0 && entry.sets.length > 0 ? [] : [{ ...entry, sets }];
+});
+
+/** [SPEAKER] Words that name a set and no move: "the last one", "it", "sorry, the second set". */
+const ONLY_SET = /^(?:the|a|my|it|that|this|was|were|is|no|not|sorry|actually|i|mean|wait|one|ones|two|three|sets?|reps?|last|final|first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|\d+)$/;
+const TOO = word('also|too|as well|additionally|bhi|kooda');
+/** Whether a name that is no move of ours means a set of the card. "Actually I also did burpees" does not. */
+export const namesOnlySet = (said: string, words: string): boolean =>
+  !TOO.test(plain(words)) && (plain(said).match(/[\p{L}\p{M}\p{N}']+/gu) ?? []).every((one) => ONLY_SET.test(one));
+
 const MORE_SETS = /(?<![a-z])(?:another|one more|1 more|ek aur|innoru|innum oru) set(?![a-z])/;
 const ONE_MORE = /(?<![a-z])(?:another|one more|1 more|ek aur|innoru|innum oru)(?! (?:thing|question|correction|change|mistake|point)(?![a-z]))(?![a-z])/;
 const ONE_SET = /(?<![a-z])(?:(?:one|1|single|ek|oru) set(?!s)|(?:only|just) (?:one|1|once))(?![a-z])/;
