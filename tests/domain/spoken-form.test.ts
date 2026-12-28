@@ -114,13 +114,25 @@ describe('training', () => {
     ['dumbbells of 5 kilos', { equipment: ['dumbbells'], weight_kg: 5 }, { equipment: ['dumbbells'], loadKg: 5 }],
     ['dumbbells', { equipment: ['dumbbells'], weight_kg: 5 }, { equipment: ['dumbbells'] }],
     ['a mat, 5 kilos', { equipment: ['mat'], weight_kg: 5 }, { equipment: ['mat'] }], ['dumbbells of 50', { equipment: ['dumbbells'], weight_kg: 50 }, { equipment: ['dumbbells'] }],
-    ['x', { goals: ['habit', 'strength', 'habit', 'fame'] }, { goals: ['habit', 'strength'] }], ['x', { goals: [] }, {}],
+    ['a habit, and get stronger', { goals: ['habit', 'strength', 'habit', 'fame'] }, { goals: ['habit', 'strength'] }], ['x', { goals: [] }, {}],
     ['veg', { food: 'veg' }, { food: 'veg' }], ['x', { food: 'paleo' }, {}],
     ['nothing hurts', { hurts: ['nothing'] }, { hurts: 'nothing' }], ['no pain', { hurts: ['nothing'] }, { hurts: 'nothing' }],
     ['nothing hurts but my knee', { hurts: ['nothing'] }, { hurts: ['knee'] }], ['my knee hurts', {}, { hurts: ['knee'] }],
     ['my knee hurts and the shoulder', { hurts: ['knee', 'shoulder'] }, { hurts: ['knee', 'shoulder'] }],
     ['my knee is bad', { hurts: ['knee', 'nothing', 'soul'] }, { hurts: ['knee'] }], ['something hurts', { hurts: ['nothing'] }, {}],
   ])('%s', (words, raw, fields) => expect(check('training', raw, words)).toEqual(fields));
+});
+
+describe('what nobody spoke about', () => {
+  // The model likes to fill in all of this at once.
+  const guess = { experience: 'new', equipment: ['mat'], goals: ['stamina'], food: 'none', hurts: ['other'] };
+  it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+    ['no shoulder pain, but my knee hurts', { ...guess, hurts: ['knee'] }, { hurts: ['knee'] }], ['speak Hindi', guess, {}], ['mere paas sirf chair hai', { ...guess, equipment: ['chair', 'mat'] }, { equipment: ['chair'] }],
+    ['எங்கயும் வலி இல்ல, நான் புதுசு', { ...guess, equipment: ['nothing'] }, { experience: 'new', hurts: 'nothing' }], ['nothing hurts', { ...guess, equipment: ['nothing'] }, { hurts: 'nothing' }],
+    ['wazan kam karna hai', { ...guess, goals: ['stamina', 'strength'] }, { goals: ['stamina'] }], ['I just want to be fit', guess, { goals: ['stamina'] }],
+    // Nobody can check these letters here, so the model is believed.
+    ['నాకు మ్యాట్ ఉంది', { equipment: ['mat'] }, { equipment: ['mat'] }],
+  ])('stays empty for "%s"', (words, raw, fields) => expect(check('training', raw, words)).toEqual(fields));
 });
 
 describe('what hurts', () => {

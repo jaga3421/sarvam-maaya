@@ -1681,7 +1681,7 @@ Reply only with JSON in the given shape.
 This page:
 - understood: first write in simple English, in Latin letters only, what the person said for this page, with numbers as digits. "Paanch foot saat inch" is 5 feet 7 inches. Then fill in the rest from it.
 - Height and weight as they were said, with their units. "5 foot 4" is feet 5, inches 4. "1 metre 62" is height_cm 162. "Five eleven" is feet 5, inches 11. "Height 170" and "weight 60" without a unit are centimetres and kilos. Never convert feet to centimetres or pounds to kilos.
-- waist_cm: around the waist, only when they say that it is the waist.
+- waist_cm: around the waist, only when they say that it is the waist. The number as they said it, also when it is in inches.
 ```
 
 What they are applied to, an example (`user`):

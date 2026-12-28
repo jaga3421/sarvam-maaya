@@ -56,7 +56,7 @@ const PARTS: Record<FormPage, string> = {
   body: `This page:
 - understood: first write in simple English, in Latin letters only, what the person said for this page, with numbers as digits. "Paanch foot saat inch" is 5 feet 7 inches. Then fill in the rest from it.
 - Height and weight as they were said, with their units. "5 foot 4" is feet 5, inches 4. "1 metre 62" is height_cm 162. "Five eleven" is feet 5, inches 11. "Height 170" and "weight 60" without a unit are centimetres and kilos. Never convert feet to centimetres or pounds to kilos.
-- waist_cm: around the waist, only when they say that it is the waist.`,
+- waist_cm: around the waist, only when they say that it is the waist. The number as they said it, also when it is in inches.`,
   training: `This page:
 - language: the language in which Maaya, the coach, shall speak: ${LANGUAGES.map((code) => `${code} (${LANGUAGE_NAMES[code]})`).join(', ')}. The language they talk in is not an answer.
 - mixed: true when they want that language mixed with English, false when they want it pure.
@@ -99,6 +99,27 @@ const ABOUT_PLAN = /plan|routine|schedule|trainer|chart|प्लान|शे�
 const DENIES = /(?<![a-z])(?:no|not|nothing|none|never|nowhere|without|fine|healthy|free|nahi|nahin|nahee|illa|ille|illai|kuch nahi)(?![a-z])|n't|नहीं|नही|ठीक|இல்ல|ஒண்ணும்/;
 /** Having no equipment is not the same as having no pain. */
 const ABOUT_PAIN = /all (?:is )?(?:good|fine|ok)|pain|hurt|injur|ache|fine|healthy|body|knee|back|problem|dard|vali|valikk|दर्द|चोट|तकलीफ|வலி|பிரச்ச/;
+const ABOUT_EXPERIENCE = /new|first|never|begin|start|fresh|train|gym|work(?:ed|ing)? ?out|exercis|experience|regular|again|used to|year|month|naya|nayi|pehl|shuru|saal|kasrat|pudh?[iu]s|puthus|mudhal|munnadi|नय|नई|पहल|शुरू|साल|जिम|कसरत|एक्सरसाइज|புது|புதி|முதல்|முன்னாடி|வருஷ|வருட|ஜிம்|உடற்பயிற்சி|பழக்க/;
+const ABOUT_FOOD = /eat|food|veg|meat|chicken|fish|egg|diet|khana|khaa?t|anda|sabzi|sapp?a+d|saiva|asaiva|mutt?ai|mutton|खा|अंड|शाका|मांस|वेज|वीगन|சாப்|சைவ|முட்டை|உணவு|வெஜ்|வீகன்/;
+const NO_THINGS = /(?:^|[.,;!?] *)nothing(?! (?:is |really )*(?:hurt|pain))(?![a-z])|equip|gear|machine|weights|things|saa?ma+n|(?:have|got) (?:nothing|none)|(?:don't|do not) have|(?<![a-z])no (?:mat|chair|dumb)|kuch (?:bhi )?nahi|body ?weight|(?:onnum|onnume|edhuvum) illa|सामान|कुछ (?:भी )?नही|பொருள்|(?:எதுவும்|ஒண்ணும்) இல்ல/;
+/** A thing counts only when it was named. */
+const THINGS: Record<(typeof EQUIPMENT)[number], RegExp> = {
+  mat: /(?<![a-z])(?:yoga ?)?mats?(?![a-z])|mattress|carpet|chatai|(?<![a-z])(?:dari|paai)(?![a-z])|मैट|चटाई|दरी|மேட்|மாட்|பாய்/,
+  chair: /chair|kursi|sofa|stool|bench|na+rka+li|कुर्सी|चेयर|நாற்காலி|சேர்/,
+  dumbbells: /d[au]mb? ?bel|weight|डंब|डम्ब|वेट|டம்ப|டம்பெல்|வெயிட்/,
+  band: /(?<![a-z])bands?(?![a-z])|rubber|tube|बैंड|பேண்ட்|பேன்ட்|பாண்ட்/,
+  bottles_backpack: /bottle|back ?pack|(?<![a-z])bags?(?![a-z])|jug|बोतल|बैग|பாட்டில்|(?<!\p{L})பை(?![\p{L}\p{M}])|பேக்/u,
+};
+const WISHES: Record<(typeof GOALS)[number], RegExp> = {
+  strength: /strong|strength|muscle|bigger|build|bulk|tone|power|taa?kat|ma[jz]boot|balam|gethu|मजबूत|ताकत|ताक़त|मसल|பலம்|வலிமை|வலுவா|மசில்|ஸ்ட்ராங்/,
+  stamina: /energy|stamina|weight|(?<![a-z])fat(?![a-z])|lose|slim|belly|(?<![a-z])run|tired|breath|cardio|wa[jz]a+n|motap|patla|edai|वजन|वज़न|मोटाप|पतला|स्टैमिना|एनर्जी|எடை|வெயிட்|ஸ்டாமினா|எனர்ஜி|தொப்பை/,
+  mobility: /flexib|bend|mobil|stretch|stiff|posture|move better|लचील|வளை|நெகிழ்/,
+  habit: /habit|regular|routine|consisten|every ?day|daily|disciplin|aa?dat|pa(?:zh|l)akk|आदत|रोज|பழக்க|தினமும்/,
+};
+/** They speak about a goal, in words that do not tell which one. */
+const WANTS = /want|goal|(?<![a-z])fit|healthy|look good|chaa?h|venum|vendum|चाह|फिट|வேணும்|வேண்டும்|ஃபிட்|பிட்/;
+/** The lists above know Latin, Hindi and Tamil letters. Words in others cannot be checked by them. */
+const isUnread = (words: string): boolean => /(?!\p{Script=Latin}|\p{Script=Devanagari}|\p{Script=Tamil}|\p{Script=Common}|\p{Script=Inherited})\p{L}/u.test(words);
 const isAbout = (topic: RegExp, words: string): boolean => topic.test(words.normalize('NFC').toLowerCase().replace(/\u2019/g, '\''));
 
 type Loose = Record<string, unknown>;
@@ -199,12 +220,13 @@ function areasOf(words: string): BodyArea[] {
 /** Pain counts more than a denial: "nothing hurts but my knee" is a knee that hurts. */
 function readHurts(raw: Loose, words: string): FormFields['hurts'] {
   const pain = painIn(words);
-  const named = known(AREAS, itemsOf(raw.hurts));
+  // "Other" without any word for pain is what the model writes for "nothing", or for nothing said at all.
+  const named = known(AREAS, itemsOf(raw.hurts)).filter((area) => area !== 'other' || pain !== 'none');
   // After "no, sorry, my ankle" the knee is no longer meant.
   const own = pain === 'none' || (named.length > 0 && CORRECTS.test(words.toLowerCase())) ? [] : areasOf(words);
   const areas = known(AREAS, [...named, ...own]);
   if (areas.length > 0) return areas;
-  return pain === 'none' && itemsOf(raw.hurts).includes(NOTHING) && isAbout(DENIES, words) && isAbout(ABOUT_PAIN, words) ? NOTHING : undefined;
+  return pain === 'none' && itemsOf(raw.hurts).some((one) => one === NOTHING || one === 'other') && isAbout(DENIES, words) && isAbout(ABOUT_PAIN, words) ? NOTHING : undefined;
 }
 
 /** Names and wishes that only look like a report: the town Chakkarpur, the passout year, a bigger chest. */
@@ -223,16 +245,19 @@ export function isUrgentTold(words: string): boolean {
 function readTraining(raw: Loose, words: string): FormFields {
   const named = oneOf(LANGUAGES, raw.language);
   const code = named && isAbout(LANGUAGE_WORDS[named], words) ? named : undefined;
-  const equipment = known(EQUIPMENT, raw.equipment);
-  const goals = known(GOALS, raw.goals);
+  const isTold = (topic: RegExp) => isUnread(words) || isAbout(topic, words);
+  const equipment = known(EQUIPMENT, raw.equipment).filter((one) => isTold(THINGS[one]));
+  const wished = known(GOALS, raw.goals);
+  const clear = wished.filter((one) => isTold(WISHES[one]));
+  const goals = clear.length > 0 || !isAbout(WANTS, words) ? clear : wished;
   const { weight_kg: load } = raw;
   const canLoad = equipment.includes('dumbbells') || equipment.includes('bottles_backpack');
   return {
     language: code && { code, mix: code !== 'en' && raw.mixed === true },
-    experience: oneOf(EXPERIENCE, raw.experience),
-    equipment: equipment.length > 0 ? equipment : itemsOf(raw.equipment).includes(NOTHING) ? NOTHING : undefined,
+    experience: isTold(ABOUT_EXPERIENCE) ? oneOf(EXPERIENCE, raw.experience) : undefined,
+    equipment: equipment.length > 0 ? equipment : itemsOf(raw.equipment).includes(NOTHING) && isTold(NO_THINGS) ? NOTHING : undefined,
     loadKg: canLoad && isNumber(load) && load >= 0.5 && load <= 30 && amountsSaid(words).has(load) ? load : undefined,
-    goals: goals.length > 0 ? goals : undefined, food: oneOf(FOOD, raw.food), hurts: readHurts(raw, words),
+    goals: goals.length > 0 ? goals : undefined, food: isTold(ABOUT_FOOD) ? oneOf(FOOD, raw.food) : undefined, hurts: readHurts(raw, words),
   };
 }
 
