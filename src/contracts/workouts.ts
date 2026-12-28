@@ -26,9 +26,12 @@ export const StartRequest = z.strictObject({ virtualPt: z.boolean() });
 export type StartRequest = z.infer<typeof StartRequest>;
 
 const Fault = z.enum(FAULT_ORDER);
-const reps = z.int().min(0).max(200);
-const holdSeconds = z.number().min(0).max(1800);
-const weightKg = z.number().min(0).max(200);
+export const reps = z.int().min(0).max(200);
+export const holdSeconds = z.number().min(0).max(1800);
+export const weightKg = z.number().min(0).max(200);
+/** The most that one log can hold. */
+export const MOST_MOVES = 12;
+export const MOST_SETS = 10;
 
 const MAX_CHECKED = 200;
 /** The most joints that one move is judged by, with room to spare. */
@@ -63,8 +66,8 @@ const LoggedSet = z.strictObject({ reps: reps.optional(), holdSeconds: holdSecon
 
 const logFields = {
   entries: z.array(z.strictObject({
-    exerciseId: ExerciseId, variant: Variant.optional(), sets: z.array(LoggedSet).min(1).max(10),
-  })).min(1).max(12),
+    exerciseId: ExerciseId, variant: Variant.optional(), sets: z.array(LoggedSet).min(1).max(MOST_SETS),
+  })).min(1).max(MOST_MOVES),
   note: z.string().trim().max(500).optional(),
   felt: FeltAnswer.optional(),
   source: z.enum(["typed", "voice", "sets"]),

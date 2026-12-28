@@ -11,6 +11,8 @@ function home(serverNow: string, next: Partial<WorkoutCard> | null = {}, mark: D
   return {
     serverNow, timeZone: TZ, displayName: "Asha", demo: true, next: next && { ...workout, ...next }, upcoming: [],
     streak: { current: 0, best: 0 }, week: { done: 0, goal: 4, days: [{ date: "2026-12-26", mark }] },
+    days: [], callTimes: { before: null, after: null }, tourSeen: false,
+    plan: { today: { date: "2026-12-26", mark, workout: null }, tomorrow: { date: "2026-12-27", mark: "none", workout: null } },
     insight: { text: "", trend: "none" }, toConfirm: null, restUntil: null, hasInjury: false, missedCall: null, activeCall: null, pushReady: false, callsConsent: false,
   };
 }

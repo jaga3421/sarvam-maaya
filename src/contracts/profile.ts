@@ -40,9 +40,15 @@ const fields = z.strictObject({
   injuries: z.array(InjuryInput).max(100),
   food: z.enum(["veg", "egg", "non_veg", "vegan", "none"]),
   reminderMinutes: z.union([z.literal(15), z.literal(30)]),
-  measurements: z.array(Measurement).min(1).max(50)
+  measurements: z.array(Measurement).max(50)
     .refine((list) => list.every((item, index) => index === 0 || list[index - 1]!.date <= item.date)),   // newest last
   adultConfirmed: z.literal(true),
+  bornOn: LocalDate.optional(),
+  place: z.string().trim().max(60).refine((text) => !/[\p{Cc}\u2028\u2029]/u.test(text)).optional(),
+  units: z.strictObject({ height: z.enum(["cm", "ft"]), weight: z.enum(["kg", "lb"]) }).optional(),
+  callAfterMinutes: z.union([z.literal(45), z.literal(60), z.literal(90), z.literal(120)]).optional(),
+  handsFree: z.boolean().optional(),
+  tourSeen: z.literal(true).optional(),
 });
 
 type Checked = Pick<ProfileType, "equipment" | "loadKg" | "weeklyGoal" | "restDays">;

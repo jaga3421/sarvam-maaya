@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { DayMark } from "@/domain/progress";
 import type { DecisionResult } from "@/domain/schedule";
 import type {
-  BodyArea, CallKind, CallState, EngineKind, FaultCode, Id, Instant, LanguageCode, LocalDate, MistakeState, PushUpVariant, SetSource, Workout, WorkoutState,
+  BodyArea, CallKind, CallState, EngineKind, FaultCode, Felt, Id, Instant, LanguageCode, LocalDate, MistakeState, PushUpVariant, SetSource, Workout, WorkoutState,
   WorkoutType,
 } from "@/domain/types";
 import { Area, FeltAnswer } from "./basics";
@@ -41,6 +41,19 @@ export interface CallCard {
   /** What was reported in this call: an urgent one while its rest lasts, another one only while the call runs. */
   pain?: { area: BodyArea; urgent: boolean };
 }
+export interface DayTile {
+  /** `planned` on a day before today: not logged yet. */
+  date: LocalDate; mark: DayMark;
+  /** Of that day's workout, when there was one. */
+  type?: WorkoutType; name?: string;
+  /** From the log, with amounts such as "10, 8". Missing without a log. */
+  did?: { name: string; amounts: string }[];
+  felt?: Felt;
+}
+/** The workout can also be one that is done. */
+export interface DayPlan { date: LocalDate; mark: DayMark; workout: WorkoutCard | null }
+/** `clock` is such as "6:30 PM". */
+export interface CallTime { at: Instant; clock: string; state: "planned" | "over" | "done" }
 export interface HomeView {
   serverNow: Instant; timeZone: string; displayName: string; demo: boolean;
   next: WorkoutCard | null; upcoming: WorkoutCard[];
@@ -49,6 +62,12 @@ export interface HomeView {
   canTell?: true;
   shortCall?: { name: string; logged: { name: string; amounts: string }[] };
   streak: { current: number; best: number };
+  /** The last seven days, oldest first. */
+  days: DayTile[];
+  plan: { today: DayPlan; tomorrow: DayPlan };
+  /** What is planned for today's workout, also without the consent to calls. */
+  callTimes: { before: CallTime | null; after: CallTime | null };
+  tourSeen: boolean;
   week: { done: number; goal: number; days: { date: LocalDate; mark: DayMark }[] };
   insight: { text: string; trend: MistakeState | "none" };
   /**

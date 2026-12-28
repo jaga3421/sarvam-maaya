@@ -19,8 +19,9 @@ export const LIMITS = {
   minLeadMinutes: 5,              // earliest new start, counted from now
   maxInMinutes: 1080,
   confirmGraceMinutes: 60,
-  postCallAfterStartMinutes: 120,
-  preCallLeadMinutes: 60,
+  postCallAfterStartMinutes: 60,
+  preCallLeadMinutes: 15,
+  reminderGapMinutes: 10,         // no reminder this close to the call before the workout
   shiftSearchDays: 21,
   minSessionReps: 5,              // fewer counted reps never change a mistake
   minFaultyRepsToOpen: 2,

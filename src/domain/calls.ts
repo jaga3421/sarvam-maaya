@@ -35,7 +35,8 @@ export function currentWorkout(doc: UserDoc, workoutId: Id): Workout | undefined
   return workout;
 }
 
-function dueTimes(workout: Workout, profile: Profile): Record<CallKind, Instant> {
+/** When the calls of a workout are due. The reminder is null when it would add nothing. */
+export function callTimes(workout: Workout, profile: Profile): Record<'pre_workout' | 'post_workout', Instant> & { reminder: Instant | null } {
   const callTime = toInstant(workout.date, profile.callTime, profile.timeZone);
   const latest = addMinutes(workout.startAt, -LIMITS.preCallLeadMinutes);
   return {
@@ -53,12 +54,12 @@ export const isResting = (doc: UserDoc, now: Instant): boolean => doc.restUntil 
  * checks the calls consent.
  */
 export function callsFor(workout: Workout, profile: Profile, ctx: Ctx, restUntil: UserDoc['restUntil']): Call[] {
-  const due = dueTimes(workout, profile);
-  const mayRing = (at: Instant) => at >= ctx.now && (!restUntil || at >= restUntil);
-  return KINDS.filter((kind) => mayRing(due[kind])).map((kind) => ({
-    id: ctx.newId(), workoutId: workout.id, kind, dueAt: due[kind],
-    state: 'scheduled', attempt: 1, origin: 'plan', events: [],
-  }));
+  const due = callTimes(workout, profile);
+  return KINDS.flatMap((kind): Call[] => {
+    const dueAt = due[kind];
+    if (dueAt === null || dueAt < ctx.now || (restUntil && dueAt < restUntil)) return [];
+    return [{ id: ctx.newId(), workoutId: workout.id, kind, dueAt, state: 'scheduled', attempt: 1, origin: 'plan', events: [] }];
+  });
 }
 
 /**
@@ -70,7 +71,7 @@ export function retimeCalls(
   calls: Call[], workout: Workout, profile: Profile, ctx: Ctx, restUntil: UserDoc['restUntil'],
   kinds: readonly CallKind[] = KINDS,
 ): Call[] {
-  const due = dueTimes(workout, profile);
+  const due = callTimes(workout, profile);
   const mine = (call: Call) => call.workoutId === workout.id && kinds.includes(call.kind);
   const stale = (call: Call) =>
     mine(call) && call.state === 'scheduled' && call.origin === 'plan' && call.dueAt !== due[call.kind];

@@ -17,6 +17,7 @@ describe('the worked people', () => {
   it.each<[string, Partial<Profile>, string[], string[], string[]]>([
     ['new', {}, NEW_MON, NEW_WED, NEW_TUE],
     ['new, dumbbells removed', { equipment: ['mat'] }, NEW_MON, NEW_MON, NEW_TUE],
+    ['new, weight not told', { measurements: [] }, ['push_up wall 2x6', ...NEW_MON.slice(1)], NEW_WED, NEW_TUE],
     ['new, 95 kg', weighing(95), ['push_up wall 2x6', ...NEW_MON.slice(1)], NEW_WED, NEW_TUE],
     ['returning', { experience: 'returning' },
       ['push_up knee 3x8', 'squat 3x10', 'glute_bridge 3x10', 'plank 3x20s'],
@@ -118,13 +119,13 @@ describe('fillPlan', () => {
   });
   it('adds the calls whose time is still ahead', () => {
     const due = (index: number) => doc.calls.filter((call) => call.workoutId === doc.workouts[index].id).map((call) => [call.kind, call.dueAt]);
-    expect(due(0)).toEqual([['reminder', '2026-12-26T13:00:00.000Z'], ['post_workout', '2026-12-26T15:30:00.000Z']]);
+    expect(due(0)).toEqual([['reminder', '2026-12-26T13:00:00.000Z'], ['post_workout', '2026-12-26T14:30:00.000Z']]);
     expect(due(1)).toEqual([
-      ['pre_workout', '2026-12-28T02:30:00.000Z'], ['reminder', '2026-12-28T13:00:00.000Z'], ['post_workout', '2026-12-28T15:30:00.000Z']]);
+      ['pre_workout', '2026-12-28T02:30:00.000Z'], ['reminder', '2026-12-28T13:00:00.000Z'], ['post_workout', '2026-12-28T14:30:00.000Z']]);
   });
-  it('calls an hour before the start when that is earlier than the call time', () => {
+  it('calls 15 minutes before the start when that is earlier than the call time', () => {
     const early = fillPlan(docOf(profileOf({ workoutTime: '07:00' })), ctxAt());
-    expect(early.calls[0]).toMatchObject({ kind: 'pre_workout', dueAt: '2026-12-28T00:30:00.000Z' });
+    expect(early.calls[0]).toMatchObject({ kind: 'pre_workout', dueAt: '2026-12-28T01:15:00.000Z' });
   });
   it('changes nothing the second time, nor without a profile', () => {
     expect(fillPlan(doc, ctxAt())).toBe(doc);

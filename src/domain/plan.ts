@@ -39,8 +39,9 @@ const EQUIPMENT_NAMES: Record<Equipment, string> = {
   mat: 'a mat', chair: 'a chair', dumbbells: 'dumbbells', band: 'a band', bottles_backpack: 'bottles and a backpack',
 };
 
+/** Without a weight we choose the gentle moves. */
 const isHeavy = (profile: Profile): boolean =>
-  (profile.measurements.at(-1)?.weightKg ?? 0) >= LIMITS.joinedMoveWeightKg;
+  (profile.measurements.at(-1)?.weightKg ?? LIMITS.joinedMoveWeightKg) >= LIMITS.joinedMoveWeightKg;
 
 /** Why this person does not get this move, in words for them, or undefined if they may have it. */
 export function blockedBy(move: Exercise, profile: Profile): string | undefined {

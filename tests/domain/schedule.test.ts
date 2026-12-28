@@ -115,7 +115,7 @@ describe('a new time on the same date', () => {
     expect(doc.workouts[0]).toMatchObject({ id: first.id, state: 'confirmed', startAt: at(SATURDAY, '16:00') });
     const waiting = callsOf(doc, first.id).filter((call) => call.state === 'scheduled');
     expect(waiting.map((call) => [call.kind, call.dueAt])).toEqual([
-      ['reminder', at(SATURDAY, '15:30')], ['post_workout', at(SATURDAY, '18:00')]]);
+      ['reminder', at(SATURDAY, '15:30')], ['post_workout', at(SATURDAY, '17:00')]]);
     for (const call of callsOf(doc, first.id).filter((item) => item.state === 'moved')) {
       expect(doc.calls.some((other) => other.id === call.replacedBy)).toBe(true);
     }

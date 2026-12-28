@@ -13,6 +13,9 @@ describe("ProfileInput", () => {
     ["the sample", {}], ["a trimmed name", { displayName: "  Asha " }], ["40 letters", { displayName: "a".repeat(40) }],
     ["one decimal", measured({ weightKg: 70.1, waistCm: 80.5 })], ["an injury", { injuries: [injury] }],
     ["a load with bottles", { equipment: ["bottles_backpack"], loadKg: 0.5 }], ["six goals of six days", { weeklyGoal: 6 }],
+    ["no measurement", { measurements: [] }], ["a date of birth", { bornOn: "2000-02-29" }], ["an empty place", { place: "" }],
+    ["a place", { place: "Tiruchirappalli, தமிழ்நாடு" }], ["feet and pounds", { units: { height: "ft", weight: "lb" } }],
+    ["a call after 45 minutes", { callAfterMinutes: 45 }], ["no voice help", { handsFree: false }], ["a seen tour", { tourSeen: true }],
     ["Tanglish", { language: { code: "ta", mix: true } }],
   ])("accepts %s", (_, changes) => expect(accepts(ProfileInput, profileOf(changes))).toBe(true));
 
@@ -23,8 +26,10 @@ describe("ProfileInput", () => {
     ["seven rest days", { restDays: [1, 2, 3, 4, 5, 6, 7], weeklyGoal: 1 }], ["a load without weights", { equipment: ["band"], loadKg: 3 }],
     ["a heavy load", { loadKg: 30.5 }], ["24:00", { workoutTime: "24:00" }], ["7:00", { callTime: "7:00" }],
     ["a goal above the training days", { weeklyGoal: 7 }], ["two decimals", measured({ weightKg: 64.25 })],
-    ["a small height", measured({ heightCm: 119 })], ["no measurement", { measurements: [] }],
+    ["a small height", measured({ heightCm: 119 })],
     ["the newest measurement first", { measurements: [...measured({}).measurements, ...measured({ date: "2026-12-01" }).measurements] }],
+    ["a day that is none", { bornOn: "2001-02-29" }], ["a long place", { place: "a".repeat(61) }], ["a place in two lines", { place: "a\nb" }],
+    ["half of the units", { units: { height: "ft" } }], ["a call after 50 minutes", { callAfterMinutes: 50 }], ["a tour not seen", { tourSeen: false }],
     ["someone under 18", { adultConfirmed: false }], ["an unknown key", { admin: true }],
     ["an injury with an ID", { injuries: [{ ...injury, id: randomUUID() }] }],
   ])("refuses %s", (_, changes) => expect(accepts(ProfileInput, { ...profileOf(), ...changes })).toBe(false));

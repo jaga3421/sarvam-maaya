@@ -1,4 +1,4 @@
-import type { CallCard, HomeView, LiveView, MoveView, WorkoutCard, WorkoutView } from "@/contracts/calls";
+import type { CallCard, DayPlan, HomeView, LiveView, MoveView, WorkoutCard, WorkoutView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
 import { currentWorkout, isResting, toTell } from "@/domain/calls";
 import { dayName, isShortCall } from "@/domain/demo";
@@ -16,8 +16,8 @@ import { leftOut, leftOutOfOwn } from "@/domain/plan";
 import { insight, streak, weekOf } from "@/domain/progress";
 import { endedForPain } from "@/domain/rest";
 import { capitalise } from "@/domain/text";
-import { addSeconds, localDate, sayWhen } from "@/domain/time";
-import type { Call, Id, Instant, Mistake, PlannedMove, Profile, UserDoc, Workout } from "@/domain/types";
+import { addDays, addSeconds, localDate, sayWhen } from "@/domain/time";
+import type { Call, Id, Instant, LocalDate, Mistake, PlannedMove, Profile, UserDoc, Workout } from "@/domain/types";
 
 const UPCOMING = 6;
 
@@ -137,12 +137,16 @@ export function homeView(doc: UserDoc, now: Instant): HomeView {
   const today = localDate(now, profile.timeZone);
   const short = doc.workouts.findLast((workout) => workout.date === today && isShortCall(doc, workout));
   const past = unconfirmed(doc, now);
+  const emptyDay = (date: LocalDate): DayPlan => ({ date, mark: "none", workout: null });
   return {
     serverNow: now, timeZone: profile.timeZone, displayName: profile.displayName, demo: doc.kind === "sample",
     next: next ?? null, upcoming: later.slice(0, UPCOMING),
     ...(short && { shortCall: { name: dayName(doc, short) ?? "Your workout", logged: saidMoves(short).map(({ name, amounts }) => ({ name: capitalise(name), amounts })) } }),
     ...(toTell(doc, now) && !isResting(doc, now) && { canTell: true as const }),
     streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now, (workout) => endedForPain(doc, workout)), insight: insight(doc),
+    // Not worked out yet.
+    days: [], plan: { today: emptyDay(today), tomorrow: emptyDay(addDays(today, 1)) }, callTimes: { before: null, after: null },
+    tourSeen: profile.tourSeen ?? false,
     toConfirm: past ? { id: past.id, hasSets: past.state === "done" } : null,
     restUntil: restOf(doc, profile, now),
     hasInjury: profile.injuries.some((injury) => !injury.cleared),
