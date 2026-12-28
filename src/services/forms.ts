@@ -3,8 +3,7 @@ import type { FormHeard, FormReply, FormRequest } from "@/contracts/forms";
 import { isPiece } from "@/domain/commands";
 import { DomainError } from "@/domain/errors";
 import type { FormPage } from "@/domain/form-fields";
-import { painWords } from "@/domain/pain-words";
-import { checkForm, FORM_CHOICES, FORM_TERMS, formInput, formRules, type RawForm, type RawForms, speechCode } from "@/domain/spoken-form";
+import { checkForm, FORM_CHOICES, FORM_TERMS, formInput, formRules, isUrgentTold, type RawForm, type RawForms, speechCode } from "@/domain/spoken-form";
 import { localDate } from "@/domain/time";
 import type { Instant, LanguageCode, LocalDate } from "@/domain/types";
 import type { Hearing } from "@/ports/hearing";
@@ -77,7 +76,7 @@ function todayIn(timeZone: string, now: Instant): LocalDate {
 /** What the words say for one page of the setup. Saves nothing: the person sees it in the form first. */
 export async function readForm(deps: FormReadDeps, actor: User, { page, words, timeZone }: FormRequest): Promise<FormReply> {
   // Before every limit: this costs nothing, and nobody in danger may hear "too many tries".
-  if (painWords(words)?.urgent) return { fields: {}, isUrgent: true };
+  if (isUrgentTold(words)) return { fields: {}, isUrgent: true };
   const today = todayIn(timeZone, deps.clock());
   await needPerson(deps, actor);
   await count(deps, actor, ["form-read", "form-reads"], READS_A_DAY);

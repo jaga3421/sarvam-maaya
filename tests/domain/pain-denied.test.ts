@@ -5,6 +5,7 @@ it.each([
   'Tired, but good', 'No pain at all', 'Nothing hurts', 'No aches', 'It does not hurt', 'It doesn’t hurt', 'Pain free', 'I feel good, no pain', 'No pain, just tired',
   'No pain, just a bit tired', 'No knee pain today', 'No pain in my knee', 'My knee does not hurt', 'Nothing hurts and I feel great', 'I don\'t have any pain',
   'Three sets of leg raises and planks then crunches. No pain, all good', 'leg raises ten and ten, no pain', 'without any pain',
+  'koi dard nahi hai', 'कहीं दर्द नहीं है', 'vali edhuvum illa', 'வலி இல்ல', 'No dizziness, no pain', 'I don\'t have any injuries',
 ])('goes on after: %s', (text) => expect(painIn(text)).toBe('none'));
 
 it.each([
@@ -13,6 +14,7 @@ it.each([
   'No pain before, now it is painful', 'I can\'t say it does not hurt', 'No, pain in the elbow', 'No pain killers yet', 'Nothing hurts more than my hip',
   'My knee feels odd, no pain', 'No pain. Well, a bit in the back', 'My knee hurts, nothing else hurts', 'I hope it does not hurt',
   'Out of breath but good', 'I am a bit breathless', 'Out of breath, no pain',
+  'dard nahi jaa raha', 'dard nahi hai par ghutna dukh raha hai', 'दर्द नहीं है, सिर्फ घुटने में', 'vali illa, konjam muttila', 'vali illama nadakka mudiyala',
 ])('asks about pain after: %s', (text) => expect(painIn(text)).toBe('ask'));
 
 it.each([

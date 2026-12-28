@@ -1,6 +1,6 @@
 // Numbers are always stored in cm and kg. These are for showing and reading them in other units.
 
-const CM_PER_INCH = 2.54;
+export const CM_PER_INCH = 2.54;
 const KG_PER_POUND = 0.45359237;
 const INCHES_PER_FOOT = 12;
 

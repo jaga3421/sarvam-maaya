@@ -1,11 +1,12 @@
 import { isBirthday } from './age';
 import type { FormFields, FormPage } from './form-fields';
 import { LANGUAGE_NAMES } from './library/names';
-import { amountsIn, numbersOf } from './numbers';
+import { numbersOf } from './numbers';
 import { painIn } from './pain-denied';
 import { painWords } from './pain-words';
+import { amountsSaid } from './spoken-numbers';
 import type { BodyArea, Equipment, Experience, FoodPreference, Goal, LanguageCode, LocalDate, LocalTime, Weekday } from './types';
-import { cmOf, kgOf } from './units';
+import { CM_PER_INCH, cmOf, kgOf } from './units';
 
 // Reads one page of the setup from what a person said. The model only proposes. Every value is checked here, what does not
 // hold is left out, and nothing is saved before the person has seen it in the form and goes on.
@@ -85,41 +86,6 @@ export const FORM_TERMS = [
   'beginner', 'strength', 'stamina', 'vegetarian', 'vegan', 'rest day', 'half an hour before', 'Tamil', 'Hindi', 'English',
 ];
 
-// Numbers that a person can have said. More forms than for a workout, because nobody does 162 reps.
-
-const list = (words: string, from: number): [string, number][] => words.trim().split(/\s+/).map((word, i) => [word.normalize('NFC'), from + i]);
-const ORDINALS = new Map([
-  ...list('first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth', 1),
-  ['thirtieth', 30] as [string, number],
-]);
-/** [SPEAKER] 21 to 99, which are all words of their own in Hindi. */
-const HINDI = new Map([
-  ...list('इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस', 21),
-  ...list('इकतालीस बयालीस तैंतालीस चौवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ साठ', 41),
-  ...list('इकसठ बासठ तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उनासी अस्सी', 61),
-  ...list('इक्यासी बयासी तिरासी चौरासी पचासी छियासी सतासी अठासी नवासी नब्बे इक्यानवे बानवे तिरानवे चौरानवे पंचानवे छियानवे सत्तानवे अट्ठानवे निन्यानवे', 81),
-]);
-/** [SPEAKER] The forms that stand before another number, as in 62. */
-const TAMIL = new Map([['அறுபத்தி', 60], ['எழுபத்தி', 70], ['எண்பத்தி', 80], ['தொண்ணூத்தி', 90], ['தொண்ணூற்றி', 90], ['நூத்தி', 100], ['நூற்றி', 100]] as [string, number][]);
-
-/** Every amount somebody can have meant. When unsure it finds more, never fewer: it only guards against invented ones. */
-export function amountsSaid(words: string): Set<number> {
-  const amounts = amountsIn(words);
-  // "5.5.98" is a date and no decimal.
-  for (const { value } of numbersOf(words.replace(/(?<=\p{Nd})[.,/'-](?=\p{Nd})/gu, ' '), true)) amounts.add(value);
-  for (const [word] of words.normalize('NFC').toLowerCase().matchAll(/[\p{L}\p{M}]+/gu)) {
-    for (const known of [ORDINALS, HINDI, TAMIL]) if (known.has(word)) amounts.add(known.get(word)!);
-  }
-  const combine = (isTens: (value: number) => boolean, isRest: (value: number) => boolean, sum: (one: number, two: number) => number) => {
-    const known = [...amounts];
-    for (const one of known.filter(isTens)) for (const two of known.filter(isRest)) amounts.add(sum(one, two));
-  };
-  combine((one) => one >= 20 && one < 100 && one % 10 === 0, (two) => two >= 1 && two < 10, (one, two) => one + two);
-  // "One sixty two", "a hundred and sixty two" and "1 metre 62".
-  combine((one) => one === 1 || one === 2 || one === 100, (two) => two > 2 && two < 100, (one, two) => (one === 100 ? 100 : one * 100) + two);
-  return amounts;
-}
-
 // The model likes to fill in an ordinary value for what nobody spoke about. These say whether the words are about it at all.
 // A word that is missing here only means that the person taps the answer. [SPEAKER]
 const LANGUAGE_WORDS: Record<LanguageCode, RegExp> = {
@@ -132,8 +98,8 @@ const ABOUT_HELP = /voice|help|guide|hands|talk|during|count|madad|aa?wa?az|म�
 const ABOUT_PLAN = /plan|routine|schedule|trainer|chart|प्लान|शेड्यूल|பிளான்|பிளேன்|ப்ளான்|திட்ட/;
 const DENIES = /(?<![a-z])(?:no|not|nothing|none|never|nowhere|without|fine|healthy|free|nahi|nahin|nahee|illa|ille|illai|kuch nahi)(?![a-z])|n't|नहीं|नही|ठीक|இல்ல|ஒண்ணும்/;
 /** Having no equipment is not the same as having no pain. */
-const ABOUT_PAIN = /pain|hurt|injur|ache|fine|healthy|body|knee|back|problem|dard|vali|valikk|दर्द|चोट|तकलीफ|வலி|பிரச்ச/;
-const isAbout = (topic: RegExp, words: string): boolean => topic.test(words.normalize('NFC').toLowerCase());
+const ABOUT_PAIN = /all (?:is )?(?:good|fine|ok)|pain|hurt|injur|ache|fine|healthy|body|knee|back|problem|dard|vali|valikk|दर्द|चोट|तकलीफ|வலி|பிரச்ச/;
+const isAbout = (topic: RegExp, words: string): boolean => topic.test(words.normalize('NFC').toLowerCase().replace(/\u2019/g, '\''));
 
 type Loose = Record<string, unknown>;
 const oneDecimal = (value: number): number => Math.round(value * 10) / 10;
@@ -145,12 +111,12 @@ const known = <T>(all: readonly T[], values: unknown): T[] => [...new Set(itemsO
 const oneOf = <T>(all: readonly T[], value: unknown): T | undefined => all.find((one) => one === value);
 
 const NAME = /^[\p{L}\p{M}\p{Join_Control}'\u2019.\- ]*\p{L}[\p{L}\p{M}\p{Join_Control}'\u2019.\- ]*$/u;
-const PLACE = /^[\p{L}\p{M}\p{N}\p{Join_Control}'\u2019.,()/\- ]*\p{L}[\p{L}\p{M}\p{N}\p{Join_Control}'\u2019.,()/\- ]*$/u;
+const PLACE = /^[\p{L}\p{M}\p{N}\p{Join_Control}'\u2019.,()/&\- ]*\p{L}[\p{L}\p{M}\p{N}\p{Join_Control}'\u2019.,()/&\- ]*$/u;
 const plain = (value: unknown): string => (typeof value === 'string' ? value.normalize('NFC').replace(/ +/g, ' ').trim() : '');
 
 function readName(value: unknown): string | undefined {
   const name = plain(value);
-  return NAME.test(name) && name.length <= 40 && name.split(' ').length <= 4 && !/^maa?ya$/i.test(name) ? name : undefined;
+  return NAME.test(name) && name.length <= 40 && name.split(' ').length <= 5 && !/^maaya$/i.test(name) ? name : undefined;
 }
 
 function readPlace(value: unknown): string | undefined {
@@ -158,25 +124,38 @@ function readPlace(value: unknown): string | undefined {
   return PLACE.test(place) && place.length <= 60 ? place : undefined;
 }
 
+const MONTHS = /(?<![a-z])(?:jan|feb|mar|apr|may|mai|jun|jul|aug|sep|oct|nov|dec)/;
+
 function readBirthday({ born_day: day, born_month: month, born_year: year }: Loose, words: string, today: LocalDate): LocalDate | undefined {
   if (!isWhole(day) || !isWhole(month) || !isWhole(year)) return undefined;
   const two = (value: number) => String(value).padStart(2, '0');
   const date = `${year}-${two(month)}-${two(day)}`;
   if (!isBirthday(date, today)) return undefined;
-  const said = [...amountsSaid(words)];
-  const years = said.filter((one) => isWhole(one) && one >= 1000 && one <= 9999);
-  // "Ninety eight" and "nineteen ninety eight" have the last two digits only.
-  const isYearSaid = years.length > 0 ? years.includes(year) || (years.includes(2000) && said.includes(year - 2000))
-    : year % 100 === 0 || !said.some((one) => one > 31 && one < 100) || said.includes(year % 100);
-  const isDaySaid = !said.some((one) => isWhole(one) && one >= 1 && one <= 31) || said.includes(day);
-  return isYearSaid && isDaySaid ? date : undefined;
+  const said = amountsSaid(words);
+  // "Ninety eight" and "nineteen ninety eight" have the last two digits only. Up to 31 it could be the day as well, so
+  // then it must stand there as a third number, or as a second one beside the name of the month.
+  const short = year % 100;
+  const numbers = numbersOf(words.replace(/(?<=\p{Nd})[.,/'-](?=\p{Nd})/gu, ' ')).filter(({ isWord }) => !isWord);
+  const isLast = numbers.at(-1)?.value === short && numbers.length >= (MONTHS.test(words.toLowerCase()) ? 2 : 3);
+  return said.has(day) && (said.has(year) || (short > 31 ? said.has(short) : isLast)) ? date : undefined;
 }
 
 function readAbout(raw: Loose, words: string, today: LocalDate): FormFields {
   return { displayName: readName(raw.name), bornOn: readBirthday(raw, words, today), place: readPlace(raw.place) };
 }
 
+/** [SPEAKER] Units, and the words around a weight, a waist and an age. */
+const INCH = /inch|इंच|இன்ச்|அங்குல|["\u201d]/;
+const WAIST = '(?:waist|kamar|idupp?u|कमर|இடுப்ப?)';
+const WAIST_INCH = new RegExp(`${WAIST}[^.;,]*?(?:${INCH.source})|(?:${INCH.source})(?:es)? (?:is |on |around )?(?:my |the )?${WAIST}`);
+const KILO = /kilo|(?<![a-z])kgs?(?![a-z])|किलो|கிலோ/;
+const POUND = /pound|(?<![a-z])lbs?(?![a-z])|पाउंड|பவுண்/;
+const WEIGHT = /weigh|wa[jz]a+n|edai|वज.?न|எடை|வெயிட்/;
+const ONE = /(?<![\p{L}\p{M}\p{N}])(?:one|1|hundred|ek|sau|oru|एक|सौ|ஒரு|நூ[\p{L}\p{M}]*)(?![\p{L}\p{M}\p{N}])/u;
+const AGE = /(?:[\p{L}\p{M}\p{N}]+[ -]){0,1}[\p{L}\p{M}\p{N}]+[ -](?:years?|yrs?|saa?l|vayasu|साल|वर्ष|வயசு|வயது)(?![\p{L}\p{M}])(?: old)?|(?<![a-z])age(?: is|:)? [\p{L}\p{N}]+/gu;
+
 function readBody(raw: Loose, words: string): FormFields {
+  const text = words.normalize('NFC').toLowerCase();
   const amounts = amountsSaid(words);
   const within = (value: number, least: number, most: number) => (value >= least && value <= most ? oneDecimal(value) : undefined);
   const said = (value: unknown): value is number => isNumber(value) && amounts.has(value);
@@ -185,26 +164,60 @@ function readBody(raw: Loose, words: string): FormFields {
   const { feet, inches, weight_kg: kg, weight_lb: pounds } = raw;
   const hasInches = inches === null || inches === undefined || inches === 0 || (said(inches) && inches > 0 && inches < 12);
   const inCm = metric(raw.height_cm, 120, 230);
-  const inFeet = said(feet) && hasInches ? within(cmOf(feet, Number(inches ?? 0)), 120, 230) : undefined;
-  const inKg = said(kg) ? within(kg, 30, 250) : undefined;
-  const inPounds = said(pounds) ? within(kgOf(pounds), 30, 250) : undefined;
+  // "Sixty four inches" is 5 feet 4 too.
+  const isInInches = isNumber(feet) && isNumber(inches) && INCH.test(text) && amounts.has(feet * 12 + inches);
+  const inFeet = (said(feet) && hasInches) || isInInches ? within(cmOf(Number(feet), Number(inches ?? 0)), 120, 230) : undefined;
+  // The unit that was said must be the one of the reply. An age is no weight, and neither is the end of "one sixty two".
+  const [isKilos, isPounds] = [KILO.test(text), POUND.test(text)];
+  const without = amountsSaid(text.replace(AGE, ' ; '));
+  const isWeight = (value: unknown): value is number => isNumber(value) && without.has(value) && (isKilos || isPounds || WEIGHT.test(text) || !(ONE.test(text) && amounts.has(100 + value)));
+  const inKg = isWeight(kg) && (isKilos || !isPounds) ? within(kg, 30, 250) : undefined;
+  const inPounds = isWeight(pounds) && (isPounds || !isKilos) ? within(kgOf(pounds), 30, 250) : undefined;
   const units: FormFields['units'] = {
     ...((inCm ?? inFeet) !== undefined && { height: inCm === undefined ? 'ft' as const : 'cm' as const }),
     ...((inKg ?? inPounds) !== undefined && { weight: inKg === undefined ? 'lb' as const : 'kg' as const }),
   };
   return {
-    heightCm: inCm ?? inFeet, weightKg: inKg ?? inPounds, waistCm: said(raw.waist_cm) ? within(raw.waist_cm, 40, 200) : undefined,
+    heightCm: inCm ?? inFeet, weightKg: inKg ?? inPounds, waistCm: said(raw.waist_cm) ? within(raw.waist_cm * (WAIST_INCH.test(text) ? CM_PER_INCH : 1), 40, 200) : undefined,
     units: Object.keys(units).length > 0 ? units : undefined,
   };
+}
+
+/** "I want to come back" is not about the back. */
+const NO_BACK = /(?<![a-z])(?:come|came|coming|get|getting|got|go|going|be|am|i'm|bring|start|started|welcome) back(?![a-z])|(?<![a-z])back (?:to|in|into|again|home|then|on track)(?![a-z])/g;
+const CORRECTS = /(?<![a-z])(?:no|sorry|i mean|actually|illa|nahi|nahin)[ ,]+(?:[a-z]+[ ,]+){0,2}(?:my|the|it|knee|ankle|hip|back|neck|shoulder|elbow|wrist)(?![a-z]*[ ]?(?:pain|hurt))/;
+
+/** The parts that hurt, without those of a denial: "no shoulder pain, but my knee hurts". */
+function areasOf(words: string): BodyArea[] {
+  const parts = words.toLowerCase().replace(NO_BACK, ' ').split(/[.,;!?]|(?<![a-z])(?:but|and)(?![a-z])/);
+  const areaIn = (part: string) => painWords(`pain ; ${part}`)?.area ?? [];
+  const hurting = parts.filter((part) => painIn(part) !== 'none').flatMap(areaIn);
+  // "Nothing hurts but my knee" has the knee in a part of its own.
+  return hurting.length > 0 ? hurting : parts.filter((part) => painWords(part) === null).flatMap(areaIn);
 }
 
 /** Pain counts more than a denial: "nothing hurts but my knee" is a knee that hurts. */
 function readHurts(raw: Loose, words: string): FormFields['hurts'] {
   const pain = painIn(words);
-  const own = pain === 'none' ? null : painWords(words)?.area;
-  const areas = known(AREAS, [...itemsOf(raw.hurts), own]);
+  const named = known(AREAS, itemsOf(raw.hurts));
+  // After "no, sorry, my ankle" the knee is no longer meant.
+  const own = pain === 'none' || (named.length > 0 && CORRECTS.test(words.toLowerCase())) ? [] : areasOf(words);
+  const areas = known(AREAS, [...named, ...own]);
   if (areas.length > 0) return areas;
   return pain === 'none' && itemsOf(raw.hurts).includes(NOTHING) && isAbout(DENIES, words) && isAbout(ABOUT_PAIN, words) ? NOTHING : undefined;
+}
+
+/** Names and wishes that only look like a report: the town Chakkarpur, the passout year, a bigger chest. */
+const NO_REPORT = [
+  /(?<![a-z])chakk?ar(?:pur|a?var[t]+h?[iy])[a-z]*/g, /(?<!\d)(?:19|20)\d\d (?:batch )?pass ?out(?![a-z])/g, /(?<![a-z])pass ?out (?:year|batch|of (?:19|20)\d\d)(?![a-z])/g,
+  /(?<![a-z])(?:big|bigger|strong|stronger|broad|broader|wide|wider|healthy|healthier|better) (?:chest|heart)(?![a-z]| ?(?:is|was|has|feels?|felt|pain|hurt|ache|tight|press|heav|burn|beat|attack|problem|discomfort))/g,
+];
+/** Whether the fixed advice must come at once. When unsure, it does. */
+export function isUrgentTold(words: string): boolean {
+  const text = NO_REPORT.reduce((left, one) => left.replace(one, ' ; '), words.normalize('NFC').toLowerCase());
+  const pain = painIn(text);
+  // Being out of breath is usual after a workout, but nobody has done one here.
+  return pain === 'urgent' || (pain === 'ask' && /out of breath|breathless/.test(text) && painWords(text)?.urgent === true);
 }
 
 function readTraining(raw: Loose, words: string): FormFields {
@@ -223,8 +236,8 @@ function readTraining(raw: Loose, words: string): FormFields {
   };
 }
 
-const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-const readTime = (value: unknown): LocalTime | undefined => (typeof value === 'string' && TIME.test(value) ? value : undefined);
+const TIME = /^(?:[01]?\d|2[0-3]):[0-5]\d$/;
+const readTime = (value: unknown): LocalTime | undefined => (typeof value === 'string' && TIME.test(value) ? value.padStart(5, '0') : undefined);
 const minutesOf = (time: LocalTime): number => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 const timeAt = (minutes: number): LocalTime => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 const LEAST_BEFORE = 15;

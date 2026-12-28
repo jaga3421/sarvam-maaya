@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FORM_PAGES, type FormFields, type FormPage } from '@/domain/form-fields';
-import { amountsSaid, checkForm, FORM_TERMS, formInput, formRules, type RawForm, speechCode } from '@/domain/spoken-form';
+import { amountsSaid } from '@/domain/spoken-numbers';
+import { checkForm, FORM_TERMS, formInput, formRules, isUrgentTold, type RawForm, speechCode } from '@/domain/spoken-form';
 
 const TODAY = '2026-12-28';
 const NOTHING: Record<FormPage, Record<string, null>> = {
@@ -40,6 +41,23 @@ describe('about', () => {
   ])('%s', (words, raw, fields) => expect(check('about', raw, words)).toEqual(fields));
 });
 
+describe('a date of birth', () => {
+  it.each<[string, ReturnType<typeof born>, string]>([
+    ['paanch mai unnees sau athanve', born(5, 5, 1998), '1998-05-05'], ['attharah mai do hazaar do', born(18, 5, 2002), '2002-05-18'], ['29 February 2000', born(29, 2, 2000), '2000-02-29'],
+    ['twenty eighth December two thousand eight', born(28, 12, 2008), '2008-12-28'], ['5 May 05', born(5, 5, 2005), '2005-05-05'], ['05051998', born(5, 5, 1998), '1998-05-05'],
+    ['மே அஞ்சாம் தேதி ஆயிரத்து தொள்ளாயிரத்து தொண்ணூத்தெட்டு', born(5, 5, 1998), '1998-05-05'], ['two thousand and three, no, ninety two, 5 May', born(5, 5, 1992), '1992-05-05'],
+  ])('is read from "%s"', (words, raw, bornOn) => expect(check('about', raw, words)).toEqual({ bornOn }));
+  it.each<[string, ReturnType<typeof born>]>([
+    ['born 5 May', born(5, 5, 1990)], ['born 5 May', born(5, 5, 2005)], ['born 5 May', born(5, 5, 2000)], ['born 5.5', born(5, 5, 2005)], ['born 1998', born(1, 1, 1998)], ['born in May 98', born(1, 5, 1998)],
+    ['hello', born(1, 1, 1990)], ['I am 28, my birthday is the 5th of May', born(5, 5, 1998)], ['twenty eighth December', born(28, 12, 2008)], ['28 December two thousand', born(28, 12, 2008)],
+  ])('is not made up from "%s"', (words, raw) => expect(check('about', raw, words)).toEqual({}));
+});
+
+it.each<Row>([
+  ['I am Maya', { name: 'Maya' }, { displayName: 'Maya' }], ['x', { name: 'Venkata Naga Sai Lakshmi Prasanna' }, { displayName: 'Venkata Naga Sai Lakshmi Prasanna' }],
+  ['x', { place: 'Kolkata & Delhi' }, { place: 'Kolkata & Delhi' }],
+])('also takes the name or the place in %j %j', (words, raw, fields) => expect(check('about', raw, words)).toEqual(fields));
+
 describe('body', () => {
   const cm = { height: 'cm' }; const ft = { height: 'ft' }; const kg = { weight: 'kg' }; const lb = { weight: 'lb' };
   it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
@@ -58,6 +76,32 @@ describe('body', () => {
     ['waist 82', { waist_cm: 82 }, { waistCm: 82 }], ['waist 300', { waist_cm: 300 }, {}], ['my waist', { waist_cm: 82 }, {}],
     ['5 foot 4 and 60 kilos', { feet: 5, inches: 4, weight_kg: 60 }, { heightCm: 162.6, weightKg: 60, units: { height: 'ft', weight: 'kg' } }],
   ])('%s, read as %j', (words, raw, fields) => expect(check('body', raw, words)).toEqual(fields));
+});
+
+describe('a number in words', () => {
+  it.each<[number, string]>([
+    [62, 'அறுபத்திரண்டு கிலோ'], [65, 'அறுபத்தஞ்சு கிலோ'], [75, 'எழுபத்தைந்து கிலோ'], [69, 'அறுபத்தொம்பது கிலோ'], [61, 'அறுபத்தொன்னு கிலோ'], [62, 'arubathi rendu kilo'], [65, 'arubathanju kilo'], [60, 'arubathu kilo'],
+    [62.5, 'साढ़े बासठ किलो'], [62, 'baasath kilo'], [55, 'pachpan kilo'], [62.3, 'sixty two point three'], [62.5, '62 and a half'], [62.5, 'sixty two and a half kilos'], [105, 'one hundred and five kilos'],
+  ])('is %d in "%s"', (weightKg, words) => {
+    expect(check('body', { weight_kg: weightKg }, words)).toEqual({ weightKg, units: { weight: 'kg' } });
+    expect(check('body', { weight_kg: weightKg + 7 }, words)).toEqual({});
+  });
+  it.each(['one point six two metres', 'one six two', '1 6 2', 'one sixty two', 'a metre sixty two'])('is a height in "%s"', (words) => {
+    expect(check('body', { height_cm: 162 }, words)).toEqual({ heightCm: 162, units: { height: 'cm' } });
+    expect(check('body', { height_cm: 172 }, words)).toEqual({});
+  });
+  it('is one of pounds', () => {
+    expect(check('body', { weight_lb: 200 }, 'two hundred pounds')).toEqual({ weightKg: 90.7, units: { weight: 'lb' } });
+    expect(check('body', { weight_lb: 210 }, 'two hundred ten pounds')).toEqual({ weightKg: 95.3, units: { weight: 'lb' } });
+  });
+});
+
+describe('the unit', () => {
+  it.each<Row>([
+    ['waist 40 inches', { waist_cm: 40 }, { waistCm: 101.6 }], ['a 32 inch waist', { waist_cm: 32 }, { waistCm: 81.3 }], ['5 feet 4 inches, waist 82', { waist_cm: 82 }, { waistCm: 82 }],
+    ['140 pounds', { weight_kg: 140 }, {}], ['62 kilos', { weight_lb: 62 }, {}], ['I am 60 years old', { weight_kg: 60 }, {}], ['my age is 60', { weight_kg: 60 }, {}], ['one sixty two', { weight_kg: 62 }, {}],
+    ['I am 60 years old and 60 kilos', { weight_kg: 60 }, { weightKg: 60, units: { weight: 'kg' } }],
+  ])('counts in "%s", read as %j', (words, raw, fields) => expect(check('body', raw, words)).toEqual(fields));
 });
 
 describe('training', () => {
@@ -79,9 +123,34 @@ describe('training', () => {
   ])('%s', (words, raw, fields) => expect(check('training', raw, words)).toEqual(fields));
 });
 
+describe('what hurts', () => {
+  it.each([
+    'எங்கயும் வலி இல்ல', 'எந்த வலியும் இல்லை', 'vali edhuvum illa', 'pain onnum illa', 'कहीं दर्द नहीं है', 'koi dard nahi hai', 'I don\u2019t have any injuries', 'Nothing is hurting me', 'No, all good', 'I have no chest pain, nothing hurts', 'no pain, no dizziness',
+  ])('is nothing in "%s"', (words) => expect(check('training', { hurts: ['nothing'] }, words)).toEqual({ hurts: 'nothing' }));
+  it.each<[string, string[], unknown]>([
+    ['no shoulder pain, but my knee hurts', ['knee'], ['knee']], ['no shoulder pain, but my knee hurts', ['nothing'], ['knee']], ['my knee hurts, no, sorry, my ankle', ['ankle'], ['ankle']],
+    ['my back hurts and my knee hurts', ['knee'], ['back', 'knee']], ['I am back and my knee hurts', ['knee'], ['knee']],
+    ['koi dard nahi, sirf ghutne mein', ['nothing'], undefined], ['வலி இல்ல, முட்டில மட்டும்', ['nothing'], undefined], ['dard kam nahi hota', ['nothing'], undefined],
+  ])('is found in "%s" with %j', (words, hurts, found) => {
+    const { hurts: got } = check('training', { hurts }, words);
+    expect(Array.isArray(got) ? got.toSorted() : got).toEqual(found);
+  });
+  it('is no back for somebody who comes back', () => expect(check('training', {}, 'I was injured last year and want to come back')).toEqual({}));
+});
+
+describe('the advice', () => {
+  it.each([
+    'I have no chest pain, nothing hurts', 'no pain, no dizziness', 'I want a bigger chest and arms, and my knee hurts', 'I want a strong heart. My back hurts a little', 'I live in Chakkarpur', 'My name is Chakkaravarthi', 'I am a 2019 passout', 'my knee hurts',
+  ])('does not come for "%s"', (words) => expect(isUrgentTold(words)).toBe(false));
+  it.each([
+    'my chest hurts', 'a stronger chest pain', 'my bigger chest hurts', 'I want a bigger chest, but my chest hurts', 'no pain but I feel dizzy', 'chakkar aa raha hai', 'I passed out in 2019', 'I pass out after squats', 'I live in Chakkarpur and I feel dizzy',
+    'I get out of breath on the stairs', 'no chest pain until yesterday', 'नहीं, सीने में दर्द है', 'nenju vali', 'dard nahi hai, sirf seene mein',
+  ])('comes at once for "%s"', (words) => expect(isUrgentTold(words)).toBe(true));
+});
+
 describe('times', () => {
   it.each<Row>([
-    ['7 in the evening', { workout: '19:00' }, { workoutTime: '19:00' }], ['x', { workout: '25:00' }, {}], ['x', { workout: '7:00' }, {}], ['x', { workout: '19:00; drop' }, {}],
+    ['7 in the evening', { workout: '19:00' }, { workoutTime: '19:00' }], ['x', { workout: '25:00' }, {}], ['x', { workout: '7:00' }, { workoutTime: '07:00' }], ['x', { workout: '19:00; drop' }, {}],
     ['x', { workout: '19:00', call_before: '18:30' }, { workoutTime: '19:00', callTime: '18:30' }],
     ['x', { workout: '19:00', minutes_before: 30 }, { workoutTime: '19:00', callTime: '18:30' }],
     ['x', { workout: '19:00', call_before: '18:45' }, { workoutTime: '19:00', callTime: '18:45' }],
