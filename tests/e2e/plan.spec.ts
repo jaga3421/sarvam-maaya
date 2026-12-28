@@ -32,7 +32,9 @@ for (const persona of ["sample_beginner", "after_abs_day"]) test(`seven days wit
   await expect(days(page).nth(0)).toContainText("Today, ");
   await expect(days(page).nth(1)).toContainText("Tomorrow, ");
   await shot(page, persona);
-  const cards = [home.next!, ...home.upcoming];
+  // A workout that is done is no coming one any more, but home still shows it as the plan of today.
+  const { workout: today, mark } = home.plan.today;
+  const cards = [home.next!, ...home.upcoming, ...(mark === "done" && today ? [today] : [])];
   let shown = 0;
   for (const [ahead, date] of Array.from({ length: 7 }, (_, i) => new Date(Date.parse(home.plan.today.date) + i * 86_400_000).toISOString().slice(0, 10)).entries()) {
     const card = cards.find((one) => one.date === date);
@@ -48,9 +50,19 @@ for (const persona of ["sample_beginner", "after_abs_day"]) test(`seven days wit
       await page.keyboard.press("Enter");
     }
     await expect(day.getByRole("listitem")).toHaveText(card.moves.map((move) => `${move.name} ${move.target}`));
+    if (card.state === "done") await expect(day).toContainText("Done");
   }
   expect(shown).toBeGreaterThan(2);
   await shot(page, `${persona}-open`);
+
+  const listed = await days(page).first().getByRole("listitem").allInnerTexts();
+  await page.goto("/app/home");
+  const plan = page.locator("[data-tour=plan]");
+  const same = plan.locator("div").filter({ has: page.getByRole("heading", { name: "Today", exact: true }) }).last().getByRole("listitem");
+  // The card has room for five.
+  await expect(same).toHaveCount(Math.min(5, listed.length));
+  const seen = (texts: string[]) => texts.map((text) => text.replace(/\s+/g, " ").trim());
+  expect(seen(listed).slice(0, await same.count())).toEqual(seen(await same.allInnerTexts()));
 });
 
 test("a plan from paper takes its place, and Maaya’s plan comes back", async ({ page }) => {
