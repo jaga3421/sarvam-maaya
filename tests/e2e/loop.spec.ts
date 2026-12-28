@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { MIC, put, REAL } from "./mic";
 import { expect, type Page, test } from "./test";
 import type { HomeView } from "@/contracts/calls";
 import type { LogSaved } from "@/contracts/workouts";
@@ -7,7 +8,8 @@ import { localTime } from "@/domain/time";
 // The whole loop in one browser, by taps only: docs 02a, section 11.1, point 2. The other files test each part closely.
 test.describe.configure({ timeout: 180_000 });
 // Chrome plays a beep as the microphone, so nobody's voice is recorded. The app hears a fixed note in it: see adapters/sarvam/fake.ts.
-test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
+// With E2E_REAL=1 it plays a spoken sentence, and the real Sarvam hears it.
+test.use({ launchOptions: { args: MIC } });
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
 
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
@@ -213,15 +215,19 @@ test.describe("the loop of the demo", () => {
   /** Says the sets in the chat, checks the card and saves it. The server must have kept just that. */
   async function tellSets(page: Page, name: string, { rows, kept: wanted } = TODAY) {
     const mic = button(page, "Talk");
+    const ms = await put("Push-ups 10, 8 and squats 12. It was hard.");
     await settle(page);
     await mic.click();
     await expect(mic).toHaveAttribute("aria-pressed", "true");
-    await page.waitForTimeout(1_000);
+    await page.waitForTimeout(REAL ? ms + 700 : ms);
     await mic.click();
     const sets = page.getByRole("region", { name: "Your sets" });
     await expect(sets).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByRole("log")).toContainText("Push-ups 10, 8 and squats 12.");
-    await expect(sets.getByRole("listitem")).toHaveText(rows);
+    if (REAL) console.log(`${name}: ${(await page.getByRole("log").innerText()).replace(/\s+/g, " ").slice(-420)}`);
+    else await expect(page.getByRole("log")).toContainText("Push-ups 10, 8 and squats 12.");
+    // The real model may name the moves in another order, and may ask to check a move that was not in the plan.
+    if (REAL) await expect(sets).toContainText(/push-up\s*10, 8/i);
+    else await expect(sets.getByRole("listitem")).toHaveText(rows);
     await expect(sets.getByLabel("Hard", { exact: true })).toBeChecked();
     await settle(page);
     await shot(page, `${name}-sets`);
@@ -229,7 +235,12 @@ test.describe("the loop of the demo", () => {
     await sets.getByRole("button", { name: "Save my workout" }).click();
     const { log } = (await (await saved).json()) as LogSaved;
     expect(log.felt).toBe("hard");
-    expect(log.entries.map(({ exerciseId, sets: kept }) => [exerciseId, kept.map(({ reps }) => reps)])).toEqual(wanted);
+    const kept = log.entries.map(({ exerciseId, sets: done }) => [exerciseId, done.map(({ reps }) => reps)]);
+    if (REAL) {
+      expect(kept).toHaveLength(2);
+      expect(kept).toContainEqual(["push_up", [10, 8]]);
+      expect(kept).toContainEqual([expect.stringContaining("squat"), [12]]);
+    } else expect(kept).toEqual(wanted);
     await expect(page.getByText("Saved ✓")).toBeVisible();
   }
 

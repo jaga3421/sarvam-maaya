@@ -20,7 +20,7 @@ The web app and the Android app have one version: `version` in `package.json`. T
 
 - `src/domain` holds the rules and imports nothing from outside. Models and stores are behind `src/ports`, and `tests/boundary` checks who may import what.
 - What a model or a person says is only data. Check it in code before it is saved or spoken. Words about pain are fixed, and no model writes them.
-- Tests never reach the network. The scripts `sarvam:*`, `translate:moves` and `voice:calls` do, and they cost credit, so run them only when asked.
+- Try every change with the real Sarvam: `E2E_REAL=1 pnpm test:e2e loop.spec` speaks, listens and calls for real, with the key of this machine, and `pnpm sarvam:check` calls each product. The unit tests and a browser run without `E2E_REAL` use a stand-in, so they prove nothing about Sarvam. The account takes 60 requests a minute.
 - This repo is public. No keys, IDs, personal data, words of real calls or plans in it. Never print or commit a `.env` file.
 - Texts are plain, simple English: short sentences, no jargon.
 - Before a commit: `pnpm typecheck`, `pnpm lint` and `pnpm test`.

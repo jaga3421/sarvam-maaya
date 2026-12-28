@@ -21,8 +21,13 @@ const store: Record<string, string> = SUPABASE_TEST_URL
     }
   : { STORE: "memory", NEXT_PUBLIC_SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "", SUPABASE_SECRET_KEY: "" };
 
+/** `E2E_REAL=1` uses the real Sarvam with the key of this machine: real speech, real ears and the real model. It costs credit. */
+const sarvam: Record<string, string> = process.env.E2E_REAL === "1"
+  ? { SARVAM_FAKE: "0", SARVAM_API_KEY: process.env.SARVAM_API_KEY || process.env.sarvam_key || "" }
+  : { SARVAM_FAKE: "1", SARVAM_API_KEY: "" };
+
 // Next.js also loads the local env files, but a name set here wins, even when it is empty.
-// So a run never has the real key and never depends on local settings.
+// So a run has the real key only when it asks for it, and never depends on other local settings.
 export const env = {
   ...store,
   RING: "after",
@@ -30,13 +35,12 @@ export const env = {
   SESSION_SECRET: "test-only-session-secret-that-is-long-enough-000",
   INVITE_REQUIRED: "1",
   INVITE_CODE: "test-invite",
-  SARVAM_FAKE: "1",
+  ...sarvam,
   SARVAM_ORG_ID: "",
   SARVAM_WORKSPACE_ID: "",
   SARVAM_PRE_AGENT_ID: "",
   SARVAM_PRE_AGENT_VERSION: "",
   VOICE_HOOK_SECRET: "",
-  SARVAM_API_KEY: "",
   sarvam_key: "",
   SARVAM_VOICE_API_KEY: "",
   sarvam_voice_key: "",
@@ -52,7 +56,7 @@ export const env = {
 const voicePort = port + 1;
 export const VOICE = { origin: `http://localhost:${voicePort}`, hookSecret: "test-only-hook-secret-that-is-long-enough-00000" };
 const voiceEnv = {
-  ...env, APP_ORIGIN: VOICE.origin, ENGINE_PRE: "voice_agent", VOICE_ENABLED: "1", VOICE_BUILD_LIMIT_MINUTES: "5000",
+  ...env, SARVAM_FAKE: "1", APP_ORIGIN: VOICE.origin, ENGINE_PRE: "voice_agent", VOICE_ENABLED: "1", VOICE_BUILD_LIMIT_MINUTES: "5000",
   VOICE_HOOK_SECRET: VOICE.hookSecret, SARVAM_ORG_ID: "test-org", SARVAM_WORKSPACE_ID: "test-workspace",
   SARVAM_PRE_AGENT_ID: "test-agent", SARVAM_PRE_AGENT_VERSION: "1",
   ENGINE_POST: "voice_agent", SARVAM_POST_AGENT_ID: "test-second-agent", SARVAM_POST_AGENT_VERSION: "1",
