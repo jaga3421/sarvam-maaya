@@ -68,18 +68,18 @@ function isClaim(lower: string, { today, last, next }: TalkFacts): boolean {
 
 const DAY = 24 * 60;
 const HALF = DAY / 2;
-interface Clock { minutes: number; /** It was said without a part of the day. */ isOpen: boolean; /** "Half past six" and "6:30" can only be a time. */ isSure: boolean }
+interface Clock { minutes: number; /** It was said without a part of the day. */ isOpen: boolean; /** "Half past six" and "6:30" can only be a time. */ isSure: boolean; /** "At 8" is one too. */ isAt: boolean }
 const CLOCK = /(half past |quarter past |quarter to )?(\d{1,2}|[\p{L}\p{M}]+)(?:[:.](\d\d))?(?: o'clock)? ?(a\.?m(?![a-z])|p\.?m(?![a-z])|in the morning|in the afternoon|in the evening|at night|tonight)?/gu;
 
 /** Every time of the day in a text. Without `isAll` only those with a part of the day. */
-function clocksIn(text: string, isAll: boolean): Clock[] {
-  return [...text.toLowerCase().matchAll(CLOCK)].flatMap(([, before, hourSaid, minuteSaid, part]): Clock[] => {
+export function clocksIn(text: string, isAll: boolean): Clock[] {
+  return [...text.toLowerCase().matchAll(CLOCK)].flatMap(({ 1: before, 2: hourSaid, 3: minuteSaid, 4: part, index }): Clock[] => {
     const hour = numbersOf(hourSaid!, isAll)[0]?.value;
     if (hour === undefined || !Number.isInteger(hour) || hour > 23 || (!part && !isAll)) return [];
     const extra = before?.startsWith('half') ? 30 : before === 'quarter past ' ? 15 : before ? -15 : Number(minuteSaid ?? 0);
     const isMorning = part !== undefined && /^a|morning/.test(part) && !part.startsWith('at');
     const minutes = part === undefined || hour > 12 ? hour * 60 : (hour % 12) * 60 + (isMorning ? 0 : HALF);
-    return [{ minutes: (minutes + extra + DAY) % DAY, isOpen: part === undefined && hour <= 12, isSure: !!(part || before || minuteSaid) }];
+    return [{ minutes: (minutes + extra + DAY) % DAY, isOpen: part === undefined && hour <= 12, isSure: !!(part || before || minuteSaid), isAt: /(?<![a-z])(?:at|to|by) $/.test(text.toLowerCase().slice(0, index)) }];
   });
 }
 

@@ -83,7 +83,7 @@ describe("a turn", () => {
       expect(await say(words, { painAsked: true })).toMatchObject({ say: "Here is what I heard. Is this right?", askPain: null, propose: { kind: "log" } });
     }
     deps.model.ask.mockResolvedValue(GOOD);
-    expect(await say("I almost fell in tree pose", { painAsked: true })).toMatchObject({ say: "Good that nothing hurts. What did you do today?", askPain: null, propose: null });
+    expect(await say("I almost fell in tree pose", { painAsked: true })).toMatchObject({ say: "Okay. If it comes back, stop and rest. What did you do today?", askPain: null, propose: null });
     deps.model.ask.mockClear();
   });
   it("offers to skip also when the model is down", async () => {
@@ -128,6 +128,39 @@ describe("a turn", () => {
     counted.length = 0;
     await expect(say("Hi")).rejects.toMatchObject({ code: "RATE_LIMITED" });
     expect(counted).toEqual(["talk"]);
+  });
+});
+
+describe("a short answer", () => {
+  const you = (text: string) => ({ who: "you" as const, text });
+  const maaya = (text: string) => ({ who: "maaya" as const, text });
+  const entry = (move: string, said: string, ...numbers: number[]) => ({ move, said, unit: "reps", numbers, weights_kg: [] });
+  const history = [you("I did squats"), maaya("How many did you do?")];
+  it.each([
+    ["the numbers turned around", { ...GOOD, action: "log", entries: [entry("squat", "squats", 8, 10)] }],
+    ["another move and no action", { ...GOOD, entries: [entry("push_up", "push-ups", 10), entry("squat", "squats", 8)] }],
+    ["all moves of today", { ...GOOD, action: "log", entries: [entry("push_up", "Knee push-up", 10, 8), entry("squat", "Squat", 10, 8), entry("glute_bridge", "Glute bridge", 12, 12), entry("plank", "Plank", 20)] }],
+  ])("with numbers alone is about the one move, when the model gives %s", async (_, answer) => {
+    deps.model.ask.mockResolvedValue(answer);
+    const { propose } = await say("10 and 8", { history });
+    expect(propose).toMatchObject({ kind: "log", entries: [{ exerciseId: "squat", check: false, sets: [{ reps: 10, check: false }, { reps: 8, check: false }] }] });
+    expect(propose).toHaveProperty("entries.length", 1);
+  });
+  it("offers the time of her question after a yes, whatever the model gives", async () => {
+    // It is 9 in the morning here.
+    for (const answer of [GOOD, { ...GOOD, action: "move", day: "today", time: "20:30" }, { ...GOOD, action: "move", day: "tomorrow", time: "07:00" }]) {
+      deps.model.ask.mockResolvedValue(answer);
+      for (const words of ["yes", "Yes, please."]) {
+        expect(await say(words, { history: [you("Can we do it later?"), maaya("Shall we do it at 8 PM today?")] })).toMatchObject({ propose: { kind: "move", to: { day: "today", time: "20:00" } } });
+      }
+    }
+  });
+  it("with a yes goes to the pain sense only after a question about how they are", async () => {
+    deps.painSense.signsIn.mockResolvedValue({ pain: 1, faint: 0 });
+    for (const question of ["Shall we start?", "I changed it. Is it right now? [card: your sets]"]) expect(await say("yes", { history: [maaya(question)] })).toMatchObject({ askPain: null });
+    expect(deps.painSense.signsIn).not.toHaveBeenCalled();
+    for (const question of ["Do you feel fine?", "Are you okay?", "Does anything hurt?", "Did something hurt?"]) expect(await say("yes", { history: [maaya(question)] })).toMatchObject({ askPain: "somewhere" });
+    expect(await say("I will try", { history: [maaya("Shall we start?")] })).toMatchObject({ askPain: "somewhere" });
   });
 });
 

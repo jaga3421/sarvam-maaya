@@ -12,8 +12,8 @@ import { assertRested, endedForPain } from './rest';
 import { resolveStart } from './schedule';
 import { checkReading, MOVES_LINE, type RawReading, SETS_RULES } from './second-reading';
 import type { OpenLog, Proposal } from './talk';
-import { correctSets, dayTold, dayWanted, hasTime, isOnlyPlanned, isSkip, isYes, saysAmount, saysTime, wordsAbout } from './talk-heard';
-import { checkSay } from './talk-say';
+import { asksNumber, correctSets, dayTold, dayWanted, hasTime, inOrderOf, isOnlyPlanned, isQuestion, isSkip, isYes, movesIn, saysAmount, saysTime, setsAlone, wordsAbout, yesTo } from './talk-heard';
+import { checkSay, clocksIn } from './talk-say';
 import { addDays, localDate, localTime, sayClock, sayNow, sayPastDay, sayWhen } from './time';
 import type { BodyArea, Felt, Id, Instant, LocalDate, LocalTime, Profile, UserDoc, Workout } from './types';
 import { type DraftEntry, type DraftSet, matchMove, MOST } from './voice-note';
@@ -79,6 +79,8 @@ export const HURT_QUESTION = 'Did something hurt?';
 export const SLOW = 'I am a bit slow right now.';
 const TAP_SAVE = 'Then tap Save.';
 const NO_PAIN = 'Good that nothing hurts. What did you do today?';
+const NO_URGENT_PAIN = 'Okay. If it comes back, stop and rest. What did you do today?';
+const afterNo = (words: string): string => (painIn(words) === 'urgent' ? NO_URGENT_PAIN : NO_PAIN);
 const TELL_SETS = 'Tell me the move and the numbers, like: squats 10, 10, 8.';
 export const HERE_FOR_YOU = 'I am here for your workout. Tell me your sets, or ask me about today.';
 
@@ -270,7 +272,7 @@ const sameSets = (one: DraftEntry[], two: DraftEntry[]): boolean => {
   return sets(one) === sets(two);
 };
 
-function checkLog(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked): TalkTurn {
+function checkLog(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked, question?: string): TalkTurn {
   const { about: named, words, log } = asked;
   const read = (heard: string, about: Workout | undefined, open: OpenLog | null) => {
     // The names and numbers of the open card were said before.
@@ -282,7 +284,7 @@ function checkLog(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked): TalkT
   const recent = recentWords(asked);
   const first = read(words, named, openOf(log, named)).entries;
   const isPart = recent.length > 0 && (first.length < raw.entries.length || first.some(({ sets }) => sets.length === 0 || sets.some((one) => amountOf(one) === null)));
-  const heard = isPart ? [...recent, words].join(' ; ') : words;
+  const heard = question !== undefined ? `${question} ; ${words}` : isPart ? [...recent, words].join(' ; ') : words;
 
   const today = localDate(now, profileOf(doc).timeZone);
   const day = named?.date === addDays(today, -1) ? null : dayTold(heard);
@@ -296,12 +298,13 @@ function checkLog(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked): TalkT
     return only(isYesterday ? 'There is no workout of yesterday to log.' : 'There is no workout to log today.');
   }
   const open = openOf(log, about);
-  const { all, entries: found } = read(heard, about, open);
+  const { all, entries } = read(heard, about, open);
+  const found = open ? entries : entries.map((entry) => ({ ...entry, sets: inOrderOf(wordsAbout(words, [entry.said], entries.filter((one) => one !== entry).map((one) => one.said)), entry.sets) }));
   const said = feltOf(raw.felt, words) ?? (isPart ? feltOf(raw.felt, heard) : null);
   if (!open) {
     if (found.length === 0) return only(TELL_SETS);
-    const entries = found.map((entry) => markCount(entry, heard));
-    return only(isYesterday ? 'Here is what I heard for yesterday. Is this right?' : 'Here is what I heard. Is this right?', { kind: 'log', workoutId: about.id, entries, felt: said });
+    const checked = found.map((entry) => markCount(entry, heard));
+    return only(isYesterday ? 'Here is what I heard for yesterday. Is this right?' : 'Here is what I heard. Is this right?', { kind: 'log', workoutId: about.id, entries: checked, felt: said });
   }
   const felt = said ?? open.felt;
   const old = open.entries.map(draftOf);
@@ -316,9 +319,9 @@ function checkLog(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked): TalkT
     return merged.sets.length > entry.sets.length + 1 ? markCount(merged, all) : merged;
   });
   const added = changes.filter(({ exerciseId }) => exerciseId === null || !old.some((entry) => entry.exerciseId === exerciseId)).map((entry) => markCount(entry, heard));
-  const entries = [...kept, ...added];
-  if (felt === open.felt && sameSets(entries, old)) return only(isYes(words) ? TAP_SAVE : TELL_SETS);
-  return only('I changed it. Is it right now?', { kind: 'log', workoutId: about.id, entries, felt });
+  const next = [...kept, ...added];
+  if (felt === open.felt && sameSets(next, old)) return only(isYes(words) ? TAP_SAVE : TELL_SETS);
+  return only('I changed it. Is it right now?', { kind: 'log', workoutId: about.id, entries: next, felt });
 }
 
 const CLOCK = /^(\d{1,2})(?:[:.](\d\d))?(?::\d\d)?\s*([ap])?\.?(?:m\.?)?$/;
@@ -338,8 +341,8 @@ function sourceOf(time: LocalTime, { words, history }: Said): string | null {
   if (saysTime(words, time)) return words;
   if (hasTime(words)) return null;
   const asked = history.findLast(({ who }) => who === 'maaya')?.text ?? '';
-  const isTold = (text: string) => saysTime(text, time) && matchMove(text, []).exerciseId === null;
-  return [...(isYes(words) && asked.includes('?') ? [asked] : []), ...recentWords({ history }).toReversed()].find(isTold) ?? null;
+  if (isYes(words) && asked.includes('?') && saysTime(asked, time)) return asked;
+  return recentWords({ history }).toReversed().find((text) => saysTime(text, time) && matchMove(text, []).exerciseId === null) ?? null;
 }
 
 function checkMove({ day: dayRead, time }: RawTalk, doc: UserDoc, now: Instant, said: Said): TalkTurn {
@@ -405,15 +408,59 @@ function actionOf({ action, entries }: RawTalk, { words, painAsked }: Asked): Ra
   return isTold ? 'log' : action;
 }
 
-/** The answer when the model gave none, for what is clear without it. */
-export const checkAlone = (doc: UserDoc, now: Instant, asked: Asked): TalkTurn | null =>
-  (isSkip(asked.words) ? checkTalk({ say: '', action: 'skip', day: null, time: null, felt: null, entries: [] }, doc, now, asked) : null);
+const BLANK: RawTalk = { say: '', action: 'none', day: null, time: null, felt: null, entries: [] };
+/** Her question about another thing than a new time for the workout. */
+const OTHER_TIME = /(?<![a-z])(?:call|calls|ring|phone|did|was|were|yesterday|bed|sleep|dinner)(?![a-z])/;
+const ASKS_TIME = /(?<![a-z])(?:when|time|later|o'clock|am|pm|baje|mani)(?![a-z])|बजे|மணி/;
+
+/**
+ * The answer to words that are clear without a model: a skip, numbers alone after a question about one move, and a yes to
+ * a question with one time. The model often gets these wrong. Null for all others.
+ */
+export function checkAlone(doc: UserDoc, now: Instant, asked: Asked): TalkTurn | null {
+  const { words, history, log, about } = asked;
+  if (isSkip(words)) return checkTalk({ ...BLANK, action: 'skip' }, doc, now, asked);
+  const question = history.at(-1)?.who === 'maaya' ? history.at(-1)!.text : '';
+  if (log || !question || question.includes('[card:')) return null;
+
+  const amounts = setsAlone(words);
+  if (amounts) {
+    if (ASKS_TIME.test(question.toLowerCase())) return null;
+    const items = about?.items.map(({ exerciseId }) => exerciseId) ?? [];
+    const before = recentWords({ history }).at(-1) ?? '';
+    // Her question counts more: "I did squats and planks", "How many squats?"
+    const own = asksNumber(question) ? movesIn(question, items) : [];
+    const [text, moves] = own.length > 0 ? [question, own] : [before, isOnlyPlanned(before) ? [] : movesIn(before, items)];
+    if (moves.length !== 1) return null;
+    const { exerciseId, said } = moves[0]!;
+    const sets = amounts.map((amount) => ({ reps: isHold(exerciseId) ? null : amount, seconds: isHold(exerciseId) ? amount : null, weight_kg: null }));
+    return checkLog({ ...BLANK, action: 'log', entries: [{ move: exerciseId, said, sets }] }, doc, now, asked, text);
+  }
+
+  const lower = question.toLowerCase();
+  if (!isYes(words) || !isQuestion(question) || OTHER_TIME.test(lower)) return null;
+  const { timeZone } = profileOf(doc);
+  const workout = workoutOf(doc, localDate(now, timeZone));
+  const day = dayWanted(question, localDate(now, timeZone)) === 'tomorrow' ? 'tomorrow' : 'today';
+  const found = clocksIn(question, true).filter(({ isSure, isAt }) => isSure || isAt);
+  const [minutes, another] = new Set(found.map((one) => one.minutes));
+  if (minutes === undefined || another !== undefined || !canMove(workout)) return null;
+  const time = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  // "You start at 7 PM, right?" is no wish for another time.
+  if (day === 'today' && time === localTime(workout.startAt, timeZone)) return null;
+  return checkMove({ ...BLANK, action: 'move', day, time }, doc, now, asked);
+}
+
+/** Whether a bare yes answers her question about pain, or about how the person is. */
+export function yesToPain({ words, history }: Pick<Said, 'words' | 'history'>): ReturnType<typeof yesTo> {
+  return isYes(words) ? yesTo(history.findLast(({ who }) => who === 'maaya')?.text ?? '') : null;
+}
 
 /** What she says and offers, once everything is gone that was not said or cannot be done. */
 export function checkTalk(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked): TalkTurn {
   switch (actionOf(raw, asked)) {
     case 'pain':
-      return asked.painAsked ? only(NO_PAIN) : askPain(asked.words);
+      return asked.painAsked ? only(afterNo(asked.words)) : askPain(asked.words);
     case 'log':
       return checkLog(raw, doc, now, asked);
     case 'move':
@@ -429,7 +476,7 @@ export function checkTalk(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked
   }
   if (openOf(asked.log, asked.about) && canLog(doc, asked.about, now) && isYes(asked.words)) return only(TAP_SAVE);
   // They said no to the question, but the words are still about pain: nothing that the model says about it.
-  if (asked.painAsked && painIn(asked.words) !== 'none') return only(NO_PAIN);
+  if (asked.painAsked && painIn(asked.words) !== 'none') return only(afterNo(asked.words));
   const say = checkSay(raw.say, asked.facts, asked);
   return say === null ? only(HERE_FOR_YOU) : { ...only(say), isOwn: true };
 }

@@ -1,7 +1,8 @@
 import { amountsIn, numbersOf } from './numbers';
+import { painWords } from './pain-words';
 import { addDays, weekday } from './time';
 import type { LocalDate, LocalTime } from './types';
-import type { DraftSet } from './voice-note';
+import { type DraftSet, matchMove, MOST } from './voice-note';
 
 // What the words of a person say by themselves: a yes, a day, a time, and which set is meant. It holds the model to them.
 
@@ -154,6 +155,85 @@ function saidAmounts(text: string): Amount[] {
 }
 
 const TOGETHER = /^(?: (?:sets?|one))*(?:,| and| aur| &)+(?: the)? ?$/;
+
+// Short answers, which say nothing without the question before them.
+
+/** [SPEAKER] What can stand between the numbers of sets. */
+const BETWEEN = /^(?:and|aur|then|phir|apram|appuram|of|the|a|um|uh|just|only|it|was|were|i|did|reps?|seconds?|secs?|sets?|rounds?|times?|x|baar|और|फिर|बार|रेप्स?|सेट|सेकंड|सेकेंड|அப்புறம்|தடவை|செட்|செகண்ட்|விநாடி|வினாடி)$/;
+const COUNT = /^(?:sets?|rounds?|times|x|baar|सेट|बार|செட்|தடவை)$/;
+/** The sets in an answer with nothing but numbers, in the order in which they were said: "10 and 8", "three sets of ten". */
+export function setsAlone(words: string): number[] | null {
+  const tokens = plain(words).replace(/(\d)x(\d)/g, '$1 x $2').match(/\d+(?:\.\d+)?|[\p{L}\p{M}]+/gu) ?? [];
+  const amounts: { value: number; isWord: boolean }[] = [];
+  /** How many sets were said, and whether the number of each comes after it. */
+  let count: { value: number; isBefore: boolean } | null = null;
+  let isTens = false;
+  for (const [i, token] of tokens.entries()) {
+    const [found] = numbersOf(token, true);
+    if (!found) {
+      if (!BETWEEN.test(token)) return null;
+      isTens = false;
+      continue;
+    }
+    const last = amounts.at(-1);
+    if (isTens && last && found.isWord && found.value >= 1 && found.value < 10) last.value += found.value;
+    else amounts.push({ ...found });
+    isTens = found.isWord && found.value >= 20 && found.value % 10 === 0;
+    const [next, after] = tokens.slice(i + 1);
+    // "Ten times" alone is ten, and "three times ten" is three sets.
+    if (next !== undefined && COUNT.test(next) && !(/^(?:times|baar|बार|தடவை)$/.test(next) && !(after !== undefined && numbersOf(after, true).length > 0))) {
+      if (count) return null;
+      count = { value: amounts.pop()!.value, isBefore: amounts.length === 0 };
+    }
+  }
+  const values = amounts.map(({ value }) => value);
+  if (values.length === 0 || values.some((one) => !Number.isInteger(one)) || values.length > MOST.sets) return null;
+  if (count === null || count.value === values.length) return values;
+  return values.length === 1 && Number.isInteger(count.value) && count.value >= 1 && count.value <= MOST.sets ? Array.from({ length: count.value }, () => values[0]!) : null;
+}
+
+/** The moves of ours that a sentence names, with the words that name them. */
+export function movesIn(sentence: string, today: readonly string[]): { exerciseId: string; said: string }[] {
+  const words = plain(sentence).replace(/(?<![a-z])in a row(?![a-z])/g, ' ').match(/[\p{L}\p{M}\p{N}'-]+/gu) ?? [];
+  const found: { exerciseId: string; said: string }[] = [];
+  for (let at = 0; at < words.length; at++) {
+    for (const length of [4, 3, 2, 1]) {
+      if (at + length > words.length) continue;
+      const said = words.slice(at, at + length).join(' ');
+      const { exerciseId, check } = matchMove(said, today);
+      if (!exerciseId || check) continue;
+      if (!found.some((one) => one.exerciseId === exerciseId)) found.push({ exerciseId, said });
+      at += length - 1;
+      break;
+    }
+  }
+  return found;
+}
+
+const ASKS_NUMBER = /how (?:many|much|long)|(?<![a-z])(?:numbers?|reps?|sets?|kitn[aei]|ethana|ethanai|evvalavu|evlo)(?![a-z])|कितन|எத்தன|எவ்வளவு/;
+export const asksNumber = (question: string): boolean => ASKS_NUMBER.test(plain(question));
+
+const ASKS_PAIN = /(?<![a-z])(?:hurts?|hurting|pains?|sore|aches?|dizzy|faint|dard|vali)(?![a-z])|दर्द|வலி/;
+const ASKS_HOW = /(?<![a-z])(?:feel|feels|feeling|breath[a-z]*|anything wrong|how are you)(?![a-z])|(?<![a-z])(?:are|is) (?:you|everything|your [a-z]+)(?: (?:still|feeling|doing))* (?:fine|ok|okay|alright|all right|well|good|better)(?![a-z])/;
+/** What a bare "yes" says yes to: a pain for sure, maybe one, or nothing of that kind. */
+export function yesTo(question: string): 'pain' | 'maybe pain' | null {
+  const text = plain(question);
+  return painWords(text) || ASKS_PAIN.test(text) ? 'pain' : ASKS_HOW.test(text) ? 'maybe pain' : null;
+}
+
+/** The amounts in the order of the words, when both have the same ones. */
+export function inOrderOf(words: string, sets: readonly DraftSet[]): DraftSet[] {
+  const text = plain(words);
+  const [amounts, said] = [sets.map(amountOf), saidAmounts(text).map(({ value }) => value)];
+  if (sets.length < 2 || said.length !== amounts.length || placesIn(text, sets.length).length > 0) return [...sets];
+  const left = [...sets];
+  const sorted = said.flatMap((amount) => {
+    const at = left.findIndex((one) => amountOf(one) === amount);
+    return at < 0 ? [] : left.splice(at, 1);
+  });
+  return sorted.length === sets.length ? sorted : [...sets];
+}
+
 const REMOVED = word('remove|delete|drop|take out|take away|leave out|did not do|didn\'t do|hata do|hatao');
 const MORE_SETS = /(?<![a-z])(?:another|one more|1 more|ek aur|innoru|innum oru) set(?![a-z])/;
 const ONE_MORE = /(?<![a-z])(?:another|one more|1 more|ek aur|innoru|innum oru)(?! (?:thing|question|correction|change|mistake|point)(?![a-z]))(?![a-z])/;

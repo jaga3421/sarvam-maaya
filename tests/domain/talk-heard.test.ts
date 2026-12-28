@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { OpenLog } from '@/domain/talk';
 import { checkSay } from '@/domain/talk-say';
-import { dayTold, dayWanted, isYes, saysTime } from '@/domain/talk-heard';
-import { aboutWorkout, checkTalk, type RawTalk, type Said, talkFacts } from '@/domain/talk-turn';
+import { dayTold, dayWanted, isYes, saysTime, setsAlone } from '@/domain/talk-heard';
+import { aboutWorkout, checkAlone, checkTalk, type RawTalk, type Said, talkFacts } from '@/domain/talk-turn';
 import type { UserDoc } from '@/domain/types';
 import { docOf, profileOf, workoutOn } from './build';
 
@@ -120,4 +120,43 @@ describe('a sentence of hers', () => {
   ])('is not said: %s', (say) => expect(said(say)).toBeNull());
   it.each(['Shall I call you before the workout?', 'You are set to go.', "Let's set up your mat.", 'That is normal. Shall we start with one easy move?', 'Tell me your sets.', 'Your workout starts at 7 PM.', 'What did you do in your workout?', 'Take care of yourself.', 'Keep your feet set.'])(
     'is said: %s', (say) => expect(said(say)).toBe(say));
+});
+
+describe('an answer that is clear without a model', () => {
+  const alone = (words: string, history: Said['history'], more: Partial<Said> = {}) => {
+    const about = aboutWorkout(doc, NOW, null);
+    return checkAlone(doc, NOW, { words, history, log: null, painAsked: false, ...more, about, facts: talkFacts(doc, NOW, about, '') });
+  };
+  const maaya = (text: string) => ({ who: 'maaya' as const, text });
+  const you = (text: string) => ({ who: 'you' as const, text });
+  const many = [you('I did squats'), maaya('How many did you do?')];
+  it.each<[string, number[]]>([
+    ['10 and 8', [10, 8]], ['10, 8, 6 reps', [10, 8, 6]], ['ten', [10]], ['twenty five and twenty', [25, 20]], ['three sets of ten', [10, 10, 10]], ['10 reps, 3 sets', [10, 10, 10]], ['3x10', [10, 10, 10]], ['10 times', [10]],
+    ['das aur aath', [10, 8]], ['दस और आठ', [10, 8]], ['பத்து, எட்டு', [10, 8]], ['pathu ettu', [10, 8]],
+  ])('%s', (words, sets) => expect(setsAlone(words)).toEqual(sets));
+  it.each(['10 push-ups', 'at 8', '2.5', 'yes', '10 with 4 kilos', '2 sets of 10 and 8 and 6', ''])('"%s" is more than numbers, or not clear', (words) => expect(setsAlone(words)).toBeNull());
+  it('is about the move in her question, or else in the last words of the person', () => {
+    expect(amounts(alone('10 and 8', many)!)).toEqual([[10, 8]]);
+    expect(alone('10 and 8', [you('I did squats and push-ups'), maaya('Nice. How many squats?')])!.propose).toMatchObject({ entries: [{ exerciseId: 'squat' }] });
+    expect(alone('30 seconds', [you('I did a plank'), maaya('How long?')])!.propose).toMatchObject({ entries: [{ exerciseId: 'plank', sets: [{ holdSeconds: 30, reps: null }] }] });
+  });
+  it.each<[string, Said['history']]>([
+    ['several moves', [you('I did squats and push-ups'), maaya('How many?')]], ['no move', [you('I trained'), maaya('How many?')]], ['a time', [you('squats later please'), maaya('Which time is good?')]],
+    ['a question of theirs', [you('How do I do squats?'), maaya('Feet apart. Ready?')]], ['a card', [you('I did squats'), maaya('Is this right? [card: your sets]')]], ['nothing', []],
+  ])('is none after %s', (_, history) => expect(alone('8', history)).toBeNull());
+  it('is none while a card is open', () => {
+    expect(alone('10 and 8', many, { log })).toBeNull();
+    expect(alone('yes', [maaya('Shall we do it at 8 PM today?')], { log })).toBeNull();
+  });
+  it('is a yes to one time', () => {
+    const to = (question: string) => alone('yes please', [maaya(question)])?.propose;
+    expect(to('Shall we do it at 8 PM today?')).toMatchObject({ kind: 'move', to: { day: 'today', time: '20:00' } });
+    expect(to('So at 8?')).toMatchObject({ to: { day: 'today', time: '20:00' } });
+    expect(to('Is tomorrow at 7 in the morning better?')).toMatchObject({ to: { day: 'tomorrow', time: '07:00' } });
+    for (const question of ['Shall we move it?', 'Is 8 PM or 9 PM better?', 'You start at 7 PM, right?', 'Shall I call you at 8 PM?', 'Shall we start with 2 sets?', 'You start at 8 PM.']) expect(to(question)).toBeUndefined();
+  });
+  it('keeps the order of the words, also in a longer sentence', () => {
+    expect(amounts(turn({ entries: [move('squat', 'squats', 8, 10)] }, 'squats 10 and 8'))).toEqual([[10, 8]]);
+    expect(amounts(turn({ entries: [move('squat', 'squats', 8, 10), move('push_up', 'push-ups', 5, 6)] }, 'squats 10 and 8, push-ups 6 and 5'))).toEqual([[10, 8], [6, 5]]);
+  });
 });

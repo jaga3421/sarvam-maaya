@@ -5,7 +5,8 @@ import { DomainError } from "@/domain/errors";
 import { painIn } from "@/domain/pain-denied";
 import { painWords } from "@/domain/pain-words";
 import { TALK_WORDS } from "@/domain/talk";
-import { aboutWorkout, askPain, canLog, checkAlone, checkTalk, HURT_QUESTION, type RawTalk, setsOf, SLOW, speakIn, TALK_RULES, talkFacts, talkInput, type TalkTurn } from "@/domain/talk-turn";
+import { isYes } from "@/domain/talk-heard";
+import { aboutWorkout, askPain, canLog, checkAlone, checkTalk, HURT_QUESTION, type RawTalk, setsOf, SLOW, speakIn, TALK_RULES, talkFacts, talkInput, type TalkTurn, yesToPain } from "@/domain/talk-turn";
 import { noteLanguage, type NoteType, OUTPUT_RULES, readNote, vocabularyOf } from "@/domain/voice-note";
 import type { Dictate } from "@/ports/dictate";
 import type { LanguageModel } from "@/ports/language-model";
@@ -87,6 +88,9 @@ export async function talk(deps: TalkDeps, actor: User, request: TalkRequest): P
   // many tries" or "not found". After a no the same words are not asked about again, and `checkTalk` keeps the model silent about them.
   if (!painAsked && painIn(words) !== "none") return { ...askPain(words), line: lineOf(deps, HURT_QUESTION, "en-IN") };
 
+  const yes = painAsked ? null : yesToPain(request);
+  if (yes === "pain") return { ...askPain(words), line: lineOf(deps, HURT_QUESTION, "en-IN") };
+
   const { doc, now, asked, lang } = await change(deps, actor, (current, ctx) => {
     const { style, lang: own } = speakIn(needProfile(current), deps.voices);
     const about = aboutWorkout(current, ctx.now, request.workoutId ?? request.log?.workoutId ?? null);
@@ -96,14 +100,15 @@ export async function talk(deps: TalkDeps, actor: User, request: TalkRequest): P
 
   await count(deps, actor, ["talk", "talks"], TURNS_A_DAY);
 
+  const alone = checkAlone(doc, now, asked);
   const [hurts, raw] = await Promise.all([
     // "Nothing hurts" has a word for pain, and is no question. The turn is counted for this address already.
-    painAsked || painWords(words) ? false : soundsLikePain({ ...deps, countForAddress: async () => undefined }, actor, words).then(({ ask }) => ask),
+    // A bare yes sounds like anything, so it counts only after a question about how they are.
+    painAsked || painWords(words) || (isYes(words) && !yes) ? false : soundsLikePain({ ...deps, countForAddress: async () => undefined }, actor, words).then(({ ask }) => ask),
     // The adapter has logged the reason, without the words.
-    askTwice(deps.model, talkInput(asked.facts, request)).then((told): RawTalk => ({ ...told, entries: told.entries.map(setsOf) })).catch(() => null),
+    alone ? null : askTwice(deps.model, talkInput(asked.facts, request)).then((told): RawTalk => ({ ...told, entries: told.entries.map(setsOf) })).catch(() => null),
   ]);
   if (hurts) return reply(askPain(words));
-  const alone = raw ? null : checkAlone(doc, now, asked);
   if (alone) return reply(alone);
   if (!raw) return { ...reply({ say: SLOW, askPain: null, propose: null }), isDown: true };
   return reply(checkTalk(raw, doc, now, asked));
