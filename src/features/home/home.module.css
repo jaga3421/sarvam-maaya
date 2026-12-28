@@ -1,4 +1,4 @@
-.home { gap: 1.25rem; padding-bottom: 4.5rem; }
+.home { gap: 1.25rem; }
 .home:focus { outline: none; }
 .home section h2 { font: 700 1.0625rem/1.3 var(--font-body), system-ui, sans-serif; letter-spacing: 0; }
 .home ul, .home ol { margin: 0; padding: 0; list-style: none; }
@@ -33,12 +33,12 @@
 .pair { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .pair > * { flex: 1 1 8rem; min-width: 0; }
 .pair > [role="alert"] { flex-basis: 100%; }
-.start, .other { display: grid; place-items: center; min-height: 3.25rem; padding: 0.75rem 0.75rem; border: 2px solid transparent; border-radius: 1.625rem; font-weight: 700; line-height: 1.25; text-align: center; text-decoration: none; }
+.start, .other { display: grid; place-items: center; min-height: 3.25rem; padding: 0.75rem 0.5rem; border: 2px solid transparent; border-radius: 1.625rem; font-weight: 700; line-height: 1.25; text-align: center; text-decoration: none; }
 .start { background: var(--action); color: #fff; }
 .start:hover { background: var(--action-dark); }
 .other { background: var(--card); border-color: var(--line-strong); color: var(--ink); }
 .other:hover { border-color: var(--ink); }
-.pair button { padding-inline: 0.75rem; }
+.pair button { padding-inline: 0.5rem; }
 .calling { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; }
 .calling svg { flex: none; width: 1.375rem; height: 1.375rem; }
 .small { display: flex; flex-wrap: wrap; justify-content: space-between; margin: -0.25rem -0.5rem -0.5rem; }
