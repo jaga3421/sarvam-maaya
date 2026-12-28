@@ -325,7 +325,7 @@ test.describe("with the tour", () => {
     await page.goto("/app/home");
     await expect(page.getByRole("heading", { level: 1, name: "Let Maaya call you" })).toBeVisible();
     await expectAccessible(page, "ready for calls");
-    await button(page, "Not now").click();
+    await button(page, "Go on").click();
     await expect(page.getByRole("dialog", { name: "A short tour" })).toBeVisible();
     await expectAccessible(page, "tour");
   });
