@@ -1,6 +1,5 @@
-import { useState } from "react";
-import { CheckField } from "@/components/ui/CheckField";
 import { Field } from "@/components/ui/Field";
+import { PasswordField } from "@/components/ui/PasswordField";
 import { checkNew, SHORTEST } from "./password";
 
 export type AccountErrors = { email?: string; password?: string };
@@ -20,16 +19,14 @@ const plain = { autoCapitalize: "none", autoCorrect: "off", spellCheck: false } 
 
 /** The names and the kinds of these fields are what password managers look for. */
 export function AccountFields({ isNew, errors }: { isNew: boolean; errors: AccountErrors }) {
-  const [isShown, setShown] = useState(false);
   return (
     <>
-      <Field label="Email address" name="email" type="email" inputMode="email" autoComplete="username" maxLength={255} enterKeyHint="next" required {...plain} error={errors.email} />
-      <Field
-        label="Password" name="password" type={isShown ? "text" : "password"} autoComplete={isNew ? "new-password" : "current-password"}
+      <Field label="Email" name="email" type="email" inputMode="email" autoComplete="username" maxLength={255} enterKeyHint="next" required {...plain} error={errors.email} />
+      <PasswordField
+        label="Password" name="password" autoComplete={isNew ? "new-password" : "current-password"}
         maxLength={200} enterKeyHint="go" required {...plain} error={errors.password}
         hint={isNew ? `At least ${SHORTEST} characters. Keep it somewhere safe: we cannot give you a new one yet.` : undefined}
       />
-      <CheckField label="Show password" checked={isShown} onChange={setShown} />
     </>
   );
 }

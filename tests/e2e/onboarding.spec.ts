@@ -444,10 +444,10 @@ test("someone who chose the wrong card can go back to the cards", async ({ page,
   await expect(page.getByText("We could not connect.")).toBeVisible();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Meena");
   await page.getByRole("button", { name: "Choose another person" }).click();
-  await expect(heading(page)).toHaveText("Who is training today?");
+  await expect(heading(page)).toHaveText("Who do you want to be?");
   expect((await context.cookies()).map(({ name }) => name)).not.toContain("maaya_session");
   expect(await page.evaluate(() => localStorage.getItem("maaya.workout.w"))).toBeNull();
-  await page.getByRole("button", { name: /Start fresh/ }).click();
+  await page.getByRole("button", { name: "Set it up yourself" }).click();
   await expect(heading(page)).toHaveText("About you");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("");
   await expect(page.getByRole("button", { name: "Choose another person" })).toBeVisible();

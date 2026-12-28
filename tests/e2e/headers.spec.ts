@@ -10,7 +10,7 @@ test("every page has its rules, works with them, and refuses a script that was p
   await request.post("/api/v1/invite", { data: { code: "test-invite" }, headers: origin() });
   await request.post("/api/v1/session", { data: { persona: "fresh_start" }, headers: origin() });
   for (const [path, isStrict] of [
-    ["/", false], ["/login", true], ["/app/onboarding", true], ["/app/home", true], ["/app/live", true], ["/app/lab", true], ["/app/lab/voice", true],
+    ["/nowhere", false], ["/login", true], ["/app/onboarding", true], ["/app/home", true], ["/app/live", true], ["/app/lab", true], ["/app/lab/voice", true],
   ] as const) {
     const response = (await page.goto(path))!;
     const headers = response.headers();
@@ -23,6 +23,9 @@ test("every page has its rules, works with them, and refuses a script that was p
     expect(headers["permissions-policy"]).toContain("microphone=(self)");
     await page.waitForLoadState("networkidle");
   }
+  // Whoever is signed in is sent on from the first page, so ask for it as somebody else.
+  const front = await fetch(origin().origin);
+  expect(front.headers.get("content-security-policy")).toMatch(/^(?!.*, default-src).*'nonce-/);
   const api = await request.get("/api/v1/home");
   expect(api.headers()["x-content-type-options"]).toBe("nosniff");
 });

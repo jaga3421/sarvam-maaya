@@ -4,7 +4,7 @@ import { checkFile } from "./rules";
 
 it("every file in src/ follows the import table", () => {
   const files = repoFiles().filter((path) => /^src\/.*\.(?:[cm]?[jt]s|[jt]sx)$/.test(path));
-  expect(files).toContain("src/app/page.tsx");
+  expect(files).toContain("src/app/layout.tsx");
   expect(files.flatMap((path) => checkFile(path.slice("src/".length), read(path)))).toEqual([]);
 });
 

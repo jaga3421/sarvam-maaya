@@ -17,10 +17,16 @@ const PASSWORD = "test-first-password";
 const newEmail = () => `${randomUUID()}@example.com`;
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const password = (page: Page) => page.getByLabel("Password", { exact: true });
+/** The other button of the form switches between the two. */
+async function choose(page: Page, mode: "Log in" | "Sign up"): Promise<void> {
+  if ((await page.getByRole("form", { name: mode }).count()) > 0) return;
+  await button(page, mode === "Log in" ? "Log in instead" : "Sign up").click();
+  await expect(page.getByRole("form", { name: mode })).toBeVisible();
+}
 /** Fills in the form and sends it. */
 async function send(page: Page, mode: "Log in" | "Sign up", email: string, secret = PASSWORD): Promise<void> {
-  await page.getByRole("radio", { name: mode === "Log in" ? "Yes, log in" : "No, sign up" }).check({ force: true });
-  await page.getByLabel("Email address").fill(email);
+  await choose(page, mode);
+  await page.getByLabel("Email").fill(email);
   await password(page).fill(secret);
   await button(page, mode).click();
 }
@@ -43,9 +49,9 @@ const homeOf = async (page: Page) => (await (await page.request.get("/api/v1/hom
 const readable = (page: Page) => page.evaluate(() => document.cookie);
 
 test("a sample person starts without a name, stays after a reload, and leaves", async ({ page }) => {
-  await page.goto("/login?guest");
-  await expect(page.getByRole("listitem")).toHaveCount(5);
-  await card(page, /Asha, just started/).click();
+  await page.goto("/login?demo");
+  await expect(page.getByRole("listitem")).toHaveCount(2);
+  await card(page, /Asha, about to work out/).click();
   await page.waitForURL("**/app/home");
   expect((await homeOf(page)).displayName).toBe("Asha");
   // No script can read the session any more.
@@ -58,15 +64,14 @@ test("a sample person starts without a name, stays after a reload, and leaves", 
   await page.request.delete("/api/v1/session", { headers: { origin: origin() } });
   await page.goto("/app/home");
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByRole("link", { name: "Continue as guest" }).click();
   await card(page, /Ravi/).click();
   await page.waitForURL("**/app/home");
   expect((await homeOf(page)).displayName).toBe("Ravi");
 });
 
 test("somebody who starts fresh gets the first questions, and can keep the plan in an account", async ({ page, browser }) => {
-  await page.goto("/login?guest");
-  await card(page, /Start fresh/).click();
+  await page.goto("/login?demo");
+  await button(page, "Set it up yourself").click();
   await page.waitForURL("**/app/onboarding");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("");
   await expect(button(page, "Choose another person")).toBeVisible();
@@ -79,7 +84,7 @@ test("somebody who starts fresh gets the first questions, and can keep the plan 
   const sheet = page.getByRole("dialog", { name: "Make an account" });
   await expect(sheet).toContainText("calls of Tara");
   const email = newEmail();
-  await sheet.getByLabel("Email address").fill(email);
+  await sheet.getByLabel("Email").fill(email);
   await sheet.getByLabel("Password", { exact: true }).fill(PASSWORD);
   const toOurServer: string[] = [];
   page.on("request", (request) => request.url().startsWith(origin()) && toOurServer.push(request.postData() ?? ""));
@@ -100,8 +105,8 @@ test("somebody who starts fresh gets the first questions, and can keep the plan 
 });
 
 test("a made-up person is not offered to keep their days", async ({ page }) => {
-  await page.goto("/login?guest");
-  await card(page, /Asha, just started/).click();
+  await page.goto("/login?demo");
+  await card(page, /Asha, about to work out/).click();
   await page.waitForURL("**/app/home");
   await page.goto("/app/settings");
   await expect(page.getByText("Asha is made up, so an account starts without these days.")).toBeVisible();
@@ -112,15 +117,14 @@ test("a changed session is asked to sign in again, and can", async ({ page, cont
   await context.addCookies([{ name: "maaya_auth", value: "base64-eyJhY2Nlc3NfdG9rZW4iOiJhLmIuYyJ9", url: origin(), httpOnly: true }]);
   await page.goto("/app/home");
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByRole("link", { name: "Continue as guest" }).click();
-  await card(page, /Asha, just started/).click();
+  await card(page, /Asha, about to work out/).click();
   await page.waitForURL("**/app/home");
 });
 
 test("a new person signs up, logs out, and logs in to the same plan", async ({ page }) => {
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Log in or sign up" })).toBeFocused();
-  await expect(page.getByRole("listitem")).toHaveCount(0);
+  await expect(page.getByRole("listitem")).toHaveCount(2);
   const toOurServer: string[] = [];
   page.on("request", (request) => request.url().startsWith(origin()) && toOurServer.push(`${request.url()} ${request.postData() ?? ""}`));
   const email = await signUp(page);
@@ -156,8 +160,8 @@ test("a real person is not told that this is a demo", async ({ page }) => {
 });
 
 test("a guest is asked for made-up numbers", async ({ page }) => {
-  await page.goto("/login?guest");
-  await card(page, /Start fresh/).click();
+  await page.goto("/login?demo");
+  await button(page, "Set it up yourself").click();
   await page.waitForURL("**/app/onboarding");
   await page.getByLabel("Name", { exact: true }).fill("Tara");
   await page.getByLabel("Date of birth").fill("1998-05-05");
@@ -167,16 +171,13 @@ test("a guest is asked for made-up numbers", async ({ page }) => {
 
 test("the form works with the keyboard, and tells password managers what it wants", async ({ page }) => {
   await page.goto("/login");
-  const email = page.getByLabel("Email address");
+  const email = page.getByLabel("Email");
   await expect(email).toHaveAttribute("autocomplete", "username");
   await expect(email).toHaveAttribute("type", "email");
   await expect(password(page)).toHaveAttribute("autocomplete", "current-password");
   await expect(button(page, "Log in")).toBeEnabled();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("radio", { name: "No, sign up" })).toBeChecked();
+  await button(page, "Sign up").press("Enter");
   await expect(password(page)).toHaveAttribute("autocomplete", "new-password");
-  await page.keyboard.press("Tab");
   await expect(email).toBeFocused();
   await page.keyboard.type("no address");
   await page.keyboard.press("Tab");
@@ -202,13 +203,13 @@ test("a refusal does not say whether an address has an account", async ({ page }
   await send(page, "Log in", email, "test-wrong-password");
   await expect(refused).toBeInViewport({ ratio: 1 });
   await expect(password(page)).toHaveValue("test-wrong-password");
-  await page.getByLabel("Email address").fill(newEmail());
+  await page.getByLabel("Email").fill(newEmail());
   await expect(button(page, "Log in")).toBeEnabled();
   await button(page, "Log in").click();
   await expect(refused).toBeVisible();
   await send(page, "Sign up", email);
   await expect(page.getByText("We could not make an account with this email address.")).toBeVisible();
-  await page.getByRole("radio", { name: "Yes, log in" }).check({ force: true });
+  await choose(page, "Log in");
   await page.getByText("Forgot your password?").click();
   await expect(page.getByText("We cannot give you a new password yet")).toBeVisible();
 });
@@ -219,7 +220,7 @@ test("trouble is explained, what was typed stays, and nobody signs up twice", as
   await answer(422, { code: "email_provider_disabled" });
   const email = newEmail();
   await send(page, "Sign up", email);
-  await expect(page.getByText("Accounts are not open yet. Continue as a guest for now.")).toBeVisible();
+  await expect(page.getByText("Accounts are not open yet. Try the demo for now.")).toBeVisible();
   await answer(429, { code: "over_request_rate_limit" });
   await button(page, "Sign up").click();
   await expect(page.getByText("Too many tries. Wait a few minutes, then try again.")).toBeVisible();
@@ -244,24 +245,24 @@ test("trouble is explained, what was typed stays, and nobody signs up twice", as
   await page.route("**/api/v1/session", async (route) => { await held; await route.continue(); }, { times: 1 });
   await button(page, "Sign up").click();
   await expect(page.locator("button[aria-busy]")).toContainText("Signing up…");
-  await expect(page.getByLabel("Email address")).toHaveValue(email);
+  await expect(page.getByLabel("Email")).toHaveValue(email);
   release();
   await page.waitForURL("**/app/onboarding");
   expect(count).toBe(1);
 });
 
 test("a guest's own trouble at the sign-in service is explained, and another try works", async ({ page }) => {
-  await page.goto("/login?guest");
+  await page.goto("/login?demo");
   await page.route("**/auth/v1/signup", (route) => route.fulfill({ status: 429, json: { code: "over_request_rate_limit", message: "x" } }));
-  await card(page, /Asha, just started/).click();
+  await card(page, /Asha, about to work out/).click();
   await expect(page.getByText("Too many people started here in the last hour. Try again later.")).toBeVisible();
   await page.unroute("**/auth/v1/signup");
   await page.route("**/auth/v1/signup", (route) => route.abort());
-  await card(page, /Asha, just started/).click();
+  await card(page, /Asha, about to work out/).click();
   await expect(page.getByText("Sign-in did not finish. Try again.").last()).toBeVisible();
   await page.unroute("**/auth/v1/signup");
-  await page.getByRole("link", { name: "Log in or sign up instead" }).click();
-  await expect(page.getByRole("heading", { name: "Log in or sign up" })).toBeVisible();
+  await page.getByRole("link", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("form", { name: "Log in" })).toBeVisible();
 });
 
 test("a new password counts here and logs out the other device, and deleting frees the address", async ({ page, browser }) => {
@@ -308,8 +309,8 @@ test("two people in two browsers see only their own page", async ({ page, browse
   const other = await browser.newContext({ baseURL: origin() });
   await invite(other);
   const second = await other.newPage();
-  for (const [one, name] of [[page, /Asha, just started/], [second, /Ravi/]] as const) {
-    await one.goto("/login?guest");
+  for (const [one, name] of [[page, /Asha, about to work out/], [second, /Ravi/]] as const) {
+    await one.goto("/login?demo");
     await card(one, name).click();
     await one.waitForURL("**/app/home");
   }
@@ -320,10 +321,10 @@ test("two people in two browsers see only their own page", async ({ page, browse
   await other.close();
 });
 
-for (const mode of ["No, sign up", "Yes, log in", "guest"]) test(`fits small screens and large text: ${mode}`, async ({ page }) => {
-  await page.goto(mode === "guest" ? "/login?guest" : "/login");
-  if (mode !== "guest") await page.getByRole("radio", { name: mode }).check({ force: true });
-  // Not `expectReachable`: the letters and the rings of the picture lie on each other on purpose.
+for (const mode of ["Sign up", "Log in", "demo"] as const) test(`fits small screens and large text: ${mode}`, async ({ page }) => {
+  await page.goto(mode === "demo" ? "/login?demo" : "/login");
+  if (mode !== "demo") await choose(page, mode);
+  // Only what can be tapped: the letters and the rings of the picture lie on each other on purpose.
   const check = async (where: string) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), where).toBe(true);
     for (const one of await page.locator("main :is(button, a, input:not([type=radio], [type=checkbox]))").all()) {
@@ -355,8 +356,8 @@ test("the account in Settings fits large text, also with a long address", async 
   await button(page, "Log out").click();
   await expect(page).toHaveURL(/\/login$/);
 
-  await page.goto("/login?guest");
-  await card(page, /Start fresh/).click();
+  await page.goto("/login?demo");
+  await button(page, "Set it up yourself").click();
   await page.waitForURL("**/app/onboarding");
   await setUp(page);
   await page.goto("/app/settings");
@@ -381,22 +382,22 @@ for (const large of [false, true]) test(`a refusal in a sheet of Settings is in 
   await button(page, "Log out").click();
   await expect(page).toHaveURL(/\/login$/);
 
-  await page.goto("/login?guest");
-  await card(page, /Start fresh/).click();
+  await page.goto("/login?demo");
+  await button(page, "Set it up yourself").click();
   await page.waitForURL("**/app/onboarding");
   await setUp(page);
   await page.goto("/app/settings");
   if (large) await largeText(page);
   await button(page, "Make an account").click();
-  await sheet.getByLabel("Email address").fill(taken);
+  await sheet.getByLabel("Email").fill(taken);
   await sheet.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await sheet.getByRole("button", { name: "Make an account" }).click();
   await expect(sheet.getByText("We could not make an account with this email address. Check it, or use another one.")).toBeInViewport({ ratio: 1 });
 });
 
 test("a guest whose first try had worked without an answer hears which address counts", async ({ page }) => {
-  await page.goto("/login?guest");
-  await card(page, /Start fresh/).click();
+  await page.goto("/login?demo");
+  await button(page, "Set it up yourself").click();
   await page.waitForURL("**/app/onboarding");
   await setUp(page);
   await page.goto("/app/settings");
@@ -404,7 +405,7 @@ test("a guest whose first try had worked without an answer hears which address c
   const sheet = page.getByRole("dialog");
   const [first, second] = [newEmail(), newEmail()];
   const make = async (email: string) => {
-    await sheet.getByLabel("Email address").fill(email);
+    await sheet.getByLabel("Email").fill(email);
     await sheet.getByRole("button", { name: "Make an account" }).click();
   };
   await page.route("**/api/v1/session/guest", (route) => route.request().method() === "PUT" ? route.abort() : route.continue());

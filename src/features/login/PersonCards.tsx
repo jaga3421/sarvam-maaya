@@ -15,12 +15,22 @@ import styles from "./login.module.css";
 interface Props {
   /** All text comes from the server, because this script also reaches strangers. */
   cards: { id: PersonaId; title: string; text: string }[];
+  /** The small one below the cards. */
+  own: { id: PersonaId; title: string };
   busyText: string;
   /** Null when our own server makes the session. */
   ways: SignInWays | null;
 }
 
-export function PersonCards({ cards, busyText, ways }: Props) {
+/** The tour starts for everybody who has chosen one of the people. See features/tour. */
+function showTour(isDue: boolean): void {
+  try {
+    if (isDue) sessionStorage.setItem("maaya.tour", "1");
+    else sessionStorage.removeItem("maaya.tour");
+  } catch { /* then there is no tour */ }
+}
+
+export function PersonCards({ cards, own, busyText, ways }: Props) {
   const router = useRouter();
   const [chosen, setChosen] = useState<PersonaId | null>(null);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
@@ -41,6 +51,7 @@ export function PersonCards({ cards, busyText, ways }: Props) {
       // Other tabs may still be sending something for the person before.
       forgetPerson();
       markLeftovers();
+      showTour(persona !== own.id);
       // Loaded only now, because a stranger must not get that script. Nothing waits for it: with the mark, the first page
       // that reads the old progress drops it.
       void import("../workout/storage").then(({ dropLeftovers }) => dropLeftovers(), () => {});
@@ -71,6 +82,7 @@ export function PersonCards({ cards, busyText, ways }: Props) {
           return (
             <li key={id}>
               <button type="button" className={styles.person} disabled={busy} aria-busy={isStarting || undefined} onClick={() => choose(id)}>
+                <i aria-hidden="true">{title[0]}</i>
                 <strong>{title}</strong>
                 <span>{isStarting ? busyText : text}</span>
               </button>
@@ -78,6 +90,9 @@ export function PersonCards({ cards, busyText, ways }: Props) {
           );
         })}
       </ul>
+      <button type="button" className={styles.own} disabled={busy} aria-busy={(busy && chosen === own.id) || undefined} onClick={() => choose(own.id)}>
+        {busy && chosen === own.id ? busyText : own.title}
+      </button>
     </>
   );
 }

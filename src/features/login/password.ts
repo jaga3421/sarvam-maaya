@@ -13,7 +13,7 @@ const LONGEST = 72;
 type What = "login" | "signup" | "keep" | "change";
 interface Reply { code?: string; access_token?: string; refresh_token?: string; is_anonymous?: boolean; email?: string; weak_password?: { reasons?: string[] } }
 
-const NOT_OPEN = "Accounts are not open yet. Continue as a guest for now.";
+const NOT_OPEN = "Accounts are not open yet. Try the demo for now.";
 const TOO_MANY = "Too many tries. Wait a few minutes, then try again.";
 const WEAK = "Choose another password. This one is too easy to guess.";
 /** The same words for every reason, so that they do not say whose address has an account. */

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { FocusHeading } from "@/components/ui/FocusHeading";
-import { PERSON_CARDS, type SignInWays } from "@/contracts/session";
+import { PERSON_CARDS, SET_UP_YOURSELF, type SignInWays } from "@/contracts/session";
 import { InstallGate } from "../push/InstallGate";
 import { AccountForm } from "./AccountForm";
 import { InstallCard } from "./InstallCard";
@@ -11,33 +11,34 @@ interface Props {
   mayNeedInstall: boolean;
   /** Null when our own server makes the sessions, without Supabase. Then there are no accounts, only guests. */
   ways: SignInWays | null;
-  /** Came for a try without an account. */
-  isGuest: boolean;
+  /** Came to try it without an account. */
+  isDemo: boolean;
 }
 
 /**
- * An account, or a guest, who picks a person. When a code is needed, only for invited visitors.
+ * An account, or one of the two people to try the app with. When a code is needed, only for invited visitors.
  * Keep this a server component. The scripts of a page go to every visitor, also before the code is right, so text
  * for invited people must stay on the server and be passed down to client parts as props. The form for accounts has
- * only words that the first page has too.
+ * only words that the home page has too.
  */
-export function People({ mayNeedInstall, ways, isGuest }: Props) {
+export function People({ mayNeedInstall, ways, isDemo }: Props) {
+  const people = <PersonCards cards={PERSON_CARDS} own={{ id: SET_UP_YOURSELF, title: "Set it up yourself" }} busyText="Getting ready…" ways={ways} />;
   return (
     <div className={styles.form}>
       <InstallGate mayNeedInstall={mayNeedInstall} card={<InstallCard />} continueText="Continue in the browser">
-        {ways && !isGuest ? (
+        {ways && !isDemo ? (
           <>
             <FocusHeading>Log in or sign up</FocusHeading>
             <AccountForm ways={ways} />
-            <p><Link href="/login?guest">Continue as guest</Link></p>
+            <h2>Or try the demo</h2>
+            {people}
           </>
         ) : (
           <>
-            <FocusHeading>Who is training today?</FocusHeading>
-            {!isGuest && <p>Accounts are not open yet. Continue as a guest for now.</p>}
-            <PersonCards cards={PERSON_CARDS} busyText="Setting up…" ways={ways} />
-            <p>Asha, Ravi and Meera are made up. If you start fresh, please make up your numbers too.</p>
-            {ways && <p><Link href="/login">Log in or sign up instead</Link></p>}
+            <FocusHeading>Who do you want to be?</FocusHeading>
+            <p>Asha and Ravi are made up. You need no account.</p>
+            {people}
+            <p><Link href="/">Back</Link></p>
           </>
         )}
       </InstallGate>

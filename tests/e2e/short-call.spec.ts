@@ -13,8 +13,9 @@ test("after abs day the coach rings, hears the sets and says what is next, and c
   const sarvam = await fakeSarvam(page);
   const invited = await page.context().request.post("/api/v1/invite", { data: { code: "test-invite" }, headers: { origin: VOICE.origin } });
   expect(invited.ok()).toBe(true);
-  await page.goto("/login");
-  await page.getByRole("button", { name: "Demo: after abs day" }).click();
+  // She has no card any more, but can still be opened.
+  expect((await page.context().request.post("/api/v1/session", { data: { persona: "after_abs_day" }, headers: { origin: VOICE.origin } })).ok()).toBe(true);
+  await page.goto("/app/home");
   await expect(page.getByRole("heading", { name: "Abs day is done." })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Push day").first()).toBeVisible();
   await expect(page.getByText("No sets saved yet.")).toBeVisible();
@@ -45,7 +46,7 @@ test("somebody who has trained and logged nothing lets the coach ring, and the c
   const sarvam = await fakeSarvam(page);
   await page.context().request.post("/api/v1/invite", { data: { code: "test-invite" }, headers: { origin: VOICE.origin } });
   await page.goto("/login");
-  await page.getByRole("button", { name: "Asha, just started" }).click();
+  await page.getByRole("button", { name: /Asha, about to work out/ }).click();
   await expect(page.getByRole("button", { name: "Let the coach call you" })).toBeVisible({ timeout: 20_000 });
   // The workout has begun, but no set is saved.
   const home = await (await page.request.get("/api/v1/home")).json() as { next: { id: string } };

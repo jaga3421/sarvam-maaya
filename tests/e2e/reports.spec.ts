@@ -155,7 +155,7 @@ const signOut = (page: Page) => page.context().clearCookies({ name: SESSION });
 const SIGNED_OUT = "You are signed out, so your report was not saved. Sign in and report it again.";
 const OUTSIDE = /^A report made on this phone was not saved.* sign in and tell the coach again\. .*call 112\.$/;
 const INSIDE = /^A report made on this phone before was not saved.* tell the coach again\./;
-const people = (page: Page) => page.getByRole("heading", { name: "Who is training today?" });
+const people = (page: Page) => page.getByRole("heading", { name: "Who do you want to be?" });
 
 test("knee pain told offline, and the session ends: the words stay, then the sign-in page says it too", async ({ page, context }) => {
   await today(page);

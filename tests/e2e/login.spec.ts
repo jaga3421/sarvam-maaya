@@ -5,7 +5,7 @@ import { expect, test } from "./test";
 const PRODUCT = /\bcall(?:s|ing)?\b[^(]|\bvoice|\bcamera|sarvam|\bcoach|\bworkout|\bsample (?:data|person|people)/i;
 
 // Text for invited visitors.
-const PEOPLE = /\b(?:Asha|Ravi)\b|Who is training|made up|Setting up/;
+const PEOPLE = /\b(?:Asha|Ravi)\b|Who do you want|made up|Getting ready/;
 
 // Each test comes from its own address, because wrong codes are counted for each address.
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
@@ -49,9 +49,9 @@ test("a wrong code is refused and kept, and the right one opens the door", async
 
   await code.fill("test-invite");
   await go.click();
-  await expect(page.getByRole("heading", { name: "Who is training today?" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Who do you want to be?" })).toBeFocused();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Who is training today?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Who do you want to be?" })).toBeVisible();
   expect((await page.goto("/app/lab"))?.status()).toBe(200);
   await expect(page.getByRole("heading", { name: "Lab" })).toBeVisible();
 });
@@ -128,8 +128,8 @@ test("choosing a person starts a session, and a visitor with one is sent on", as
   await context.request.post("/api/v1/invite", { data: { code: "test-invite" }, headers });
   await page.goto("/login");
   const cards = page.getByRole("listitem").getByRole("button");
-  await expect(cards).toHaveCount(5);
-  await expect(page.getByText("Asha, Ravi and Meera are made up. If you start fresh, please make up your numbers too.")).toBeVisible();
+  await expect(cards).toHaveCount(2);
+  await expect(page.getByText("Asha and Ravi are made up. You need no account.")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
   // A failure is explained, and the same card can be tried again.
@@ -138,7 +138,7 @@ test("choosing a person starts a session, and a visitor with one is sent on", as
   const problem = page.getByText("We could not connect. Check your internet and try again.");
   await expect(problem).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Try again" })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByText("Setting up…")).toHaveCount(0);
+  await expect(page.getByText("Getting ready…")).toHaveCount(0);
   expect(await problem.evaluate((element) => document.activeElement !== document.body && document.activeElement!.contains(element))).toBe(true);
   await page.route("**/api/v1/session", (route) => route.abort(), { times: 1 });
   await cards.first().click();
@@ -148,7 +148,7 @@ test("choosing a person starts a session, and a visitor with one is sent on", as
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/api/v1/session", async (route) => { await held; await route.continue(); }, { times: 1 });
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(cards.first()).toContainText("Setting up…");
+  await expect(cards.first()).toContainText("Getting ready…");
   await expect(cards.nth(1)).toBeDisabled();
   release();
   await page.waitForURL("**/app/home");
@@ -160,6 +160,6 @@ test("choosing a person starts a session, and a visitor with one is sent on", as
 
   expect((await context.request.delete("/api/v1/session", { headers })).status()).toBe(204);
   await page.goto("/login");
-  await cards.last().click();
+  await page.getByRole("button", { name: "Set it up yourself" }).click();
   await page.waitForURL("**/app/onboarding");
 });

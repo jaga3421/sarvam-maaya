@@ -10,9 +10,9 @@ const config: NextConfig = {
   turbopack: { root: __dirname },
   headers: async () => [
     { source: "/:path*", headers: HEADERS },
-    // The pages of the app get theirs from src/proxy.ts.
+    // The home page, the sign-in page and the pages of the app get theirs from src/proxy.ts.
     {
-      source: "/((?!app/|login$).*)",
+      source: "/((?!app/|login$).+)",
       headers: [{ key: "Content-Security-Policy", value: contentPolicy({ isDev: process.env.NODE_ENV === "development" }) }],
     },
     // Phones must pick up a new service worker straight away.

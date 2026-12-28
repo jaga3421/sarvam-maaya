@@ -16,11 +16,10 @@ export interface GuestToken { accessToken: string }
 export interface GuestKept { isAccount: boolean }
 export interface SessionStarted { next: "/app/onboarding" | "/app/home" }
 
-/** The cards on the sign-in page. */
+/** The people to try the app with, on the sign-in page. */
 export const PERSON_CARDS: { id: PersonaId; title: string; text: string }[] = [
-  { id: "sample_beginner", title: "Asha, just started", text: "Did yesterday’s workout. Push-ups need work." },
-  { id: "skipped_yesterday", title: "Asha, missed yesterday", text: "Skipped yesterday’s workout." },
-  { id: "not_a_beginner", title: "Ravi, trains often", text: "Form check is off." },
-  { id: "after_abs_day", title: "Demo: after abs day", text: "Meera has just trained. The coach rings to ask about it." },
-  { id: "fresh_start", title: "Start fresh", text: "Set up your own plan." },
+  { id: "sample_beginner", title: "Asha, about to work out", text: "A workout later today, and a good streak." },
+  { id: "skipped_yesterday", title: "Ravi, missed yesterday", text: "Missed a day. Today is a new one." },
 ];
+/** Starts the set-up without an account. */
+export const SET_UP_YOURSELF: PersonaId = "fresh_start";

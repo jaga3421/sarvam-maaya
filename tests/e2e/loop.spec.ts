@@ -36,7 +36,7 @@ async function linesOf(page: Page): Promise<() => Promise<string[]>> {
 async function setUpFresh(page: Page) {
   const next = () => button(page, "All good, next").click();
   const tap = (text: string) => page.getByLabel(text, { exact: true }).click();
-  await page.getByRole("button", { name: /^Start fresh/ }).click();
+  await page.getByRole("button", { name: "Set it up yourself" }).click();
   await expect(page).toHaveURL(/\/app\/onboarding$/);
   await page.getByLabel("Name", { exact: true }).fill("Meena");
   await page.getByLabel("Date of birth").fill("1998-05-05");
@@ -66,19 +66,19 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError"));
   });
 
-  await test.step("1. A wrong code is refused, and the right one shows five choices", async () => {
+  await test.step("1. A wrong code is refused, and the right one shows two people", async () => {
     await page.goto("/login");
     await page.getByLabel("Invite code").fill("nope");
     await button(page, "Continue").click();
     await expect(page.getByText("That code did not work.")).toBeVisible();
     await page.getByLabel("Invite code").fill("test-invite");
     await button(page, "Continue").click();
-    await expect(page.getByRole("heading", { name: "Who is training today?" })).toBeVisible();
-    await expect(page.getByRole("listitem").getByRole("button")).toHaveCount(5);
+    await expect(page.getByRole("heading", { name: "Who do you want to be?" })).toBeVisible();
+    await expect(page.getByRole("listitem").getByRole("button")).toHaveCount(2);
     await shot(page, "1-people");
   });
 
-  await test.step("2. Start fresh with dumbbells, then take them away in Settings", async () => {
+  await test.step("2. Set it up with dumbbells, then take them away in Settings", async () => {
     await setUpFresh(page);
     await expect(page.getByText("Resistance").first()).toBeVisible();
     await shot(page, "2-plan");
@@ -102,8 +102,8 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
   let before!: HomeView;
   await test.step("3. As Asha: the coach calls, and the workout moves to later today", async () => {
     await button(page, "Switch person").click();
-    // Asha is there at two moments. This one trained yesterday, so the streak can grow.
-    await page.getByRole("button", { name: /^Asha, just started/ }).click();
+    // She trained yesterday, so the streak can grow.
+    await page.getByRole("button", { name: /Asha, about to work out/ }).click();
     await expect(page.getByText("Welcome Asha")).toBeVisible();
     before = await homeOf(page);
     // Late in the evening the sample person's workout is already tomorrow's.

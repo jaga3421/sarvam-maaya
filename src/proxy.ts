@@ -4,7 +4,7 @@ import { isDevelopment } from "@/server/config";
 import { contentPolicy } from "@/server/policy";
 
 /**
- * Gives each page of the app its policy. Next.js reads the code from the request and puts it on its own scripts.
+ * Gives the home page, the sign-in page and each page of the app its policy. Next.js reads the code from the request and puts it on its own scripts.
  * With Supabase it also renews the session.
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
@@ -22,4 +22,4 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 }
 
 // The other pages are made at build time. next.config.ts has their policy.
-export const config = { matcher: ["/login", "/app/:path*"] };
+export const config = { matcher: ["/", "/login", "/app/:path*"] };

@@ -1,34 +1,89 @@
-.door { gap: 1.75rem; }
+/* The titles name two classes, because the order of the style files is another one in a build. */
+/* The home page and the sign-in page. They reach the edges of the window, so the padding of the app is taken back. */
+.page { --top: max(1rem, env(safe-area-inset-top)); --right: max(20px, env(safe-area-inset-right)); --bottom: max(1.5rem, env(safe-area-inset-bottom)); --left: max(20px, env(safe-area-inset-left)); display: flex; flex: 1; align-self: stretch; margin: calc(-1 * var(--top)) calc(-1 * var(--right)) calc(-1 * var(--bottom)) calc(-1 * var(--left)); }
+.front { display: grid; flex: 1; grid-template: auto 1fr / minmax(0, 1fr); min-width: 0; }
 
-/* As wide as the screen on a phone, a rounded card on anything wider. */
-.scene { position: relative; display: grid; flex: 1 1 min(17rem, 40dvh); min-height: min(17rem, 40dvh); max-height: 30rem; margin: calc(-1 * max(1rem, env(safe-area-inset-top))) -20px 0; background: var(--sun); border-radius: 0 0 2.25rem 2.25rem; overflow: clip; container-type: size; }
-.letters { position: absolute; inset: max(1.25rem, env(safe-area-inset-top)) 0 auto; color: var(--rani); font: 900 30cqw/0.86 var(--font-display), system-ui, sans-serif; font-stretch: 78%; text-align: center; white-space: nowrap; user-select: none; }
-.figure { position: absolute; left: 50%; bottom: -6cqh; height: min(100cqh, 105cqw); translate: -50% 0; }
+.scene { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) min(5rem, 27cqw); padding: calc(var(--top) - 0.25rem) var(--right) 0 var(--left); border-radius: 0 0 2rem 2rem; background: var(--sun); overflow: clip; container-type: inline-size; }
+.letters { grid-column: 1 / -1; color: var(--rani); font: 900 25cqw/0.8 var(--font-display), system-ui, sans-serif; font-stretch: 100%; letter-spacing: -0.01em; text-align: center; white-space: nowrap; user-select: none; }
+.words { display: contents; }
+.front .words h1 { margin-top: 0.4rem; font-size: min(1.375rem, 11cqw); }
+.points { grid-column: 1 / -1; grid-row: 3; display: grid; gap: 0.3rem; align-content: start; margin: 0.6rem 0 1rem; padding: 0; list-style: none; }
+.points li { display: flex; align-items: center; gap: 0.6rem; line-height: 1.3; }
+.points svg { flex: none; width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.points p { display: none; }
+/* Beside the title, and a little over the first point, which is short. */
+.figure { pointer-events: none; grid-column: 2; grid-row: 2; align-self: start; width: 100%; height: min(5rem, 27cqw); margin: 0.25rem 0 -4rem; }
+.short .figure { grid-column: 1 / -1; height: min(9rem, 22dvh); margin: -1.5rem 0 -0.5rem; }
 
-.form { display: grid; gap: 1.25rem; padding-bottom: 0.5rem; }
+.side { display: grid; align-content: start; justify-self: center; gap: 1.25rem; width: 100%; max-width: 28rem; padding: 1rem var(--right) var(--bottom) var(--left); }
+
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.875rem; }
 .form h2 { font-size: 1.375rem; line-height: 1.2; letter-spacing: 0; }
 .form > p { color: var(--ink-soft); }
+.ways { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.form .ways > * { flex: 1 1 9rem; padding-inline: 0.75rem; }
+.ways .demo { border-color: var(--ink); background: var(--sun); }
 
 .install { display: grid; gap: 1rem; }
 .install ol { display: grid; gap: 0.6rem; margin: 0; padding-left: 1.4rem; }
 .install li::marker { font-weight: 700; }
 
-.form a, .more summary { font-weight: 700; text-underline-offset: 0.25em; }
+.form > p > a, .more summary { font-weight: 700; text-underline-offset: 0.25em; }
 .form > p > a { display: inline-flex; align-items: center; min-height: 3rem; color: var(--ink); }
 .more summary { padding-block: 0.75rem; cursor: pointer; }
 .more p { color: var(--ink-soft); line-height: 1.4; }
 
+.note:focus { outline: none; }
 .people { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
-.person { display: grid; gap: 0.15rem; width: 100%; min-height: 4.5rem; padding: 1rem 20px; border: 2px solid var(--line-strong); border-radius: 1.5rem; background: var(--card); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: transform 0.15s, border-color 0.15s; }
-.person strong { font-size: 1.125rem; line-height: 1.3; }
+.person { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.15rem min(1rem, 4vw); width: 100%; min-height: 5.5rem; padding: 1rem 20px; border: 2px solid var(--line-strong); border-radius: 1.75rem; background: var(--card); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: transform 0.15s, border-color 0.15s; }
+.person i { display: grid; grid-row: 1 / 3; place-items: center; align-self: center; width: min(3rem, 14vw); height: min(3rem, 14vw); border-radius: 50%; background: var(--sun); font: 800 min(1.5rem, 7vw)/1 var(--font-display), system-ui, sans-serif; }
+.people li:nth-child(even) i { background: var(--action); color: #fff; }
+.person :is(strong, span) { min-width: 0; overflow-wrap: anywhere; }
+.person strong { align-self: end; font-size: 1.125rem; line-height: 1.3; }
 .person span { color: var(--ink-soft); line-height: 1.4; }
 .person:hover:not(:disabled) { border-color: var(--ink); }
 .person:active:not(:disabled) { transform: scale(0.98); }
 .person:disabled { cursor: default; }
-.person:disabled:not([aria-busy]) { opacity: 0.5; }
+.person:disabled:not([aria-busy]), .own:disabled:not([aria-busy]) { opacity: 0.5; }
 .person[aria-busy] { border-color: var(--action); }
+.own { justify-self: start; min-height: 3rem; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 0.25em; cursor: pointer; }
+.own:disabled { cursor: default; }
 
-@media (min-width: 34rem) {
-  .door { justify-content: center; gap: 2rem; }
-  .scene { flex: 0 1 min(24rem, 48dvh); margin: 0; border-radius: 2.25rem; }
+/* A tall phone: the picture takes the room that is left. */
+@media (max-width: 39.99rem) and (min-height: 46rem) {
+  .front:not(.short) { grid-template-rows: 1fr auto; }
+  .front:not(.short) .scene { align-content: space-evenly; padding-bottom: 0.5rem; }
+  .front .words h1 { font-size: min(1.75rem, 11cqw); }
+  .points { gap: 0.6rem; }
+  .points li { font-size: 1.125rem; }
+}
+/* Side by side. */
+@media (min-width: 40rem) {
+  .front { grid-template: minmax(0, 1fr) / minmax(0, 1.15fr) minmax(0, 1fr); }
+  .scene { grid-template-rows: auto auto 1fr; padding-right: 20px; border-radius: 0 2.25rem 2.25rem 0; }
+  .side { align-content: center; padding-left: 20px; }
+}
+/* With room for the longer texts. The figure stands below them, or beside them on a wide screen. */
+@media (min-width: 40rem) and (min-height: 40rem) {
+  .scene { grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 1fr); padding: max(2rem, var(--top)) max(1.75rem, var(--left)) 0; }
+  .side { padding-block: 2rem; }
+  .form { gap: 1.25rem; }
+  .front .words h1 { margin-top: 1.25rem; font-size: 2rem; }
+  .points { gap: 1.25rem; margin-block: 2rem; }
+  .points li { align-items: start; gap: 0.9rem; }
+  .points svg { width: 1.75rem; height: 1.75rem; }
+  .points strong { font-size: 1.25rem; }
+  .points p { display: block; margin-top: 0.1rem; line-height: 1.4; text-wrap: pretty; }
+  .figure, .short .figure { grid-column: 1; grid-row: 4; align-self: end; justify-self: center; width: min(100%, 26rem); height: auto; margin: 0 0 -10%; }
+}
+@media (min-width: 60rem) and (min-height: 40rem) {
+  .scene { grid-template: auto auto minmax(0, 1fr) / minmax(0, 24rem) minmax(0, 1fr); padding: 3rem; }
+  .front .words h1 { grid-column: 1 / -1; margin-top: 1.5rem; font-size: 2.75rem; }
+  .points { grid-column: 1; align-content: end; margin-bottom: 0; }
+  .figure { grid-column: 2; grid-row: 3; margin-bottom: -1rem; }
+  .short .figure { grid-column: 1 / -1; grid-row: 3; margin-bottom: -4rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .person { transition: none; }
 }

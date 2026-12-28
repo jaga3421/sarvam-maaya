@@ -354,10 +354,10 @@ test("the keyboard goes on where the page changed", async ({ page }) => {
   await expect(dialog.getByRole("button", { name: /^(Today|Tomorrow) at 12:00/ })).toBeFocused();
 });
 
-test("“Setting up…” does not stay over home", async ({ page }) => {
+test("“Getting ready…” does not stay over home", async ({ page }) => {
   await page.context().request.post("/api/v1/invite", { data: { code: "test-invite" }, headers: { origin: test.info().project.use.baseURL! } });
   await page.goto("/login");
   await page.getByRole("button", { name: /Asha/ }).first().click();
   await expect(page.getByText("Welcome Asha")).toBeVisible();
-  await expect(page.getByText("Setting up…")).toHaveCount(0, { timeout: 500 });
+  await expect(page.getByText("Getting ready…")).toHaveCount(0, { timeout: 500 });
 });

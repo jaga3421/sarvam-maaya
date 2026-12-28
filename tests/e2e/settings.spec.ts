@@ -304,7 +304,7 @@ test.describe("delete my data", () => {
     expect(await isThere(page)).toBe(false);
     expect(await mine(page)).toEqual(["maaya.leftovers"]);
     // The invite stays, so a new start is one tap away.
-    await expect(heading(page, "Who is training today?")).toBeVisible();
+    await expect(heading(page, "Who do you want to be?")).toBeVisible();
   });
 
   test("is refused during a call, and says so", async ({ page }) => {

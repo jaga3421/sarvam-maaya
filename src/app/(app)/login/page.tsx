@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Banner } from "@/components/ui/Banner";
-import { Door } from "@/features/login/Door";
+import { Front } from "@/features/login/Front";
 import { InviteForm } from "@/features/login/InviteForm";
 import { People } from "@/features/login/People";
 import { UNSAVED, UNSAVED_OUTSIDE } from "@/features/unsaved";
@@ -14,15 +14,15 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (place) redirect(place);
   // An iPad calls itself a Mac. The page finds out the rest in the browser.
   const mayNeedInstall = /iPhone|iPod|iPad|Macintosh/.test((await headers()).get("user-agent") ?? "");
-  const { deleted, guest } = await searchParams;
+  const { deleted, demo, guest } = await searchParams;
   const isKnown = await isInvited();
   return (
-    <Door>
+    <Front>
       {deleted !== undefined && <Banner><p>Your data is deleted.</p></Banner>}
       <UnsavedNote text={isKnown ? UNSAVED : UNSAVED_OUTSIDE} isOutside />
       {isKnown
-        ? <People mayNeedInstall={mayNeedInstall} ways={signInWays()} isGuest={guest !== undefined} />
+        ? <People mayNeedInstall={mayNeedInstall} ways={signInWays()} isDemo={(demo ?? guest) !== undefined} />
         : <InviteForm />}
-    </Door>
+    </Front>
   );
 }

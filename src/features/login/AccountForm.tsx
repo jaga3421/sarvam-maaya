@@ -5,7 +5,7 @@ import { type FormEvent, useRef, useState, useSyncExternalStore, useTransition }
 import { flushSync } from "react-dom";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
-import { ChipGroup } from "@/components/ui/ChipGroup";
+import { ButtonLink } from "@/components/ui/ButtonLink";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { InView } from "@/components/ui/InView";
 import type { AccountRequest, SignInWays } from "@/contracts/session";
@@ -19,8 +19,14 @@ type Mode = "login" | "signup";
 const never = () => () => {};
 const SOMETHING = { message: "Something went wrong. Try again.", retryable: true };
 
+interface Props {
+  ways: SignInWays;
+  /** On the home page, which has less room: a button to the demo, and help with the password only after trouble. */
+  isShort?: boolean;
+}
+
 /** Log in and sign up on one page. What was typed stays when somebody switches between them. */
-export function AccountForm({ ways }: { ways: SignInWays }) {
+export function AccountForm({ ways, isShort = false }: Props) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const [mode, setMode] = useState<Mode>("login");
@@ -66,18 +72,21 @@ export function AccountForm({ ways }: { ways: SignInWays }) {
   };
 
   const isNew = mode === "signup";
+  const change = () => {
+    if (busy) return;
+    flushSync(() => {
+      setMode(isNew ? "login" : "signup");
+      setErrors({});
+      setProblem(null);
+      setNeedsMail(false);
+    });
+    const [email, password] = ["email", "password"].map((name) => form.current!.elements.namedItem(name) as HTMLInputElement);
+    (email!.value ? password! : email!).focus();
+  };
+
   return (
-    <form ref={form} className={styles.form} method="post" onSubmit={(event) => void submit(event)} noValidate>
-      <ChipGroup<Mode>
-        label="Do you have an account?" value={mode} options={[{ value: "login", label: "Yes, log in" }, { value: "signup", label: "No, sign up" }]}
-        onChange={(next) => {
-          if (busy) return;
-          setMode(next);
-          setErrors({});
-          setProblem(null);
-          setNeedsMail(false);
-        }}
-      />
+    <form ref={form} className={styles.form} method="post" aria-label={isNew ? "Sign up" : "Log in"} onSubmit={(event) => void submit(event)} noValidate>
+      {isNew && <h2>Make your account</h2>}
       {problem && <InView on={problem}><ErrorNote error={problem} /></InView>}
       {needsMail && (
         <InView on={needsMail}>
@@ -86,10 +95,14 @@ export function AccountForm({ ways }: { ways: SignInWays }) {
       )}
       <AccountFields isNew={isNew} errors={errors} />
       <Button type="submit" disabled={!isReady} busy={busy} busyText={isNew ? "Signing up…" : "Logging in…"}>{isNew ? "Sign up" : "Log in"}</Button>
-      {isNew ? <p>Only for adults.</p> : (
+      <div className={styles.ways}>
+        <Button tone="plain" onClick={change}>{isNew ? "Log in instead" : "Sign up"}</Button>
+        {isShort && <ButtonLink href="/login?demo" tone="plain" className={styles.demo}>Try the demo</ButtonLink>}
+      </div>
+      {isNew ? <p>Only for adults.</p> : (!isShort || problem) && (
         <details className={styles.more}>
           <summary>Forgot your password?</summary>
-          <p>We cannot give you a new password yet. You can sign up with another email address, or continue as a guest.</p>
+          <p>We cannot give you a new password yet. You can sign up with another email address, or try the demo.</p>
         </details>
       )}
     </form>

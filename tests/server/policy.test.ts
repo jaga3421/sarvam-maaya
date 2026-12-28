@@ -12,7 +12,7 @@ it("a page of the app runs only scripts with the code of this request", async ()
   expect(codeOf(one)).toBeDefined();
   expect(codeOf(one)).not.toBe(codeOf(two));
   expect(rule(one, "script-src")).not.toMatch(/unsafe/);
-  expect(config.matcher).toEqual(["/login", "/app/:path*"]);
+  expect(config.matcher).toEqual(["/", "/login", "/app/:path*"]);
 });
 
 it("allows the live coach, and no frame around our pages", () => {

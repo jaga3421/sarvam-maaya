@@ -174,7 +174,7 @@ for (const [name, isLost] of [["", false], [", also when the server cannot be to
       expect(await page.evaluate(() => localStorage.getItem("test.key"))).toBeNull();
       return;
     }
-    await page.getByRole("button", { name: /Start fresh/ }).click();
+    await page.getByRole("button", { name: "Set it up yourself" }).click();
     await expect(page).toHaveURL(/\/app\/onboarding$/);
     await expect.poll(() => seen.slice(3)).toEqual([
       // With Supabase the first one is refused, and the browser signs in there.
@@ -195,11 +195,11 @@ test.describe("on an iPhone", () => {
     expect(await fits(page)).toBe(true);
     await shot(page, "install");
     await page.getByRole("button", { name: "Continue in the browser" }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Who is training today?");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Who do you want to be?");
 
     await context.addInitScript(() => void Object.defineProperty(navigator, "standalone", { value: true }));
     await page.reload();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Who is training today?");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Who do you want to be?");
   });
 });
 

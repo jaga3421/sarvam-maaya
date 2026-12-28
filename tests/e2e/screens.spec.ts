@@ -43,7 +43,7 @@ const paleTexts = (page: Page) => page.evaluate(() => {
     const element = node.parentElement!;
     const text = node.textContent!.trim();
     // The big letters of the name are a logo, in the colours of the brand. The title below them says the name again.
-    if (text === "MAAYA" && location.pathname === "/login") continue;
+    if (text === "MAAYA" && ["/", "/login"].includes(location.pathname)) continue;
     if (!text || element.closest("script, style, option, :disabled, [aria-disabled=true]")) continue;
     if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
     const box = element.getBoundingClientRect();
@@ -142,8 +142,10 @@ test("sign-in and setup", async ({ page }) => {
   await expectAccessible(page, "code with an error");
   await send(page, "/invite", { code: "test-invite" });
   await page.goto("/login");
-  await expect(page.getByRole("heading", { name: "Who is training today?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Who do you want to be?" })).toBeVisible();
   await expectAccessible(page, "people");
+  await page.goto("/");
+  await expectAccessible(page, "front page");
 
   await signIn(page, "fresh_start");
   await page.goto("/app/onboarding");

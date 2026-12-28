@@ -4,7 +4,7 @@
 
 Most people don't quit the gym because they're lazy. They quit because nobody notices when they stop. Maaya notices: it rings you before the workout, and again after it.
 
-- **Try it:** https://sarvam-maaya.vercel.app/login (choose "Continue as guest", no account needed)
+- **Try it:** https://sarvam-maaya.vercel.app (choose "Try the demo", no account needed)
 - **Android app:** [latest release](https://github.com/jaga3421/sarvam-maaya/releases/latest)
 
 Powered by [Sarvam AI](https://www.sarvam.ai). Built for the Sarvam Year-End Hackathon, track "Hit the Gym".
@@ -71,7 +71,7 @@ You need [Node.js](https://nodejs.org) 24 or newer and [pnpm](https://pnpm.io). 
    pnpm dev
    ```
 
-4. Open http://localhost:3000/login, choose "Continue as guest", and pick a sample person.
+4. Open http://localhost:3000, choose "Try the demo", and pick a person.
 
 With `SARVAM_FAKE=1`, answers from Sarvam are made up and nothing costs credit. Data stays in memory and is gone after a restart.
 
