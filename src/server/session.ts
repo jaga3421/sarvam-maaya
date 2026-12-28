@@ -5,7 +5,7 @@ import { DomainError } from "@/domain/errors";
 import type { UserDoc } from "@/domain/types";
 import type { Actor } from "@/ports/store";
 import { supabaseVisitor } from "./auth";
-import { ConfigError, getConfig, getVoiceConfig, getVoiceHookSecret } from "./config";
+import { ConfigError, getAnyAgent, getConfig, getVoiceConfig, getVoiceHookSecret } from "./config";
 import { getStores } from "./container";
 import { readCookie, unseal } from "./cookies";
 import { inviteMark } from "./invite";
@@ -25,6 +25,9 @@ export async function isInvited(request?: Request): Promise<boolean> {
 export async function canOpenLab(request?: Request): Promise<boolean> {
   return (await isInvited(request)) && getConfig().labEnabled;
 }
+
+/** Whether the chat can offer a live talk. */
+export const canTalkLive = (): boolean => getAnyAgent() !== null;
 
 /** What still stops a live call, by the names of the settings and never their values. For the test page. */
 export function voiceProblems(slot: "pre" | "post"): readonly string[] {

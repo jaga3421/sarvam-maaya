@@ -40,6 +40,8 @@ export const env = {
   SARVAM_WORKSPACE_ID: "",
   SARVAM_PRE_AGENT_ID: "",
   SARVAM_PRE_AGENT_VERSION: "",
+  SARVAM_ANY_AGENT_ID: "",
+  SARVAM_ANY_AGENT_VERSION: "",
   VOICE_HOOK_SECRET: "",
   sarvam_key: "",
   SARVAM_VOICE_API_KEY: "",
@@ -60,6 +62,7 @@ const voiceEnv = {
   VOICE_HOOK_SECRET: VOICE.hookSecret, SARVAM_ORG_ID: "test-org", SARVAM_WORKSPACE_ID: "test-workspace",
   SARVAM_PRE_AGENT_ID: "test-agent", SARVAM_PRE_AGENT_VERSION: "1",
   ENGINE_POST: "voice_agent", SARVAM_POST_AGENT_ID: "test-second-agent", SARVAM_POST_AGENT_VERSION: "1",
+  SARVAM_ANY_AGENT_ID: "test-third-agent", SARVAM_ANY_AGENT_VERSION: "1",
 };
 
 export default defineConfig({

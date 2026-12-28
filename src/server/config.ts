@@ -1,5 +1,6 @@
 import { createPrivateKey } from "node:crypto";
 import { z } from "zod";
+import type { VoiceSlot } from "@/services/voice-link";
 
 // The only server file that reads process.env. Each reader runs on first use, never at import,
 // because the intro page must build and load with no product variables set.
@@ -146,10 +147,12 @@ export function readFcmConfig(env: Env, checks?: Check[]) {
   return null;
 }
 
-/** Needed only for a live voice call in that slot. */
-export function readVoiceConfig(env: Env, slot: "pre" | "post", checks?: Check[]) {
+const AGENT = { pre: "SARVAM_PRE_AGENT", post: "SARVAM_POST_AGENT", any: "SARVAM_ANY_AGENT" };
+
+/** Needed only for a live voice call in that slot. "any" is the talk at any time, which works without the other two. */
+export function readVoiceConfig(env: Env, slot: VoiceSlot, checks?: Check[]) {
   const r = new Reader(env, checks);
-  const prefix = slot === "pre" ? "SARVAM_PRE_AGENT" : "SARVAM_POST_AGENT";
+  const prefix = AGENT[slot];
   return r.done({
     /** Voice Agents refuse the key of the other products, so that one is never used here. null when the fakes are in use. */
     apiKey: r.raw("SARVAM_FAKE") === "1" ? null : r.read("SARVAM_VOICE_API_KEY", text, { older: "sarvam_voice_key" }),
@@ -180,6 +183,7 @@ function once<T>(read: () => T): () => T {
 const voice = {
   pre: once(() => readVoiceConfig(process.env, "pre")),
   post: once(() => readVoiceConfig(process.env, "post")),
+  any: once(() => readVoiceConfig(process.env, "any")),
 };
 
 export const isDevelopment = (): boolean => process.env.NODE_ENV === "development";
@@ -200,5 +204,17 @@ export function canRingApp(): boolean {
     throw error;
   }
 }
-export const getVoiceConfig = (slot: "pre" | "post"): VoiceConfig => voice[slot]();
+export const getVoiceConfig = (slot: VoiceSlot): VoiceConfig => voice[slot]();
 export const getVoiceHookSecret = once(() => readVoiceHookSecret(process.env));
+
+/** The agent for a live talk at any time. Null while it is not set up or live calls are off: then nothing offers it. */
+export function getAnyAgent(): { version: number } | null {
+  if (!getConfig().voiceEnabled) return null;
+  try {
+    getVoiceHookSecret();
+    return { version: getVoiceConfig("any").agentVersion };
+  } catch (error) {
+    if (error instanceof ConfigError) return null;
+    throw error;
+  }
+}

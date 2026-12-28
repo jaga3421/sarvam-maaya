@@ -59,7 +59,7 @@ Every text that Maaya sends to a model at Sarvam, in one place. A prompt is an i
 
 There are two kinds:
 
-- **On Sarvam's side:** the two voice agents. Their texts are in Sarvam's dashboard, and a person pastes them there.
+- **On Sarvam's side:** the voice agents. Their texts are in Sarvam's dashboard, and a person pastes them there.
 - **In our code:** everything that our app sends with each request.
 
 ## When a prompt changes
@@ -77,7 +77,7 @@ There are two kinds:
 3. Paste the new text into the agent in Sarvam's dashboard. Check that each variable and each tool name became a chip.
 4. Press **Commit agent** there, and note the number of the new version.
 5. Run \`pnpm prompts pre-workout 3\`, with the name of the agent and the new number. Commit again.
-6. On the site, set \`SARVAM_PRE_AGENT_VERSION\` or \`SARVAM_POST_AGENT_VERSION\` to the new number, and deploy. Until then the app calls the old version.
+6. On the site, set \`SARVAM_PRE_AGENT_VERSION\`, \`SARVAM_POST_AGENT_VERSION\` or \`SARVAM_ANY_AGENT_VERSION\` to the new number, and deploy. Until then the app calls the old version.
 
 **A voice agent, changed in the dashboard first**
 

@@ -4,7 +4,7 @@ import type { VoiceResults } from "@/ports/voice";
 
 const TIMEOUT_MS = 8_000;
 const MOST_REPLY = 500_000;
-/** The output variables of our two agents. The others hold what we told the agent, and the token of the call. */
+/** The output variables of the two agents that call. The others hold what we told the agent, and the token of the call. */
 const NAMES = ["decision", "feeling", "felt", "pain_area", "question"];
 
 const Reply = z.object({ items: z.array(z.object({

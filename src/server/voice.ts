@@ -8,14 +8,15 @@ import type { VoiceLink } from "@/ports/voice";
 import type { ResultDeps } from "@/services/call-results";
 import type { VoiceDeps } from "@/services/voice";
 import type { HookBody } from "@/services/voice-hooks";
+import type { VoiceSlot } from "@/services/voice-link";
 import { hasBearer } from "./bearer";
-import { ConfigError, getConfig, getVoiceConfig, getVoiceHookSecret } from "./config";
+import { ConfigError, getAnyAgent, getConfig, getVoiceConfig, getVoiceHookSecret } from "./config";
 import { getDeps, getStores } from "./container";
 import { empty, json, readBody, route } from "./http";
 import { getLanguageModel } from "./language";
 
 /** A new link to the agent of this slot. From the fake when the fakes are in use. Throws ConfigError when a setting is missing. */
-export function openVoiceLink(slot: "pre" | "post"): Promise<VoiceLink> {
+export function openVoiceLink(slot: VoiceSlot): Promise<VoiceLink> {
   const { apiKey, ...agent } = getVoiceConfig(slot);
   return (apiKey === null ? fakeVoiceLinks : sarvamVoiceLinks(apiKey)).open(agent);
 }
@@ -49,6 +50,7 @@ export function getVoiceDeps() {
   return {
     ...getDeps(),
     usage: getStores().usage,
+    notes: getStores().notes,
     tokens: {
       hash,
       make() {
@@ -59,6 +61,9 @@ export function getVoiceDeps() {
     voice: { agentFor, buildMinutes: getConfig().voiceBuildLimitMinutes },
   };
 }
+
+/** What a live talk at any time needs on top. */
+export const getLiveTalkDeps = () => ({ ...getVoiceDeps(), rate: getStores().rate, agent: getAnyAgent() });
 
 /** What the tool of the short call needs on top. */
 export const getAdviceDeps = () => ({ rate: getStores().rate, model: getLanguageModel() });

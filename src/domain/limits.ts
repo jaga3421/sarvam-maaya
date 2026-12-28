@@ -5,6 +5,8 @@ export const LIMITS = {
   planDays: 7,
   minutesPreCall: 3,
   minutesPostCall: 4,
+  minutesAnyCall: 5,              // a live talk at any time
+  anyCallsADay: 5,
   wrapUpSeconds: 20,              // the app warns this long before the cap
   dailyVoiceMinutes: 40,          // for one person
   appDayVoiceMinutes: 300,        // for everybody together, so that one day cannot use up the total [TUNE]

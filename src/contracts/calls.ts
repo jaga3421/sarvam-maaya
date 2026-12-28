@@ -101,7 +101,7 @@ export type CallTicket = {
 } & ({
   engine: "voice_agent";
   agent: {
-    slot: "pre" | "post"; version: number;
+    slot: "pre" | "post" | "any"; version: number;
     userIdentifier: Id;                              // the call's ID, never the user's
     languageName: string; greeting: string; variables: Record<string, string>; callToken: string;
   };

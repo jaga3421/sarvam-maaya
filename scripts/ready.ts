@@ -10,6 +10,7 @@ const CHOICES: Env = {
   STORE: "supabase", RING: "cron", INVITE_REQUIRED: "1", SARVAM_FAKE: "0", LAB_ENABLED: "0", ENGINE_PRE: "voice_agent", ENGINE_POST: "voice_agent", VOICE_ENABLED: "1",
 };
 /** Not set, they already have the right choice. */
+const ANY = ["SARVAM_ANY_AGENT_ID", "SARVAM_ANY_AGENT_VERSION"];
 const FINE_WITHOUT = ["SARVAM_FAKE", "LAB_ENABLED"];
 /** config.ts also takes addresses on this machine, for tests. */
 const ADDRESSES = ["APP_ORIGIN", "KV_REST_API_URL", "NEXT_PUBLIC_SUPABASE_URL"];
@@ -29,6 +30,8 @@ export function check(env: Env): Check[] {
   const readers = [
     () => readConfig(online, checks), () => readPushConfig(online, checks), () => readFcmConfig(online, checks), () => readVoiceConfig(online, "pre", checks),
     () => readVoiceConfig(online, "post", checks), () => readVoiceHookSecret(online, checks),
+    // The live talk at any time is a choice. With one of its names there, both are needed.
+    () => (ANY.some((name) => env[name]?.trim()) ? readVoiceConfig(online, "any", checks) : checks.push(...ANY.map((name): Check => ({ name, state: "default" })))),
   ];
   for (const read of readers) {
     try {

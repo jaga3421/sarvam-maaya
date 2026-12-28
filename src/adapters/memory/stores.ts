@@ -1,6 +1,7 @@
 import { DomainError } from "@/domain/errors";
 import { nextTimerAt } from "@/domain/timer";
 import type { Id, UserDoc } from "@/domain/types";
+import type { MarkStore } from "@/ports/marks";
 import type { RateStore } from "@/ports/rate";
 import type { DueStore, ReserveResult, UsageStore, UserStore } from "@/ports/store";
 import { encodeDoc, liveUntil, wholeMinutes } from "../document";
@@ -112,6 +113,22 @@ export function memoryUsageStore(): UsageStore {
     },
     async totalMinutes() {
       return total;
+    },
+  };
+}
+
+export function memoryMarkStore(): MarkStore {
+  const marks = new Map<string, { value: string; endsAt: number }>();
+  return {
+    async read(names) {
+      return names.map((name) => {
+        const mark = marks.get(name);
+        return mark && mark.endsAt > Date.now() ? mark.value : null;
+      });
+    },
+    async write(name, value, seconds) {
+      for (const [old, { endsAt }] of marks) if (endsAt <= Date.now()) marks.delete(old);
+      marks.set(name, { value, endsAt: Date.now() + seconds * 1000 });
     },
   };
 }

@@ -93,7 +93,7 @@ In `.env.local`, remove `SARVAM_FAKE=1` and add your key as `SARVAM_API_KEY`. Th
 
 ### With live calls
 
-Live calls need two voice agents in Sarvam's dashboard and a second key for them. The steps are in [`agents/pre-workout/settings.md`](agents/pre-workout/settings.md) and [`agents/post-workout/settings.md`](agents/post-workout/settings.md). Without them, calls follow a script.
+Live calls need two voice agents in Sarvam's dashboard and a second key for them. The steps are in [`agents/pre-workout/settings.md`](agents/pre-workout/settings.md) and [`agents/post-workout/settings.md`](agents/post-workout/settings.md). Without them, calls follow a script. A third one, in [`agents/anytime/settings.md`](agents/anytime/settings.md), adds "Call live" to the chat.
 
 ### Online
 
@@ -119,7 +119,7 @@ src/domain     the rules, with nothing from outside
 src/ports      what the app needs from outside
 src/adapters   Sarvam, Supabase, Redis and push
 src/live       calls, microphone and sound
-agents         the two voice agents
+agents         the voice agents
 android        the Android app (Capacitor)
 supabase       the database
 ```

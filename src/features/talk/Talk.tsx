@@ -11,6 +11,7 @@ import type { WorkoutView } from "@/contracts/calls";
 import { TALK_TEXT } from "@/domain/notices";
 import { HURT_QUESTION } from "@/domain/talk";
 import type { Id } from "@/domain/types";
+import { CallsConsent } from "../consent/CallsConsent";
 import { useHome } from "../home/useHome";
 import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
@@ -21,9 +22,11 @@ import { resumeUnsent } from "../unsent";
 import { useApi } from "../useApi";
 import { clearProgress, hasKeptSets } from "../workout/storage";
 import { Bubble } from "./Bubble";
+import { LiveTalk } from "./LiveTalk";
 import { ProposalCard, type ProposalNews } from "./ProposalCard";
 import { TalkMic } from "./TalkMic";
 import { greetingOf, isOpen, type Told, type Turn, type Wants } from "./turns";
+import { useLiveTalk } from "./useLiveTalk";
 import { useTalk } from "./useTalk";
 import styles from "./talk.module.css";
 
@@ -33,7 +36,7 @@ const RING_MS = 60_000;
 const ENDS = { log: "Saved ✓", move: "Moved ✓", skip: "Skipped ✓", call: "Calling ✓" };
 
 /** The chat with Maaya. The person talks, and she answers in words, with her voice and with cards. */
-export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
+export function Talk({ owner, wants, canCallLive = false }: { owner: string; wants: Wants; /** The agent for a live talk is set up. */ canCallLive?: boolean }) {
   const api = useApi();
   const router = useRouter();
   const { home, problem, isRetrying, retry, refresh, accept, urgentCall, closeUrgent } = useHome();
@@ -56,6 +59,16 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
   const newest = useRef<HTMLDivElement>(null);
   const { state, dispatch, isFree, isMuted, tap, choose, mute, stopSound, retry: sendAgain, answerPain, readReported, dropCards } =
     useTalk({ workoutId: about, yesterday: home?.toConfirm?.id ?? null }, (level) => meter.current?.style.setProperty("--level", level.toFixed(2)), () => setClosedAsk(null));
+  /** Whether the person was resting when the live talk began. */
+  const [restBefore, setRestBefore] = useState<{ until: string | null } | null>(null);
+  const [isAskingConsent, setAskingConsent] = useState(false);
+  const live = useLiveTalk({ refresh, onLevel: (level) => meter.current?.style.setProperty("--level", level.toFixed(2)) });
+  const callLive = () => {
+    if (!home) return;
+    stopSound();
+    setRestBefore({ until: home.restUntil });
+    live.start();
+  };
   const { turns, step, off, trouble, ask, log } = state;
 
   const greet = useEffectEvent(async () => {
@@ -103,17 +116,21 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
 
   const isAskShown = ask !== null && closedAsk !== ask.told;
 
-  const shownPain = pain ?? (urgentCall ? URGENT : null);
+  // Only an urgent report starts a rest, so the coach has saved one in the live talk. What to do shows at once, while she may
+  // still be saying it.
+  const hasNewRest = restBefore !== null && !restBefore.until && !!home?.restUntil;
+  const shownPain = pain ?? (urgentCall || hasNewRest ? URGENT : null);
   const hasAdvice = shownPain !== null;
   const hasQuestion = ask !== null && !isAskShown;
   // The newest words are always in view, also when the advice about pain is closed.
   const isWaiting = step === "thinking";
+  const isCalling = live.call !== null;
   useEffect(() => {
-    if (hasAdvice) return;
+    if (hasAdvice || isCalling) return;
     if (turns.length > 0) window.scrollTo(0, document.documentElement.scrollHeight);
     // A tapped button can be gone with its card.
     if (document.activeElement === document.body) main.current?.focus({ preventScroll: true });
-  }, [turns, isWaiting, isMissing, hasAdvice, hasQuestion]);
+  }, [turns, isWaiting, isMissing, hasAdvice, isCalling, hasQuestion]);
   // The sheet about pain goes one step back in the history when it closes, and then the browser puts the page back where it was.
   const hadSheet = useRef(false);
   useEffect(() => {
@@ -137,7 +154,7 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
 
   const ringing = home?.activeCall?.state === "ringing" ? home.activeCall : null;
   const openRing = useEffectEvent((id: Id) => {
-    if (isFree && savedAt !== null && Date.now() - savedAt < RING_MS) window.location.assign(`/app/live?call=${id}`);
+    if (isFree && !live.isOn && savedAt !== null && Date.now() - savedAt < RING_MS) window.location.assign(`/app/live?call=${id}`);
   });
   const ringId = ringing?.kind === "post_workout" ? ringing.id : null;
   useEffect(() => {
@@ -195,12 +212,23 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
           } : null}
           onClose={() => {
             setPain(null);
+            setRestBefore(null);
+            if (!live.isOn) live.close();
             if (urgentCall) closeUrgent();
             void refresh();
           }}
         />
         {painSheet}
       </>
+    );
+  }
+
+  if (live.call) {
+    return (
+      <LiveTalk
+        call={live.call} when={home?.next?.when ?? null} meter={meter}
+        onMute={live.toggleMute} onHangUp={live.hangUp} onAgain={callLive} onClose={live.close}
+      />
     );
   }
 
@@ -229,6 +257,11 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
           </Link>
           <h1>Maaya</h1>
           <button type="button" className={styles.link} onClick={mute}>Sound {isMuted ? "off" : "on"}</button>
+          {canCallLive && home && (
+            <button type="button" className={`${styles.link} ${styles.live}`} disabled={!isFree} onClick={() => (home.callsConsent ? callLive() : setAskingConsent(true))}>
+              Call live
+            </button>
+          )}
         </div>
         <div role="alert" className={styles.alert}>
           {ringing && <p className={styles.ringing}>Maaya is calling <a href={`/app/live?call=${ringing.id}`}>Answer</a></p>}
@@ -278,6 +311,14 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
           <Button onClick={() => setLeaving(false)}>Stay</Button>
           <Button tone="danger" onClick={() => router.push("/app/home")}>Leave</Button>
         </Sheet>
+        <CallsConsent
+          open={isAskingConsent}
+          onClose={() => setAskingConsent(false)}
+          onAnswer={(granted) => {
+            setAskingConsent(false);
+            if (granted) callLive();
+          }}
+        />
       </main>
       {painSheet}
     </>

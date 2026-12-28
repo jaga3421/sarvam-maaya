@@ -4,13 +4,15 @@ import type { CallKind, Id } from "@/domain/types";
 import type { Actor } from "@/ports/store";
 import { change, type Deps } from "./deps";
 
-export type VoiceSlot = "pre" | "post";
+type CallSlot = "pre" | "post";
+export type VoiceSlot = CallSlot | "any";
+export const isVoiceSlot = (slot: unknown): slot is VoiceSlot => slot === "pre" || slot === "post" || slot === "any";
 
-const KIND: Record<VoiceSlot, CallKind> = { pre: "pre_workout", post: "post_workout" };
+const KIND: Record<CallSlot, CallKind> = { pre: "pre_workout", post: "post_workout" };
 const LINK_SECONDS = 60;
 
 /** Uses up the one link of the call this person has just answered, and gives its ID. Throws NOT_FOUND, or CALL_CLOSED the second time. */
-export function claimVoiceLink(deps: Deps, actor: Actor, slot: VoiceSlot): Promise<Id> {
+export function claimVoiceLink(deps: Deps, actor: Actor, slot: CallSlot): Promise<Id> {
   return change(deps, actor, (doc, { now }) => {
     const earliest = Date.parse(now) - LINK_SECONDS * 1000;
     const call = doc.calls.find((item) => item.state === "in_call" && item.engine === "voice_agent" && !item.connectedAt
