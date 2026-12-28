@@ -207,8 +207,11 @@ test.describe("the loop of the demo", () => {
 
   const callNow = async (page: Page) => (await homeOf(page)).activeCall;
 
+  /** Moves of the card in its order: the plan of that day decides which squat is meant, and asks to check it. */
+  const TODAY = { rows: [/push-up.*10, 8/i, /squat.*12/i], kept: [["push_up", [10, 8]], ["squat", [12]]] };
+  const YESTERDAY = { rows: [/goblet squat.*12.*please check/i, /push-up.*10, 8/i], kept: [["goblet_squat", [12]], ["push_up", [10, 8]]] };
   /** Says the sets in the chat, checks the card and saves it. The server must have kept just that. */
-  async function tellSets(page: Page, name: string) {
+  async function tellSets(page: Page, name: string, { rows, kept: wanted } = TODAY) {
     const mic = button(page, "Talk");
     await settle(page);
     await mic.click();
@@ -218,7 +221,7 @@ test.describe("the loop of the demo", () => {
     const sets = page.getByRole("region", { name: "Your sets" });
     await expect(sets).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("log")).toContainText("Push-ups 10, 8 and squats 12.");
-    await expect(sets.getByRole("listitem")).toHaveText([/push-up.*10, 8/i, /squat.*12/i]);
+    await expect(sets.getByRole("listitem")).toHaveText(rows);
     await expect(sets.getByLabel("Hard", { exact: true })).toBeChecked();
     await settle(page);
     await shot(page, `${name}-sets`);
@@ -226,7 +229,7 @@ test.describe("the loop of the demo", () => {
     await sets.getByRole("button", { name: "Save my workout" }).click();
     const { log } = (await (await saved).json()) as LogSaved;
     expect(log.felt).toBe("hard");
-    expect(log.entries.map(({ exerciseId, sets: kept }) => [exerciseId, kept.map(({ reps }) => reps)])).toEqual([["push_up", [10, 8]], ["squat", [12]]]);
+    expect(log.entries.map(({ exerciseId, sets: kept }) => [exerciseId, kept.map(({ reps }) => reps)])).toEqual(wanted);
     await expect(page.getByText("Saved ✓")).toBeVisible();
   }
 
@@ -238,7 +241,7 @@ test.describe("the loop of the demo", () => {
     await page.getByRole("link", { name: "I did it. Tell Maaya" }).click();
     await expect(page).toHaveURL(/\/app\/talk\?log=yesterday$/);
     await expect(page.getByRole("log")).toContainText("Tell me what you did yesterday.");
-    await tellSets(page, "Ravi-yesterday");
+    await tellSets(page, "Ravi-yesterday", YESTERDAY);
     await page.goto("/app/home");
     const after = await homeOf(page);
     expect(after.toConfirm).toBeNull();
