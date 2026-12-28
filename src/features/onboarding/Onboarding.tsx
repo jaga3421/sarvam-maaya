@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
@@ -15,6 +15,7 @@ import { ApiError } from "../api";
 import { leave } from "../leave";
 import type { Profile } from "@/domain/types";
 import { type Problem, problemOf } from "../home/useHome";
+import { rememberPerson } from "../person";
 import { draftOf, withAgain } from "../settings/edit";
 import { DeleteEverything } from "../settings/DeleteEverything";
 import { HasAccount, useApi } from "../useApi";
@@ -31,7 +32,7 @@ import type { FormPage } from "@/domain/form-fields";
 import styles from "./onboarding.module.css";
 
 interface Props {
-  userId: string;
+  owner: string;
   hasProfile: boolean;
   /** Once more, from the menu, with what is saved filled in. */
   isAgain: boolean;
@@ -60,8 +61,10 @@ const here = (): string => {
 /** The draft and the time zone are only known in the browser, so the server sends the frame alone. */
 export function Onboarding(props: Props) {
   const inBrowser = useSyncExternalStore(never, () => true, () => false);
+  // Before the draft is read or written: an old one, or one of somebody else, goes.
+  useLayoutEffect(() => rememberPerson(props.owner), [props.owner]);
   if (!inBrowser) return <Waiting />;
-  return props.isAgain ? <Again userId={props.userId} /> : <Start {...props} />;
+  return props.isAgain ? <Again owner={props.owner} /> : <Start {...props} />;
 }
 
 const Waiting = () => (
@@ -99,22 +102,26 @@ function OtherPerson({ onDelete }: { onDelete: () => void }) {
   );
 }
 
-function Start({ userId, hasProfile }: Omit<Props, "isAgain">) {
+function Start({ owner, hasProfile }: Omit<Props, "isAgain">) {
   const router = useRouter();
-  const [saved] = useState(() => readSaved(userId));
+  const [saved] = useState(() => readSaved(owner));
   // The history can still hold the page of the person before, on the same device.
   const [initial] = useState(() => (saved === null || saved === "done"
-    ? { page: 1, draft: emptyDraft(here()) } : { ...saved, page: pageIn(window.history.state) ?? saved.page }));
-  const isDone = saved === "done" || (saved === null && hasProfile);
+    ? { page: 1, draft: emptyDraft(here()) } : { ...saved, page: (hasProfile ? null : pageIn(window.history.state)) ?? saved.page }));
+  // With a profile, another draft is older than what is saved, and would write over it. Only "Last step" can still be open.
+  // As it was at the start, because the profile is saved on the way.
+  const [isDone] = useState(() => saved === "done" || (hasProfile && saved?.page !== PAGE.last));
   useEffect(() => {
-    if (isDone) router.replace("/app/home");
-  }, [isDone, router]);
+    if (!isDone) return;
+    if (saved !== null) writeDone(owner);
+    router.replace("/app/home");
+  }, [isDone, saved, owner, router]);
   if (isDone) return <Waiting />;
-  return <Flow userId={userId} initial={initial} />;
+  return <Flow owner={owner} initial={initial} />;
 }
 
 /** The same pages, filled from the saved profile. Until page 5 is saved, nothing changes. */
-function Again({ userId }: { userId: string }) {
+function Again({ owner }: { owner: string }) {
   const api = useApi();
   const [initial, setInitial] = useState<Saved | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -130,7 +137,7 @@ function Again({ userId }: { userId: string }) {
       isShown = false;
     };
   }, [api, tries]);
-  if (initial) return <Flow userId={userId} initial={initial} isAgain />;
+  if (initial) return <Flow owner={owner} initial={initial} isAgain />;
   if (!problem) return <Waiting />;
   return (
     <main className={styles.setup}>
@@ -147,7 +154,7 @@ function Again({ userId }: { userId: string }) {
 const pageIn = (state: { setup?: unknown } | null): number | null =>
   (typeof state?.setup === "number" && state.setup >= 1 && state.setup <= PAGE.last ? state.setup : null);
 
-function Flow({ userId, initial, isAgain = false }: { userId: string; initial: Saved; isAgain?: boolean }) {
+function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Saved; isAgain?: boolean }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState(initial.draft);
@@ -161,8 +168,8 @@ function Flow({ userId, initial, isAgain = false }: { userId: string; initial: S
   const api = useApi();
 
   useEffect(() => {
-    if (!isAgain) writeSaved(userId, { page, draft });
-  }, [userId, page, draft, isAgain]);
+    if (!isAgain) writeSaved(owner, { page, draft });
+  }, [owner, page, draft, isAgain]);
   useEffect(() => {
     window.scrollTo(0, 0);   // no short form: newer browsers return a promise here, which React refuses
   }, [page]);
@@ -173,6 +180,8 @@ function Flow({ userId, initial, isAgain = false }: { userId: string; initial: S
     return () => clearTimeout(timer);
   }, [page]);
   const saved = isAgain ? initial.draft : undefined;
+  /** What the pages showed first, and each try to save, because also one without an answer can have been saved. */
+  const known = useRef([initial.draft]);
   const frame = settledPage === page ? styles.setup : `${styles.setup} ${styles.fresh}`;
 
   // Each page is a history entry, so the browser's Back button goes one page back. An entry also names the page
@@ -224,11 +233,13 @@ function Flow({ userId, initial, isAgain = false }: { userId: string; initial: S
     if (wrong) return showWrong(wrong.page, wrong.problems);
     setSaving(true);
     setProblem(null);
+    const starts = known.current;
     // Before the request, because its answer can get lost.
+    known.current = [...starts, complete];
     change({ sent: withSent(complete, now) });
     try {
-      const known: Profile | null = isAgain ? (await api.getProfile()).profile : null;
-      await api.saveProfile(known ? withAgain(known, initial.draft, complete, now) : toProfile(complete, now));
+      const newest: Profile | null = isAgain ? (await api.getProfile()).profile : null;
+      await api.saveProfile(newest ? withAgain(newest, starts, complete, now) : toProfile(complete, now));
       go(PAGE.last);
     } catch (error) {
       const fields = error instanceof ApiError && error.code === "INVALID_INPUT" ? error.details?.fields : null;
@@ -275,7 +286,7 @@ function Flow({ userId, initial, isAgain = false }: { userId: string; initial: S
     return (
       <main className={frame}>
         <LastStep top={top} hasPlan={draft.hasPlan === true} onUnsaved={() => go(PAGE.times)} onDone={() => {
-          writeDone(userId);
+          writeDone(owner);
           router.replace("/app/home");
         }} />
       </main>

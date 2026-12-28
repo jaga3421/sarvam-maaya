@@ -5,25 +5,12 @@ import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import type { CreateCall } from "@/contracts/calls";
-import type { Id } from "@/domain/types";
 import { unlockSound } from "@/live/sound";
-import { type Api, ApiError } from "../api";
+import { ApiError } from "../api";
 import { CallsConsent } from "../consent/CallsConsent";
 import { useApi } from "../useApi";
+import { untilItRings, within } from "./until-it-rings";
 import { type Problem, problemOf } from "./useHome";
-
-const LOOK_EVERY_MS = 300;
-const LOOKS = 15;
-
-/** The call rings just after the server's answer. The page for it opens once it does, or after a few seconds anyway. */
-async function untilItRings(api: Api, callId: Id): Promise<Id> {
-  for (let look = 0; look < LOOKS; look++) {
-    const active = await api.getActiveCall().catch(() => null);
-    if (active?.call) return active.call.id;
-    await new Promise((resolve) => setTimeout(resolve, LOOK_EVERY_MS));
-  }
-  return callId;
-}
 
 interface Props {
   kind: CreateCall["kind"];
@@ -46,10 +33,10 @@ export function TalkNow({ kind, hasConsent, onChange, children }: Props) {
     setProblem(null);
     try {
       const { call: made } = await api.createCall({ kind, delaySeconds: 0 });
-      router.push(`/app/live?call=${await untilItRings(api, made.id)}`);
+      router.push(`/app/live?call=${await untilItRings(() => api.getActiveCall(), made.id)}`);
     } catch (error) {
       const code = error instanceof ApiError ? error.code : null;
-      const active = code === "CALL_BUSY" ? await api.getActiveCall().catch(() => null) : null;
+      const active = code === "CALL_BUSY" ? await within(api.getActiveCall()).catch(() => null) : null;
       if (active?.call) return router.push(`/app/live?call=${active.call.id}`);
       setBusy(false);
       // Taken back on another page.
@@ -74,7 +61,7 @@ export function TalkNow({ kind, hasConsent, onChange, children }: Props) {
       >
         {children}
       </Button>
-      {problem && <ErrorNote error={problem} />}
+      {problem && <ErrorNote error={problem} onRetry={() => void call()} />}
       <CallsConsent
         open={asking}
         onClose={() => setAsking(false)}

@@ -107,11 +107,22 @@ it("shows a person without numbers, and takes the first ones", () => {
 
 describe("the setup once more", () => {
   const start = draftOf(profile);
-  const again = (changes: object, from: Profile = profile) => withAgain(from, start, { ...start, ...changes }, NOW);
-  it("changes nothing when nothing was changed", () => {
-    const { bornOn: _b, place: _p, units: _u, callAfterMinutes: _c, ...same } = again({});
-    const { bornOn: _b2, place: _p2, units: _u2, callAfterMinutes: _c2, ...before } = withoutIds(profile);
-    expect(same).toEqual(before);
+  const again = (changes: object, from: Profile = profile) => withAgain(from, [start], { ...start, ...changes }, NOW);
+  it("changes nothing when nothing was changed", () => expect(again({})).toEqual(withoutIds(profile)));
+  it("sends only what was changed here, and keeps a change from another device", () => {
+    const newer = { ...profile, displayName: "Meera", workoutTime: "07:00", callTime: "06:00", equipment: ["mat" as const], loadKg: undefined, injuries: [injury("knee", true)] };
+    const saved = again({ food: "vegan" }, newer);
+    expect(saved).toMatchObject({ displayName: "Meera", workoutTime: "07:00", callTime: "06:00", equipment: ["mat"], food: "vegan" });
+    expect(saved.loadKg).toBeUndefined();
+    // Not reported again, because it was cleared elsewhere.
+    expect(saved.injuries.map(({ area, cleared }) => [area, cleared])).toEqual([["knee", true]]);
+  });
+  it("takes back what was sent from here before", () => {
+    const first = { ...start, displayName: "Meera", hurts: [...start.hurts, "ankle" as const] };
+    const stored = { ...profile, displayName: "Meera", injuries: [...profile.injuries, injury("ankle")] };
+    const saved = withAgain(stored, [start, first], start, NOW);
+    expect(saved.displayName).toBe("Asha");
+    expect(saved.injuries.map(({ area, cleared }) => [area, cleared])).toEqual([["knee", false], ["hip", true], ["ankle", true]]);
   });
   it("keeps what was measured before and what was reported elsewhere", () => {
     const newer = { ...profile, tourSeen: true as const, injuries: [...profile.injuries, injury("wrist")] };

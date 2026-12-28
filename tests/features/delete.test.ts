@@ -28,7 +28,7 @@ const fill = (...owners: string[]) => LISTS.forEach((key) => kept.set(key, JSON.
 it("leaves nothing of the person on the device, and tells the sign-in page", async () => {
   fill("me");
   for (const [key, value] of [["maaya.person", "me"], ["maaya.seen", "c1"], ["maaya.workout.w1", "{}"], ["maaya.push.owner", "me"], ["other", "x"]] as const) kept.set(key, value);
-  kept.set("maaya.setup", '{"userId":"u1","draft":{"displayName":"Asha"}}');
+  kept.set("maaya.setup", '{"owner":"me","draft":{"displayName":"Asha"}}');
   await forgetDeleted("me");
   expect(Object.fromEntries(kept)).toEqual({ other: "x", "maaya.leftovers": "1" });
   expect(unsubscribe).toHaveBeenCalledOnce();

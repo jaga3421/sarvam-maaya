@@ -30,7 +30,9 @@ export function Menu({ here, isDemo, hasAccount }: Props) {
 
 /** The tour starts by itself on a page that loads with this. */
 function showTour(): void {
-  sessionStorage.setItem("maaya.tour", "1");
+  try {
+    sessionStorage.setItem("maaya.tour", "1");
+  } catch { /* then home opens, and the tour only comes for somebody who has not seen it */ }
   window.location.replace("/app/home");
 }
 

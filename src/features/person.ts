@@ -17,6 +17,14 @@ export const SEEN = "maaya.seen";
  * It names nobody and not what it was, because the next person sees it too. See UnsavedNote.tsx.
  */
 const UNSAVED = "maaya.unsaved";
+/** The answers of a setup that is not finished, with their person. See onboarding/storage.ts. */
+export const SETUP = "maaya.setup";
+/** Name, date of birth and body numbers do not wait longer than this on a device that others may use. */
+const SETUP_MS = 24 * 60 * 60 * 1000;
+/** Of this person, and not too old. */
+export const isSetupOf = (owner: string, kept: { owner?: unknown; at?: unknown } | null): boolean =>
+  kept?.owner === owner && typeof kept.at === "number" && Date.now() - kept.at < SETUP_MS;
+
 const listeners = new Set<() => void>();
 export function onUnsaved(tell: () => void): () => void {
   listeners.add(tell);
@@ -75,6 +83,7 @@ const isOld = (item: { at?: unknown } | null) => !(Date.now() - Date.parse(Strin
  */
 export function rememberPerson(owner: string): void {
   try {
+    dropSetup(owner);
     const before = localStorage.getItem(PERSON);
     if (before !== null && before !== owner) {
       markLeftovers();
@@ -103,6 +112,14 @@ export function forgetOnly(owner: string): boolean {
   } catch { /* then nothing was kept either */ }
   return isMine;
 }
+/** Drops the answers of somebody else's setup, and old ones. */
+function dropSetup(owner: string): void {
+  let kept: { owner?: unknown; at?: unknown } | null = null;
+  try {
+    kept = JSON.parse(localStorage.getItem(SETUP) ?? "null");
+  } catch { /* damaged, so it goes too */ }
+  if (!isSetupOf(owner, kept)) localStorage.removeItem(SETUP);
+}
 /** Each of these is a list, whose items name their person. A damaged one is of no use to anybody. */
 function itemsOf(key: string): ({ owner?: unknown; at?: unknown } | null)[] {
   try {
@@ -122,6 +139,7 @@ export function forgetPerson(): void {
     localStorage.removeItem(STOPPED);
     localStorage.removeItem(REPORTS);
     localStorage.removeItem(SEEN);
+    localStorage.removeItem(SETUP);
   } catch { /* then nothing was kept either */ }
 }
 

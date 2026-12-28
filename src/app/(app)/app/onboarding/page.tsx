@@ -13,7 +13,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   const isAgain = hasProfile && (await searchParams).again === "1";
   return (
     <SignedIn key={owner} owner={owner} hasAccount={account?.isGuest === false}>
-      <Onboarding key={String(isAgain)} userId={actor.userId} hasProfile={hasProfile} isAgain={isAgain} />
+      <Onboarding key={String(isAgain)} owner={owner} hasProfile={hasProfile} isAgain={isAgain} />
     </SignedIn>
   );
 }

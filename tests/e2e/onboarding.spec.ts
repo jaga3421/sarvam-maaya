@@ -123,9 +123,9 @@ test("Back, reload and a failed save lose nothing", async ({ page }) => {
   await expect(heading(page)).toHaveText("About your training");
   await expect(hurting(page).getByLabel("Nothing")).toBeChecked();
   await expect(page.getByLabel("Get stronger Main goal")).toBeChecked();
+  // The answers are saved, so a draft from the middle does not come back over them.
   await page.reload();
-  await expect(heading(page)).toHaveText("About your training");
-  await expect(page.getByLabel("Get stronger Main goal")).toBeChecked();
+  await page.waitForURL("**/app/home");
 });
 
 test("an area that is taken back before the end is closed", async ({ page, context }) => {

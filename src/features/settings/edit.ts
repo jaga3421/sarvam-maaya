@@ -76,25 +76,40 @@ export function withPart(profile: Profile, part: Part, draft: Draft, now: Instan
   return ProfileInput.parse(next);
 }
 
+/** What is only right together, so it is sent together. */
+const TOGETHER: (keyof ProfileInput)[][] = [
+  ["bornOn", "adultConfirmed"], ["equipment", "loadKg"], ["workoutTime", "callTime"], ["restDays", "weeklyGoal"],
+  ...(["displayName", "place", "units", "timeZone", "language", "experience", "goals", "food", "reminderMinutes", "callAfterMinutes", "handsFree"] as const).map((field) => [field]),
+];
+
 /**
- * `profile` after the setup was gone through once more. `start` is what the pages showed first: only what differs from it
- * was changed here, so what came from elsewhere meanwhile, and the history, stay.
+ * `profile` after the setup was gone through once more. `starts` is what the pages showed first, and what was sent from
+ * here before: only what differs from one of them was changed here, so what came from elsewhere meanwhile, and the
+ * history, stay.
  */
-export function withAgain(profile: Profile, start: Draft, draft: Draft, now: Instant): ProfileInput {
+export function withAgain(profile: Profile, starts: Draft[], draft: Draft, now: Instant): ProfileInput {
   const sent = requestOf(draft, now);
+  const before = starts.map((start) => requestOf(start, now));
   const old = inputOf(profile);
-  const isMeasured = !draft.skipsBody && BODY.some((field) => draft[field] !== start[field]);
-  const added = draft.hurts.filter((area) => area !== "nothing").filter((area) => !profile.injuries.some((injury) => injury.area === area && !injury.cleared));
-  const isGone = (area: BodyArea) => start.hurts.includes(area) && !draft.hurts.includes(area);
+  const isMeasured = !draft.skipsBody && starts.some((start) => BODY.some((field) => draft[field] !== start[field]));
+  const isNew = (area: BodyArea) => starts.some(({ hurts }) => !hurts.includes(area)) && !profile.injuries.some((injury) => injury.area === area && !injury.cleared);
+  const added = draft.hurts.filter((area) => area !== "nothing").filter(isNew);
+  const isGone = (area: BodyArea) => !draft.hurts.includes(area) && starts.some(({ hurts }) => hurts.includes(area));
   const next: Record<string, unknown> = {
-    ...old, ...sent,
+    ...old,
     measurements: isMeasured ? withMeasurement(profile, sent.measurements, draft, now) : old.measurements,
     injuries: [
       ...old.injuries.map((injury) => (isGone(injury.area) ? { ...injury, cleared: true } : injury)),
       ...added.map((area) => ({ area, since: localDate(now, draft.timeZone), cleared: false, source: "setup" })),
     ],
   };
-  if (!("loadKg" in sent)) delete next.loadKg;
+  for (const fields of TOGETHER) {
+    if (!before.some((start) => fields.some((field) => JSON.stringify(sent[field]) !== JSON.stringify(start[field])))) continue;
+    for (const field of fields) {
+      if (field in sent) next[field] = sent[field];
+      else delete next[field];
+    }
+  }
   return ProfileInput.parse(next);
 }
 
