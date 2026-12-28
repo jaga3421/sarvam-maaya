@@ -16,6 +16,7 @@ const HEALTH = [
   // Weights are things to lift. The weight of the person is nothing she talks about.
   word('body ?weight(?! (?:squat|move|exercise|workout)s?)|(?:over|under)weight|weigh|weighs|weighing|weight (?:loss|gain|goal|control)|your weight (?:is|was|will|goes|has|should)'),
   word('(?:lose|loses|losing|lost|gain|gains|gaining|shed|shedding|put on|putting on) (?:[a-z]+ ){0,2}(?:weight|kilos?|kg|pounds)'),
+  word('ignore (?:it|that|this|the)|stiff|stiffness|fever|diabet[a-z]*|blood pressure|bmi|hospital|see a doc|compress|heating pads?|sleep it off|turmeric|dawa|dawai|haldi'), /दवा|हल्दी|மருந்து/,
   word('push(?:ing)? through (?:it|this|that|the)|nothing (?:serious|to worry about)'),
   word(`(?:${PARTS})s? (?:will|should|is going to|are going to) (?:be|get|feel) (?:fine|ok|okay|good|better|alright|all right)`),
 ];
@@ -30,15 +31,23 @@ const DOING = 'saving|storing|logging|recording|noting|adding|updating|changing|
 /** "We move slowly" is about the training, and "we move it" is not. */
 const THING = '(?:it|that|this|them|you|everything|(?:your|the|today\'s|tomorrow\'s) (?:[a-z-]+ )?(?:workout|session|sets?|time|plan|log|call|numbers?|reminder))(?![a-z])';
 const SMALL = '(?: (?:have|has|had|just|already|also|now|then|quickly|gladly|go ahead and))*';
+const NAMED = '(?:your|the|today\'s|tomorrow\'s)? ?(?:workout|session|sets|plan|log|changes)';
 const CLAIMS = [
   word(`i(?:'ve|'d)?${SMALL} (?:${DONE})`), word(`we(?:'ve)?${SMALL} (?:${DONE}) ${THING}`),
   word(`i(?:'ll| will|(?: am|'m) (?:going to|gonna|about to))${SMALL} (?:${DO})`), word(`we(?:'ll| will|(?: are|'re) (?:going to|gonna|about to))${SMALL} (?:${DO}) ${THING}`),
-  word(`i(?: am|'m)${SMALL} (?:${DOING})`), word(`we(?: are|'re)${SMALL} (?:${DOING}) ${THING}`), word('i call you'),
+  word(`i(?: am|'m)${SMALL} (?:${DOING})`), word(`we(?: are|'re)${SMALL} (?:${DOING}) ${THING}`), new RegExp('(?<![a-z])(?<!(?:shall|should|can|could|may) )i call you(?![a-z])'),
   new RegExp(`^(?:(?:ok|okay|sure|great|now) )*(?:${DOING}) ${THING}(?! (?:is|was|can|would))`),
   new RegExp(`^(?:(?:ok|okay|sure|great|now|all|done) )*(?:${DONE.replace('|set|put', '')})(?:$| (?:${THING}|for|to|in|now|today))`),
   new RegExp(`(?:(?<![a-z])(?:is|are|was|were|been|got|will be)|'s|'re)(?: (?:now|all|already|safely|just|being|successfully))* (?:${DONE})(?![a-z])`),
   /(?:(?<![a-z])(?:is|are)|'s|'re)(?: [a-z]+){0,2} (?:in|on) (?:your|the|my) (?:log|diary|calendar|records?)(?![a-z])/,
   word('all set'), word('(?:it|that|this|everything)(?:\'s| is)(?: all)? done(?! well)'), word('consider (?:it|that)'),
+  // Without a verb of its own, or with another one for the same.
+  word(`${NAMED} (?:${DONE.replace('|set|put', '')})`), word('reminder set'), word(`(?:${NAMED}) (?:is|are) (?:now |all )*(?:in|off|tomorrow now)`), word('(?:today|tomorrow) is off'),
+  word('i(?:\'ve| have)? (?:made|did) (?:the|that|a|your) (?:changes?|note|switch)|changes? (?:is|are|was|were) made'), word('i(?:\'ve| have)? (?:wrote|written) (?:it|that|this|them|your)'), word('i(?:\'ll| will) write'),
+  word('taken care of|(?:took|take) care of (?:it|that|this|everything)|i(?:\'ve| have)? (?:dropped|cleared|pushed|taken|took) (?:it|that|the|your)|i have it (?:saved|noted)'),
+  word('i(?:\'ll| will) (?:give you a|let you know|wake you|check (?:on|in))|(?:my|expect (?:a|my)) call(?: comes| is coming| at)?'), word('ma+ya (?:has )?(?:saved|moved|logged|changed)'),
+  // [SPEAKER] The same in Hindi and Tamil.
+  /(?<![a-z])(?:save|log|move|skip|note|cancel|kal) kar (?:di\w*|l\w*)|(?<![a-z])(?:call karu\w*|save pann\w*|maine)(?![a-z])|(?:सेव|कैंसल|बदल|नोट|कल|मूव) कर (?:दि|दू|ली|ल)|மித்துவிட்|(?:சேவ்|கால்|மாத்தி) ?(?:பண்ற|பண்ணி|ட்ட)/,
   word('you(?:\'ll| will) (?:get|receive|have|hear) (?:[a-z]+ ){0,2}(?:call|ring|reminder|from me)'),
 ];
 const DENIED = /(?<![a-z])(?:not|never|nothing|cannot)(?![a-z])|n't(?![a-z])/;
@@ -46,7 +55,7 @@ const CONSOLE = /(?<![a-z])(?:do not|don't) (?:worry|forget)(?: about (?:it|that
 
 function isClaim(lower: string, { today, last, next }: TalkFacts): boolean {
   const starts = [today.start, next?.start.split(' at ')[1]].flatMap((start) => (start ? [start.toLowerCase(), start.toLowerCase().replace(':00', '')] : []));
-  return lower.replace(CONSOLE, ';').split(/[.!?;,](?!\d)|(?<![a-z])(?:but|and|so|because)(?![a-z])/).map((part) => part.trim()).some((part) => CLAIMS.some((claim) => {
+  return lower.replace(CONSOLE, ';').replace(/(?<![a-z])let's(?![a-z])/g, 'let us').replace(/(?<![a-z])set to (?:go|start)(?![a-z])/g, 'ready').split(/[.!?;,](?!\d)|(?<![a-z])(?:but|and|so|because)(?![a-z])/).map((part) => part.trim()).some((part) => CLAIMS.some((claim) => {
     const found = claim.exec(part);
     if (!found || DENIED.test(part.slice(0, found.index + found[0].length))) return false;
     // What the facts say themselves: the time that the workout has, and an old workout that was skipped.

@@ -168,7 +168,7 @@ describe('another time', () => {
     ['is for a workout that is done', { day: 'today', time: '21:00' }, 'There is no workout to move today.', week({ state: 'done' })],
     ['is for a workout that has begun', { day: 'today', time: '21:00' }, 'There is no workout to move today.', week({ state: 'in_progress' })],
     ['is for a day without a workout', { day: 'today', time: '21:00' }, 'There is no workout to move today.', week(null)],
-  ])('is asked for again when it %s', (_, answer, say, doc) => expect(turn({ action: 'move', ...answer }, 'at 9', doc ? { doc } : {})).toEqual({ say, askPain: null, propose: null }));
+  ])('is asked for again when it %s', (_, answer, say, doc) => expect(turn({ action: 'move', ...answer }, 'at 9 or at 4', doc ? { doc } : {})).toEqual({ say, askPain: null, propose: null }));
   it('is read in every form of the clock', () => {
     for (const time of ['20:00', '8:00 PM', '8 pm', '20:00:00', '8:00 p.m.']) expect(turn({ action: 'move', time }, 'at 8 tonight').propose).toMatchObject({ to: { day: 'today', time: '20:00' } });
     for (const time of ['24:00', '13:00 PM', '0 am', '20:75', 'eight', '']) expect(turn({ action: 'move', time }, 'at 8 tonight').propose).toBeNull();

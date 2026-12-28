@@ -73,8 +73,26 @@ describe("a turn", () => {
     deps.model.ask.mockResolvedValue({ ...GOOD, action: "log", entries: [{ move: "squat", said: "squats", unit: "reps", numbers: [10], weights_kg: [] }] });
     expect(await say("squats 10, my knee hurts a bit", { painAsked: true })).toMatchObject({ askPain: null, propose: { kind: "log" } });
   });
-  it("asks again after a no for urgent words, and for an unknown workout too", async () => {
-    expect(await say("my chest hurts", { painAsked: true })).toMatchObject({ say: "Did something hurt?", askPain: "somewhere", line: { lang: "en-IN" } });
+  it("asks about urgent words once, and after a no only gives a card or a fixed sentence", async () => {
+    const words = "squats 10, 10, 8, and I almost fell";
+    expect(await say(words)).toMatchObject({ say: "Did something hurt?", askPain: "somewhere" });
+    expect(deps.model.ask).not.toHaveBeenCalled();
+    const entries = [{ move: "squat", said: "squats", unit: "reps", numbers: [10, 10, 8], weights_kg: [] }];
+    for (const action of ["log", "none", "pain"]) {
+      deps.model.ask.mockResolvedValue({ ...GOOD, action, entries });
+      expect(await say(words, { painAsked: true })).toMatchObject({ say: "Here is what I heard. Is this right?", askPain: null, propose: { kind: "log" } });
+    }
+    deps.model.ask.mockResolvedValue(GOOD);
+    expect(await say("I almost fell in tree pose", { painAsked: true })).toMatchObject({ say: "Good that nothing hurts. What did you do today?", askPain: null, propose: null });
+    deps.model.ask.mockClear();
+  });
+  it("offers to skip also when the model is down", async () => {
+    deps.model.ask.mockRejectedValue(new DomainError("UPSTREAM"));
+    const answer = await say("Okay, skip it");
+    expect(answer).toMatchObject({ propose: { kind: "skip" } });
+    expect(answer).not.toHaveProperty("isDown");
+  });
+  it("asks about pain for an unknown workout too", async () => {
     expect(await say("my knee hurts", { workoutId: randomUUID() })).toMatchObject({ askPain: "knee" });
     expect(deps.model.ask).not.toHaveBeenCalled();
   });

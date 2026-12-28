@@ -5,7 +5,7 @@ import { DomainError } from "@/domain/errors";
 import { painIn } from "@/domain/pain-denied";
 import { painWords } from "@/domain/pain-words";
 import { TALK_WORDS } from "@/domain/talk";
-import { aboutWorkout, askPain, canLog, checkTalk, HURT_QUESTION, type RawTalk, setsOf, SLOW, speakIn, TALK_RULES, talkFacts, talkInput, type TalkTurn } from "@/domain/talk-turn";
+import { aboutWorkout, askPain, canLog, checkAlone, checkTalk, HURT_QUESTION, type RawTalk, setsOf, SLOW, speakIn, TALK_RULES, talkFacts, talkInput, type TalkTurn } from "@/domain/talk-turn";
 import { noteLanguage, type NoteType, OUTPUT_RULES, readNote, vocabularyOf } from "@/domain/voice-note";
 import type { Dictate } from "@/ports/dictate";
 import type { LanguageModel } from "@/ports/language-model";
@@ -84,9 +84,8 @@ export async function hearTalk(deps: HearDeps, actor: User, { workoutId, audio, 
 export async function talk(deps: TalkDeps, actor: User, request: TalkRequest): Promise<TalkReply> {
   const { words, painAsked } = request;
   // Before every limit, and before we look for the workout: this costs nothing, and nobody who is hurt may hear "too
-  // many tries" or "not found". What is urgent is asked again after a no.
-  const pain = painIn(words);
-  if (pain === "urgent" || (pain === "ask" && !painAsked)) return { ...askPain(words), line: lineOf(deps, HURT_QUESTION, "en-IN") };
+  // many tries" or "not found". After a no the same words are not asked about again, and `checkTalk` keeps the model silent about them.
+  if (!painAsked && painIn(words) !== "none") return { ...askPain(words), line: lineOf(deps, HURT_QUESTION, "en-IN") };
 
   const { doc, now, asked, lang } = await change(deps, actor, (current, ctx) => {
     const { style, lang: own } = speakIn(needProfile(current), deps.voices);
@@ -104,6 +103,8 @@ export async function talk(deps: TalkDeps, actor: User, request: TalkRequest): P
     askTwice(deps.model, talkInput(asked.facts, request)).then((told): RawTalk => ({ ...told, entries: told.entries.map(setsOf) })).catch(() => null),
   ]);
   if (hurts) return reply(askPain(words));
+  const alone = raw ? null : checkAlone(doc, now, asked);
+  if (alone) return reply(alone);
   if (!raw) return { ...reply({ say: SLOW, askPain: null, propose: null }), isDown: true };
   return reply(checkTalk(raw, doc, now, asked));
 }

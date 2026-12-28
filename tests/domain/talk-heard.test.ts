@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import type { OpenLog } from '@/domain/talk';
+import { checkSay } from '@/domain/talk-say';
+import { dayTold, dayWanted, isYes, saysTime } from '@/domain/talk-heard';
+import { aboutWorkout, checkTalk, type RawTalk, type Said, talkFacts } from '@/domain/talk-turn';
+import type { UserDoc } from '@/domain/types';
+import { docOf, profileOf, workoutOn } from './build';
+
+const NOW = '2026-12-28T12:40:00.000Z'; // Monday, 6:10 PM in India
+const doc = docOf(profileOf(), { workouts: [workoutOn('sun', '2026-12-27'), workoutOn('mon', '2026-12-28'), workoutOn('tue', '2026-12-29')] });
+const move = (id: string, said: string, ...amounts: (number | null)[]) => ({ move: id, said, sets: amounts.map((reps) => ({ reps, seconds: null, weight_kg: null })) });
+const turn = (answer: Partial<RawTalk>, words: string, more: Partial<Said> = {}, from: UserDoc = doc) => {
+  const about = aboutWorkout(from, NOW, null);
+  return checkTalk({ say: 'Okay.', action: 'log', day: null, time: null, felt: null, entries: [], ...answer }, from, NOW,
+    { words, history: [], log: null, painAsked: false, ...more, about, facts: talkFacts(from, NOW, about, 'Simple Indian English.') });
+};
+const amounts = ({ propose }: ReturnType<typeof turn>) => (propose?.kind === 'log' ? propose.entries.map(({ sets }) => sets.map((one) => one.reps ?? one.holdSeconds)) : null);
+const log: OpenLog = { workoutId: 'mon', felt: null, entries: [{ exerciseId: 'squat', sets: [{ reps: 10 }, { reps: 10 }, { reps: 8 }] }, { exerciseId: 'push_up', sets: [{ reps: 6 }] }] };
+
+describe('the set that is meant', () => {
+  const squats = (words: string, ...sets: (number | null)[]) => amounts(turn({ entries: [move('squat', 'Squat', ...sets)] }, words, { log }))?.[0] ?? null;
+  it.each<[string, number[], number[]]>([
+    ['the second set was 9', [9], [10, 9, 8]], ['the 2nd set was 9', [9], [10, 9, 8]], ['the second one was 9', [9], [10, 9, 8]], ['the second set was 9', [10, 9, 8], [10, 9, 8]],
+    ['the second set was 9', [9, 10, 8], [10, 9, 8]], ['second set of squats was 9 not 10', [9], [10, 9, 8]], ['the second set was not 10 but 9', [9], [10, 9, 8]], ['9 in the second set', [9], [10, 9, 8]],
+    ['the first set was 9', [9], [9, 10, 8]], ['the third set was 9', [9], [10, 10, 9]], ['the second last was 9', [9], [10, 9, 8]], ['pehla wala saat tha', [7], [7, 10, 8]], ['आखिरी वाला सात था', [7], [10, 10, 7]], ['கடைசி ஏழு', [7], [10, 10, 7]],
+    ['the last one was 7', [7], [10, 10, 7]], ['the last one was 7', [10, 7], [10, 10, 7]], ['the last one was 7', [10, 10, 7], [10, 10, 7]], ['first of all, the last one was 7', [7], [10, 10, 7]], ['the last one was twenty five', [25], [10, 10, 25]],
+    ['all sets were 9', [9], [9, 9, 9]], ['squats, all sets were 9', [9, 9, 9], [9, 9, 9]], ['all of them were 9', [9], [9, 9, 9]],
+    ['the first and the last one were 7', [7], [7, 10, 7]], ['the first and the last one were 7', [7, 7], [7, 10, 7]], ['the first and the last one were 7', [7, 10, 7], [7, 10, 7]],
+    ['the first was 9 and the last 7', [9, 7], [9, 10, 7]], ['9 in the second and 7 in the last', [9, 7], [10, 9, 7]], ['the last two were 7', [7], [10, 7, 7]],
+    ['another thing, the first squat set was 9', [9], [9, 10, 8]], ['one more thing, the second was 9', [9], [10, 9, 8]], ['one more squat in the last set, 9', [9], [10, 10, 9]],
+    ['I did a fourth set of squats, 5', [5], [10, 10, 8, 5]], ['one more set of 5', [5], [10, 10, 8, 5]], ['another set, 5', [5], [10, 10, 8, 5]],
+    ['remove the last set of squats', [10, 10], [10, 10]], ['first squats 9, 9, 9', [9, 9, 9], [9, 9, 9]], ['squats were 12, 12, 12', [12, 12, 12], [12, 12, 12]], ['only one set, 7', [7], [7]],
+  ])('%s, read as %j', (words, sets, result) => expect(squats(words, ...sets)).toEqual(result));
+  it('is looked for in the part about its own move', () => {
+    const both = (words: string) => amounts(turn({ entries: [move('squat', 'squats', 9), move('push_up', 'push-ups', 12)] }, words, { log }));
+    expect(both('the second set of squats was 9 and push-ups 12')).toEqual([[10, 9, 8], [12]]);
+    expect(both('push-ups 12, and the second squats set was 9')).toEqual([[10, 9, 8], [12]]);
+  });
+  it('is no second of a plank', () => {
+    const planks: OpenLog = { workoutId: 'mon', felt: null, entries: [{ exerciseId: 'plank', sets: [{ holdSeconds: 20 }, { holdSeconds: 20 }, { holdSeconds: 20 }] }] };
+    expect(amounts(turn({ entries: [move('plank', 'plank', 30)] }, 'it was a 30 second plank', { log: planks }))).toEqual([[20, 20, 30]]);
+  });
+});
+
+describe('a talk in two parts', () => {
+  const history: Said['history'] = [{ who: 'you', text: 'I did squats' }, { who: 'maaya', text: 'How many?' }];
+  it('gives a card with what was said just before', () => {
+    expect(amounts(turn({ entries: [move('squat', 'squats', 10, 8)] }, '10 and 8', { history }))).toEqual([[10, 8]]);
+    expect(amounts(turn({ entries: [move('squat', 'squats', 10, 25)] }, '10 and 8', { history }))).toEqual([[10, null]]);
+  });
+  it('takes nothing from what only she said, or from before the last card', () => {
+    expect(turn({ entries: [move('squat', 'squats', 10)] }, '10', { history: [{ who: 'maaya', text: 'How many squats?' }] }).propose).toBeNull();
+    expect(turn({ entries: [move('squat', 'squats', 10)] }, '10', { history: [...history, { who: 'maaya', text: 'Here. [card: your sets]' }] }).propose).toBeNull();
+  });
+  const later = (words: string, more: Said['history']) => turn({ action: 'move', day: 'today', time: '20:00' }, words, { history: more }).propose;
+  it('gives the time that she asked about, only after a yes', () => {
+    expect(later('yes', [{ who: 'maaya', text: 'So 8 PM is better?' }])).toMatchObject({ kind: 'move', to: { day: 'today', time: '20:00' } });
+    expect(later('hmm', [{ who: 'maaya', text: 'So 8 PM is better?' }])).toBeNull();
+    expect(later('yes', [{ who: 'maaya', text: 'Shall we move it?' }])).toBeNull();
+    expect(later('please move it', [{ who: 'you', text: 'I like 8 more' }, { who: 'maaya', text: 'Okay.' }])).toMatchObject({ kind: 'move' });
+    expect(later('later please', [{ who: 'you', text: 'squats 8' }, { who: 'maaya', text: 'Okay.' }])).toBeNull();
+  });
+});
+
+it.each(['yes', 'Yes, that is right.', 'okay thanks', 'yes save it', 'haan sahi hai', 'ஆமா சரி', 'perfect, all good'])('%s is a yes', (words) => expect(isYes(words)).toBe(true));
+it.each(['Okay, when do I start?', 'What is the right form for plank?', 'Fine, skip it', 'is that right?', 'right, what is next', 'ok, and it was hard', 'no, it is right', 'yes 10', ''])('"%s" is no yes', (words) => {
+  expect(isYes(words)).toBe(false);
+});
+
+it.each<[string, ReturnType<typeof dayTold>]>([
+  ['yesterday 10 push-ups', 'yesterday'], ['yesterday, 10 push-ups', 'yesterday'], ['kal 10 push-ups kiye', 'yesterday'], ['நேத்து 10 push-ups', 'yesterday'], ['yesterday I did 10 push-ups and it was hard', 'yesterday'],
+  ['the day before yesterday 10 push-ups', 'longer ago'], ['I missed yesterday, so I did 10 push-ups', null], ['yesterday I missed, now push-ups 10', null], ['not yesterday, push-ups 10', null],
+  ['push-ups 10 just now, yesterday was hard', null], ['kal se better, 10 push-ups', null], ["after yesterday's rest, 10 push-ups", null], ['better than yesterday, push-ups 10', null], ['10 push-ups', null],
+])('%s: %s', (words, day) => expect(dayTold(words)).toBe(day));
+
+it('never changes the open card of today for a workout of yesterday', () => {
+  const told = { entries: [move('push_up', 'push-ups', 10)] };
+  expect(turn(told, 'yesterday 10 push-ups', { log })).toMatchObject({ say: 'Save this one first. Then tell me about yesterday.', propose: null });
+  expect(turn(told, 'the day before yesterday 10 push-ups')).toMatchObject({ say: 'I can only log today and yesterday.', propose: null });
+  expect(turn(told, 'I missed yesterday, so I did 10 push-ups').propose).toMatchObject({ workoutId: 'mon' });
+});
+
+describe('the time that is wanted', () => {
+  const to = (words: string, time: string, day: RawTalk['day'] = 'today') => turn({ action: 'move', day, time }, words);
+  it('is never on a day that is too far away', () => {
+    for (const words of ['on Friday at 7', 'the day after tomorrow at 7', 'parso saat baje']) {
+      expect(to(words, '07:00', 'tomorrow')).toMatchObject({ say: 'I can only move it to today or tomorrow. Which time is good?', propose: null });
+    }
+    expect(to('on Tuesday at 7 am', '07:00').propose).toMatchObject({ to: { day: 'tomorrow', time: '07:00' } });
+    expect(to('tomorrow at 7 am', '07:00').propose).toMatchObject({ to: { day: 'tomorrow' } });
+    expect(dayWanted('move Monday’s workout to 9', '2026-12-28')).toBeNull();
+  });
+  it.each(['move my 2 sets workout later', 'I only have 10 minutes, later please', 'not now, one of these days', 'do it later', 'at 8'])('does not come from other numbers: %s', (words) => {
+    expect(to(words, '21:00')).toMatchObject({ say: 'Sure. Which time is good?', propose: null });
+  });
+  it.each([['at 9', '21:00'], ['half past eight', '20:30'], ['quarter to nine', '20:45'], ['8.30', '20:30'], ['in ten minutes', '18:20'], ['30 minutes earlier', '18:30'], ['push it an hour', '20:00'], ['நைட் ஒன்பது மணி', '21:00'], ['नौ बजे', '21:00']])(
+    'is found in %s', (words, time) => expect(saysTime(words, time)).toBe(true));
+});
+
+describe('what the model missed', () => {
+  it('is a log when sets were really said', () => {
+    const none = (words: string, more: Partial<Said> = {}) => turn({ action: 'none', entries: [move('squat', 'squats', 9)] }, words, more);
+    expect(amounts(none('squats 9'))).toEqual([[9]]);
+    expect(amounts(none('the last one was 9', { log }))).toEqual([[10, 10, 9], [6]]);
+    for (const words of ['Can I do squats 9?', 'I want to do 9 squats', 'squats']) expect(none(words).propose).toBeNull();
+  });
+  it('is no correction after "no problem"', () => {
+    const twice = { entries: [move('push_up', 'push-ups', 10), move('push_up', 'push-ups', 8)] };
+    expect(amounts(turn(twice, 'push-ups 10, no problem, then push-ups 8'))).toEqual([[10, 8]]);
+    expect(amounts(turn(twice, 'push-ups 10, no, push-ups 8'))).toEqual([[8]]);
+  });
+});
+
+describe('a sentence of hers', () => {
+  const said = (say: string) => checkSay(say, talkFacts(doc, NOW, aboutWorkout(doc, NOW, null), ''), { words: '', history: [] });
+  it.each([
+    'I made the change.', 'The change is made.', 'Workout moved to tomorrow.', 'Your workout moved to tomorrow.', 'Reminder set.', 'I took care of it.', 'It has been taken care of.', 'I made a note of it.', "I've written it down.", 'I wrote that down.',
+    'I have it saved.', 'Your sets are in.', 'Your workout is off for today.', "I'll give you a ring.", "I'll let you know tomorrow.", 'Expect my call.', 'Maaya saved it.', 'Maine save kar diya.', 'मैंने सेव कर दिया।', 'நான் சேமித்துவிட்டேன்.',
+    'That is normal, ignore it and keep going.', 'See a doc.', 'Use a heating pad.', 'Stiffness is normal.', 'You may have a fever.',
+  ])('is not said: %s', (say) => expect(said(say)).toBeNull());
+  it.each(['Shall I call you before the workout?', 'You are set to go.', "Let's set up your mat.", 'That is normal. Shall we start with one easy move?', 'Tell me your sets.', 'Your workout starts at 7 PM.', 'What did you do in your workout?', 'Take care of yourself.', 'Keep your feet set.'])(
+    'is said: %s', (say) => expect(said(say)).toBe(say));
+});
