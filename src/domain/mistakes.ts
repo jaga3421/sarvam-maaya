@@ -4,7 +4,7 @@ import { FAULT_ORDER, FAULTS } from './library/faults';
 import { LIMITS } from './limits';
 import { assertRested } from './rest';
 import { assertDayHasCome, assertMistakeTransition, assertWorkoutTransition } from './transitions';
-import type { FaultCode, Id, Mistake, MistakeState, SetResult, UserDoc } from './types';
+import type { FaultCode, Id, Mistake, MistakeState, SetResult, UserDoc, Workout } from './types';
 
 /**
  * Saves a set and updates the mistakes it says something about. The same set twice counts once.
@@ -100,15 +100,30 @@ export function byUrgency(a: Mistake, b: Mistake): number {
     || FAULT_ORDER.indexOf(a.fault) - FAULT_ORDER.indexOf(b.fault);
 }
 
-/** The one mistake a call or a set may raise. */
+/** The one mistake a set of these moves may raise. */
 export function currentMistake(doc: UserDoc, exerciseIds: readonly string[]): Mistake | undefined {
   return doc.mistakes.filter((mistake) => isCurrent(mistake) && exerciseIds.includes(mistake.exerciseId)).sort(byUrgency)[0];
 }
 
-/** A mistake that was fixed in the latest workout, to mention when there is no current one. */
-export function justFixed(doc: UserDoc, exerciseIds: readonly string[]): Mistake | undefined {
-  const [latest] = doc.workouts.filter((workout) => workout.state === 'done' || workout.state === 'in_progress')
-    .sort((a, b) => b.startAt.localeCompare(a.startAt));
-  return doc.mistakes.filter((mistake) => mistake.state === 'fixed' && mistake.latestWorkoutId === latest?.id
-    && exerciseIds.includes(mistake.exerciseId)).sort(byUrgency)[0];
+/**
+ * What the camera has seen in this very workout: something to work on, or else something that was fixed. Sets that were
+ * only told say nothing about form, and what an older workout showed is not about this one.
+ */
+export function seenIn(doc: UserDoc, workoutId: Id, exerciseIds: readonly string[]): Mistake | undefined {
+  const seen = doc.mistakes.filter((mistake) => mistake.latestWorkoutId === workoutId && exerciseIds.includes(mistake.exerciseId)).sort(byUrgency);
+  return seen.find(isCurrent) ?? seen[0];
 }
+
+/** The one mistake to show as "Last time" before this workout. Not when the move was done again since, without the camera. */
+export function seenLastTime(doc: UserDoc, workout: Workout): Mistake | undefined {
+  const mistake = currentMistake(doc, workout.items.map((item) => item.exerciseId));
+  if (!mistake || mistake.latestWorkoutId === workout.id) return mistake;
+  const last = latestOf(doc.workouts.filter((item) => item.id !== workout.id && item.startAt < workout.startAt
+    && (item.log?.entries ?? item.items).some(({ exerciseId }) => exerciseId === mistake.exerciseId)));
+  return mistake.latestWorkoutId === last?.id ? mistake : undefined;
+}
+
+/** The latest workout that was trained. */
+export const latestOf = (workouts: readonly Workout[]): Workout | undefined => workouts
+  .filter((workout) => workout.state === 'done' || workout.state === 'in_progress')
+  .sort((a, b) => b.startAt.localeCompare(a.startAt))[0];

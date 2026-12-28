@@ -666,8 +666,9 @@ describe("the line of the coach about the last workout", () => {
 });
 
 describe("the form point", () => {
+  /** Seen in the very workout of the call. */
   const withMistake = (person: Person, state: "open" | "improving" | "fixed") => edit(person, (doc) => ({
-    ...doc, mistakes: doc.mistakes.map((mistake) => ({ ...mistake, state, latestRate: state === "fixed" ? 0 : mistake.latestRate })),
+    ...doc, mistakes: doc.mistakes.map((mistake) => ({ ...mistake, state, latestWorkoutId: doc.calls.find(({ id }) => id === person.id)!.workoutId, latestRate: state === "fixed" ? 0 : mistake.latestRate })),
   }));
   it("fixed is good news without a cue, live and scripted, and counts as raised once", async () => {
     const person = await ringing();
@@ -681,6 +682,13 @@ describe("the form point", () => {
     await call(app.finish, person.cookie, person.id, { by: "coach", seconds: 9 });
     await call(app.finish, person.cookie, person.id, { by: "coach", seconds: 9 });
     expect((await docOf(person)).mistakes[0]!.timesRaised).toBe(raised + 1);
+  });
+  it("what an older workout showed is not named, live and scripted", async () => {
+    const person = await ringing();
+    expect((await docOf(person)).mistakes[0]).toMatchObject({ state: "open" });
+    expect(((await answerIt(person)) as Voice).agent.variables).toMatchObject({ form_trend: "none", form_cue: "none", form_point: "none" });
+    const script = await answerIt(person, { mic: "granted", fallbackFrom: "voice_agent" });
+    expect(JSON.stringify((script as CallTicket & { engine: "scripted" }).script)).not.toMatch(/deep|chest|work on/i);
   });
   it("an open one comes with its cue", async () => {
     const person = await ringing();

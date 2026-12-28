@@ -25,7 +25,7 @@ export interface WorkoutCard {
 }
 export interface WorkoutView extends WorkoutCard {
   items: MoveView[]; virtualPt: boolean;
-  /** The one mistake to work on. `point` says what went wrong in the latest checked set, `rate` how often. */
+  /** The one mistake to work on, from the last time that this move was done. `point` says what went wrong in the latest checked set, `rate` how often. */
   focus?: { exerciseId: string; fault: FaultCode; cue: string; point: string; state: MistakeState; rate: number; own?: { cue: string; point: string } };
   /** The language of every `own` here. `isChecked`: a speaker has read the translations. */
   ownLanguage?: { code: LanguageCode; name: string; isChecked: boolean; /** Not prepared: the page asks for the steps of a move. */ isLive?: true };

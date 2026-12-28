@@ -5,7 +5,7 @@ import { DomainError } from './errors';
 import { EXERCISES } from './library/exercises';
 import { FAULTS } from './library/faults';
 import { LANGUAGE_NAMES, spokenName } from './library/names';
-import { currentMistake, justFixed, sessionOf } from './mistakes';
+import { seenIn, sessionOf } from './mistakes';
 import { mistakeTopic, notTheirChoice } from './progress';
 import { endedForPain } from './rest';
 import { capitalise } from './text';
@@ -114,10 +114,10 @@ export function languageStyle({ code, mix }: LanguageChoice): string {
   return `Everyday spoken ${LANGUAGE_NAMES[code]} mixed with common English words such as workout, set and time.`;
 }
 
-/** The one form point a call about this workout brings up, if there is one. */
+/** The one form point a call about this workout brings up. None before it, and none when its sets were only told. */
 export function raisedMistake(doc: UserDoc, workout: Workout): Mistake | undefined {
   const exerciseIds = [...workout.items, ...(workout.log?.entries ?? [])].map((item) => item.exerciseId);
-  return currentMistake(doc, exerciseIds) ?? justFixed(doc, exerciseIds);
+  return seenIn(doc, workout.id, exerciseIds);
 }
 
 const NO_FORM = { form_point: NONE, form_cue: NONE, form_trend: NONE };

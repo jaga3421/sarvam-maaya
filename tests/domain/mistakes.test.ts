@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { currentMistake, justFixed, recordSet } from '@/domain/mistakes';
-import type { FaultCode, Mistake, UserDoc } from '@/domain/types';
+import { currentMistake, recordSet, seenIn, seenLastTime } from '@/domain/mistakes';
+import type { FaultCode, Mistake, UserDoc, Workout } from '@/domain/types';
 import { ctxAt, docOf, NOW, pushUps, profileOf, workoutOn } from './build';
 
 const SHALLOW: FaultCode = 'pushup.shallow';
@@ -63,7 +63,7 @@ describe('recordSet', () => {
   });
 });
 
-describe('currentMistake and justFixed', () => {
+describe('the mistake to name', () => {
   const mistake = (id: string, changes: Partial<Mistake>): Mistake => ({
     id, exerciseId: 'push_up', fault: SHALLOW, state: 'open', firstSeenAt: NOW, lastSeenAt: NOW, timesRaised: 0,
     baselineRate: 0.3, latestRate: 0.3, openedInWorkoutId: 'w1', latestWorkoutId: 'w1', ...changes });
@@ -76,9 +76,20 @@ describe('currentMistake and justFixed', () => {
   it('leaves out fixed ones and other exercises', () => {
     expect(pick(mistake('a', { state: 'fixed' }), mistake('b', { exerciseId: 'curl', fault: 'curl.half_rep' }))).toBeUndefined();
   });
-  it('justFixed only looks at the latest workout', () => {
+  it('seenIn looks at one workout only', () => {
     const fixed = add(add(start, 'w1', 10, { [SHALLOW]: 3 }), 'w2', 10, {});
-    expect(justFixed(fixed, ['push_up'])?.state).toBe('fixed');
-    expect(justFixed(add(fixed, 'w3', 10, {}), ['push_up'])).toBeUndefined();
+    expect(seenIn(fixed, 'w2', ['push_up'])?.state).toBe('fixed');
+    expect(seenIn(fixed, 'w2', ['squat'])).toBeUndefined();
+    expect(seenIn(fixed, 'w1', ['push_up'])).toBeUndefined();
+    expect(seenIn(add(fixed, 'w3', 10, {}), 'w3', ['push_up'])).toBeUndefined();
+  });
+  it('seenLastTime stops once the move was done again without the camera', () => {
+    const counted = add(start, 'w1', 10, { [SHALLOW]: 3 });
+    const [w1, w2, w3] = counted.workouts;
+    const before = (second: Partial<Workout>) => seenLastTime({ ...counted, workouts: [{ ...w1!, state: 'done' }, { ...w2!, ...second }, w3!] }, w3!)?.fault;
+    const log = (exerciseId: string) => ({ state: 'done' as const, log: { entries: [{ exerciseId, sets: [{ reps: 10 }] }], source: 'voice' as const, confirmedAt: NOW } });
+    expect(before({})).toBe(SHALLOW);
+    expect(before(log('squat'))).toBe(SHALLOW);
+    expect(before(log('push_up'))).toBeUndefined();
   });
 });

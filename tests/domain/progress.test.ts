@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { insight, lastDays, streak, weekOf } from '@/domain/progress';
 import { addDays } from '@/domain/time';
 import type { FaultCode, Mistake, MistakeState, SetResult, Workout } from '@/domain/types';
-import { docOf, NOW, profileOf } from './build';
+import { docOf, NOW, profileOf, workoutOn } from './build';
 
 const workout = (date: string, state: Workout['state'], reason?: Workout['reason']): Workout => ({
   id: `${date}-${state}`, date, startAt: `${date}T13:30:00.000Z`, state, reason, type: 'yoga', items: [], virtualPt: false, createdAt: NOW });
@@ -74,7 +74,9 @@ describe('insight', () => {
     id: 'set', workoutId: 'w', exerciseId: 'push_up', source: 'simulated', startedAt: NOW, endedAt: NOW, reps: 10,
     perRep: [], faultyReps: { 'pushup.shallow': 3 }, ...changes });
   const sets = [set({}), set({ workoutId: 'older' }), set({ source: 'typed', reps: 8 }), set({ exerciseId: 'curl' })];
-  const say = (...mistakes: Mistake[]) => insight(docOf(profileOf(), { mistakes, sets })).text;
+  const say = (...mistakes: Mistake[]) => insight(docOf(profileOf(), { mistakes, sets, workouts })).text;
+  const [counted, told] = [workoutOn('w', '2026-12-25', { state: 'done' }), workoutOn('told', '2026-12-26', { state: 'done' })];
+  let workouts = [counted];
 
   it('says what the state calls for', () => {
     expect(say(mistake('open'))).toBe('Work on push-up depth: 3 of 10 reps last time.');
@@ -86,6 +88,11 @@ describe('insight', () => {
     const hips: FaultCode = 'pushup.hips_sag';
     expect(say(mistake('fixed', { lastSeenAt: '2026-12-20T00:00:00.000Z' }), mistake('improving', { fault: hips }))).toBe('Your push-up hip position is improving.');
     expect(say(mistake('fixed', { latestRate: 0 }), mistake('improving', { fault: hips, latestRate: 0.1 }))).toBe('Your push-up hip position is improving.');
+  });
+  it('says nothing about form after a workout without the camera', () => {
+    workouts = [counted, told];
+    expect(say(mistake('open'), mistake('fixed'))).toBe('Form check is not ready yet. Your form notes will show up here.');
+    workouts = [counted];
   });
   it('has a first text for each level', () => {
     expect(insight(docOf())).toEqual({ text: 'Form check is not ready yet. Your form notes will show up here.', trend: 'none' });

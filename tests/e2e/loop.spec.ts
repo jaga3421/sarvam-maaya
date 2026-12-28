@@ -259,7 +259,14 @@ test.describe("the loop of the demo", () => {
       });
 
       await test.step("the call after opens by itself", async () => {
+        await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 30_000 });
+        const lines = await linesOf(page);
         await answerCall(page);
+        await expect(button(page, "Hard")).toBeVisible({ timeout: 30_000 });
+        // Nobody has seen these sets. Asha and Ravi have an older workout with push-ups that were not deep enough.
+        const said = (await lines()).join("\n");
+        expect(said).toContain("Well done");
+        expect(said).not.toMatch(/deep|chest|elbow/i);
         await shot(page, `${name}-after`);
         await endCall(page);
       });

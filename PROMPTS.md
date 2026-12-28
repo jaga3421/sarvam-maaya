@@ -630,9 +630,9 @@ Each text below was made by the code that sends it in the app, for an invented p
 | `user_name` | The first name, cleaned: only letters, at most three words | Asha |
 | `local_now` | The day and the time where the person lives | Wednesday 6 January, 7:30 PM |
 | `language_style` | How to speak. All wordings are below | Tanglish: everyday spoken Tamil mixed with common English words such as workout, set, time and push-up. Never formal or literary Tamil. |
-| `form_point` | The one mistake to work on | 3 of 10 push-ups were not deep enough |
-| `form_cue` | How to fix it | Lower your chest until your elbows are well bent |
-| `form_trend` | new, same, improving or fixed | new |
+| `form_point` | What the camera saw in this very workout. none when no set was counted by it | none |
+| `form_cue` | How to fix it | none |
+| `form_trend` | new, same, improving or fixed, or none | none |
 | `meal_tip` | How the person eats, then up to three food ideas from Sarvam 105B | &lt;how the person eats> &lt;a food idea> |
 | `last_status` | How the workout before this one ended | done |
 | `last_summary` | What was done in it. When Sarvam 105B wrote a sentence about it that passed our check, that sentence follows after "Say:" | Yesterday: knee push-ups 2 sets of 10, squats 2 sets of 8, glute bridges 2 sets of 10, plank 2 holds of 15 seconds. Say: &lt;the sentence of Sarvam 105B> |
@@ -647,9 +647,9 @@ Each text below was made by the code that sends it in the app, for an invented p
 | `user_name` | The first name, cleaned: only letters, at most three words | Asha |
 | `local_now` | The day and the time where the person lives | Wednesday 6 January, 7:30 PM |
 | `language_style` | How to speak. All wordings are below | Tanglish: everyday spoken Tamil mixed with common English words such as workout, set, time and push-up. Never formal or literary Tamil. |
-| `form_point` | The one mistake to work on | 3 of 10 push-ups were not deep enough |
-| `form_cue` | How to fix it | Lower your chest until your elbows are well bent |
-| `form_trend` | new, same, improving or fixed | new |
+| `form_point` | What the camera saw in this very workout. none when no set was counted by it | none |
+| `form_cue` | How to fix it | none |
+| `form_trend` | new, same, improving or fixed, or none | none |
 | `meal_tip` | How the person eats, then up to three food ideas from Sarvam 105B | &lt;how the person eats> &lt;a food idea> |
 | `workout_status` | done, skipped, not_logged or stopped early | done |
 | `workout_summary` | What was logged today | Knee push-ups 2 sets of 10, squats 2 sets of 8, glute bridges 2 sets of 10, plank 2 holds of 15 seconds |
@@ -667,9 +667,9 @@ Each text below was made by the code that sends it in the app, for an invented p
 | `user_name` | The first name, cleaned: only letters, at most three words | Meera |
 | `local_now` | The day and the time where the person lives | Wednesday 6 January, 7:30 PM |
 | `language_style` | How to speak. All wordings are below | Simple Indian English. |
-| `form_point` | The one mistake to work on | none |
+| `form_point` | What the camera saw in this very workout. none when no set was counted by it | none |
 | `form_cue` | How to fix it | none |
-| `form_trend` | new, same, improving or fixed | none |
+| `form_trend` | new, same, improving or fixed, or none | none |
 | `meal_tip` | How the person eats, then up to three food ideas from Sarvam 105B | &lt;how the person eats> &lt;a food idea> |
 | `workout_status` | done, skipped, not_logged or stopped early | done |
 | `workout_summary` | What was logged today | none |

@@ -71,6 +71,13 @@ it("after 3 shallow of 10 the call names push-up depth and one cue", async () =>
   expect(words(steps, "form")).toBe("3 of 10 push-ups were not deep enough. Next time: Lower your chest until your elbows are well bent.");
 });
 
+it("says nothing about form when the sets were only told, although an older workout had shallow ones", async () => {
+  const { call, today, talk } = await person();
+  const steps = await talk((await call<Saved>(log, today, LOG)).postCallId!);
+  expect(steps.map((step) => step.id)).toEqual(["hello", "felt", "next", "bye"]);
+  expect(JSON.stringify(steps)).not.toMatch(/deep|chest|push-up/i);
+});
+
 it("\"Hard\" lowers the next push-up target by one step, and saying it twice does not lower it again", async () => {
   const { call, today, talk } = await person();
   const nextPushUps = async () => {

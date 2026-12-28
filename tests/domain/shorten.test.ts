@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { mayHaveTalked } from '@/domain/answered';
 import { buildFacts } from '@/domain/facts';
 import { EXERCISES } from '@/domain/library/exercises';
+import { sessionOf } from '@/domain/mistakes';
 import { insight, streak, weekOf } from '@/domain/progress';
 import { reportPain } from '@/domain/safety';
 import * as shortening from '@/domain/shorten';
@@ -125,7 +126,7 @@ describe('shorten', () => {
     const doc = shorten(before, NOW);
     expect(doc.sets.map(({ workoutId, perRep }) => [workoutId, perRep.length])).toEqual([['a', 0], ['c', 0], ['d', 10]]);
     expect(insight(doc)).toEqual(insight(before));
-    expect(insight(doc).text).toContain('7 of 10 reps');
+    expect(sessionOf(doc.sets, 'a', 'push_up').faulty('pushup.shallow')).toBe(7);
   });
   it('drops replies and tokens of a call after two days, keeps the mark of its link, and forgets it after two weeks', () => {
     const event = (action: CallEvent['action']): CallEvent => ({ at: NOW, action, key: 'k', response: {} });

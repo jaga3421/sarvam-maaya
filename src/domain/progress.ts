@@ -1,6 +1,6 @@
 import { EXERCISES } from './library/exercises';
 import { FAULTS } from './library/faults';
-import { byUrgency, sessionOf } from './mistakes';
+import { byUrgency, latestOf, sessionOf } from './mistakes';
 import { capitalise } from './text';
 import { addDays, localDate, weekday, weekStart } from './time';
 import type { Instant, LocalDate, Mistake, MistakeState, Profile, UserDoc, Workout } from './types';
@@ -68,9 +68,10 @@ export function mistakeTopic({ exerciseId, fault }: Mistake): string {
   return `${name[0].toLowerCase()}${name.slice(1)} ${FAULTS[fault].label}`;
 }
 
-/** The one line about form on the home page. */
+/** The one line about form on the home page. Only about the latest workout, and only when the camera has counted in it. */
 export function insight(doc: UserDoc): { text: string; trend: MistakeState | 'none' } {
-  const [mistake] = [...doc.mistakes].sort(byUrgency);
+  const latest = latestOf(doc.workouts);
+  const [mistake] = doc.mistakes.filter(({ latestWorkoutId }) => latestWorkoutId === latest?.id).sort(byUrgency);
   if (!mistake) {
     const text = doc.profile?.experience === 'regular'
       ? 'Log a workout and your progress shows up here.'

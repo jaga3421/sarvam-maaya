@@ -127,8 +127,8 @@ describe('the form point', () => {
   const add = (doc: UserDoc, workoutId: string, shallow: number) =>
     recordSet(doc, ctxAt(), pushUps(workoutId, 10, { 'pushup.shallow': shallow }));
   const start = docWith(['2026-12-21', '2026-12-22', '2026-12-23'].map((date) => workoutOn(date, date)).concat(today));
-  const form = (doc: UserDoc) => {
-    const { form_point, form_cue, form_trend } = facts(doc, 'pre_workout');
+  const form = (doc: UserDoc, workoutId = doc.sets.at(-1)!.workoutId, kind: CallKind = 'post_workout') => {
+    const { form_point, form_cue, form_trend } = facts(doc, kind, NOW, workoutId);
     return [form_trend, form_point, form_cue];
   };
   const cue = 'Lower your chest until your elbows are well bent';
@@ -140,9 +140,20 @@ describe('the form point', () => {
     expect(form(add(second, '2026-12-23', 0))).toEqual(['fixed', 'Push-up depth looks good now', 'none']);
     expect(form(add(first, '2026-12-22', 4))).toEqual(['same', '4 of 10 push-ups were not deep enough', cue]);
   });
+  it('is only about sets that the camera counted in this very workout', () => {
+    const none = ['none', 'none', 'none'];
+    const older = add(start, '2026-12-23', 3);
+    expect(form(older, 'today', 'pre_workout')).toEqual(none);
+    const told = { ...older, workouts: older.workouts.map((workout) => (workout.id === 'today'
+      ? { ...workout, ...doneLog([{ exerciseId: 'push_up', variant: 'knee', sets: [{ reps: 10 }, { reps: 8 }] }]) } : workout)) };
+    expect(form(told, 'today')).toEqual(none);
+    const fixed = add(older, 'today', 0);
+    expect(form(fixed, 'today')).toEqual(['fixed', 'Push-up depth looks good now', 'none']);
+    expect(form({ ...fixed, sets: [] }, '2026-12-22')).toEqual(none);
+  });
   it('is left out when the workout has no such move', () => {
     const doc = add(start, '2026-12-21', 3);
-    const plankOnly = { ...doc, workouts: doc.workouts.map((workout) => workout.id === 'today' ? { ...workout, items: [item('plank', 2, { holdSeconds: 15 })] } : workout) };
+    const plankOnly = { ...doc, workouts: doc.workouts.map((workout) => workout.id === '2026-12-21' ? { ...workout, items: [item('plank', 2, { holdSeconds: 15 })] } : workout) };
     expect(form(plankOnly)).toEqual(['none', 'none', 'none']);
   });
 });

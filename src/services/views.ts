@@ -11,7 +11,7 @@ import { LANGUAGE_NAMES } from "@/domain/library/names";
 import { hasOwn, isLive, OWN, ownFault, ownMove, type OwnTexts } from "@/domain/library/own-language";
 import { LIMITS } from "@/domain/limits";
 import { waitsForConfirm } from "@/domain/log";
-import { currentMistake, sessionOf } from "@/domain/mistakes";
+import { seenLastTime, sessionOf } from "@/domain/mistakes";
 import { leftOut, leftOutOfOwn } from "@/domain/plan";
 import { insight, lastDays, markOn, streak, weekOf } from "@/domain/progress";
 import { stoppedEarly } from "@/domain/rest";
@@ -71,7 +71,7 @@ export function workoutView(doc: UserDoc, workoutId: Id, now: Instant): WorkoutV
   const profile = needProfile(doc);
   const workout = doc.workouts.find((item) => item.id === workoutId);
   if (!workout) throw new DomainError("NOT_FOUND");
-  const mistake = currentMistake(doc, workout.items.map((item) => item.exerciseId));
+  const mistake = seenLastTime(doc, workout);
   const { code } = profile.language;
   const own = ownOf(profile);
   return {

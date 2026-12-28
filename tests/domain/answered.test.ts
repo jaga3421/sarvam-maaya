@@ -65,7 +65,7 @@ describe('answer', () => {
 
 describe('finish', () => {
   const withMistake = () => recordSet(
-    docWith({}, { workouts: [workoutOn('old', '2026-12-25', { state: 'in_progress' }), TODAY] }), ctxAt(), pushUps('old', 10, { 'pushup.shallow': 3 }));
+    docWith({ kind: 'post_workout' }, { workouts: [{ ...TODAY, state: 'in_progress' }] }), ctxAt(), pushUps('w', 10, { 'pushup.shallow': 3 }));
   const raised = (doc: UserDoc) => doc.mistakes[0]!.timesRaised;
 
   it.each([
