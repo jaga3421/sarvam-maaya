@@ -1,4 +1,5 @@
 .setup { min-width: 0; }
+.fresh :is(.actions > *, .back) { pointer-events: none; }
 .step { display: flex; flex: 1; flex-direction: column; gap: 1.5rem; }
 .step > * { min-width: 0; }
 .step :is(input, select, button) { scroll-margin-block: 1rem 7rem; }

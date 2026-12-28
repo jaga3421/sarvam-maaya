@@ -35,6 +35,9 @@ const FORMS: Partial<Record<number, { View: typeof AboutYou; voice: FormPage; ex
   [PAGE.times]: { View: When, voice: "times", example: "I train at 7 in the evening. Sunday is my rest day." },
 };
 
+/** Longer than the time between the two taps of a double tap. */
+const SETTLE_MS = 500;
+
 const never = () => () => {};
 
 /** Chrome still uses the old name of the Indian time zone. */
@@ -107,6 +110,7 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
   const form = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState(initial.draft);
   const [page, setPage] = useState(initial.page);
+  const [settledPage, setSettledPage] = useState(initial.page);
   const [problems, setProblems] = useState<Problems>({});
   const [isDeleting, setDeleting] = useState(false);
   const [isUrgent, setUrgent] = useState(false);
@@ -116,6 +120,13 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
   useEffect(() => {
     window.scrollTo(0, 0);   // no short form: newer browsers return a promise here, which React refuses
   }, [page]);
+
+  // The second tap of a double tap was meant for the page before.
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledPage(page), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [page]);
+  const frame = settledPage === page ? styles.setup : `${styles.setup} ${styles.fresh}`;
 
   // Each page is a history entry, so the browser's Back button goes one page back. An entry also names the page
   // before it. The rest of the state belongs to Next.js.
@@ -149,7 +160,9 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
   };
 
   const change = (changes: Partial<Draft>) => {
-    setDraft((old) => ({ ...old, ...changes }));
+    // New numbers count, also after "Skip to next".
+    const isMeasuring = !("skipsBody" in changes) && (["heightCm", "weightKg", "waistCm", "measuredOn"] as const).some((field) => field in changes);
+    setDraft((old) => ({ ...old, ...changes, ...(isMeasuring && { skipsBody: false }) }));
     setProblems((old) => Object.fromEntries(Object.entries(old).filter(([field]) => !(field in changes))));
   };
   const submit = (event: FormEvent) => {
@@ -165,7 +178,7 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
   if (isUrgent) return <PainAdvice pain={{ area: "other", urgent: true }} onClose={() => setUrgent(false)} onStop={null} />;
   if (page === PAGE.plan) {
     return (
-      <main className={styles.setup}>
+      <main className={frame}>
         <PlanView
           draft={draft}
           onSend={(sent) => change({ sent })}
@@ -200,10 +213,10 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
       <FocusHeading key={page}>{TITLES[page - 1]}</FocusHeading>
     </div>
   );
-  if (!shown) return <main className={styles.setup}><div className={styles.step}>{top}<Cards onDone={() => go(page + 1)} /></div></main>;
+  if (!shown) return <main className={frame}><div className={styles.step}>{top}<Cards onDone={() => go(page + 1)} /></div></main>;
   const { View, voice, example } = shown;
   return (
-    <main className={styles.setup}>
+    <main className={frame}>
       <form ref={form} className={styles.step} method="post" onSubmit={submit} noValidate>
         {top}
         <FormVoice page={voice} language={draft.code} timeZone={draft.timeZone} example={example} onUrgent={() => setUrgent(true)}

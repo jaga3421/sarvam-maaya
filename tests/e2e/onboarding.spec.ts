@@ -290,6 +290,29 @@ test("feet and pounds are kept as cm and kg, and Settings shows them as they wer
   await expect(page.getByText("150 lb, 5 ft 6 in")).toBeVisible();
 });
 
+test("a double tap does not press the button of the next page", async ({ page }) => {
+  await aboutYou(page);
+  await page.getByRole("button", { name: "All good, next" }).dblclick();
+  await expect(heading(page)).toHaveText("Measurements");
+  await page.waitForTimeout(600);
+  await expect(heading(page)).toHaveText("Measurements");
+  await expect(page.locator("[aria-invalid]")).toHaveCount(0);
+});
+
+test("numbers that are typed after a skip count", async ({ page }) => {
+  await aboutYou(page);
+  await next(page);
+  await page.getByRole("button", { name: "Skip to next" }).click();
+  await expect(heading(page)).toHaveText("What Maaya does");
+  await page.getByRole("button", { name: "Back" }).click();
+  await fillBody(page);
+  await page.goForward();
+  await expect(heading(page)).toHaveText("What Maaya does");
+  await page.reload();
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("maaya.setup")!).draft);
+  expect(kept).toMatchObject({ heightCm: 162, weightKg: 64, skipsBody: false });
+});
+
 test("the draft waits for the same person only", async ({ page, context, baseURL }) => {
   await aboutYou(page);
   await next(page);
