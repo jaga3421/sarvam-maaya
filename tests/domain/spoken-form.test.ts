@@ -62,8 +62,8 @@ describe('body', () => {
 
 describe('training', () => {
   it.each<Row>([
-    ['Tanglish', { language: 'ta', mixed: true }, { language: { code: 'ta', mix: true } }], ['Hindi', { language: 'hi' }, { language: { code: 'hi', mix: false } }],
-    ['English', { language: 'en', mixed: true }, { language: { code: 'en', mix: false } }], ['French', { language: 'fr' }, {}],
+    ['Tamil with English', { language: 'ta', mixed: true }, { language: { code: 'ta', mix: true } }], ['Hindi', { language: 'hi' }, { language: { code: 'hi', mix: false } }],
+    ['English', { language: 'en', mixed: true }, { language: { code: 'en', mix: false } }], ['French', { language: 'fr' }, {}], ['I have a mat', { language: 'en', hurts: ['nothing'] }, {}],
     ['I trained before', { experience: 'returning' }, { experience: 'returning' }], ['x', { experience: 'expert' }, {}],
     ['a mat and a mat', { equipment: ['mat', 'mat', 'treadmill'] }, { equipment: ['mat'] }], ['nothing', { equipment: ['nothing'] }, { equipment: 'nothing' }],
     ['nothing, well, a chair', { equipment: ['nothing', 'chair'] }, { equipment: ['chair'] }], ['x', { equipment: [] }, {}],
@@ -90,8 +90,8 @@ describe('times', () => {
     ['x', { call_before: '08:00' }, { callTime: '08:00' }], ['x', { minutes_before: 30 }, {}],
     ['x', { minutes_after: 60 }, { callAfterMinutes: 60 }], ['x', { minutes_after: 30 }, { callAfterMinutes: 45 }], ['x', { minutes_after: 80 }, { callAfterMinutes: 90 }],
     ['x', { minutes_after: 150 }, { callAfterMinutes: 120 }], ['x', { minutes_after: 29 }, {}], ['x', { minutes_after: 151 }, {}],
-    ['x', { rest_days: [7, 3, 7] }, { restDays: [3, 7] }], ['x', { rest_days: [] }, { restDays: [] }], ['x', { rest_days: [0] }, {}], ['x', { rest_days: [1, 2, 3, 4, 5, 6, 7] }, {}],
-    ['x', { voice_help: true, has_plan: false }, { handsFree: true, hasPlan: false }],
+    ['x', { rest_days: [7, 3, 7] }, { restDays: [3, 7] }], ['no rest day', { rest_days: [] }, { restDays: [] }], ['at 7', { rest_days: [] }, {}], ['x', { rest_days: [0] }, {}], ['x', { rest_days: [1, 2, 3, 4, 5, 6, 7] }, {}],
+    ['help me by voice, I have no plan', { voice_help: true, has_plan: false }, { handsFree: true, hasPlan: false }], ['at 7', { voice_help: false, has_plan: false }, {}],
   ])('%s, read as %j', (words, raw, fields) => expect(check('times', raw, words)).toEqual(fields));
 });
 

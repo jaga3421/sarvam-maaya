@@ -88,7 +88,7 @@ describe("hearing a piece", () => {
 it.each(["about", "body", "training", "times"] as const)("the shape for the page %s asks for every field and takes no other", (page) => {
   const { properties, required, additionalProperties } = z.toJSONSchema(FORM_REPLIES[page]);
   expect([required?.toSorted(), additionalProperties]).toEqual([Object.keys(properties!).toSorted(), false]);
-  expect(FORM_REPLIES[page].safeParse(Object.fromEntries(required!.map((name) => [name, null]))).success).toBe(true);
+  expect(FORM_REPLIES[page].safeParse(Object.fromEntries(required!.map((name) => [name, name === "understood" ? "" : null]))).success).toBe(true);
 });
 
 it("the place and the date of birth never reach the coach", () => {

@@ -48,11 +48,13 @@ Reply only with JSON in the given shape.`;
 
 const PARTS: Record<FormPage, string> = {
   about: `This page:
+- understood: first translate what the person said into simple English, with numbers as digits. "Paanch foot saat inch, wazan sattar kilo" is "5 feet 7 inches, 70 kilos". "என் பேரு லதா" is "My name is Latha". Then fill in the rest from it.
 - name: only the name, in Latin letters, without "my name is".
 - born_day, born_month, born_year: the date of birth. A year with two digits is 19.. or 20.. so that the person is between 10 and 100 years old.
 - place: the town or area where they live, in Latin letters.`,
   body: `This page:
-- Height and weight as they were said, with their units. "5 foot 4" is feet 5, inches 4. "1 metre 62" is height_cm 162. Never convert feet to centimetres or pounds to kilos.
+- understood: first write in simple English, in Latin letters only, what the person said for this page, with numbers as digits. "Paanch foot saat inch" is 5 feet 7 inches. Then fill in the rest from it.
+- Height and weight as they were said, with their units. "5 foot 4" is feet 5, inches 4. "1 metre 62" is height_cm 162. "Five eleven" is feet 5, inches 11. "Height 170" and "weight 60" without a unit are centimetres and kilos. Never convert feet to centimetres or pounds to kilos.
 - waist_cm: around the waist, only when they say that it is the waist.`,
   training: `This page:
 - language: the language in which Maaya, the coach, shall speak: ${LANGUAGES.map((code) => `${code} (${LANGUAGE_NAMES[code]})`).join(', ')}. The language they talk in is not an answer.
@@ -64,11 +66,11 @@ const PARTS: Record<FormPage, string> = {
 - food: "veg", "egg" (vegetarian with eggs), "non_veg", "vegan", or "none" when they say that they eat everything or do not want to tell.
 - hurts: the parts of the body that hurt now: ${AREAS.map((area) => `"${area}"`).join(', ')}. ["nothing"] only when they clearly say that nothing hurts.`,
   times: `This page:
-- Times as HH:MM, 24 hours. "7 in the evening" is 19:00.
+- Times as HH:MM, 24 hours. "7 in the evening" is 19:00, "subah 6 baje" is 06:00.
 - workout: when the workout starts. "7" without a word for the part of the day is null.
 - call_before: the time of the call before the workout, as a clock time. minutes_before instead, when they say how long before the workout, such as "half an hour before".
 - minutes_after: the call after the workout, in minutes after its start. "An hour after" is 60.
-- rest_days: 1 is Monday, 7 is Sunday. "No rest day" is [].
+- rest_days: 1 is Monday, 7 is Sunday. "Saturday Sunday off" is [6, 7]. "No rest day" is [].
 - voice_help: whether they want help by voice during the workout. has_plan: whether they have a workout plan of their own.`,
 };
 
@@ -117,6 +119,21 @@ export function amountsSaid(words: string): Set<number> {
   combine((one) => one === 1 || one === 2 || one === 100, (two) => two > 2 && two < 100, (one, two) => (one === 100 ? 100 : one * 100) + two);
   return amounts;
 }
+
+// The model likes to fill in an ordinary value for what nobody spoke about. These say whether the words are about it at all.
+// A word that is missing here only means that the person taps the answer. [SPEAKER]
+const LANGUAGE_WORDS: Record<LanguageCode, RegExp> = {
+  en: /english|angrezi|inglish|इंग्लिश|इंगलिश|अंग्रेज|ஆங்கில|இங்கிலீஷ்|இங்கிலிஷ்|இங்லீஷ்/, hi: /hindi|हिंदी|हिन्दी|ஹிந்தி|இந்தி|ஹிந்தியில/, ta: /tamil|thamizh|tamizh|தமிழ்|தமிழ|तमिल/,
+  te: /telugu|తెలుగు|तेलुगु|தெலுங்கு/, bn: /bengali|bangla|বাংলা|बंगाली|बांग्ला/, mr: /marathi|मराठी/, gu: /gujarati|ગુજરાતી|गुजराती/,
+  kn: /kannada|ಕನ್ನಡ|कन्नड़|கன்னட/, ml: /malayalam|മലയാളം|मलयालम|மலையாள/, pa: /punjabi|panjabi|ਪੰਜਾਬੀ|पंजाबी/, or: /odia|oriya|ଓଡ଼ିଆ|ओड़िया/, as: /assamese|asamiya|অসমীয়া|असमिया/,
+};
+const ABOUT_REST = /rest|\boff\b|holiday|leave|every ?day|daily|all (?:the )?days|seven days|7 days|break|chh?ut+i|aaram|\broz|छुट्टी|आराम|रेस्ट|रोज|ஓய்வு|ரெஸ்ட்|லீவு|லீவ்|விடுமுறை|தினமும்|dhinamum|dinamum|oivu|leevu/;
+const ABOUT_HELP = /voice|help|guide|hands|talk|during|count|madad|aa?wa?az|मदद|आवाज|हेल्प|वॉइस|உதவி|குரல்|ஹெல்ப்|வாய்ஸ்|udhavi/;
+const ABOUT_PLAN = /plan|routine|schedule|trainer|chart|प्लान|शेड्यूल|பிளான்|பிளேன்|ப்ளான்|திட்ட/;
+const DENIES = /(?<![a-z])(?:no|not|nothing|none|never|nowhere|without|fine|healthy|free|nahi|nahin|nahee|illa|ille|illai|kuch nahi)(?![a-z])|n't|नहीं|नही|ठीक|இல்ல|ஒண்ணும்/;
+/** Having no equipment is not the same as having no pain. */
+const ABOUT_PAIN = /pain|hurt|injur|ache|fine|healthy|body|knee|back|problem|dard|vali|valikk|दर्द|चोट|तकलीफ|வலி|பிரச்ச/;
+const isAbout = (topic: RegExp, words: string): boolean => topic.test(words.normalize('NFC').toLowerCase());
 
 type Loose = Record<string, unknown>;
 const oneDecimal = (value: number): number => Math.round(value * 10) / 10;
@@ -187,11 +204,12 @@ function readHurts(raw: Loose, words: string): FormFields['hurts'] {
   const own = pain === 'none' ? null : painWords(words)?.area;
   const areas = known(AREAS, [...itemsOf(raw.hurts), own]);
   if (areas.length > 0) return areas;
-  return pain === 'none' && itemsOf(raw.hurts).includes(NOTHING) ? NOTHING : undefined;
+  return pain === 'none' && itemsOf(raw.hurts).includes(NOTHING) && isAbout(DENIES, words) && isAbout(ABOUT_PAIN, words) ? NOTHING : undefined;
 }
 
 function readTraining(raw: Loose, words: string): FormFields {
-  const code = oneOf(LANGUAGES, raw.language);
+  const named = oneOf(LANGUAGES, raw.language);
+  const code = named && isAbout(LANGUAGE_WORDS[named], words) ? named : undefined;
   const equipment = known(EQUIPMENT, raw.equipment);
   const goals = known(GOALS, raw.goals);
   const { weight_kg: load } = raw;
@@ -211,7 +229,7 @@ const minutesOf = (time: LocalTime): number => Number(time.slice(0, 2)) * 60 + N
 const timeAt = (minutes: number): LocalTime => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 const LEAST_BEFORE = 15;
 
-function readTimes(raw: Loose): FormFields {
+function readTimes(raw: Loose, words: string): FormFields {
   const { minutes_before: before, minutes_after: after } = raw;
   const workoutTime = readTime(raw.workout);
   const start = workoutTime === undefined ? undefined : minutesOf(workoutTime);
@@ -219,13 +237,14 @@ function readTimes(raw: Loose): FormFields {
   const callTime = readTime(raw.call_before) ?? counted;
   const isEarly = callTime !== undefined && (start === undefined || start - minutesOf(callTime) >= LEAST_BEFORE);
   const days = [...new Set(itemsOf(raw.rest_days))];
-  const isWeek = Array.isArray(raw.rest_days) && days.length <= 6 && days.every((day) => isWhole(day) && day >= 1 && day <= 7);
+  const isWeek = Array.isArray(raw.rest_days) && (days.length > 0 || isAbout(ABOUT_REST, words)) && days.length <= 6 && days.every((day) => isWhole(day) && day >= 1 && day <= 7);
   return {
     workoutTime, callTime: isEarly ? callTime : undefined,
     callAfterMinutes: isNumber(after) && after >= 30 && after <= 150
       ? AFTER.reduce((best, one) => (Math.abs(one - after) < Math.abs(best - after) ? one : best)) : undefined,
     restDays: isWeek ? (days as Weekday[]).toSorted((a, b) => a - b) : undefined,
-    handsFree: typeof raw.voice_help === 'boolean' ? raw.voice_help : undefined, hasPlan: typeof raw.has_plan === 'boolean' ? raw.has_plan : undefined,
+    handsFree: typeof raw.voice_help === 'boolean' && isAbout(ABOUT_HELP, words) ? raw.voice_help : undefined,
+    hasPlan: typeof raw.has_plan === 'boolean' && isAbout(ABOUT_PLAN, words) ? raw.has_plan : undefined,
   };
 }
 
