@@ -72,7 +72,7 @@ export function EditPart({ part, profile, onSaved }: Props) {
     <form ref={form} className={styles.form} method="post" onSubmit={(event) => void save(event)} noValidate>
       <View draft={draft} problems={problems} change={change} />
       {problem && <InView on={problem}><ErrorNote error={problem} /></InView>}
-      <div role="status">{old && <p>You already have numbers for {sayDate(old.date)}: {sayNumbers(old)}. Replace them?</p>}</div>
+      <div role="status">{old && <p>You already have numbers for {sayDate(old.date)}: {sayNumbers(old, draft.units)}. Replace them?</p>}</div>
       <Button type="submit" busy={isBusy} busyText="Saving…">{old ? "Replace them" : "Save"}</Button>
       {old && !isBusy && <Button tone="plain" onClick={() => setOld(null)}>Keep the old ones</Button>}
     </form>

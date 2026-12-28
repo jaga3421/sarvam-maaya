@@ -12,13 +12,28 @@ import { ApiError } from "../api";
 import { leave } from "../leave";
 import { DeleteEverything } from "../settings/DeleteEverything";
 import { HasAccount, useApi } from "../useApi";
-import { checkStep, type Draft, emptyDraft, PLAN, type Problems } from "./draft";
+import { FormVoice } from "../voice/FormVoice";
+import { PainAdvice } from "../pain/PainAdvice";
+import { Cards } from "./Cards";
+import { applyFields, checkPage, type Draft, emptyDraft, PAGE, type Problems, skipBody } from "./draft";
+import { glow } from "./glow";
 import { PlanView } from "./PlanView";
-import { STEP_VIEWS } from "./steps";
+import { AboutYou, Training, When } from "./steps";
 import { clearSaved, readSaved, type Saved, writeDone, writeSaved } from "./storage";
+import { YourBody } from "./YourBody";
+import type { FormPage } from "@/domain/form-fields";
 import styles from "./onboarding.module.css";
 
 interface Props { userId: string; hasProfile: boolean }
+
+const TITLES = ["About you", "Measurements", "What Maaya does", "About your training", "Set your times", "Your plan"];
+/** The pages with a form, and something that one can say there. */
+const FORMS: Partial<Record<number, { View: typeof AboutYou; voice: FormPage; example: string }>> = {
+  [PAGE.about]: { View: AboutYou, voice: "about", example: "My name is Asha, I was born on 5 May 1998." },
+  [PAGE.body]: { View: YourBody, voice: "body", example: "I am 162 centimetres and 60 kilos." },
+  [PAGE.training]: { View: Training, voice: "training", example: "I am new to this, I have a mat, and nothing hurts." },
+  [PAGE.times]: { View: When, voice: "times", example: "I train at 7 in the evening. Sunday is my rest day." },
+};
 
 const never = () => () => {};
 
@@ -31,14 +46,16 @@ const here = (): string => {
 /** The draft and the time zone are only known in the browser, so the server sends the frame alone. */
 export function Onboarding(props: Props) {
   const inBrowser = useSyncExternalStore(never, () => true, () => false);
-  return <main className={styles.setup}>{inBrowser ? <Start {...props} /> : <Waiting />}</main>;
+  return inBrowser ? <Start {...props} /> : <Waiting />;
 }
 
 const Waiting = () => (
-  <div className={styles.waiting}>
-    <Skeleton width="60%" height="2rem" />
-    <Skeleton height="12rem" />
-  </div>
+  <main className={styles.setup}>
+    <div className={styles.waiting}>
+      <Skeleton width="60%" height="2rem" />
+      <Skeleton height="12rem" />
+    </div>
+  </main>
 );
 
 /** The way back for someone who tapped the wrong card, or logged in to the wrong account. */
@@ -75,46 +92,52 @@ function Start({ userId, hasProfile }: Props) {
     if (isDone) router.replace("/app/home");
   }, [isDone, router]);
   if (isDone) return <Waiting />;
-  return <Flow userId={userId} initial={saved ?? { step: 1, draft: emptyDraft(here()) }} />;
+  return <Flow userId={userId} initial={saved ?? { page: 1, draft: emptyDraft(here()) }} />;
 }
+
+/** A page of the history of the browser. Another version of this page can have written it. */
+const pageIn = (state: { setup?: unknown } | null): number | null =>
+  (typeof state?.setup === "number" && state.setup >= 1 && state.setup <= PAGE.plan ? state.setup : null);
 
 function Flow({ userId, initial }: { userId: string; initial: Saved }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState(initial.draft);
-  const [step, setStep] = useState<number>(() => window.history.state?.setup ?? initial.step);
+  const [page, setPage] = useState<number>(() => pageIn(window.history.state) ?? initial.page);
   const [problems, setProblems] = useState<Problems>({});
   const [isDeleting, setDeleting] = useState(false);
+  const [isUrgent, setUrgent] = useState(false);
   const api = useApi();
 
-  useEffect(() => writeSaved(userId, { step, draft }), [userId, step, draft]);
+  useEffect(() => writeSaved(userId, { page, draft }), [userId, page, draft]);
   useEffect(() => {
     window.scrollTo(0, 0);   // no short form: newer browsers return a promise here, which React refuses
-  }, [step]);
+  }, [page]);
 
-  // Each step is a history entry, so the browser's Back button goes one step back. An entry also names the step
+  // Each page is a history entry, so the browser's Back button goes one page back. An entry also names the page
   // before it. The rest of the state belongs to Next.js.
   useEffect(() => {
-    if (window.history.state?.setup === undefined) window.history.replaceState({ ...window.history.state, setup: initial.step }, "");
+    if (pageIn(window.history.state) === null) window.history.replaceState({ ...window.history.state, setup: initial.page }, "");
     const onBack = (event: PopStateEvent) => {
-      if (typeof event.state?.setup !== "number") return;
+      const to = pageIn(event.state);
+      if (to === null) return;
       setProblems({});
-      setStep(event.state.setup);
+      setPage(to);
     };
     window.addEventListener("popstate", onBack);
     return () => window.removeEventListener("popstate", onBack);
-  }, [initial.step]);
+  }, [initial.page]);
 
   const go = (next: number) => {
-    window.history.pushState({ ...window.history.state, setup: next, before: step }, "");
+    window.history.pushState({ ...window.history.state, setup: next, before: page }, "");
     setProblems({});
-    setStep(next);
+    setPage(next);
   };
   const back = () => {
-    if (window.history.state?.before === step - 1) return window.history.back();
-    window.history.replaceState({ ...window.history.state, setup: step - 1, before: undefined }, "");
+    if (window.history.state?.before === page - 1) return window.history.back();
+    window.history.replaceState({ ...window.history.state, setup: page - 1, before: undefined }, "");
     setProblems({});
-    setStep(step - 1);
+    setPage(page - 1);
   };
   /** Shows what is wrong and moves the focus to the first field that needs a change. */
   const showProblems = (found: Problems) => {
@@ -128,50 +151,78 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const found = checkStep(step, draft, new Date().toISOString());
-    if (Object.keys(found).length > 0) showProblems(found);
-    else go(step + 1);
+    const complete = page === PAGE.body ? { ...draft, skipsBody: false } : draft;
+    const found = checkPage(page, complete, new Date().toISOString());
+    if (Object.keys(found).length > 0) return showProblems(found);
+    setDraft(complete);
+    go(page + 1);
   };
 
-  if (step >= PLAN) {
+  // The advice has the whole screen. "Close" leads back to the form.
+  if (isUrgent) return <PainAdvice pain={{ area: "other", urgent: true }} onClose={() => setUrgent(false)} onStop={null} />;
+  if (page === PAGE.plan) {
     return (
-      <PlanView
-        draft={draft}
-        onSend={(sent) => change({ sent })}
-        onChange={() => go(4)}
-        onWrong={(wrongStep, found) => {
-          flushSync(() => go(wrongStep));
-          showProblems(found);
-        }}
-        onDone={() => {
-          writeDone(userId);
-          router.replace("/app/home");
-        }}
-      />
+      <main className={styles.setup}>
+        <PlanView
+          draft={draft}
+          onSend={(sent) => change({ sent })}
+          onChange={() => go(PAGE.training)}
+          onWrong={(wrongPage, found) => {
+            flushSync(() => go(wrongPage));
+            showProblems(found);
+          }}
+          onDone={() => {
+            writeDone(userId);
+            router.replace("/app/home");
+          }}
+        />
+      </main>
     );
   }
 
-  const { title, View } = STEP_VIEWS[step - 1]!;
-  return (
-    <>
-      <form ref={form} className={styles.step} method="post" onSubmit={submit} noValidate>
-        <div className={styles.top}>
-          <p>Step {step} of {STEP_VIEWS.length}</p>
-          <div className={styles.track} aria-hidden="true">
-            {STEP_VIEWS.map((view, index) => <span key={view.title} className={index < step ? styles.reached : undefined} />)}
-          </div>
-          <FocusHeading key={step}>{title}</FocusHeading>
+  const shown = FORMS[page];
+  const top = (
+    <div className={styles.top}>
+      <div className={styles.bar}>
+        {page > 1 && (
+          <button type="button" className={styles.back} onClick={back} aria-label="Back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+          </button>
+        )}
+        <p>Step {page} of {TITLES.length}</p>
+        <div className={styles.dots} aria-hidden="true">
+          {TITLES.map((title, index) => <span key={title} className={index + 1 === page ? styles.here : index + 1 < page ? styles.reached : undefined} />)}
         </div>
+      </div>
+      <FocusHeading key={page}>{TITLES[page - 1]}</FocusHeading>
+    </div>
+  );
+  if (!shown) return <main className={styles.setup}><div className={styles.step}>{top}<Cards onDone={() => go(page + 1)} /></div></main>;
+  const { View, voice, example } = shown;
+  return (
+    <main className={styles.setup}>
+      <form ref={form} className={styles.step} method="post" onSubmit={submit} noValidate>
+        {top}
+        <FormVoice page={voice} language={draft.code} timeZone={draft.timeZone} example={example} onUrgent={() => setUrgent(true)}
+          onFields={(fields) => {
+            change(applyFields(draft, fields));
+            glow(form.current, Object.keys(fields));
+          }} />
         <View draft={draft} problems={problems} change={change} />
-        {step === 1 && <OtherPerson onDelete={() => setDeleting(true)} />}
-        <div className={styles.actions}>
-          {step > 1 && <Button tone="plain" onClick={back}>Back</Button>}
-          <Button type="submit">{step === STEP_VIEWS.length ? "See my plan" : "Next"}</Button>
+        {page === PAGE.about && <OtherPerson onDelete={() => setDeleting(true)} />}
+        <div className={`${styles.actions} ${styles.choices}`}>
+          {page === PAGE.body && (
+            <Button tone="quiet" onClick={() => {
+              change(skipBody(draft, new Date().toISOString()));
+              go(page + 1);
+            }}>Skip to next</Button>
+          )}
+          <Button type="submit">All good, next</Button>
         </div>
       </form>
       <Sheet open={isDeleting} title="Delete everything?" onClose={() => setDeleting(false)}>
         {isDeleting && api.owner && <DeleteEverything owner={api.owner} onKeep={() => setDeleting(false)} />}
       </Sheet>
-    </>
+    </main>
   );
 }

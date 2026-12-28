@@ -3,10 +3,48 @@
 .step > * { min-width: 0; }
 .step :is(input, select, button) { scroll-margin-block: 1rem 7rem; }
 .top { display: grid; gap: 0.75rem; padding-top: 0.25rem; }
-.top > p { color: var(--ink-soft); font-weight: 600; }
-.track { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.375rem; }
-.track span { height: 0.5rem; border-radius: 0.25rem; background: var(--line); }
-.track .reached { background: var(--sun); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; min-height: 3rem; }
+.bar p { color: var(--ink-soft); font-weight: 600; }
+.back { display: grid; flex: none; place-items: center; width: 48px; height: 48px; margin-left: -0.5rem; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
+.back:hover { background: var(--tint); }
+.back svg, .arrow svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.dots { display: flex; gap: 0.5rem; }
+.bar .dots { margin-left: auto; }
+.dots span { width: 10px; height: 10px; border-radius: 5px; background: var(--line-strong); opacity: 0.5; transition: width 0.2s, background-color 0.2s; }
+.dots .reached { background: var(--sun); opacity: 1; }
+.dots .here { width: 24px; background: var(--rani); opacity: 1; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.step [data-voice] { scroll-margin-top: 1.25rem; }
+.measure { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem 1rem; }
+.measure > :first-child { flex: 0 1 auto; min-width: 0; }
+/* The unit has a name for a screen reader. Everybody else sees it beside the number. */
+.unit { flex: none; max-width: 100%; }
+.unit legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.feet { display: grid; grid-template-columns: repeat(2, minmax(4rem, 7rem)); align-items: end; gap: 0.5rem; }
+.feet > * { min-width: 0; }
+.feet > p { grid-column: 1 / -1; font-weight: 700; }
+.part { font: 800 min(1.375rem, 10vw)/1.1 var(--font-display), system-ui, sans-serif; font-stretch: 88%; }
+/* The longest word of a title still fits with very large text. */
+.top h1 { font-size: min(2rem, 11vw); }
+.more { border-top: 1px solid var(--line); }
+.more summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.25rem; font-weight: 700; cursor: pointer; list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary::after { flex: none; width: 0.6rem; height: 0.6rem; margin-right: 0.35rem; border: solid currentColor; border-width: 0 2.4px 2.4px 0; transform: translateY(-0.15rem) rotate(45deg); content: ""; }
+.more[open] summary::after { transform: translateY(0.15rem) rotate(225deg); }
+.more[open] { padding-bottom: 0.5rem; }
+
+.deck { display: grid; flex: 1; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); justify-items: center; gap: 1.25rem; }
+/* One card is as wide as the page. The next one is outside until it is swiped in. */
+.cards { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; width: 100%; margin: 0; padding: 0; border-radius: 1.75rem; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scroll-behavior: smooth; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.cards::-webkit-scrollbar { display: none; }
+.cards li { display: grid; align-content: center; justify-items: start; gap: 0.875rem; min-width: 0; min-height: 20rem; padding: 1.75rem min(1.75rem, 7vw); border-radius: 1.75rem; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); font-size: 1.125rem; line-height: 1.5; overflow-wrap: anywhere; scroll-snap-align: start; scroll-snap-stop: always; }
+.cards svg { width: 5.5rem; height: 5.5rem; padding: 1.1rem; border-radius: 50%; background: var(--sun); color: var(--ink); fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.cards h2 { font: 800 min(1.625rem, 9vw)/1.1 var(--font-display), system-ui, sans-serif; font-stretch: 88%; }
+.later { padding: 0.1rem 0.75rem; border-radius: 1rem; background: var(--tint); font-size: 0.9375rem; font-weight: 700; }
+.arrow { display: inline-flex; align-items: center; gap: 0.5rem; }
+
 .waiting { display: grid; gap: 1rem; padding-top: 1rem; }
 .soft { color: var(--ink-soft); }
 .numbers { display: grid; gap: 1.5rem; }
@@ -48,6 +86,10 @@
 /* Always in reach on a phone. With very large text it would cover too much, so there it stays at the end. */
 @media (min-height: 36rem) {
   .actions { position: sticky; z-index: 1; bottom: 0; box-shadow: 0 -1px 0 var(--line); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cards { scroll-behavior: auto; }
+  .dots span { transition: none; }
 }
 @media (min-width: 34rem) {
   .setup { padding-top: 2rem; }

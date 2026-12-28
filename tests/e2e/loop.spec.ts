@@ -34,27 +34,29 @@ async function linesOf(page: Page): Promise<() => Promise<string[]>> {
 }
 
 async function setUpFresh(page: Page) {
-  const next = () => button(page, "Next").click();
+  const next = () => button(page, "All good, next").click();
   const tap = (text: string) => page.getByLabel(text, { exact: true }).click();
   await page.getByRole("button", { name: /^Start fresh/ }).click();
   await expect(page).toHaveURL(/\/app\/onboarding$/);
-  await page.getByLabel("Your name").fill("Meena");
-  await tap("I am 18 or older");
+  await page.getByLabel("Name", { exact: true }).fill("Meena");
+  await page.getByLabel("Date of birth").fill("1998-05-05");
   await next();
-  await expect(heading(page, "Your body")).toBeVisible();
+  await expect(heading(page, "Measurements")).toBeVisible();
   await page.getByLabel("Height, in cm", { exact: true }).fill("162");
   await page.getByLabel("Weight, in kg", { exact: true }).fill("64");
   await next();
+  for (let card = 1; card < 4; card++) {
+    await expect(page.getByText(`Card ${card} of 4`)).toBeAttached();
+    await button(page, "Next card").click();
+  }
+  await button(page, "Let’s start").click();
   await tap("I am new to this");
-  await next();
   await tap("Dumbbells");
-  await next();
-  await expect(heading(page, "When?")).toBeVisible();
-  await next();
   await tap("Get stronger");
+  await page.getByRole("group", { name: "Does anything hurt now?" }).getByLabel("Nothing").click();
   await next();
-  await tap("No, all good");
-  await button(page, "See my plan").click();
+  await expect(heading(page, "Set your times")).toBeVisible();
+  await next();
   await expect(heading(page, "Your plan")).toBeVisible();
 }
 

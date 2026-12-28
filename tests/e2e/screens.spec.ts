@@ -151,20 +151,28 @@ test("sign-in and setup", async ({ page }) => {
     await expect(heading(page, /\S/)).toBeVisible();
     await expectAccessible(page, `setup: ${name}`);
     for (const tap of taps) await page.getByLabel(tap, { exact: true }).click();
-    await button(page, name === "injuries" ? "See my plan" : "Next").click();
+    await button(page, "All good, next").click();
   };
-  await page.getByLabel("Your name").fill("Meena");
-  await next("you", "I am 18 or older");
-  await expect(heading(page, "Your body")).toBeVisible();
+  await page.getByLabel("Name", { exact: true }).fill("Meena");
+  await page.getByLabel("Date of birth").fill("1998-05-05");
+  await next("you");
+  await expect(heading(page, "Measurements")).toBeVisible();
   await page.getByLabel("Height, in cm", { exact: true }).fill("162");
   await page.getByLabel("Weight, in kg", { exact: true }).fill("64");
+  await page.getByText("More measurements").click();
   await next("body");
-  await next("experience", "I am new to this");
-  await next("kit", "Dumbbells");
-  await expect(heading(page, "When?")).toBeVisible();
+  await expect(heading(page, "What Maaya does")).toBeVisible();
+  await expectAccessible(page, "setup: cards");
+  for (let card = 1; card < 4; card++) {
+    await expect(page.getByText(`Card ${card} of 4`)).toBeAttached();
+    await button(page, "Next card").click();
+  }
+  await button(page, "Let’s start").click();
+  await expect(heading(page, "About your training")).toBeVisible();
+  await page.getByRole("group", { name: "Does anything hurt now?" }).getByLabel("Nothing").click();
+  await next("training", "I am new to this", "Dumbbells", "Get stronger");
+  await expect(heading(page, "Set your times")).toBeVisible();
   await next("times");
-  await next("goal", "Get stronger");
-  await next("injuries", "No, all good");
   await expect(heading(page, "Your plan")).toBeVisible();
   await expectAccessible(page, "plan");
   await button(page, "Looks good").click();

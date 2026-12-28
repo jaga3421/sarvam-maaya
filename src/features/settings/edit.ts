@@ -11,7 +11,7 @@ export type Part = "name" | "body" | "food" | "experience" | "equipment" | "time
 export const STEP_OF: Record<Part, number> = { name: 1, body: 2, experience: 3, equipment: 4, times: 5, goals: 6, food: 6 };
 
 const FIELDS: Record<Part, (keyof ProfileInput)[]> = {
-  name: ["displayName", "language", "timeZone"], body: ["measurements"], food: ["food"], experience: ["experience"],
+  name: ["displayName", "language", "timeZone"], body: ["measurements", "units"], food: ["food"], experience: ["experience"],
   equipment: ["equipment", "loadKg"], times: ["workoutTime", "callTime", "restDays", "weeklyGoal", "reminderMinutes"], goals: ["goals"],
 };
 
@@ -21,7 +21,8 @@ export function draftOf(profile: Profile): Draft {
   const { heightCm = null, weightKg = null, waistCm = null } = measurements.at(-1) ?? {};
   const open = injuries.filter(({ cleared }) => !cleared).map(({ area }) => area);
   return {
-    displayName: profile.displayName, code: language.code, mix: language.mix, timeZone: profile.timeZone, adult: true,
+    displayName: profile.displayName, code: language.code, mix: language.mix, timeZone: profile.timeZone,
+    bornOn: profile.bornOn ?? "", place: profile.place ?? "", adult: true, units: profile.units ?? { height: "cm", weight: "kg" }, skipsBody: false,
     heightCm, weightKg, waistCm, ...NOT_READ, experience, kit: equipment.length > 0 ? equipment : ["nothing"], loadKg: loadKg ?? null,
     workoutTime: profile.workoutTime, callTime: profile.callTime, restDays: profile.restDays, weeklyGoal, goalChosen: true,
     reminderMinutes: profile.reminderMinutes, goals, food, hurts: open.length > 0 ? open : ["nothing"], sent: [],

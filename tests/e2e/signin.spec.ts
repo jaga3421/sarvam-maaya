@@ -68,7 +68,7 @@ test("somebody who starts fresh gets the first questions, and can keep the plan 
   await page.goto("/login?guest");
   await card(page, /Start fresh/).click();
   await page.waitForURL("**/app/onboarding");
-  await expect(page.getByLabel("Your name")).toHaveValue("");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("");
   await expect(button(page, "Choose another person")).toBeVisible();
   await setUp(page);
   const workout = (await homeOf(page)).next!.id;
@@ -148,9 +148,9 @@ test("a new person signs up, logs out, and logs in to the same plan", async ({ p
 
 test("a real person is not told that this is a demo", async ({ page }) => {
   await signUp(page);
-  await page.getByLabel("Your name").fill("Tara");
-  await page.getByText(/18 or older/).click();
-  await button(page, "Next").click();
+  await page.getByLabel("Name", { exact: true }).fill("Tara");
+  await page.getByLabel("Date of birth").fill("1998-05-05");
+  await button(page, "All good, next").click();
   await expect(page.getByRole("textbox", { name: "Height, in cm" })).toBeVisible();
   await expect(page.getByText("This is a demo.")).toHaveCount(0);
 });
@@ -159,9 +159,9 @@ test("a guest is asked for made-up numbers", async ({ page }) => {
   await page.goto("/login?guest");
   await card(page, /Start fresh/).click();
   await page.waitForURL("**/app/onboarding");
-  await page.getByLabel("Your name").fill("Tara");
-  await page.getByText(/18 or older/).click();
-  await button(page, "Next").click();
+  await page.getByLabel("Name", { exact: true }).fill("Tara");
+  await page.getByLabel("Date of birth").fill("1998-05-05");
+  await button(page, "All good, next").click();
   await expect(page.getByText("This is a demo. Please use made-up numbers")).toBeVisible();
 });
 
@@ -458,7 +458,7 @@ test("an account that has no plan yet can be deleted", async ({ page }) => {
   await button(page, "Delete my account").click();
   await expectSheetFits(page, "delete");
   await button(page, "Keep my data").click();
-  await expect(page.getByLabel("Your name")).toBeVisible();
+  await expect(page.getByLabel("Name", { exact: true })).toBeVisible();
   await button(page, "Delete my account").click();
   await page.getByLabel("Type DELETE to confirm").fill("DELETE");
   await button(page, "Delete everything").click();

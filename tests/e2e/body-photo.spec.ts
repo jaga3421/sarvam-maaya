@@ -33,10 +33,10 @@ const answer = (page: Page, draft: Partial<MeasurementsDraft>) => page.route("**
 async function openBody(page: Page) {
   await start(page.context(), "fresh_start");
   await page.goto("/app/onboarding");
-  await page.getByLabel("Your name").fill("Meena");
-  await field(page, "I am 18 or older").click();
-  await button(page, "Next").click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your body");
+  await field(page, "Name").fill("Meena");
+  await field(page, "Date of birth").fill("1998-05-05");
+  await button(page, "All good, next").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Measurements");
 }
 
 test("setup: a photo fills the empty numbers, keeps what is typed while it is read, and marks its own", async ({ page }) => {
@@ -66,7 +66,7 @@ test("setup: a photo fills the empty numbers, keeps what is typed while it is re
   await expect(field(page, "Height, in cm")).toHaveAccessibleDescription("");
   // Nothing is saved before the plan is accepted, and the marks are still there after a step back.
   expect(await profileOf(page)).toBeNull();
-  await button(page, "Next").click();
+  await button(page, "All good, next").click();
   await button(page, "Back").click();
   await expect(field(page, "Weight, in kg")).toHaveAccessibleDescription("From your photo. Is this right?");
   await largeText(page);
@@ -79,12 +79,12 @@ test("setup: a date that could not be read is asked for", async ({ page }) => {
   await field(page, "Height, in cm").fill("162");
   await send(page);
   await expect(said(page)).toHaveText(`${DONE} We could not use the date on this page. Please fill it in yourself.`);
-  await button(page, "Next").click();
+  await button(page, "All good, next").click();
   await expect(page.getByText("Choose the day, up to today.")).toBeVisible();
   await expect(field(page, "Measured on")).toBeFocused();
   await field(page, "Measured on").fill("2026-01-31");
-  await button(page, "Next").click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("How much do you train?");
+  await button(page, "All good, next").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What Maaya does");
 });
 
 test("settings: an earlier page is added in order, and the same day is replaced only after a question", async ({ page }) => {

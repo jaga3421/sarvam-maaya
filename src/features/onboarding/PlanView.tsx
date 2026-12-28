@@ -13,7 +13,7 @@ import { ApiError } from "../api";
 import { CallsConsent } from "../consent/CallsConsent";
 import { OwnPlan } from "../own-plan/OwnPlan";
 import { PlanReview } from "../own-plan/PlanReview";
-import { type Draft, firstWrong, type Problems, problemsOf, stepOf, toProfile, withSent } from "./draft";
+import { type Draft, firstWrong, pageOf, type Problems, problemsOf, toProfile, withSent } from "./draft";
 import { planDays, reasons } from "./week";
 import styles from "./onboarding.module.css";
 import { useApi } from "../useApi";
@@ -24,7 +24,7 @@ interface Props {
   onSend: (sent: Draft["sent"]) => void;
   onChange: () => void;
   /** An answer cannot be saved as it is. */
-  onWrong: (step: number, problems: Problems) => void;
+  onWrong: (page: number, problems: Problems) => void;
   onDone: () => void;
 }
 
@@ -39,7 +39,7 @@ export function PlanView({ draft, onSend, onChange, onWrong, onDone }: Props) {
   const save = async (isWanted: () => boolean) => {
     const now = new Date().toISOString();
     const wrong = firstWrong(draft, now);
-    if (wrong) return onWrong(wrong.step, wrong.problems);
+    if (wrong) return onWrong(wrong.page, wrong.problems);
     onSend(withSent(draft, now));
     try {
       const reply = await api.saveProfile(toProfile(draft, now));
@@ -48,8 +48,8 @@ export function PlanView({ draft, onSend, onChange, onWrong, onDone }: Props) {
       if (!isWanted()) return;
       const fields = reason instanceof ApiError && reason.code === "INVALID_INPUT" ? reason.details?.fields : null;
       const problems = Array.isArray(fields) ? problemsOf(fields.map(String), draft) : {};
-      const step = stepOf(problems);
-      if (step) return onWrong(step, problems);
+      const wrongPage = pageOf(problems);
+      if (wrongPage) return onWrong(wrongPage, problems);
       setError(reason instanceof ApiError ? reason : { message: "Something went wrong. Try again.", retryable: true });
     }
   };
@@ -86,6 +86,7 @@ export function PlanView({ draft, onSend, onChange, onWrong, onDone }: Props) {
         </div>
       )}
       {saved && <Plan saved={saved} />}
+      {saved && draft.skipsBody && <p>You can add your measurements in Settings.</p>}
       {saved && <Card><OwnPlan isOwn={isOwn} onDraft={setPage} onBack={(home) => setSaved({ ...saved, home })} /></Card>}
       <div className={`${styles.actions} ${styles.choices}`}>
         {saved && <Button onClick={() => setAsking(true)}>Looks good</Button>}

@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { CheckField } from "@/components/ui/CheckField";
@@ -7,10 +7,10 @@ import { Field, SelectField, TimeField } from "@/components/ui/Field";
 import { Stepper } from "@/components/ui/Stepper";
 import { LANGUAGE_NAMES } from "@/domain/library/names";
 import { CHECKED_LANGUAGES } from "@/domain/script/lines";
+import { localDate } from "@/domain/time";
 import type { BodyArea, Equipment, Experience, FoodPreference, Goal, LanguageCode, Weekday } from "@/domain/types";
 import { type Draft, hasWeights, mostDays, pick, type Problems, withRestDays } from "./draft";
 import styles from "./onboarding.module.css";
-import { YourBody } from "./YourBody";
 
 interface Props {
   draft: Draft;
@@ -25,22 +25,11 @@ export const LANGUAGES: [LanguageCode, string][] = [
 ];
 const TESTED: LanguageCode[] = ["en", "ta"];
 
-export function NameAndLanguage({ draft, problems, change }: Props) {
-  const [changesZone, setChangesZone] = useState(false);
-  const zones = [...new Set([draft.timeZone, "Asia/Kolkata", ...Intl.supportedValuesOf("timeZone")])]
-    .filter((zone) => zone !== "Asia/Calcutta").sort();
+export function Language({ draft, problems, change, label = "Language" }: Props & { label?: string }) {
   return (
-    <>
-      <Field
-        label="Your name"
-        value={draft.displayName}
-        error={problems.displayName}
-        autoComplete="given-name"
-        enterKeyHint="next"
-        onChange={(event) => change({ displayName: event.target.value })}
-      />
+    <div className={styles.group} data-voice="language">
       <SelectField
-        label="Language"
+        label={label}
         hint={CHECKED_LANGUAGES.includes(draft.code)
           ? "The coach speaks this on calls. The screens stay in English."
           : `Calls and screens are in English for now. A speaker still has to check what the coach says in ${LANGUAGE_NAMES[draft.code]}. How to do each move is in it already, if we have it.`}
@@ -55,17 +44,36 @@ export function NameAndLanguage({ draft, problems, change }: Props) {
       {draft.code !== "en" && (
         <CheckField label="Mix with English" checked={draft.mix} onChange={(mix) => change({ mix })} />
       )}
-      {changesZone || problems.timeZone ? (
-        <SelectField
-          label="Time zone"
-          autoFocus={changesZone}   // the "Change" button that had the focus is gone
-          value={draft.timeZone}
-          error={problems.timeZone}
-          onChange={(event) => change({ timeZone: event.target.value })}
-        >
-          {zones.map((zone) => <option key={zone} value={zone}>{zone.replaceAll("_", " ")}</option>)}
-        </SelectField>
-      ) : (
+    </div>
+  );
+}
+
+function TimeZone({ draft, problems, change, isNew = false }: Props & { isNew?: boolean }) {
+  const zones = [...new Set([draft.timeZone, "Asia/Kolkata", ...Intl.supportedValuesOf("timeZone")])]
+    .filter((zone) => zone !== "Asia/Calcutta").sort();
+  return (
+    <SelectField
+      label="Time zone"
+      autoFocus={isNew}   // the "Change" button that had the focus is gone
+      value={draft.timeZone}
+      error={problems.timeZone}
+      onChange={(event) => change({ timeZone: event.target.value })}
+    >
+      {zones.map((zone) => <option key={zone} value={zone}>{zone.replaceAll("_", " ")}</option>)}
+    </SelectField>
+  );
+}
+
+/** For Settings. */
+export function NameAndLanguage(props: Props) {
+  const { draft, problems, change } = props;
+  const [changesZone, setChangesZone] = useState(false);
+  return (
+    <>
+      <Field label="Your name" value={draft.displayName} error={problems.displayName} autoComplete="given-name" enterKeyHint="next"
+        onChange={(event) => change({ displayName: event.target.value })} />
+      <Language {...props} />
+      {changesZone || problems.timeZone ? <TimeZone {...props} isNew={changesZone} /> : (
         <div className={styles.zone}>
           <p>Time zone: <strong>{draft.timeZone.replaceAll("_", " ")}</strong></p>
           <Button tone="quiet" aria-label="Change time zone" onClick={() => setChangesZone(true)}>Change</Button>
@@ -75,10 +83,22 @@ export function NameAndLanguage({ draft, problems, change }: Props) {
   );
 }
 
-const AboutYou = (props: Props) => (
+const todayIn = (timeZone: string): string => localDate(new Date().toISOString(), timeZone);
+
+export const AboutYou = ({ draft, problems, change }: Props) => (
   <>
-    <NameAndLanguage {...props} />
-    <CheckField label="I am 18 or older" checked={props.draft.adult} error={props.problems.adult} onChange={(adult) => props.change({ adult })} />
+    <div data-voice="displayName">
+      <Field label="Name" value={draft.displayName} error={problems.displayName} required autoComplete="given-name" enterKeyHint="next"
+        onChange={(event) => change({ displayName: event.target.value })} />
+    </div>
+    <div data-voice="bornOn">
+      <Field type="date" label="Date of birth" value={draft.bornOn} error={problems.bornOn} required autoComplete="bday" min="1900-01-01"
+        max={todayIn(draft.timeZone)} onChange={(event) => change({ bornOn: event.target.value })} />
+    </div>
+    <div data-voice="place">
+      <Field label="Where do you live? (optional)" hint="Only for you. We do not use it." value={draft.place} error={problems.place} autoComplete="address-level2"
+        enterKeyHint="next" onChange={(event) => change({ place: event.target.value })} />
+    </div>
   </>
 );
 
@@ -87,8 +107,8 @@ export const EXPERIENCE: { value: Experience; label: string }[] = [
   { value: "returning", label: "I used to train" },
   { value: "regular", label: "I train every week" },
 ];
-export const HowMuch = ({ draft, problems, change }: Props) => (
-  <ChipGroup stacked label="Choose the closest" options={EXPERIENCE} value={draft.experience} error={problems.experience}
+export const HowMuch = ({ draft, problems, change, label = "Choose the closest" }: Props & { label?: string }) => (
+  <ChipGroup stacked label={label} options={EXPERIENCE} value={draft.experience} error={problems.experience}
     onChange={(experience) => change({ experience })} />
 );
 
@@ -97,9 +117,9 @@ export const KIT: { value: Equipment | "nothing"; label: string }[] = [
   { value: "dumbbells", label: "Dumbbells" }, { value: "band", label: "Resistance band" },
   { value: "bottles_backpack", label: "Bottles and a backpack" },
 ];
-export const WhatYouHave = ({ draft, problems, change }: Props) => (
+export const WhatYouHave = ({ draft, problems, change, label = "Choose everything you have" }: Props & { label?: string }) => (
   <>
-    <ChipGroup multiple label="Choose everything you have" options={KIT} value={draft.kit} error={problems.kit}
+    <ChipGroup multiple label={label} options={KIT} value={draft.kit} error={problems.kit}
       onChange={(kit) => change({ kit: pick<Equipment>(draft.kit, kit) })} />
     {hasWeights(draft) && (
       <Stepper label="Weight in each hand, in kg" hint="Leave it empty if you do not know." value={draft.loadKg} min={0.5} max={30} step={0.5}
@@ -115,7 +135,7 @@ const DAYS: { value: Weekday; label: string }[] = [
 export const When = ({ draft, problems, change }: Props) => (
   <>
     <TimeField label="Workout time" value={draft.workoutTime} error={problems.workoutTime} onChange={(workoutTime) => change({ workoutTime })} />
-    <TimeField label="Call time" hint="The coach calls at this time, or an hour before you start if that is earlier." value={draft.callTime}
+    <TimeField label="Call time" hint="The coach calls at this time, or 15 minutes before you start if that is earlier." value={draft.callTime}
       error={problems.callTime} onChange={(callTime) => change({ callTime })} />
     <ChipGroup multiple label="Rest days" options={DAYS} value={draft.restDays} error={problems.restDays}
       onChange={(restDays) => change(withRestDays(draft, restDays))} />
@@ -134,8 +154,8 @@ export const FOOD: { value: FoodPreference; label: string }[] = [
   { value: "veg", label: "Vegetarian" }, { value: "egg", label: "Eggs too" }, { value: "non_veg", label: "Everything" },
   { value: "vegan", label: "Vegan" }, { value: "none", label: "No preference" },
 ];
-export const Goals = ({ draft, problems, change }: Props) => (
-  <ChipGroup multiple stacked label="Your goals" hint="Tap them in order. The first one steers your plan." value={draft.goals} error={problems.goals}
+export const Goals = ({ draft, problems, change, label = "Your goals" }: Props & { label?: string }) => (
+  <ChipGroup multiple stacked label={label} hint="Tap them in order. The first one steers your plan." value={draft.goals} error={problems.goals}
     options={GOALS.map(({ value, label }) => {
       const place = draft.goals.indexOf(value);
       const mark = place === 0 ? "Main goal" : place > 0 ? String(place + 1) : null;
@@ -143,24 +163,17 @@ export const Goals = ({ draft, problems, change }: Props) => (
     })}
     onChange={(goals) => change({ goals })} />
 );
-export const Food = ({ draft, change }: Props) => (
-  <ChipGroup label="Food" options={FOOD} value={draft.food} onChange={(food) => change({ food })} />
+export const Food = ({ draft, change, label = "Food" }: Props & { label?: string }) => (
+  <ChipGroup label={label} options={FOOD} value={draft.food} onChange={(food) => change({ food })} />
 );
-const WhatYouWant = (props: Props) => (
-  <>
-    <Goals {...props} />
-    <Food {...props} />
-  </>
-);
-
 const AREAS: { value: BodyArea | "nothing"; label: string }[] = [
-  { value: "nothing", label: "No, all good" }, { value: "neck", label: "Neck" }, { value: "shoulder", label: "Shoulder" },
+  { value: "nothing", label: "Nothing" }, { value: "neck", label: "Neck" }, { value: "shoulder", label: "Shoulder" },
   { value: "elbow", label: "Elbow" }, { value: "wrist", label: "Wrist" }, { value: "back", label: "Back" }, { value: "hip", label: "Hip" },
   { value: "knee", label: "Knee" }, { value: "ankle", label: "Ankle" }, { value: "other", label: "Somewhere else" },
 ];
 const WhatHurts = ({ draft, problems, change }: Props) => (
   <>
-    <ChipGroup multiple label="Choose every area that hurts" hint="We leave out moves that load that area." options={AREAS}
+    <ChipGroup multiple label="Does anything hurt now?" hint="Choose every area that hurts. We leave out moves that load it." options={AREAS}
       value={draft.hurts} error={problems.hurts} onChange={(hurts) => change({ hurts: pick<BodyArea>(draft.hurts, hurts) })} />
     {draft.hurts.includes("other") && (
       <Banner tone="warn">We cannot tell which moves load “somewhere else”, so nothing is left out for it. Stop any move that hurts.</Banner>
@@ -168,12 +181,14 @@ const WhatHurts = ({ draft, problems, change }: Props) => (
   </>
 );
 
-export const STEP_VIEWS: { title: string; View: (props: Props) => ReactNode }[] = [
-  { title: "About you", View: AboutYou },
-  { title: "Your body", View: YourBody },
-  { title: "How much do you train?", View: HowMuch },
-  { title: "What do you have?", View: WhatYouHave },
-  { title: "When?", View: When },
-  { title: "What do you want?", View: WhatYouWant },
-  { title: "Does anything hurt?", View: WhatHurts },
-];
+export const Training = (props: Props) => (
+  <>
+    <Language {...props} label="Which language do you want?" />
+    {props.problems.timeZone && <TimeZone {...props} />}
+    <div data-voice="experience"><HowMuch {...props} label="How much do you train?" /></div>
+    <div className={styles.group} data-voice="equipment loadKg"><WhatYouHave {...props} label="What do you have?" /></div>
+    <div data-voice="goals"><Goals {...props} label="What do you want?" /></div>
+    <div data-voice="food"><Food {...props} label="What do you eat? (optional)" /></div>
+    <div className={styles.group} data-voice="hurts"><WhatHurts {...props} /></div>
+  </>
+);

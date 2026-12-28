@@ -1,14 +1,16 @@
-import { useContext, useRef } from "react";
+import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
+import { ChipGroup } from "@/components/ui/ChipGroup";
 import { Field } from "@/components/ui/Field";
 import { Stepper } from "@/components/ui/Stepper";
 import { localDate } from "@/domain/time";
 import type { LocalDate } from "@/domain/types";
+import { kgOf, poundsOf } from "@/domain/units";
 import { FromPhoto } from "../documents/FromPhoto";
 import { sayDate } from "../home/words";
 import { HasAccount } from "../useApi";
-import { type BodyField, fillIn, noteOf, takeFromPhoto, typeIn } from "./body";
+import { type BodyField, fillIn, heightOf, type InFeet, inFeet, noteOf, sayHeight, sayWeight, takeFromPhoto, typeIn } from "./body";
 import type { Draft, Problems } from "./draft";
 import styles from "./onboarding.module.css";
 
@@ -18,18 +20,24 @@ interface Props {
   change: (changes: Partial<Draft>) => void;
 }
 
-const FIELDS = [
-  { field: "heightCm", label: "Height, in cm", unit: "cm", min: 120, max: 230 },
-  { field: "weightKg", label: "Weight, in kg", unit: "kg", min: 30, max: 250 },
-  { field: "waistCm", label: "Waist, in cm (optional)", unit: "cm", min: 40, max: 200 },
-] as const;
+const HEIGHT_UNITS = [{ value: "cm", label: "cm" }, { value: "ft", label: "ft + in" }] as const;
+const WEIGHT_UNITS = [{ value: "kg", label: "kg" }, { value: "lb", label: "lb" }] as const;
 
-/** Typed, or read from a photo. The same form is in the setup and in Settings. */
+/** Typed, spoken, or read from a photo. The same form is in the setup and in Settings. */
 export function YourBody({ draft, problems, change }: Props) {
   const form = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLDetailsElement>(null);
   const hasAccount = useContext(HasAccount);
+  const { heightCm, weightKg, units } = draft;
   const today = () => localDate(new Date().toISOString(), draft.timeZone);
   const type = (field: BodyField, value: Draft[BodyField]) => change(typeIn(draft, field, value));
+
+  // Nothing that was filled in or is wrong stays hidden. Closing it again is up to the person.
+  const [hasWaist, hasDay] = [draft.waistCm !== null, draft.measuredOn !== null];
+  useLayoutEffect(() => {
+    if (more.current && (hasWaist || hasDay || problems.waistCm || problems.measuredOn)) more.current.open = true;
+  }, [hasWaist, hasDay, problems]);
+
   const markOf = (field: BodyField) => {
     const note = noteOf(draft, field);
     return note && "mark" in note ? <em className={styles.read}>{note.mark}</em> : undefined;
@@ -53,22 +61,72 @@ export function YourBody({ draft, problems, change }: Props) {
     <>
       {!hasAccount && <Banner>This is a demo. Please use made-up numbers, not your real health details.</Banner>}
       <div ref={form} tabIndex={-1} role="group" aria-label="Your numbers" className={styles.numbers}>
-        {FIELDS.map(({ field, label, unit, min, max }) => (
-          <div key={field}>
-            <Stepper label={label} hint={markOf(field)} value={draft[field]} min={min} max={max} decimals error={problems[field]} onChange={(value) => type(field, value)} />
-            {insteadOf(field, (value) => `${value} ${unit}`)}
+        <p className={styles.part}>Basic</p>
+        <div data-voice="heightCm">
+          <div className={styles.measure}>
+            {units.height === "cm" ? (
+              <Stepper label="Height, in cm" hint={markOf("heightCm")} value={heightCm} min={120} max={230} decimals error={problems.heightCm}
+                onChange={(value) => type("heightCm", value)} />
+            ) : (
+              <Feet height={heightCm} hint={markOf("heightCm")} error={problems.heightCm} onChange={(value) => type("heightCm", value)} />
+            )}
+            <div className={styles.unit} data-voice="units">
+              <ChipGroup label="Unit for height" options={HEIGHT_UNITS} value={units.height} onChange={(height) => change({ units: { ...units, height } })} />
+            </div>
           </div>
-        ))}
-        {draft.measuredOn !== null && (
-          <div>
-            <Field type="date" label="Measured on" hint={markOf("measuredOn")} max={today()} value={draft.measuredOn} error={problems.measuredOn}
-              onChange={(event) => type("measuredOn", event.target.value)} />
-            {insteadOf("measuredOn", (value) => sayDate(String(value)))}
+          {insteadOf("heightCm", (value) => sayHeight(Number(value), units.height))}
+        </div>
+        <div data-voice="weightKg">
+          <div className={styles.measure}>
+            {units.weight === "kg" ? (
+              <Stepper key="kg" label="Weight, in kg" hint={markOf("weightKg")} value={weightKg} min={30} max={250} decimals error={problems.weightKg}
+                onChange={(value) => type("weightKg", value)} />
+            ) : (
+              <Stepper key="lb" label="Weight, in lb" hint={markOf("weightKg")} value={typeof weightKg === "number" ? poundsOf(weightKg) : weightKg} min={67} max={551}
+                error={problems.weightKg} onChange={(value) => type("weightKg", typeof value === "number" ? kgOf(value) : value)} />
+            )}
+            <div className={styles.unit} data-voice="units">
+              <ChipGroup label="Unit for weight" options={WEIGHT_UNITS} value={units.weight} onChange={(weight) => change({ units: { ...units, weight } })} />
+            </div>
           </div>
-        )}
+          {insteadOf("weightKg", (value) => sayWeight(Number(value), units.weight))}
+        </div>
+        <details ref={more} className={styles.more}>
+          <summary>More measurements</summary>
+          <div className={styles.numbers}>
+            <div data-voice="waistCm">
+              <Stepper label="Waist, in cm (optional)" hint={markOf("waistCm")} value={draft.waistCm} min={40} max={200} decimals error={problems.waistCm}
+                onChange={(value) => type("waistCm", value)} />
+              {insteadOf("waistCm", (value) => `${value} cm`)}
+            </div>
+            <div>
+              <Field type="date" label="Measured on" hint={markOf("measuredOn")} max={today()} value={draft.measuredOn ?? today()} error={problems.measuredOn}
+                onChange={(event) => type("measuredOn", event.target.value)} />
+              {insteadOf("measuredOn", (value) => sayDate(String(value)))}
+            </div>
+          </div>
+        </details>
       </div>
       <FromPhoto kind="measurements" onDraft={(read) => read.kind === "measurements" && change(fillIn(draft, read, today()))} />
       <p className={styles.soft}>We use this only to choose safer moves.</p>
     </>
+  );
+}
+
+function Feet({ height, hint, error, onChange }: { height: Draft["heightCm"]; hint: ReactNode; error: string | undefined; onChange: (height: Draft["heightCm"]) => void }) {
+  // What is being typed, so that an empty box for the inches does not turn into a 0 at once.
+  const [typed, setTyped] = useState<InFeet & { height: Draft["heightCm"] } | null>(null);
+  const { feet, inches } = typed && typed.height === height ? typed : inFeet(height);
+  const type = (next: Partial<InFeet>) => {
+    const boxes = { feet, inches, ...next };
+    setTyped({ ...boxes, height: heightOf(boxes) });
+    onChange(heightOf(boxes));
+  };
+  return (
+    <div className={styles.feet} role="group" aria-label="Height">
+      <p aria-hidden="true">Height</p>
+      <Field label="Feet" hint={hint} error={error} inputMode="numeric" autoComplete="off" value={feet} onChange={(event) => type({ feet: event.target.value })} />
+      <Field label="Inches" inputMode="numeric" autoComplete="off" value={inches} onChange={(event) => type({ inches: event.target.value })} />
+    </div>
   );
 }

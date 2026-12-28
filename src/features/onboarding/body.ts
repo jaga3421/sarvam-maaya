@@ -1,6 +1,7 @@
 import type { StepperValue } from "@/components/ui/Stepper";
 import type { MeasurementsDraft, Read } from "@/contracts/documents";
 import type { LocalDate } from "@/domain/types";
+import { cmOf, feetOf, poundsOf } from "@/domain/units";
 
 // The numbers of the body on a form, when a photo can fill them in too. What somebody typed is never replaced without
 // a tap. The saved numbers that the form in Settings starts with do not count as typed.
@@ -52,4 +53,28 @@ export function noteOf(body: Body, field: BodyField): { mark: string } | { inste
   if (!said) return null;
   if (body.typed.includes(field)) return said.value === body[field] ? null : { instead: said.value };
   return { mark: said.check ? "From your photo. Is this right?" : "From your photo" };
+}
+
+export function sayHeight(cm: number, unit: "cm" | "ft" = "cm"): string {
+  const { feet, inches } = feetOf(cm);
+  return unit === "cm" ? `${cm} cm` : `${feet} ft ${inches} in`;
+}
+export const sayWeight = (kg: number, unit: "kg" | "lb" = "kg"): string => (unit === "kg" ? `${kg} kg` : `${poundsOf(kg)} lb`);
+
+/** The two boxes for a height. What cannot be read stays in them, as in the other fields. */
+export interface InFeet { feet: string; inches: string }
+export function inFeet(height: Value): InFeet {
+  if (height === null) return { feet: "", inches: "" };
+  if (typeof height === "number") {
+    const { feet, inches } = feetOf(height);
+    return { feet: String(feet), inches: String(inches) };
+  }
+  const [, feet, inches] = /^(.*) ft (.*) in$/s.exec(height) ?? [];
+  return { feet: feet ?? height, inches: inches ?? "" };
+}
+/** Without inches it is a height in whole feet. */
+export function heightOf({ feet, inches }: InFeet): Value {
+  const [foot, inch] = [feet.trim(), inches.trim()];
+  if (!foot && !inch) return null;
+  return /^\d{1,2}$/.test(foot) && /^(?:\d|1[01])?$/.test(inch) ? cmOf(Number(foot), Number(inch)) : `${feet} ft ${inches} in`;
 }

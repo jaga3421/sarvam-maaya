@@ -1,5 +1,6 @@
 import type { Measurement, Profile, Weekday } from "@/domain/types";
 import { sayDate } from "../home/words";
+import { sayHeight, sayWeight } from "../onboarding/body";
 import { EXPERIENCE, FOOD, GOALS, KIT, LANGUAGES } from "../onboarding/steps";
 import type { Part } from "./edit";
 
@@ -17,7 +18,8 @@ export const TITLES: Record<Part, string> = {
   equipment: "What you have", times: "Times and days", goals: "Goals",
 };
 
-export const sayNumbers = ({ weightKg, heightCm }: Measurement): string => `${weightKg} kg, ${heightCm} cm`;
+export const sayNumbers = ({ weightKg, heightCm }: Measurement, units?: Profile["units"]): string =>
+  `${sayWeight(weightKg, units?.weight)}, ${sayHeight(heightCm, units?.height)}`;
 
 /** Numbers of an earlier day are kept, but the page goes on showing the newest ones, so it has to say so. */
 export function sayBodySaved(before: Profile, { measurements }: Profile): string {
@@ -36,7 +38,7 @@ export function sayPart(part: Part, profile: Profile): string[] {
     }
     case "body": {
       const newest = profile.measurements.at(-1);
-      return [newest ? sayNumbers(newest) : "Not added yet"];
+      return [newest ? sayNumbers(newest, profile.units) : "Not added yet"];
     }
     case "food": return [labelOf(FOOD, profile.food)];
     case "experience": return [labelOf(EXPERIENCE, profile.experience)];
