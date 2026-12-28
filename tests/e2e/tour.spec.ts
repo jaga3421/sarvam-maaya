@@ -63,6 +63,8 @@ test("a demo person sees six steps after each choice, and a tap on a bright part
     else await button(page, "Next").press("Enter");
   }
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The room that a step needed at the end of the page is gone again.
+  expect(await page.evaluate(() => document.body.style.paddingBottom)).toBe("");
   await expect(page).toHaveURL(/\/app\/home$/);
   expect(sent.filter((url) => /\/(calls|tour|consents)$/.test(url))).toEqual([]);
   await page.reload();
@@ -143,6 +145,9 @@ for (const isLarge of [false, true]) test(`every step fits a small and a turned 
       }, { message: `step ${step} at ${size.width}` }).toBe(true);
       expect(await box.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
       await shot(page, `${step}${isLarge ? "-large" : ""}`);
+      // The part that it explains is in view, also where the bar at the bottom moves with the page.
+      const bright = (await hole(page).boundingBox())!;
+      expect(bright.y + bright.height > 0 && bright.y < size.height, `step ${step} at ${size.width}: the part`).toBe(true);
       await go.scrollIntoViewIfNeeded();
       await expect(go).toBeInViewport({ ratio: 0.9 });
     }

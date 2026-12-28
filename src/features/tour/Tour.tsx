@@ -50,6 +50,25 @@ function around(part: Element): DOMRect {
   return new DOMRect(left, top, Math.max(...all.map((rect) => rect.right)) - left, Math.max(...all.map((rect) => rect.bottom)) - top);
 }
 
+/**
+ * Brings the part to the top, so that the box has room under it. The last card of a page can only get there when the page
+ * is longer, so it is made longer for this step. The bar at the bottom only comes into view, which it is on most phones.
+ */
+function bringUp(part: Element | null): void {
+  const { body, documentElement: page } = document;
+  body.style.paddingBottom = "";
+  if (!part) return;
+  if (part.closest("nav")) {
+    const hidden = part.getBoundingClientRect().bottom + EDGE - window.innerHeight;
+    if (hidden > EDGE) window.scrollBy({ top: hidden, behavior: "instant" });
+    return;
+  }
+  const wanted = window.scrollY + part.getBoundingClientRect().top - 3 * EDGE;
+  const missing = Math.ceil(wanted - (page.scrollHeight - window.innerHeight));
+  if (missing > 0) body.style.paddingBottom = `${missing}px`;
+  window.scrollTo({ top: wanted, behavior: "instant" });
+}
+
 /** The box goes under the bright part, else above it, and only without room for either onto it. */
 function placeBox(part: Element | null, box: HTMLElement): Place {
   const { innerHeight: height, innerWidth: width } = window;
@@ -97,10 +116,8 @@ function Steps({ canForget, onClose }: { canForget: boolean; onClose: (isSeen: b
     const measure = () => {
       if (box.current) setPlace(placeBox(find(target), box.current));
     };
-    /** The part goes to the top, so that the box has room under it. */
     const show = () => {
-      const rect = find(target)?.getBoundingClientRect();
-      if (rect) window.scrollBy({ top: rect.top - 3 * EDGE, behavior: "instant" });
+      bringUp(find(target));
       measure();
     };
     show();
@@ -114,6 +131,7 @@ function Steps({ canForget, onClose }: { canForget: boolean; onClose: (isSeen: b
       watch.disconnect();
       window.removeEventListener("resize", show);
       window.removeEventListener("scroll", measure);
+      document.body.style.paddingBottom = "";
     };
   }, [target]);
 
