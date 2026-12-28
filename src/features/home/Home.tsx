@@ -19,8 +19,9 @@ import { resumeUnsent } from "../unsent";
 import { CallCoach } from "./CallCoach";
 import styles from "./home.module.css";
 import { NextWorkout } from "./NextWorkout";
+import { PlanCard } from "./PlanCard";
+import { StreakCard } from "./StreakCard";
 import { useHome } from "./useHome";
-import { Week } from "./Week";
 import { dayOf, shortDay, splitWhen } from "./words";
 
 const momentOf = ({ next, serverNow, timeZone }: HomeView): string => `${dayOf(serverNow, timeZone)} ${next?.id} ${next?.startAt}`;
@@ -134,7 +135,8 @@ export function Home({ owner }: { owner: string }) {
           <p role="status">{stopped === "saving" && STILL_SAVING}</p>
         </section>
       )}
-      <Week home={home} />
+      <StreakCard home={home} canLog={stopped === "no"} />
+      <PlanCard plan={home.plan} />
       <InstallNote canPutOff />
 
       <section className={styles.note}>

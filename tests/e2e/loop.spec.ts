@@ -157,8 +157,7 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     await shot(page, "5-home");
     const { streak, week, insight } = await homeOf(page);
     expect([streak.current, week.done]).toEqual([before.streak.current + 1, before.week.done + 1]);
-    await expect(page.getByText(`${streak.current} in a row`)).toBeVisible();
-    await expect(page.getByText(`${week.done} of ${week.goal} workouts`)).toBeVisible();
+    await expect(page.getByRole("heading", { name: `${streak.current} workouts in a row` })).toBeVisible();
     expect(insight.text).toContain("push-up depth: 3 of 10 reps");
     await expect(page.getByText(insight.text)).toBeVisible();
   });
