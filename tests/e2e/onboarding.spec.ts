@@ -578,6 +578,7 @@ test("needs a session, and keeps a finished person out", async ({ page, context,
   await context.request.post("/api/v1/session", { data: { persona: "sample_beginner" }, headers });
   await page.goto("/app/onboarding");
   await page.waitForURL("**/app/home");
+  await page.goto("about:blank");   // or home itself goes to the sign-in page, in the middle of what follows
   await context.request.delete("/api/v1/session", { headers });
   await page.goto("/app/onboarding");
   await page.waitForURL("**/login");
