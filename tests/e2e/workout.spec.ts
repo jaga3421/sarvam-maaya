@@ -242,7 +242,7 @@ test("the type can change only before the first set", async ({ page }) => {
   await expect(button(page, "Change type")).toBeHidden();
 });
 
-test("resistance without anything to lift becomes calisthenics, and the sheet says why", async ({ page }) => {
+test("resistance without anything to lift becomes strength, and the sheet says why", async ({ page }) => {
   await today(page);
   const { profile } = await read<ProfileView>(page, "/profile");
   const reply = await page.context().request.put("/api/v1/profile", { data: { ...profile, equipment: [], loadKg: undefined }, headers: origin() });
@@ -252,8 +252,8 @@ test("resistance without anything to lift becomes calisthenics, and the sheet sa
   await open(page, await read<WorkoutView>(page, `/workouts/${workout.id}`));
   await button(page, "Change type").click();
   await button(page, "Resistance").click();
-  await expect(page.getByText("You told us you have none, so this is calisthenics.")).toBeVisible();
-  await expect(button(page, "Calisthenics (now)")).toBeDisabled();
+  await expect(page.getByText("You told us you have none, so this is strength.")).toBeVisible();
+  await expect(button(page, "Strength (now)")).toBeDisabled();
 });
 
 test("pain takes out that move only, and the others stay", async ({ page }) => {

@@ -282,7 +282,7 @@ test("the voice package loads while it rings, and a slow line still becomes a li
   await expect.poll(scripts.held).toBe(1);
   await button(page, "Answer").click();
   await expect(heading(page, "Connecting to your coach…")).toBeVisible();
-  await expect(page.getByText("This can take up to half a minute. Speak when you hear the coach.")).toBeVisible();
+  await expect(page.getByText("If your browser asks for the microphone, tap Allow.")).toBeVisible();
   await shot(page, "connecting");
   await page.waitForTimeout(10_500);
   await expect(heading(page, "Connecting to your coach…")).toBeVisible();

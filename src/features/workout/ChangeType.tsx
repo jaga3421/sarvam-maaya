@@ -62,7 +62,7 @@ export function ChangeType({ workout, onChanged, onStale }: Props) {
           {type === workout.type ? `${label} (now)` : label}
         </Button>
       ))}
-      <div role="status">{isRefused && <p>Resistance needs dumbbells, a band or filled bottles. You told us you have none, so this is {workout.type}.</p>}</div>
+      <div role="status">{isRefused && <p>Resistance needs dumbbells, a band or filled bottles. You told us you have none, so this is {TYPES.find(({ type }) => type === workout.type)?.label.toLowerCase()}.</p>}</div>
       {problem && <ErrorNote error={problem} />}
     </>
   );

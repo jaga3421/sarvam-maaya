@@ -9,7 +9,7 @@ import { CallsConsent } from "../consent/CallsConsent";
 import { type Problem, problemOf } from "../home/useHome";
 import { OwnPlan } from "../own-plan/OwnPlan";
 import { PlanReview } from "../own-plan/PlanReview";
-import { Notifications } from "../push/Notifications";
+import { DeviceSteps } from "../push/DeviceSteps";
 import { useApi } from "../useApi";
 import styles from "./onboarding.module.css";
 
@@ -36,7 +36,6 @@ export function LastStep({ top, hasPlan, onUnsaved, onDone }: Props) {
   const [isLater, setLater] = useState(false);
   const [isAsking, setAsking] = useState(false);
   const [saidNo, setSaidNo] = useState(false);
-  const [canRing, setCanRing] = useState(false);
 
   const goBack = useEffectEvent(onUnsaved);
   useEffect(() => {
@@ -85,7 +84,7 @@ export function LastStep({ top, hasPlan, onUnsaved, onDone }: Props) {
               <Button tone="plain" onClick={() => setAsking(true)}>Allow calls</Button>
             </>
           )}
-          {allowsCalls && !canRing && <Notifications onReady={() => setCanRing(true)} />}
+          {allowsCalls && <DeviceSteps />}
         </Card>
       )}
       <div className={styles.actions}><Button onClick={onDone}>Begin</Button></div>

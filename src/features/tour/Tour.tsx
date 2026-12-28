@@ -10,7 +10,7 @@ interface Props { owner: string; isDemo: boolean; seen: boolean }
 
 const find = (target: string): Element | null => document.querySelector(`[data-tour="${target}"]`);
 
-function readKey(): string | null {
+export function readKey(): string | null {
   try {
     return sessionStorage.getItem(TOUR_KEY);
   } catch {

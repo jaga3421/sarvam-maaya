@@ -16,11 +16,12 @@ import { Notifications } from "../push/Notifications";
 import { PhoneSteps } from "../push/PhoneSteps";
 import { isReadyHere, onPermission, permission } from "../push/subscription";
 import { STILL_SAVING, STOPPED_TITLE, useIsStopping, useStopped } from "../stopped";
-import { Tour } from "../tour/Tour";
+import { readKey, Tour } from "../tour/Tour";
 import { UNSAVED_INSIDE } from "../unsaved";
 import { UnsavedNote } from "../UnsavedNote";
 import { resumeUnsent } from "../unsent";
 import styles from "./home.module.css";
+import { CallsReady, hasPassed } from "./CallsReady";
 import { PlanCard } from "./PlanCard";
 import { StreakCard } from "./StreakCard";
 import { TodayCard } from "./TodayCard";
@@ -51,6 +52,9 @@ export function Home({ owner }: { owner: string }) {
     retry();
   };
 
+  // Somebody who has just chosen a demo person. Everybody else had the same steps at the end of the set-up.
+  const [isReady, setReady] = useState(false);
+
   if (urgentCall) return <PainAdvice pain={URGENT} onClose={closeUrgent} onStop={null} />;
   if (!home) {
     return (
@@ -66,6 +70,10 @@ export function Home({ owner }: { owner: string }) {
         )}
       </main>
     );
+  }
+
+  if (home.demo && !isReady && !home.activeCall && readKey() === "1" && !hasPassed(owner)) {
+    return <CallsReady owner={owner} hasConsent={home.callsConsent} onDone={() => { setReady(true); void refresh(); }} />;
   }
 
   const saved = (next: HomeView, text: string) => {

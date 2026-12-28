@@ -281,6 +281,13 @@ test.describe("the loop of the demo", () => {
       await page.goto("/login?demo");
       await choose(page);
       await expect(page.getByText(`Welcome ${name}`)).toBeVisible({ timeout: 20_000 });
+      // Meena has said yes on the last page of her setup.
+      if (name !== "Meena") {
+        await button(page, "Allow calls").click();
+        await button(page, "Yes, call me").click();
+        await shot(page, `${name}-ready`);
+        await button(page, "Go on").click();
+      }
       await seeTour(page, name);
       if (name === "Ravi") await test.step("the workout of yesterday", () => tellYesterday(page));
       const before = await trainToday(page);

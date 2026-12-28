@@ -16,10 +16,10 @@ main.home:focus { outline: none; }
   .side { grid-area: 1 / 2 / span 2; }
 }
 
-.today, .yesterday { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; padding: 20px; border-radius: 1.75rem; container-type: inline-size; }
+.today, .yesterday, .ready { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; padding: 20px; border-radius: 1.75rem; container-type: inline-size; }
 .today { background: var(--sun); }
 .today:is([data-state="ringing"], [data-state="stopped"]) { background: var(--ink); color: #ffe3d6; }
-.yesterday { background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+.yesterday, .ready { background: var(--card); box-shadow: 0 0 0 1px var(--line); }
 .head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; }
 .home .head h1 { font-size: clamp(1.5rem, 8.6cqw, 2.125rem); overflow-wrap: anywhere; }
 .date { display: grid; justify-items: center; width: 3.75rem; border: 2px solid var(--ink); border-radius: 0.6rem 0.6rem 1.3rem 1.3rem; background: var(--card); color: var(--ink); overflow: clip; }

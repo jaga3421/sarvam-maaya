@@ -18,6 +18,7 @@ async function chooseAsha(page: Page) {
   await page.goto("/login");
   await page.getByRole("button", { name: /^Asha/ }).first().click();
   await expect(page.getByText("Welcome Asha")).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Not now", exact: true }).click();
 }
 /** Home as somebody with a plan of their own sees it. Only the server's answer is changed, and what is sent is counted. */
 async function asOwn(page: Page, change: Partial<HomeView> = {}): Promise<string[]> {
@@ -154,4 +155,26 @@ for (const isLarge of [false, true]) test(`every step fits a small and a turned 
     await go.click();
   }
   await expect(tour(page)).toHaveCount(0);
+});
+
+test("before the tour a demo person gets everything ready for calls on one screen, and only once", async ({ page, context, baseURL }) => {
+  await context.grantPermissions(["notifications", "microphone"], { origin: baseURL! });
+  await invite(page);
+  await page.goto("/login");
+  await page.getByRole("button", { name: /^Asha/ }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Let Maaya call you" })).toBeFocused({ timeout: 20_000 });
+  await expect(tour(page)).toHaveCount(0);
+  await shot(page, "ready-before");
+  await page.getByRole("button", { name: "Allow calls" }).click();
+  await page.getByRole("button", { name: "Yes, call me" }).click();
+  await expect(page.getByText("Maaya can hear you in a call.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { level: 3 })).toHaveText(["Ringing", "Microphone"]);
+  // The tests have no address for notifications in every browser, so the way on never waits for them.
+  await shot(page, "ready-after");
+  await page.getByRole("button", { name: "Go on", exact: true }).click();
+  await expect(tour(page)).toBeVisible();
+  await expect(page.getByText("Calls are off.")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Let Maaya call you" })).toHaveCount(0);
 });
