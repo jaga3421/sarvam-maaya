@@ -16,7 +16,7 @@ it("knows a sample person and somebody new, with one read", async () => {
   session = seal({ uid: sample.userId });
   const read = vi.spyOn(getStores().store, "read");
   expect(await visitor()).toEqual({
-    place: "/app/home", owner: ownerOf({ kind: "user", userId: sample.userId }), name: "Asha", isDemo: true, hasAccount: false, wantsHandsFree: false,
+    place: "/app/home", owner: ownerOf({ kind: "user", userId: sample.userId }), name: "Asha", timeZone: "Asia/Kolkata", isDemo: true, hasAccount: false, wantsHandsFree: false,
   });
   expect(read).toHaveBeenCalledTimes(1);
   session = seal({ uid: (await startSession(getDeps(), "fresh_start")).userId });

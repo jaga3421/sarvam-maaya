@@ -108,6 +108,7 @@ export interface Visitor {
   place: SessionStarted["next"]; owner: string;
   /** Empty before the setup is finished. */
   name: string;
+  timeZone: string;
   isDemo: boolean; hasAccount: boolean;
   /** Asked for voice help during the workout. */
   wantsHandsFree: boolean;
@@ -122,7 +123,7 @@ export async function visitor(): Promise<Visitor | null> {
   const actor: Actor = { kind: "user", userId };
   const doc = await getStores().store.read(actor);
   return doc && {
-    place: placeOf(doc), owner: ownerOf(actor), name: doc.profile?.displayName ?? "", isDemo: doc.kind === "sample",
+    place: placeOf(doc), owner: ownerOf(actor), name: doc.profile?.displayName ?? "", timeZone: doc.profile?.timeZone ?? "UTC", isDemo: doc.kind === "sample",
     hasAccount: signedIn?.isAnonymous === false, wantsHandsFree: doc.profile?.handsFree ?? false,
   };
 }

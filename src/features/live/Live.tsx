@@ -26,6 +26,7 @@ import { CallCoach, GoHome } from "./actions";
 import { CallView } from "./CallView";
 import { Coach } from "./Coach";
 import { Ended } from "./Ended";
+import { opensInChat } from "./finish";
 import { Incoming } from "./Incoming";
 import styles from "./live.module.css";
 import { canTrain, type Wants } from "./state";
@@ -34,11 +35,13 @@ import { useAdvice, useAnswered, useNoCall } from "./phone-call";
 import { decisionWord, useCall } from "./useCall";
 import { useLive } from "./useLive";
 
+interface Props { owner: string; callId: Id | null; wants: Wants; /** Where the person lives. */ timeZone: string; wantsHandsFree?: boolean }
+
 /**
  * One page for the ring, the call and what comes after it. Its address never changes, because an installed iPhone
  * app may then ask for the microphone again. So nothing in here may use the router, a Link or the history.
  */
-export function Live({ owner, callId, wants, wantsHandsFree = false }: { owner: string; callId: Id | null; wants: Wants; wantsHandsFree?: boolean }) {
+export function Live({ owner, callId, wants, timeZone, wantsHandsFree = false }: Props) {
   const api = useApi();
   useEffect(() => resumeUnsent(owner), [owner]);
   const { state, dispatch, load, urgentCall, closeUrgent, isStopped } = useLive(callId, wants);
@@ -104,12 +107,12 @@ export function Live({ owner, callId, wants, wantsHandsFree = false }: { owner: 
   };
 
   /**
-   * The sets are checked in the chat, which reads them from this device. Without them there, without a connection and
-   * after a pain the log opens here, because it needs none of that. The chat takes the place of this page in the
+   * The sets are checked in the chat, or in the log here: see finish.ts. The chat takes the place of this page in the
    * history: going back would only finish the same workout again.
    */
   const finish = (workout: WorkoutView, done: DoneSets, isHurt: boolean) => {
-    if (!isHurt && navigator.onLine && hasKeptSets(workout.id)) window.location.replace("/app/talk?log=today");
+    const now = new Date().toISOString();
+    if (opensInChat({ workout, done, isHurt, isOnline: navigator.onLine, isKept: hasKeptSets(workout.id), now, timeZone })) window.location.replace("/app/talk?log=today");
     else dispatch({ type: "log", workout, done });
   };
 
