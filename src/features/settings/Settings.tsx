@@ -102,6 +102,14 @@ export function Settings({ owner, account }: { owner: string; /** Null when ther
     };
   }, [news]);
 
+  // The rows are only there after loading, so the browser could not go to "#times" by itself.
+  const isLoaded = !!data?.view.profile;
+  useEffect(() => {
+    const row = isLoaded && location.hash === "#times" ? document.getElementById("times") : null;
+    row?.scrollIntoView({ block: "center" });
+    row?.querySelector("button")?.focus({ preventScroll: true });
+  }, [isLoaded]);
+
   if (pain) return <PainAdvice pain={pain} onClose={() => setPain(null)} onStop={null} />;
   if (!data?.view.profile) {
     return (
@@ -186,7 +194,7 @@ export function Settings({ owner, account }: { owner: string; /** Null when ther
   const rows = (parts: Part[]) => (
     <ul className={styles.rows}>
       {parts.map((name) => (
-        <li key={name}>
+        <li key={name} id={name}>
           <div>
             <h3>{TITLES[name]}</h3>
             {sayPart(name, profile).map((line) => <p key={line}>{line}</p>)}

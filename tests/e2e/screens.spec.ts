@@ -194,7 +194,7 @@ test("home, settings and the test pages", async ({ page }) => {
   await page.goto("/app/settings");
   await expect(page.getByRole("heading", { name: "Training" })).toBeVisible();
   await expectAccessible(page, "settings");
-  await button(page, "Change: Times and days").click();
+  await button(page, "Change: Times").click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expectAccessible(page, "settings, times");
   for (const path of ["/app/lab", "/app/lab/voice", "/app/lab/mic", "/app/lab/set"]) {
@@ -227,7 +227,7 @@ test("a sheet with a time is closed and saved with the keyboard alone", async ({
   await page.goto("/app/settings");
   const dialog = page.getByRole("dialog");
   for (const name of ["Close", "Save"]) {
-    await button(page, "Change: Times and days").focus();
+    await button(page, "Change: Times").focus();
     await page.keyboard.press("Enter");
     await expect(dialog).toBeVisible();
     const target = dialog.getByRole("button", { name });
@@ -235,7 +235,7 @@ test("a sheet with a time is closed and saved with the keyboard alone", async ({
     await expect(target).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
-    await expect(button(page, "Change: Times and days")).toBeFocused();
+    await expect(button(page, "Change: Times")).toBeFocused();
   }
 });
 

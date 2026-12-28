@@ -51,7 +51,7 @@ test("settings of the person before save neither the weight nor the calls switch
   const ravi = await read<ProfileView>(page, "/profile");
   expect(ravi.profile!.displayName).toBe("Ravi");
 
-  await button(page, "Change: Weight and height").click();
+  await button(page, "Change: Body").click();
   const weight = sheet(page).getByLabel("Weight, in kg", { exact: true });
   await weight.fill("63.5");
   await sheet(page).getByRole("button", { name: "Save" }).click();
@@ -178,7 +178,7 @@ test("a change of the person in one tab saves for the new one at once", async ({
   const answers: number[] = [];
   page.on("response", (response) => void (response.url().includes("/api/v1/") && answers.push(response.status())));
   await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await button(page, "Change: Name and language").click();
+  await button(page, "Change: About me").click();
   await sheet(page).getByLabel("Your name").fill("Ravi K");
   await sheet(page).getByRole("button", { name: "Save" }).click();
   await expect(sheet(page)).toBeHidden();

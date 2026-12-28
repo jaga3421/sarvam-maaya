@@ -93,7 +93,7 @@ test("settings: an earlier page is added in order, and the same day is replaced 
   const openForm = async (draft: Partial<MeasurementsDraft>) => {
     await page.unroute("**/documents/result");
     await answer(page, draft);
-    await button(page, "Change: Weight and height").click();
+    await button(page, "Change: Body").click();
     await send(page);
     await expect(said(page)).toHaveText(DONE);
   };
@@ -124,8 +124,8 @@ test("settings: closing the file chooser keeps the sheet, the first photo asks t
   await page.goto("/app/settings");
   const toggle = page.getByLabel(/Read numbers and plans from my photos/);
   await expect(toggle).not.toBeChecked();
-  await button(page, "Change: Weight and height").click();
-  const form = page.getByRole("dialog", { name: "Weight and height" });
+  await button(page, "Change: Body").click();
+  const form = page.getByRole("dialog", { name: "Body" });
   await button(page, "Upload a picture").click();
   const question = page.getByRole("dialog", { name: "Read it from a photo?" });
   await question.getByRole("button", { name: "I will type it" }).click();

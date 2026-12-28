@@ -77,7 +77,7 @@ test("without dumbbells the next resistance day changes, and the page says why w
 
 test("a wrong answer stays in the sheet, and a failed save can be tried again", async ({ page }) => {
   await open(page);
-  await change(page, "Name and language");
+  await change(page, "About me");
   const name = sheet(page).getByLabel("Your name");
   await name.fill("");
   await save(page);
@@ -91,22 +91,60 @@ test("a wrong answer stays in the sheet, and a failed save can be tried again", 
   await save(page);
   await expect(sheet(page)).toBeHidden();
   await expect(page.getByText("Meera")).toBeVisible();
-  await expect(button(page, "Change: Name and language")).toBeFocused();
+  await expect(button(page, "Change: About me")).toBeFocused();
   expect((await profileOf(page)).displayName).toBe("Meera");
 });
 
 test("new times move the plan, and a new weight is added to the old one", async ({ page }) => {
   await open(page);
-  await change(page, "Times and days");
+  await change(page, "Times");
   await sheet(page).getByLabel("Workout time").fill("06:30");
   await save(page);
   await expect(page.getByText(/Workout at 6:30 AM/)).toBeVisible();
   expect((await homeOf(page)).upcoming.at(-1)!.when).toContain("6:30 AM");
-  await change(page, "Weight and height");
+  await change(page, "Body");
   await sheet(page).getByLabel("Weight, in kg", { exact: true }).fill("63.5");
   await save(page);
   await expect(page.getByText("63.5 kg, 162 cm")).toBeVisible();
   expect((await profileOf(page)).measurements.map(({ weightKg }) => weightKg)).toEqual([64, 63.5]);
+});
+
+test("each newer fact can be seen and changed", async ({ page }) => {
+  await open(page);
+  await change(page, "About me");
+  const born = sheet(page).getByLabel("Date of birth");
+  await born.fill("2020-01-01");
+  await save(page);
+  await expect(sheet(page).getByText("Maaya is only for people who are 18 or older.")).toBeVisible();
+  await expect(born).toBeFocused();
+  await born.fill("1990-02-03");
+  await sheet(page).getByLabel("Where do you live? (optional)").fill("Chennai");
+  await save(page);
+  await expect(page.getByText("Date of birth: 3 February 1990")).toBeVisible();
+  await expect(page.getByText("Place: Chennai")).toBeVisible();
+
+  const { measurements } = await profileOf(page);
+  await change(page, "Body");
+  await sheet(page).getByLabel("lb", { exact: true }).click();
+  await save(page);
+  await expect(page.getByText("141 lb, 162 cm")).toBeVisible();
+  expect((await profileOf(page)).measurements).toEqual(measurements);
+
+  await change(page, "Times");
+  await sheet(page).getByLabel("2 hours", { exact: true }).click();
+  await sheet(page).getByRole("group", { name: "Do you want voice help during the workout?" }).getByLabel("Yes").click();
+  await save(page);
+  await expect(page.getByText("Call after: 2 hours from the start")).toBeVisible();
+  await expect(page.getByText("Voice help: yes")).toBeVisible();
+  expect(await profileOf(page)).toMatchObject({ bornOn: "1990-02-03", place: "Chennai", callAfterMinutes: 120, handsFree: true });
+});
+
+test("a link can lead to the times", async ({ page }) => {
+  await open(page);
+  await page.goto("/app/home");
+  await page.goto("/app/settings#times");
+  await expect(button(page, "Change: Times")).toBeFocused();
+  await expect(button(page, "Change: Times")).toBeInViewport({ ratio: 1 });
 });
 
 test("an injury takes its moves out, and feeling fine brings them back", async ({ page }) => {
@@ -390,7 +428,7 @@ for (const size of SMALL) test(`every sheet of settings and home fits with text 
   const plan = await page.context().request.put("/api/v1/plan", { data: { days: [{ items: [{ exerciseId: "squat", sets: 3, reps: 10 }] }] }, headers: origin() });
   expect(plan.ok(), await plan.text()).toBe(true);
   await go(page, "/app/settings");
-  for (const part of ["Name and language", "Weight and height", "Food", "How much you train", "What you have", "Goals", "Times and days"]) {
+  for (const part of ["About me", "Body", "Food", "How much you train", "What you have", "Goals", "Times"]) {
     await change(page, part);
     await measure(page, part.toLowerCase().replaceAll(" ", "-"));
   }

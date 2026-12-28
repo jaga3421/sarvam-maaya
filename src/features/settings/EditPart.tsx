@@ -10,7 +10,7 @@ import type { ProfileSaved } from "@/contracts/profile";
 import type { Measurement, Profile } from "@/domain/types";
 import { type Problem, problemOf } from "../home/useHome";
 import { checkStep, type Draft, type Problems } from "../onboarding/draft";
-import { Food, Goals, HowMuch, NameAndLanguage, WhatYouHave, When } from "../onboarding/steps";
+import { AboutMe, AllTimes, Food, Goals, HowMuch, WhatYouHave } from "../onboarding/steps";
 import { YourBody } from "../onboarding/YourBody";
 import { sayDate } from "../home/words";
 import { draftOf, type Part, replacedBy, STEP_OF, withPart } from "./edit";
@@ -18,7 +18,7 @@ import { sayNumbers } from "./words";
 import styles from "./settings.module.css";
 import { useApi } from "../useApi";
 
-const VIEWS = { name: NameAndLanguage, body: YourBody, food: Food, experience: HowMuch, equipment: WhatYouHave, times: When, goals: Goals };
+const VIEWS = { name: AboutMe, body: YourBody, food: Food, experience: HowMuch, equipment: WhatYouHave, times: AllTimes, goals: Goals };
 
 interface Props { part: Part; profile: Profile; onSaved: (saved: ProfileSaved, before: Profile) => void }
 

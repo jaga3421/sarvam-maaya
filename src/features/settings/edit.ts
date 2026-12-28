@@ -11,9 +11,12 @@ export type Part = "name" | "body" | "food" | "experience" | "equipment" | "time
 export const STEP_OF: Record<Part, number> = { name: 1, body: 2, experience: 3, equipment: 4, times: 5, goals: 6, food: 6 };
 
 const FIELDS: Record<Part, (keyof ProfileInput)[]> = {
-  name: ["displayName", "language", "timeZone"], body: ["measurements", "units"], food: ["food"], experience: ["experience"],
-  equipment: ["equipment", "loadKg"], times: ["workoutTime", "callTime", "restDays", "weeklyGoal", "reminderMinutes"], goals: ["goals"],
+  name: ["displayName", "bornOn", "place", "language", "timeZone"], body: ["measurements", "units"], food: ["food"], experience: ["experience"],
+  equipment: ["equipment", "loadKg"], times: ["workoutTime", "callTime", "restDays", "weeklyGoal", "reminderMinutes", "callAfterMinutes", "handsFree"], goals: ["goals"],
 };
+
+/** What an old profile does not have. The form shows a usual value, which is not an answer. */
+const NEWER = ["place", "units", "callAfterMinutes"] as const satisfies (keyof ProfileInput)[];
 
 /** The profile as the forms of the setup show it. */
 export function draftOf(profile: Profile): Draft {
@@ -22,7 +25,7 @@ export function draftOf(profile: Profile): Draft {
   const open = injuries.filter(({ cleared }) => !cleared).map(({ area }) => area);
   return {
     displayName: profile.displayName, code: language.code, mix: language.mix, timeZone: profile.timeZone,
-    bornOn: profile.bornOn ?? "", place: profile.place ?? "", adult: true, units: profile.units ?? { height: "cm", weight: "kg" }, skipsBody: false,
+    bornOn: profile.bornOn ?? "", place: profile.place ?? "", adult: profile.bornOn === undefined, units: profile.units ?? { height: "cm", weight: "kg" }, skipsBody: false,
     heightCm, weightKg, waistCm, ...NOT_READ, experience, kit: equipment.length > 0 ? equipment : ["nothing"], loadKg: loadKg ?? null,
     workoutTime: profile.workoutTime, callTime: profile.callTime, callChosen: true, restDays: profile.restDays, weeklyGoal, goalChosen: true,
     callAfterMinutes: profile.callAfterMinutes ?? 60, handsFree: profile.handsFree ?? null, hasPlan: null,
@@ -51,22 +54,27 @@ export const replacedBy = (profile: Profile, { measuredOn, heightCm, weightKg, w
   profile.measurements.find((old) =>
     old.date === measuredOn && (old.heightCm !== heightCm || old.weightKg !== weightKg || (old.waistCm ?? null) !== waistCm)) ?? null;
 
+const BODY = ["heightCm", "weightKg", "waistCm", "measuredOn"] as const;
+
 /**
  * `profile` with only this part of the draft. Give it the newest profile, so that what somebody changed or reported
  * elsewhere meanwhile stays.
  */
 export function withPart(profile: Profile, part: Part, draft: Draft, now: Instant): ProfileInput {
   const sent = requestOf(draft, now);
+  const start = draftOf(profile);
+  const before = requestOf(start, now);
   const next: Record<string, unknown> = { ...inputOf(profile) };
   for (const field of FIELDS[part]) {
     if (field in sent) next[field] = sent[field];
     else delete next[field];
   }
-  if (part === "body") next.measurements = withMeasurement(profile, sent.measurements, draft, now);
+  for (const field of NEWER) if (profile[field] === undefined && JSON.stringify(sent[field]) === JSON.stringify(before[field])) delete next[field];
+  // Another unit alone is no new measurement.
+  const isOnlyUnit = JSON.stringify(sent.units) !== JSON.stringify(before.units) && BODY.every((field) => draft[field] === start[field]);
+  if (part === "body") next.measurements = isOnlyUnit ? inputOf(profile).measurements : withMeasurement(profile, sent.measurements, draft, now);
   return ProfileInput.parse(next);
 }
-
-const BODY = ["heightCm", "weightKg", "waistCm", "measuredOn"] as const;
 
 /**
  * `profile` after the setup was gone through once more. `start` is what the pages showed first: only what differs from it

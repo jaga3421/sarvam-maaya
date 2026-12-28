@@ -25,6 +25,8 @@ export const LANGUAGES: [LanguageCode, string][] = [
 ];
 const TESTED: LanguageCode[] = ["en", "ta"];
 
+const todayIn = (timeZone: string): string => localDate(new Date().toISOString(), timeZone);
+
 export function Language({ draft, problems, change, label = "Language" }: Props & { label?: string }) {
   return (
     <div className={styles.group} data-voice="language">
@@ -64,14 +66,41 @@ function TimeZone({ draft, problems, change, isNew = false }: Props & { isNew?: 
   );
 }
 
+const BornOn = ({ draft, problems, change, required = false }: Props & { required?: boolean }) => (
+  <Field type="date" label="Date of birth" value={draft.bornOn} error={problems.bornOn} required={required} autoComplete="bday" min="1900-01-01"
+    max={todayIn(draft.timeZone)} onChange={(event) => change({ bornOn: event.target.value })} />
+);
+const Place = ({ draft, problems, change }: Props) => (
+  <Field label="Where do you live? (optional)" hint="Only for you. We do not use it." value={draft.place} error={problems.place} autoComplete="address-level2"
+    enterKeyHint="next" onChange={(event) => change({ place: event.target.value })} />
+);
+
+export const AboutYou = ({ draft, problems, change }: Props) => (
+  <>
+    <p className={styles.soft}>* needed</p>
+    <div data-voice="displayName" className={styles.needed}>
+      <Field label="Name" value={draft.displayName} error={problems.displayName} required autoComplete="given-name" enterKeyHint="next"
+        onChange={(event) => change({ displayName: event.target.value })} />
+    </div>
+    <div data-voice="bornOn" className={styles.needed}>
+      <BornOn draft={draft} problems={problems} change={change} required />
+    </div>
+    <div data-voice="place">
+      <Place draft={draft} problems={problems} change={change} />
+    </div>
+  </>
+);
+
 /** For Settings. */
-export function NameAndLanguage(props: Props) {
+export function AboutMe(props: Props) {
   const { draft, problems, change } = props;
   const [changesZone, setChangesZone] = useState(false);
   return (
     <>
       <Field label="Your name" value={draft.displayName} error={problems.displayName} autoComplete="given-name" enterKeyHint="next"
         onChange={(event) => change({ displayName: event.target.value })} />
+      <BornOn {...props} />
+      <Place {...props} />
       <Language {...props} />
       {changesZone || problems.timeZone ? <TimeZone {...props} isNew={changesZone} /> : (
         <div className={styles.zone}>
@@ -82,26 +111,6 @@ export function NameAndLanguage(props: Props) {
     </>
   );
 }
-
-const todayIn = (timeZone: string): string => localDate(new Date().toISOString(), timeZone);
-
-export const AboutYou = ({ draft, problems, change }: Props) => (
-  <>
-    <p className={styles.soft}>* needed</p>
-    <div data-voice="displayName" className={styles.needed}>
-      <Field label="Name" value={draft.displayName} error={problems.displayName} required autoComplete="given-name" enterKeyHint="next"
-        onChange={(event) => change({ displayName: event.target.value })} />
-    </div>
-    <div data-voice="bornOn" className={styles.needed}>
-      <Field type="date" label="Date of birth" value={draft.bornOn} error={problems.bornOn} required autoComplete="bday" min="1900-01-01"
-        max={todayIn(draft.timeZone)} onChange={(event) => change({ bornOn: event.target.value })} />
-    </div>
-    <div data-voice="place">
-      <Field label="Where do you live? (optional)" hint="Only for you. We do not use it." value={draft.place} error={problems.place} autoComplete="address-level2"
-        enterKeyHint="next" onChange={(event) => change({ place: event.target.value })} />
-    </div>
-  </>
-);
 
 export const EXPERIENCE: { value: Experience; label: string }[] = [
   { value: "new", label: "I am new to this" },
@@ -133,7 +142,7 @@ const DAYS: { value: Weekday; label: string }[] = [
   { value: 1, label: "Mon" }, { value: 2, label: "Tue" }, { value: 3, label: "Wed" }, { value: 4, label: "Thu" },
   { value: 5, label: "Fri" }, { value: 6, label: "Sat" }, { value: 7, label: "Sun" },
 ];
-export const When = ({ draft, problems, change }: Props) => (
+const When = ({ draft, problems, change }: Props) => (
   <>
     <TimeField label="Workout time" value={draft.workoutTime} error={problems.workoutTime} onChange={(workoutTime) => change({ workoutTime })} />
     <TimeField label="Call time" hint="The coach calls at this time, or 15 minutes before you start if that is earlier." value={draft.callTime}
@@ -194,9 +203,29 @@ export const Training = (props: Props) => (
   </>
 );
 
+export const CALL_AFTER: { value: Draft["callAfterMinutes"]; label: string }[] = [
+  { value: 45, label: "45 min" }, { value: 60, label: "1 hour" }, { value: 90, label: "1½ hours" }, { value: 120, label: "2 hours" },
+];
 const YES_NO = [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] as const;
 const YesNo = ({ label, value, onChange }: { label: string; value: boolean | null; onChange: (value: boolean) => void }) => (
   <ChipGroup label={label} options={YES_NO} value={value === null ? null : value ? "yes" : "no"} onChange={(answer) => onChange(answer === "yes")} />
+);
+
+const CallAfter = ({ draft, change }: Props) => (
+  <ChipGroup label="When should she call after it?" hint="After the start of your workout." options={CALL_AFTER} value={draft.callAfterMinutes}
+    onChange={(callAfterMinutes) => change({ callAfterMinutes })} />
+);
+const VoiceHelp = ({ draft, change }: Props) => (
+  <YesNo label="Do you want voice help during the workout?" value={draft.handsFree} onChange={(handsFree) => change({ handsFree })} />
+);
+
+/** For Settings: also what the setup does not ask. */
+export const AllTimes = (props: Props) => (
+  <>
+    <When {...props} />
+    <CallAfter {...props} />
+    <VoiceHelp {...props} />
+  </>
 );
 
 export const Times = ({ draft, problems, change }: Props) => (
@@ -210,16 +239,14 @@ export const Times = ({ draft, problems, change }: Props) => (
         onChange={(callTime) => change({ callTime, callChosen: true })} />
     </div>
     <div data-voice="callAfterMinutes">
-      <ChipGroup label="When should she call after it?" hint="After the start of your workout." value={draft.callAfterMinutes}
-        options={[{ value: 45, label: "45 min" }, { value: 60, label: "1 hour" }, { value: 90, label: "1½ hours" }, { value: 120, label: "2 hours" }]}
-        onChange={(callAfterMinutes) => change({ callAfterMinutes: callAfterMinutes as Draft["callAfterMinutes"] })} />
+      <CallAfter draft={draft} problems={problems} change={change} />
     </div>
     <div data-voice="restDays">
       <ChipGroup multiple label="Which days do you rest?" options={DAYS} value={draft.restDays} error={problems.restDays}
         onChange={(restDays) => change(withRestDays(draft, restDays))} />
     </div>
     <div data-voice="handsFree">
-      <YesNo label="Do you want voice help during the workout?" value={draft.handsFree} onChange={(handsFree) => change({ handsFree })} />
+      <VoiceHelp draft={draft} problems={problems} change={change} />
     </div>
     <div data-voice="hasPlan">
       <YesNo label="Do you have a workout plan?" value={draft.hasPlan} onChange={(hasPlan) => change({ hasPlan })} />

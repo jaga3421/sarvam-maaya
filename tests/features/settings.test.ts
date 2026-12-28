@@ -91,14 +91,14 @@ it("says in words what is saved", () => {
   expect(["00:05", "08:00", "12:30", "19:00"].map(sayTime)).toEqual(["12:05 AM", "8:00 AM", "12:30 PM", "7:00 PM"]);
   expect(sayPart("equipment", profile)).toEqual(["Mat, Dumbbells", "3 kg in each hand"]);
   expect(sayPart("equipment", { ...profile, equipment: [], loadKg: undefined })).toEqual(["Nothing"]);
-  expect(sayPart("times", profile)).toEqual(["Workout at 7:00 PM, call at 8:00 AM", "Rest days: Sun", "4 workouts a week, reminder 30 minutes before"]);
+  expect(sayPart("times", profile)).toEqual(["Workout at 7:00 PM, call at 8:00 AM", "Rest days: Sun", "4 workouts a week, reminder 30 minutes before", "Call after: 1 hour from the start", "Voice help: Not given"]);
   expect(sayPart("body", profile)).toEqual(["64 kg, 162 cm"]);
 });
 
 it("shows a person without numbers, and takes the first ones", () => {
   const empty = profileOf({ measurements: [] });
   expect(draftOf(empty)).toMatchObject({ heightCm: null, weightKg: null, waistCm: null });
-  expect(sayPart("body", empty)).toEqual(["Not added yet"]);
+  expect(sayPart("body", empty)).toEqual(["Not given"]);
   const { measurements } = withPart(empty, "body", { ...draftOf(empty), heightCm: 160, weightKg: 60 }, NOW);
   expect(measurements).toMatchObject([{ heightCm: 160, weightKg: 60 }]);
   expect(sayBodySaved(empty, { ...empty, measurements })).toBe("Saved.");
@@ -122,4 +122,27 @@ describe("the setup once more", () => {
     expect(again({ skipsBody: true, weightKg: null }).measurements).toEqual(profile.measurements);
   });
   it("drops the weight in each hand with the last thing that has one", () => expect(again({ kit: ["mat"] })).not.toHaveProperty("loadKg"));
+});
+
+describe("the newer facts", () => {
+  const old = profileOf({ bornOn: undefined, place: undefined, units: undefined, callAfterMinutes: undefined, handsFree: undefined });
+  it("are shown as not given, and an old profile still saves", () => {
+    expect(sayPart("name", old)).toEqual(["Asha", "Date of birth: Not given", "Place: Not given", "English", "Time zone: Asia/Kolkata"]);
+    expect(sayPart("body", { ...old, measurements: [] })).toEqual(["Not given"]);
+    expect(checkStep(1, draftOf(old), NOW)).toEqual({});
+    expect(withPart(old, "name", { ...draftOf(old), displayName: "Meera" }, NOW)).toMatchObject({ displayName: "Meera" });
+  });
+  it("can be changed, each in its part", () => {
+    const saved = withPart(old, "name", { ...draftOf(old), bornOn: "1998-05-05", place: "Chennai" }, NOW);
+    expect(saved).toMatchObject({ bornOn: "1998-05-05", place: "Chennai" });
+    expect(withPart(old, "times", { ...draftOf(old), callAfterMinutes: 90, handsFree: false }, NOW)).toMatchObject({ callAfterMinutes: 90, handsFree: false });
+    const inPounds = withPart(old, "body", { ...draftOf(old), units: { height: "ft", weight: "lb" } }, NOW);
+    expect(inPounds.units).toEqual({ height: "ft", weight: "lb" });
+    expect(inPounds.measurements).toEqual(old.measurements);
+  });
+  it("refuses somebody under 18, and a date that was taken out", () => {
+    const born = { ...old, bornOn: "1998-05-05" };
+    expect(checkStep(1, { ...draftOf(old), bornOn: "2008-12-27" }, NOW)).toEqual({ bornOn: "Maaya is only for people who are 18 or older." });
+    expect(checkStep(1, { ...draftOf(born), bornOn: "" }, NOW)).toEqual({ bornOn: "Enter your date of birth." });
+  });
 });
