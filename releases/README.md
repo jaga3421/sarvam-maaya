@@ -12,6 +12,6 @@ Always build on the same computer. Android installs an update only when it is si
 
 ## Install
 
-Download the `.apk` on an Android phone and open it, or use `adb install -r releases/maaya-1.2.0.apk`.
+Download the `.apk` on an Android phone and open it, or use `adb install -r releases/maaya-1.3.0.apk`.
 
 The app shows the live site, so people get most changes without installing anything. We still release both together for now, so that they always have the same version. A test checks it.
