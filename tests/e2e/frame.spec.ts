@@ -82,6 +82,17 @@ test("nothing hides under the bar, on small windows, sideways and with large tex
   }
 });
 
+test("a short name is whole with large text on the smallest phone", async ({ page }) => {
+  await enter(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await open(page, "home");
+  await largeText(page);
+  await settled(page);
+  const welcome = page.getByText("Welcome Asha");
+  expect(await welcome.evaluate(({ scrollWidth, clientWidth, scrollHeight, clientHeight }) => scrollWidth <= clientWidth && scrollHeight <= clientHeight + 1)).toBe(true);
+  await shot(page, "short-name-large");
+});
+
 for (const letter of ["m", "மா"]) test(`a name of 40 letters, such as ${letter}, stays on the page`, async ({ page }) => {
   await enterFresh(page, letter.repeat(40 / letter.length));
   await open(page, "home");

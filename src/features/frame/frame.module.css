@@ -2,10 +2,11 @@
 
 /* Both bars reach through the margin of the page, up to the edges of the window. */
 .top { align-self: stretch; margin: 0 calc(-1 * var(--side-right)) 1.25rem calc(-1 * var(--side-left)); padding: 0 var(--side-right) 0.75rem var(--side-left); border-bottom: 1px solid var(--line); }
-.top > div { display: flex; align-items: center; gap: 0.75rem; max-width: 60rem; margin-inline: auto; }
+.top > div { display: flex; align-items: center; gap: min(0.75rem, 4vw); max-width: 60rem; margin-inline: auto; }
 .picture { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 20px; font-weight: 800; }
 .who { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.625rem; min-width: 0; }
-.welcome { max-width: 100%; overflow: hidden; font-size: min(1.25rem, 8vw); font-weight: 800; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+/* A long name takes a second line, and only then it is cut. */
+.welcome { display: -webkit-box; max-width: 100%; overflow: hidden; font-size: min(1.25rem, 7vw); font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .demo { padding: 0.05rem 0.625rem; border-radius: 1rem; background: var(--tint); font-size: min(0.9375rem, 6vw); font-weight: 600; }
 .menu { display: grid; flex: none; place-items: center; width: 48px; height: 48px; margin-right: -10px; padding: 0; border: 0; border-radius: 18px; background: transparent; color: inherit; cursor: pointer; }
 .menu:hover { background: var(--tint); }

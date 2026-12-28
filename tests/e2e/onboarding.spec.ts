@@ -501,6 +501,26 @@ test("every step fits, also at twice the text size, and targets are large", asyn
   await check();
 });
 
+test("the whole date of birth is seen with large text on the smallest phone", async ({ page }) => {
+  await aboutYou(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+  const field = page.getByLabel("Date of birth");
+  await field.fill("1998-12-28");
+  // As wide as its date and its icon want to be.
+  const [wanted, given] = await field.evaluate((input) => {
+    const free = input.cloneNode() as HTMLInputElement;
+    free.style.width = "max-content";
+    document.querySelector("main")!.append(free);
+    const widths = [free.getBoundingClientRect().width, input.getBoundingClientRect().width];
+    free.remove();
+    return widths as [number, number];
+  });
+  expect(wanted).toBeLessThanOrEqual(given);
+  await field.scrollIntoViewIfNeeded();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/date-large-${test.info().project.name}.png` });
+});
+
 test("needs a session, and keeps a finished person out", async ({ page, context, baseURL }) => {
   const headers = { origin: baseURL! };
   await context.request.post("/api/v1/session", { data: { persona: "sample_beginner" }, headers });
