@@ -276,11 +276,24 @@ export function inOrderOf(words: string, sets: readonly DraftSet[]): DraftSet[] 
 
 const REMOVED = word('remove|delete|drop|take out|take away|leave out|did not do|didn\'t do|hata do|hatao');
 const NOT_REMOVED = /(?<![a-z])(?:don't|do not|never|not) (?:remove|delete|drop|take|leave)(?![a-z])/;
+/** What comes after these words stays on the card: "remove the squats, keep the push-ups". */
+const KEPT = /(?<![a-z])(?:keep|only|just|but|except|i did(?! not)(?![a-z'])|did (?:the|my|do)(?![a-z]))(?![a-z])/;
+/** These need a reading of the whole sentence: "remove the squats, the push-ups are right", "I did not do the squats well". */
+const NOT_PLAIN = word('well|properly|fully|fine|good|right|correct|ok|okay|stay|stays|leave|with|instead|rakho|rakhna');
+const REMOVED_AFTER = word('hata do|hatao');
 /** The moves of the card that somebody wants to have out of it, as a whole: "remove the plank". */
 export function movesOut(words: string, ids: readonly string[]): string[] {
   const text = plain(words);
   if (!REMOVED.test(text) || NOT_REMOVED.test(text) || isQuestion(words) || saidAmounts(text).length > 0 || placesIn(text, MOST.sets).length > 0) return [];
-  return movesIn(words, ids).map(({ exerciseId }) => exerciseId).filter((id) => ids.includes(id));
+  if (NOT_PLAIN.test(text.replace(/^(?:ok|okay|right|good|fine)(?![a-z])/, ' ').replace(REMOVED, ' '))) return [];
+  let named = words;
+  if (KEPT.test(text)) {
+    if (REMOVED_AFTER.test(text)) return [];
+    named = text.slice(text.search(REMOVED));
+    const kept = named.search(KEPT);
+    if (kept > 0) named = named.slice(0, kept);
+  }
+  return movesIn(named, ids).map(({ exerciseId }) => exerciseId).filter((id) => ids.includes(id));
 }
 
 /** A set of zero did not happen. A move that has nothing else is left out. */

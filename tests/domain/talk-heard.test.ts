@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OpenLog } from '@/domain/talk';
 import { checkSay } from '@/domain/talk-say';
-import { dayTold, dayWanted, isYes, saysTime, setsAlone } from '@/domain/talk-heard';
+import { dayTold, dayWanted, isYes, movesOut, saysTime, setsAlone } from '@/domain/talk-heard';
 import { aboutWorkout, checkAlone, checkTalk, type RawTalk, type Said, talkFacts } from '@/domain/talk-turn';
 import type { UserDoc } from '@/domain/types';
 import { docOf, profileOf, workoutOn } from './build';
@@ -199,4 +199,16 @@ describe('an answer that is clear without a model', () => {
     expect(amounts(turn({ entries: [move('squat', 'squats', 8, 10)] }, 'squats 10 and 8'))).toEqual([[10, 8]]);
     expect(amounts(turn({ entries: [move('squat', 'squats', 8, 10), move('push_up', 'push-ups', 5, 6)] }, 'squats 10 and 8, push-ups 6 and 5'))).toEqual([[10, 8], [6, 5]]);
   });
+});
+
+describe('which moves are taken out of the card', () => {
+  const card = ['squat', 'push_up', 'plank'];
+  it.each([
+    ['remove the squats', ['squat']], ['okay, remove the squats', ['squat']], ['remove the squats and the plank', ['squat', 'plank']],
+    ['remove the squats, keep the push-ups', ['squat']], ['I did not do the squats, only the push-ups', ['squat']],
+    ['I did not do the squats but I did the push-ups', ['squat']], ['I did not do the squats, I did the push-ups', ['squat']],
+    ['keep the push-ups, remove the squats', ['squat']], ['I did the push-ups but I did not do the squats', ['squat']], ['only remove the squats', ['squat']],
+    ['I only did the push-ups', []], ['I did not do the squats well', []], ['remove the squats, the push-ups are right', []],
+    ['remove everything except the push-ups', []], ["don't remove the squats", []],
+  ])('%s', (words, out) => { expect([...movesOut(words, card)].sort()).toEqual([...out].sort()); });
 });
