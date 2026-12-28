@@ -12,6 +12,13 @@ import { ApiError } from "../request";
 import { signIn } from "./api";
 import styles from "./login.module.css";
 
+/** Whoever is chosen here sees the tour of home, each time. tour/steps.ts has the key, and this script must not bring it along. */
+function askForTour(): void {
+  try {
+    sessionStorage.setItem("maaya.tour", "1");
+  } catch { /* then without it */ }
+}
+
 interface Props {
   /** All text comes from the server, because this script also reaches strangers. */
   cards: { id: PersonaId; title: string; text: string }[];
@@ -51,6 +58,7 @@ export function PersonCards({ cards, own, busyText, ways }: Props) {
       // Other tabs may still be sending something for the person before.
       forgetPerson();
       markLeftovers();
+      askForTour();
       showTour(persona !== own.id);
       // Loaded only now, because a stranger must not get that script. Nothing waits for it: with the mark, the first page
       // that reads the old progress drops it.

@@ -129,7 +129,8 @@ test("the menu asks for the tour, and closes on the page that it leads to", asyn
   await expect(menu(page).getByRole("link", { name: "See the introduction again" })).toHaveAttribute("href", "/app/onboarding?again=1");
   await button(page, "Show the tour again").click();
   await expect(page).toHaveURL(/\/app\/home$/);
-  expect(await page.evaluate(() => sessionStorage.getItem("maaya.tour"))).toBe("1");
+  // tour.spec.ts has the rest.
+  expect(await page.evaluate(() => sessionStorage["maaya.tour"])).toBe("1");
 });
 
 test("the menu fits, also with large text", async ({ page }) => {

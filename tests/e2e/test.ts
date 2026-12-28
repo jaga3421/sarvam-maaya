@@ -20,8 +20,17 @@ async function signInFirst(context: BrowserContext, origin: string): Promise<voi
  * although these tests only need localhost. Here a page counts as online unless a test calls `context.setOffline(true)`.
  * That still stops the requests and fires the events, as before.
  */
-export const test = base.extend({
-  context: async ({ context, baseURL }, run) => {
+export const test = base.extend<{ /** Without it no page starts the tour of home, which would lie over everything else. */ tour: boolean }>({
+  tour: [false, { option: true }],
+  context: async ({ context, baseURL, tour }, run) => {
+    if (!tour) {
+      await context.addInitScript(() => {
+        const read = Storage.prototype.getItem;
+        Storage.prototype.getItem = function (key) {
+          return key === "maaya.tour" ? "off" : read.call(this, key);
+        };
+      });
+    }
     const sessions = new Map<Page, CDPSession>();
     let isOffline = false;
     const countAsOnline = async (page: Page) => {

@@ -16,6 +16,7 @@ import { Notifications } from "../push/Notifications";
 import { PhoneSteps } from "../push/PhoneSteps";
 import { isReadyHere, onPermission, permission } from "../push/subscription";
 import { STILL_SAVING, STOPPED_TITLE, useIsStopping, useStopped } from "../stopped";
+import { Tour } from "../tour/Tour";
 import { UNSAVED_INSIDE } from "../unsaved";
 import { UnsavedNote } from "../UnsavedNote";
 import { resumeUnsent } from "../unsent";
@@ -126,6 +127,7 @@ export function Home({ owner }: { owner: string }) {
           <InstallNote canPutOff />
         </div>
       </div>
+      {!home.activeCall && stopped === "no" && <Tour owner={owner} isDemo={home.demo} seen={home.tourSeen} />}
     </main>
   );
 }
