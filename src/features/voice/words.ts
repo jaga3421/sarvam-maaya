@@ -32,13 +32,21 @@ export const ENDINGS: Record<Ending, string> = {
   urgent: "",
 };
 
-/** What to say about a piece of speech. Null when something else says it. */
-export function newsText(news: SpokenNews): string | null {
+/**
+ * What to say about a piece of speech. Null when something else says it. `isOff`: the microphone is off already, and `why`
+ * when that was not a tap. The last words arrive after that, and must not hide the reason.
+ */
+export function newsText(news: SpokenNews, { hasKept = false, isOff = false, why }: { hasKept?: boolean; isOff?: boolean; why?: Ending } = {}): string | null {
+  const reason = why && ENDINGS[why];
+  const next = reason || (isOff ? "Tap to talk again, or type it." : "Say it again, or type it.");
   switch (news.kind) {
-    case "fields": return filledText(news.fields);
+    case "fields": {
+      const filled = Object.keys(news.fields).length > 0 && filledText(news.fields);
+      return [filled, hasKept && "I kept what you typed.", reason].filter(Boolean).join(" ") || null;
+    }
     case "nothing":
-    case "unclear": return "I did not get that. Say it again, or type it.";
-    case "missed": return "That did not get through. Say it again, or type it.";
+    case "unclear": return `I did not get that. ${next}`;
+    case "missed": return `That did not get through. ${next}`;
     default: return null;
   }
 }

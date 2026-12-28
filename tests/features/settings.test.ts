@@ -4,7 +4,7 @@ import { ProfileInput } from "@/contracts/profile";
 import type { Profile } from "@/domain/types";
 import { fillIn } from "@/features/onboarding/body";
 import { checkStep } from "@/features/onboarding/draft";
-import { draftOf, hasLostResistance, type Part, replacedBy, STEP_OF, withCleared, withPart } from "@/features/settings/edit";
+import { draftOf, hasLostResistance, type Part, replacedBy, STEP_OF, withAgain, withCleared, withPart } from "@/features/settings/edit";
 import { sayBodySaved, sayPart, sayTime } from "@/features/settings/words";
 import { injury, NOW, profileOf } from "../domain/build";
 
@@ -103,4 +103,23 @@ it("shows a person without numbers, and takes the first ones", () => {
   expect(measurements).toMatchObject([{ heightCm: 160, weightKg: 60 }]);
   expect(sayBodySaved(empty, { ...empty, measurements })).toBe("Saved.");
   expect(withPart(empty, "food", { ...draftOf(empty), food: "vegan" }, NOW)).toMatchObject({ food: "vegan", measurements: [] });
+});
+
+describe("the setup once more", () => {
+  const start = draftOf(profile);
+  const again = (changes: object, from: Profile = profile) => withAgain(from, start, { ...start, ...changes }, NOW);
+  it("changes nothing when nothing was changed", () => {
+    const { bornOn: _b, place: _p, units: _u, callAfterMinutes: _c, ...same } = again({});
+    const { bornOn: _b2, place: _p2, units: _u2, callAfterMinutes: _c2, ...before } = withoutIds(profile);
+    expect(same).toEqual(before);
+  });
+  it("keeps what was measured before and what was reported elsewhere", () => {
+    const newer = { ...profile, tourSeen: true as const, injuries: [...profile.injuries, injury("wrist")] };
+    const saved = again({ weightKg: 63, hurts: ["ankle"] }, newer);
+    expect(saved.measurements).toEqual([...profile.measurements, { date: "2026-12-26", heightCm: 162, weightKg: 63 }]);
+    expect(saved.injuries.map(({ area, cleared }) => [area, cleared])).toEqual([["knee", true], ["hip", true], ["wrist", false], ["ankle", false]]);
+    expect(saved.tourSeen).toBe(true);
+    expect(again({ skipsBody: true, weightKg: null }).measurements).toEqual(profile.measurements);
+  });
+  it("drops the weight in each hand with the last thing that has one", () => expect(again({ kit: ["mat"] })).not.toHaveProperty("loadKg"));
 });

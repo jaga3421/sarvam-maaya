@@ -1,6 +1,6 @@
 import { ProfileInput } from "@/contracts/profile";
 import { localDate } from "@/domain/time";
-import type { Equipment, Instant, Measurement, Profile } from "@/domain/types";
+import type { BodyArea, Equipment, Instant, Measurement, Profile } from "@/domain/types";
 import { NOT_READ } from "../onboarding/body";
 import { type Draft, requestOf } from "../onboarding/draft";
 
@@ -24,7 +24,8 @@ export function draftOf(profile: Profile): Draft {
     displayName: profile.displayName, code: language.code, mix: language.mix, timeZone: profile.timeZone,
     bornOn: profile.bornOn ?? "", place: profile.place ?? "", adult: true, units: profile.units ?? { height: "cm", weight: "kg" }, skipsBody: false,
     heightCm, weightKg, waistCm, ...NOT_READ, experience, kit: equipment.length > 0 ? equipment : ["nothing"], loadKg: loadKg ?? null,
-    workoutTime: profile.workoutTime, callTime: profile.callTime, restDays: profile.restDays, weeklyGoal, goalChosen: true,
+    workoutTime: profile.workoutTime, callTime: profile.callTime, callChosen: true, restDays: profile.restDays, weeklyGoal, goalChosen: true,
+    callAfterMinutes: profile.callAfterMinutes ?? 60, handsFree: profile.handsFree ?? null, hasPlan: null,
     reminderMinutes: profile.reminderMinutes, goals, food, hurts: open.length > 0 ? open : ["nothing"], sent: [],
   };
 }
@@ -62,6 +63,30 @@ export function withPart(profile: Profile, part: Part, draft: Draft, now: Instan
     else delete next[field];
   }
   if (part === "body") next.measurements = withMeasurement(profile, sent.measurements, draft, now);
+  return ProfileInput.parse(next);
+}
+
+const BODY = ["heightCm", "weightKg", "waistCm", "measuredOn"] as const;
+
+/**
+ * `profile` after the setup was gone through once more. `start` is what the pages showed first: only what differs from it
+ * was changed here, so what came from elsewhere meanwhile, and the history, stay.
+ */
+export function withAgain(profile: Profile, start: Draft, draft: Draft, now: Instant): ProfileInput {
+  const sent = requestOf(draft, now);
+  const old = inputOf(profile);
+  const isMeasured = !draft.skipsBody && BODY.some((field) => draft[field] !== start[field]);
+  const added = draft.hurts.filter((area) => area !== "nothing").filter((area) => !profile.injuries.some((injury) => injury.area === area && !injury.cleared));
+  const isGone = (area: BodyArea) => start.hurts.includes(area) && !draft.hurts.includes(area);
+  const next: Record<string, unknown> = {
+    ...old, ...sent,
+    measurements: isMeasured ? withMeasurement(profile, sent.measurements, draft, now) : old.measurements,
+    injuries: [
+      ...old.injuries.map((injury) => (isGone(injury.area) ? { ...injury, cleared: true } : injury)),
+      ...added.map((area) => ({ area, since: localDate(now, draft.timeZone), cleared: false, source: "setup" })),
+    ],
+  };
+  if (!("loadKg" in sent)) delete next.loadKg;
   return ProfileInput.parse(next);
 }
 

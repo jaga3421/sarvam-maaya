@@ -27,7 +27,7 @@ interface Options {
   page: FormPage;
   language: LanguageCode;
   timeZone: string;
-  onFields: (fields: FormFields) => void;
+  onFields: (fields: FormFields) => FormFields;
   onUrgent: () => void;
   onLevel: (level: number) => void;
 }
@@ -41,6 +41,8 @@ interface Session {
   /** Nothing of it may act any more. */
   drop: AbortController;
   idle: () => Promise<void>;
+  /** Why the microphone went off, when it was not a tap. */
+  why?: Ending;
 }
 
 /**
@@ -68,6 +70,7 @@ export function useFormVoice(options: Options) {
   const end = async (mine: Session, why?: Ending) => {
     if (session.current !== mine || mine.stop.signal.aborted) return;
     if (why === undefined || why === "quiet" || why === "long") mine.finish.abort();
+    mine.why = why;
     mine.stop.abort();
     setStep("finishing");
     if (why) setNews(ENDINGS[why]);
@@ -80,12 +83,13 @@ export function useFormVoice(options: Options) {
 
   const tell = (mine: Session, told: SpokenNews) => {
     talk.current.isOpen = false;
-    const latest = told.kind === "fields" ? { ...told, fields: untouched(told.fields, touched.current) } : told;
-    if (latest.kind === "fields" && Object.keys(latest.fields).length === 0) return;
-    const text = newsText(latest);
+    const free = told.kind === "fields" ? untouched(told.fields, touched.current) : {};
+    const isNew = Object.keys(free).length > 0;
+    const latest = told.kind === "fields" ? { ...told, fields: isNew ? now.current.onFields(free) : free } : told;
+    const hasKept = told.kind === "fields" && Object.keys(free).length < Object.keys(told.fields).length;
+    const text = newsText(latest, { hasKept, isOff: mine.stop.signal.aborted, why: mine.why });
     if (text) setNews(text);
     if (latest.kind === "heard") talk.current.at = Date.now();
-    if (latest.kind === "fields") now.current.onFields(latest.fields);
     if (latest.kind === "over") {
       setNews(ENDINGS[latest.why]);
       void end(mine, latest.why);

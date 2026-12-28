@@ -76,7 +76,7 @@ export function spokenForm({ hear, read, isUsedUp, tell, signal, mostWords }: Op
         const fresh = Object.fromEntries(Object.entries(fields).filter((field) => isNew(known, field))) as FormFields;
         known = { ...known, ...fresh };
         if (Object.keys(fresh).length > 0) tell({ kind: "fields", fields: fresh });
-        else if (!isUrgent && !hasNewWords) tell({ kind: "nothing" });
+        else if (Object.keys(fields).length === 0 && !isUrgent && !hasNewWords) tell({ kind: "nothing" });
         if (isUrgent) {
           isOver = true;
           tell({ kind: "urgent" });

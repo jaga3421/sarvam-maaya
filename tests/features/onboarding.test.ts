@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { HomeView, WorkoutCard } from "@/contracts/calls";
 import { heightOf, inFeet, sayHeight, sayWeight } from "@/features/onboarding/body";
-import { applyFields, checkPage, checkStep, type Draft, emptyDraft, firstWrong, PAGE, pageOf, pick, problemsOf, skipBody, toProfile, withRestDays, withSent } from "@/features/onboarding/draft";
+import { applyFields, checkPage, checkStep, type Draft, emptyDraft, firstWrong, PAGE, pageOf, pick, problemsOf, seenFields, skipBody, toProfile, withRestDays, withSent, withWorkoutTime } from "@/features/onboarding/draft";
 import { planDays, reasons } from "@/features/onboarding/week";
 import { injury, NOW, profileOf } from "../domain/build";
 
@@ -54,9 +54,26 @@ describe("each page", () => {
   });
   it("says what is wrong with a date of birth", () => {
     const say = (bornOn: string) => checkPage(PAGE.about, { ...full, bornOn }, NOW).bornOn;
-    for (const bornOn of ["", "1899-12-31", "2027-01-01", "1998-02-30"]) expect(say(bornOn)).toBe("Enter your date of birth.");
+    for (const bornOn of ["", "1899-12-31", "1998-02-30"]) expect(say(bornOn)).toBe("Enter your date of birth.");
+    expect(say("2027-01-01")).toBe("This date is still to come. Please check it.");
     expect(say("2008-12-27")).toBe("Maaya is only for people who are 18 or older.");
     expect(say("2008-12-26")).toBeUndefined();
+  });
+});
+
+describe("the time of the call before", () => {
+  it("follows the workout until it is chosen, and stays on the same day", () => {
+    expect(withWorkoutTime(full, "06:15")).toEqual({ workoutTime: "06:15", callTime: "05:45" });
+    expect(withWorkoutTime(full, "00:10")).toEqual({ workoutTime: "00:10", callTime: "00:00" });
+    expect(withWorkoutTime(full, "")).toEqual({ workoutTime: "" });
+    expect(withWorkoutTime({ ...full, callChosen: true }, "06:15")).toEqual({ workoutTime: "06:15" });
+  });
+  it("is at least 15 minutes before", () => {
+    const say = (workoutTime: string, callTime: string) => checkPage(PAGE.times, { ...full, workoutTime, callTime }, NOW);
+    expect(say("19:00", "18:45")).toEqual({});
+    for (const callTime of ["18:46", "19:00", "20:00"]) expect(say("19:00", callTime)).toEqual({ callTime: "At least 15 minutes before." });
+    expect(say("00:10", "00:00")).toEqual({});
+    expect(say("19:00", "")).toEqual({ callTime: "Choose a time." });
   });
 });
 
@@ -71,7 +88,9 @@ describe("the numbers of the body", () => {
       expect(toProfile(skipped, NOW).measurements).toEqual([]);
     }
     expect(skipBody(full, NOW)).toEqual({ skipsBody: false });
-    expect(skipBody(body({ waistCm: "8o" }), NOW)).toEqual({ skipsBody: false, waistCm: null, measuredOn: null });
+    expect(skipBody(body({ waistCm: "8o" }), NOW)).toEqual({ skipsBody: false, waistCm: null });
+    expect(skipBody(body({ waistCm: "8o", measuredOn: "2026-01-31" }), NOW)).toEqual({ skipsBody: false, waistCm: null });
+    expect(skipBody(body({ waistCm: 80, measuredOn: "2030-01-31" }), NOW)).toEqual({ skipsBody: false, measuredOn: null });
   });
   it("can be told in feet, inches and pounds", () => {
     expect(heightOf({ feet: "5", inches: "4" })).toBe(162.6);
@@ -98,10 +117,19 @@ describe("what was said", () => {
     const next = say(emptyDraft("Asia/Kolkata"), { heightCm: 162.6, weightKg: 60, units: { height: "ft" } });
     expect(next).toMatchObject({ heightCm: 162.6, weightKg: 60, waistCm: null, units: { height: "ft", weight: "kg" }, typed: ["heightCm", "weightKg"] });
   });
+  it("names only what can be seen", () => {
+    const empty = emptyDraft("Asia/Kolkata");
+    expect(seenFields(empty, { equipment: ["mat"], loadKg: 5 })).toEqual({ equipment: ["mat"] });
+    expect(seenFields(empty, { equipment: ["dumbbells"], loadKg: 5 })).toEqual({ equipment: ["dumbbells"], loadKg: 5 });
+    expect(seenFields({ ...empty, hurts: ["knee"] }, { hurts: "nothing", equipment: "nothing" })).toEqual({ equipment: "nothing" });
+  });
   it("fills in the training and the times", () => {
-    expect(say(full, { language: { code: "ta", mix: true }, equipment: "nothing", hurts: "nothing", goals: ["stamina"], restDays: [1, 2, 3, 4, 5] }))
-      .toMatchObject({ code: "ta", mix: true, kit: ["nothing"], hurts: ["nothing"], goals: ["stamina"], restDays: [1, 2, 3, 4, 5], weeklyGoal: 2 });
-    expect(say(full, { equipment: ["mat"], hurts: ["knee"], workoutTime: "07:00" })).toMatchObject({ kit: ["mat"], hurts: ["knee"], workoutTime: "07:00", callTime: "08:00" });
+    expect(say(full, { language: { code: "ta", mix: true }, hurts: "nothing", goals: ["stamina"], restDays: [1, 2, 3, 4, 5] }))
+      .toMatchObject({ code: "ta", mix: true, hurts: ["nothing"], goals: ["stamina"], restDays: [1, 2, 3, 4, 5], weeklyGoal: 2 });
+    expect(say(full, { equipment: ["mat"], hurts: ["knee"], workoutTime: "07:00" })).toMatchObject({ kit: ["mat", "dumbbells"], hurts: ["knee"], workoutTime: "07:00", callTime: "06:30" });
+    expect(say({ ...full, hurts: ["knee"] }, { hurts: "nothing", equipment: "nothing" })).toMatchObject({ hurts: ["knee"], kit: ["mat", "dumbbells"] });
+    expect(say(full, { workoutTime: "07:00", callTime: "06:00", callAfterMinutes: 90, handsFree: true, hasPlan: false }))
+      .toMatchObject({ workoutTime: "07:00", callTime: "06:00", callChosen: true, callAfterMinutes: 90, handsFree: true, hasPlan: false });
   });
 });
 

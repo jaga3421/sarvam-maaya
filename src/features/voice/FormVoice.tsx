@@ -17,9 +17,9 @@ interface Props {
   example: string;
   /**
    * Only what is new, and nothing that was filled in by hand meanwhile. For that a page marks its fields: see
-   * `namesAt` in touched.ts.
+   * `namesAt` in touched.ts. Gives back those that can be seen there now.
    */
-  onFields: (fields: FormFields) => void;
+  onFields: (fields: FormFields) => FormFields;
   /** Words such as chest pain. The microphone is off already. Show the fixed advice now. */
   onUrgent: () => void;
 }

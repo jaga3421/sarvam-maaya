@@ -1,38 +1,49 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/Button";
+import { ButtonLink } from "@/components/ui/ButtonLink";
+import { InView } from "@/components/ui/InView";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { ApiError } from "../api";
 import { leave } from "../leave";
+import type { Profile } from "@/domain/types";
+import { type Problem, problemOf } from "../home/useHome";
+import { draftOf, withAgain } from "../settings/edit";
 import { DeleteEverything } from "../settings/DeleteEverything";
 import { HasAccount, useApi } from "../useApi";
 import { FormVoice } from "../voice/FormVoice";
 import { PainAdvice } from "../pain/PainAdvice";
 import { Cards } from "./Cards";
-import { applyFields, checkPage, type Draft, emptyDraft, PAGE, type Problems, skipBody } from "./draft";
+import { applyFields, checkPage, type Draft, emptyDraft, firstWrong, PAGE, pageOf, type Problems, problemsOf, seenFields, skipBody, toProfile, withSent } from "./draft";
 import { glow } from "./glow";
-import { PlanView } from "./PlanView";
-import { AboutYou, Training, When } from "./steps";
+import { LastStep } from "./LastStep";
+import { AboutYou, Times, Training } from "./steps";
 import { clearSaved, readSaved, type Saved, writeDone, writeSaved } from "./storage";
 import { YourBody } from "./YourBody";
 import type { FormPage } from "@/domain/form-fields";
 import styles from "./onboarding.module.css";
 
-interface Props { userId: string; hasProfile: boolean }
+interface Props {
+  userId: string;
+  hasProfile: boolean;
+  /** Once more, from the menu, with what is saved filled in. */
+  isAgain: boolean;
+}
 
-const TITLES = ["About you", "Measurements", "What Maaya does", "About your training", "Set your times", "Your plan"];
+const TITLES = ["About you", "Measurements", "What Maaya does", "About your training", "Set your times", "Last step"];
 /** The pages with a form, and something that one can say there. */
 const FORMS: Partial<Record<number, { View: typeof AboutYou; voice: FormPage; example: string }>> = {
   [PAGE.about]: { View: AboutYou, voice: "about", example: "My name is Asha, I was born on 5 May 1998." },
   [PAGE.body]: { View: YourBody, voice: "body", example: "I am 162 centimetres and 60 kilos." },
   [PAGE.training]: { View: Training, voice: "training", example: "I am new to this, I have a mat, and nothing hurts." },
-  [PAGE.times]: { View: When, voice: "times", example: "I train at 7 in the evening. Sunday is my rest day." },
+  [PAGE.times]: { View: Times, voice: "times", example: "I train at 7 in the evening. Sunday is my rest day." },
 };
 
 /** Longer than the time between the two taps of a double tap. */
@@ -49,7 +60,8 @@ const here = (): string => {
 /** The draft and the time zone are only known in the browser, so the server sends the frame alone. */
 export function Onboarding(props: Props) {
   const inBrowser = useSyncExternalStore(never, () => true, () => false);
-  return inBrowser ? <Start {...props} /> : <Waiting />;
+  if (!inBrowser) return <Waiting />;
+  return props.isAgain ? <Again userId={props.userId} /> : <Start {...props} />;
 }
 
 const Waiting = () => (
@@ -87,7 +99,7 @@ function OtherPerson({ onDelete }: { onDelete: () => void }) {
   );
 }
 
-function Start({ userId, hasProfile }: Props) {
+function Start({ userId, hasProfile }: Omit<Props, "isAgain">) {
   const router = useRouter();
   const [saved] = useState(() => readSaved(userId));
   // The history can still hold the page of the person before, on the same device.
@@ -101,11 +113,41 @@ function Start({ userId, hasProfile }: Props) {
   return <Flow userId={userId} initial={initial} />;
 }
 
+/** The same pages, filled from the saved profile. Until page 5 is saved, nothing changes. */
+function Again({ userId }: { userId: string }) {
+  const api = useApi();
+  const [initial, setInitial] = useState<Saved | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    let isShown = true;
+    api.getProfile().then(({ profile, ownPlan }) => {
+      if (!isShown) return;
+      // An old profile has no date of birth. Now it is asked for.
+      setInitial({ page: 1, draft: profile ? { ...draftOf(profile), adult: false, hasPlan: ownPlan ? true : null } : emptyDraft(here()) });
+    }, (error: unknown) => isShown && setProblem(problemOf(error)));
+    return () => {
+      isShown = false;
+    };
+  }, [api, tries]);
+  if (initial) return <Flow userId={userId} initial={initial} isAgain />;
+  if (!problem) return <Waiting />;
+  return (
+    <main className={styles.setup}>
+      <div className={styles.step}>
+        <div className={styles.top}><FocusHeading>About you</FocusHeading></div>
+        <ErrorNote error={problem} onRetry={() => { setProblem(null); setTries(tries + 1); }} />
+        <ButtonLink href="/app/home" tone="plain">Close</ButtonLink>
+      </div>
+    </main>
+  );
+}
+
 /** A page of the history of the browser. Another version of this page can have written it. */
 const pageIn = (state: { setup?: unknown } | null): number | null =>
-  (typeof state?.setup === "number" && state.setup >= 1 && state.setup <= PAGE.plan ? state.setup : null);
+  (typeof state?.setup === "number" && state.setup >= 1 && state.setup <= PAGE.last ? state.setup : null);
 
-function Flow({ userId, initial }: { userId: string; initial: Saved }) {
+function Flow({ userId, initial, isAgain = false }: { userId: string; initial: Saved; isAgain?: boolean }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState(initial.draft);
@@ -114,9 +156,13 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
   const [problems, setProblems] = useState<Problems>({});
   const [isDeleting, setDeleting] = useState(false);
   const [isUrgent, setUrgent] = useState(false);
+  const [isSaving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const api = useApi();
 
-  useEffect(() => writeSaved(userId, { page, draft }), [userId, page, draft]);
+  useEffect(() => {
+    if (!isAgain) writeSaved(userId, { page, draft });
+  }, [userId, page, draft, isAgain]);
   useEffect(() => {
     window.scrollTo(0, 0);   // no short form: newer browsers return a promise here, which React refuses
   }, [page]);
@@ -165,37 +211,47 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
     setDraft((old) => ({ ...old, ...changes, ...(isMeasuring && { skipsBody: false }) }));
     setProblems((old) => Object.fromEntries(Object.entries(old).filter(([field]) => !(field in changes))));
   };
+  /** Leads to a page with something wrong, and to the field. */
+  const showWrong = (wrongPage: number, found: Problems) => {
+    if (wrongPage !== page) flushSync(() => go(wrongPage));
+    showProblems(found);
+  };
+  /** Saving the same answers again changes nothing, so a lost answer can be asked for again. */
+  const save = async (complete: Draft) => {
+    const now = new Date().toISOString();
+    const wrong = firstWrong(complete, now);
+    if (wrong) return showWrong(wrong.page, wrong.problems);
+    setSaving(true);
+    setProblem(null);
+    // Before the request, because its answer can get lost.
+    change({ sent: withSent(complete, now) });
+    try {
+      const known: Profile | null = isAgain ? (await api.getProfile()).profile : null;
+      await api.saveProfile(known ? withAgain(known, initial.draft, complete, now) : toProfile(complete, now));
+      go(PAGE.last);
+    } catch (error) {
+      const fields = error instanceof ApiError && error.code === "INVALID_INPUT" ? error.details?.fields : null;
+      const found = Array.isArray(fields) ? problemsOf(fields.map(String), complete) : {};
+      const wrongPage = pageOf(found);
+      if (wrongPage) showWrong(wrongPage, found);
+      else setProblem(problemOf(error));
+    } finally {
+      setSaving(false);
+    }
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (isSaving) return;
     const complete = page === PAGE.body ? { ...draft, skipsBody: false } : draft;
     const found = checkPage(page, complete, new Date().toISOString());
     if (Object.keys(found).length > 0) return showProblems(found);
+    if (page === PAGE.times) return void save(complete);
     setDraft(complete);
     go(page + 1);
   };
 
   // The advice has the whole screen. "Close" leads back to the form.
   if (isUrgent) return <PainAdvice pain={{ area: "other", urgent: true }} onClose={() => setUrgent(false)} onStop={null} />;
-  if (page === PAGE.plan) {
-    return (
-      <main className={frame}>
-        <PlanView
-          draft={draft}
-          onSend={(sent) => change({ sent })}
-          onChange={() => go(PAGE.training)}
-          onWrong={(wrongPage, found) => {
-            flushSync(() => go(wrongPage));
-            showProblems(found);
-          }}
-          onDone={() => {
-            writeDone(userId);
-            router.replace("/app/home");
-          }}
-        />
-      </main>
-    );
-  }
-
   const shown = FORMS[page];
   const top = (
     <div className={styles.top}>
@@ -209,10 +265,21 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
         <div className={styles.dots} aria-hidden="true">
           {TITLES.map((title, index) => <span key={title} className={index + 1 === page ? styles.here : index + 1 < page ? styles.reached : undefined} />)}
         </div>
+        {isAgain && <Link href="/app/home" replace className={styles.close}>Close</Link>}
       </div>
       <FocusHeading key={page}>{TITLES[page - 1]}</FocusHeading>
     </div>
   );
+  if (page === PAGE.last) {
+    return (
+      <main className={frame}>
+        <LastStep top={top} hasPlan={draft.hasPlan === true} onUnsaved={() => go(PAGE.times)} onDone={() => {
+          writeDone(userId);
+          router.replace("/app/home");
+        }} />
+      </main>
+    );
+  }
   if (!shown) return <main className={frame}><div className={styles.step}>{top}<Cards onDone={() => go(page + 1)} /></div></main>;
   const { View, voice, example } = shown;
   return (
@@ -221,11 +288,14 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
         {top}
         <FormVoice page={voice} language={draft.code} timeZone={draft.timeZone} example={example} onUrgent={() => setUrgent(true)}
           onFields={(fields) => {
-            change(applyFields(draft, fields));
-            glow(form.current, Object.keys(fields));
+            const seen = seenFields(draft, fields);
+            flushSync(() => change(applyFields(draft, fields)));   // so that a field that opens can glow too
+            glow(form.current, Object.keys(seen));
+            return seen;
           }} />
         <View draft={draft} problems={problems} change={change} />
-        {page === PAGE.about && <OtherPerson onDelete={() => setDeleting(true)} />}
+        {page === PAGE.about && !isAgain && <OtherPerson onDelete={() => setDeleting(true)} />}
+        {problem && <InView on={problem}><ErrorNote error={problem} onRetry={() => void save(draft)} /></InView>}
         <div className={`${styles.actions} ${styles.choices}`}>
           {page === PAGE.body && (
             <Button tone="quiet" onClick={() => {
@@ -233,7 +303,7 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
               go(page + 1);
             }}>Skip to next</Button>
           )}
-          <Button type="submit">All good, next</Button>
+          <Button type="submit" busy={isSaving} busyText="Making your plan…">All good, next</Button>
         </div>
       </form>
       <Sheet open={isDeleting} title="Delete everything?" onClose={() => setDeleting(false)}>

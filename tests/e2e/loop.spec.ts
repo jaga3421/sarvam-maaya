@@ -57,7 +57,7 @@ async function setUpFresh(page: Page) {
   await next();
   await expect(heading(page, "Set your times")).toBeVisible();
   await next();
-  await expect(heading(page, "Your plan")).toBeVisible();
+  await expect(heading(page, "Last step")).toBeVisible();
 }
 
 test("a visitor walks from the invite code to a longer streak", async ({ page }) => {
@@ -80,10 +80,8 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
 
   await test.step("2. Set it up with dumbbells, then take them away in Settings", async () => {
     await setUpFresh(page);
-    await expect(page.getByText("Resistance").first()).toBeVisible();
-    await shot(page, "2-plan");
-    await button(page, "Looks good").click();
-    await sheet(page).getByRole("button", { name: "Not now" }).click();
+    await shot(page, "2-last-step");
+    await button(page, "Begin").click();
     await expect(page.getByText("Welcome Meena")).toBeVisible();
     const days = (await typesOf(page)).filter(({ type }) => type === "resistance").map(({ date }) => date);
     expect(days.length).toBeGreaterThan(0);

@@ -17,7 +17,7 @@ import { useApi } from "../useApi";
 type Step = "ready" | "opening" | "preview" | "reading";
 
 /** Settings has both. */
-const NAME: Record<DocumentKind, string> = { measurements: "Fill in from a photo", plan: "Read my plan from a photo" };
+const NAME: Record<DocumentKind, string> = { measurements: "Upload a picture", plan: "Read my plan from a photo" };
 const EMPTY: Record<DocumentKind, string> = {
   measurements: "We could not find height, weight or waist on this page.",
   plan: "We could not find any exercises on this page.",

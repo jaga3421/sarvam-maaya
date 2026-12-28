@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { ChipGroup } from "@/components/ui/ChipGroup";
@@ -116,6 +116,7 @@ export function YourBody({ draft, problems, change }: Props) {
 function Feet({ height, hint, error, onChange }: { height: Draft["heightCm"]; hint: ReactNode; error: string | undefined; onChange: (height: Draft["heightCm"]) => void }) {
   // What is being typed, so that an empty box for the inches does not turn into a 0 at once.
   const [typed, setTyped] = useState<InFeet & { height: Draft["heightCm"] } | null>(null);
+  const id = useId();
   const { feet, inches } = typed && typed.height === height ? typed : inFeet(height);
   const type = (next: Partial<InFeet>) => {
     const boxes = { feet, inches, ...next };
@@ -123,9 +124,10 @@ function Feet({ height, hint, error, onChange }: { height: Draft["heightCm"]; hi
     onChange(heightOf(boxes));
   };
   return (
-    <div className={styles.feet} role="group" aria-label="Height">
+    <div className={styles.feet} role="group" aria-label="Height" aria-describedby={hint ? id : undefined}>
       <p aria-hidden="true">Height</p>
-      <Field label="Feet" hint={hint} error={error} inputMode="numeric" autoComplete="off" value={feet} onChange={(event) => type({ feet: event.target.value })} />
+      {hint && <p id={id}>{hint}</p>}
+      <Field label="Feet" error={error} inputMode="numeric" autoComplete="off" value={feet} onChange={(event) => type({ feet: event.target.value })} />
       <Field label="Inches" inputMode="numeric" autoComplete="off" value={inches} onChange={(event) => type({ inches: event.target.value })} />
     </div>
   );

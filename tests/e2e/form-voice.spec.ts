@@ -46,6 +46,9 @@ test("the first two pages can be told", async ({ page }) => {
     await expect(page.getByRole("button", { name: "All good, next" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `panel at ${size.width}`).toBe(true);
   }
+  await largeText(page);
+  await page.setViewportSize(SMALL[1]!);
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeInViewport({ ratio: 0.98 });
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect.poll(() => microphones.on()).toBe(0);
   expect(new Set(pages)).toEqual(new Set(["about"]));
@@ -73,6 +76,7 @@ test("what is typed while talking stays", async ({ page }) => {
   await mic(page).click();
   await expect(page.getByLabel("Where do you live? (optional)")).toHaveValue("Chennai", { timeout: 20_000 });
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Aisha");
+  await expect(page.getByRole("status").filter({ hasText: "Filled in: place. I kept what you typed." })).toBeAttached();
 });
 
 test("words such as chest pain bring the advice, and Close leads back to the form", async ({ page }) => {

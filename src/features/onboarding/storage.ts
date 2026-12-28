@@ -11,7 +11,7 @@ export function readSaved(userId: string): Saved | "done" | null {
     if (saved?.userId !== userId) return null;
     if (saved.done === true) return "done";
     if (typeof saved.draft !== "object" || saved.draft === null) return null;
-    const page = Number.isInteger(saved.page) && saved.page >= 1 && saved.page <= PAGE.plan ? saved.page : 1;
+    const page = Number.isInteger(saved.page) && saved.page >= 1 && saved.page <= PAGE.last ? saved.page : 1;
     return { page, draft: { ...emptyDraft("Asia/Kolkata"), ...saved.draft } };
   } catch {
     return null;

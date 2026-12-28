@@ -8,7 +8,9 @@
 
 .panel { --level: 0; position: fixed; z-index: 2; inset: auto 0 0.75rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem min(1rem, 5vw); width: min(100% - 24px, 30rem); max-height: 60dvh; margin-inline: auto; padding: 1rem 20px; border-radius: 1.75rem; background: var(--card); box-shadow: 0 0 0 3px var(--ink), 0 0.75rem 2rem rgb(43 8 48 / 0.25); overflow-y: auto; }
 .panel > * { min-width: 0; }
-.text { flex: 1 1 9rem; }
+/* The words scroll under it when they are very large. */
+.panel > button { position: sticky; bottom: 0; flex: 1 0 auto; box-shadow: 0 0 0 0.5rem var(--card); }
+.text { flex: 99 1 9rem; }
 .title { font-weight: 700; }
 .level { flex: 0 0 100%; height: 0.5rem; border-radius: 0.25rem; background: var(--tint); overflow: hidden; }
 .level span { display: block; height: 100%; border-radius: inherit; background: var(--rani); transform: scaleX(max(0.04, var(--level))); transition: transform 0.1s linear; }

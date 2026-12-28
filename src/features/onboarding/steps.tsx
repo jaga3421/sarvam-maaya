@@ -9,7 +9,7 @@ import { LANGUAGE_NAMES } from "@/domain/library/names";
 import { CHECKED_LANGUAGES } from "@/domain/script/lines";
 import { localDate } from "@/domain/time";
 import type { BodyArea, Equipment, Experience, FoodPreference, Goal, LanguageCode, Weekday } from "@/domain/types";
-import { type Draft, hasWeights, mostDays, pick, type Problems, withRestDays } from "./draft";
+import { type Draft, hasWeights, mostDays, pick, type Problems, withRestDays, withWorkoutTime } from "./draft";
 import styles from "./onboarding.module.css";
 
 interface Props {
@@ -87,11 +87,12 @@ const todayIn = (timeZone: string): string => localDate(new Date().toISOString()
 
 export const AboutYou = ({ draft, problems, change }: Props) => (
   <>
-    <div data-voice="displayName">
+    <p className={styles.soft}>* needed</p>
+    <div data-voice="displayName" className={styles.needed}>
       <Field label="Name" value={draft.displayName} error={problems.displayName} required autoComplete="given-name" enterKeyHint="next"
         onChange={(event) => change({ displayName: event.target.value })} />
     </div>
-    <div data-voice="bornOn">
+    <div data-voice="bornOn" className={styles.needed}>
       <Field type="date" label="Date of birth" value={draft.bornOn} error={problems.bornOn} required autoComplete="bday" min="1900-01-01"
         max={todayIn(draft.timeZone)} onChange={(event) => change({ bornOn: event.target.value })} />
     </div>
@@ -190,5 +191,38 @@ export const Training = (props: Props) => (
     <div data-voice="goals"><Goals {...props} label="What do you want?" /></div>
     <div data-voice="food"><Food {...props} label="What do you eat? (optional)" /></div>
     <div className={styles.group} data-voice="hurts"><WhatHurts {...props} /></div>
+  </>
+);
+
+const YES_NO = [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] as const;
+const YesNo = ({ label, value, onChange }: { label: string; value: boolean | null; onChange: (value: boolean) => void }) => (
+  <ChipGroup label={label} options={YES_NO} value={value === null ? null : value ? "yes" : "no"} onChange={(answer) => onChange(answer === "yes")} />
+);
+
+export const Times = ({ draft, problems, change }: Props) => (
+  <>
+    <div data-voice="workoutTime">
+      <TimeField label="When do you work out?" value={draft.workoutTime} error={problems.workoutTime}
+        onChange={(workoutTime) => change(withWorkoutTime(draft, workoutTime))} />
+    </div>
+    <div data-voice="callTime">
+      <TimeField label="When should Maaya call you before it?" hint="At least 15 minutes before." value={draft.callTime} error={problems.callTime}
+        onChange={(callTime) => change({ callTime, callChosen: true })} />
+    </div>
+    <div data-voice="callAfterMinutes">
+      <ChipGroup label="When should she call after it?" hint="After the start of your workout." value={draft.callAfterMinutes}
+        options={[{ value: 45, label: "45 min" }, { value: 60, label: "1 hour" }, { value: 90, label: "1½ hours" }, { value: 120, label: "2 hours" }]}
+        onChange={(callAfterMinutes) => change({ callAfterMinutes: callAfterMinutes as Draft["callAfterMinutes"] })} />
+    </div>
+    <div data-voice="restDays">
+      <ChipGroup multiple label="Which days do you rest?" options={DAYS} value={draft.restDays} error={problems.restDays}
+        onChange={(restDays) => change(withRestDays(draft, restDays))} />
+    </div>
+    <div data-voice="handsFree">
+      <YesNo label="Do you want voice help during the workout?" value={draft.handsFree} onChange={(handsFree) => change({ handsFree })} />
+    </div>
+    <div data-voice="hasPlan">
+      <YesNo label="Do you have a workout plan?" value={draft.hasPlan} onChange={(hasPlan) => change({ hasPlan })} />
+    </div>
   </>
 );

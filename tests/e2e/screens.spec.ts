@@ -175,9 +175,10 @@ test("sign-in and setup", async ({ page }) => {
   await next("training", "I am new to this", "Dumbbells", "Get stronger");
   await expect(heading(page, "Set your times")).toBeVisible();
   await next("times");
-  await expect(heading(page, "Your plan")).toBeVisible();
-  await expectAccessible(page, "plan");
-  await button(page, "Looks good").click();
+  await expect(heading(page, "Last step")).toBeVisible();
+  await expect(button(page, "Allow calls")).toBeVisible();
+  await expectAccessible(page, "last step");
+  await button(page, "Allow calls").click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expectAccessible(page, "consent");
 });

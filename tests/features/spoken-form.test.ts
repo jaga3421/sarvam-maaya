@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import type { FormFields } from "@/domain/form-fields";
 import { lastWords, spokenForm, type SpokenNews } from "@/features/voice/spoken-form";
 import { untouched } from "@/features/voice/touched";
-import { endingOf, filledText } from "@/features/voice/words";
+import { endingOf, filledText, newsText } from "@/features/voice/words";
 
 const PIECE = new Blob(["x"]);
 /** Answers are given one at a time by the test. */
@@ -132,4 +132,25 @@ it("names what it filled in, and why there is no microphone", () => {
 
 it("leaves a field alone that was filled in by hand", () => {
   expect(untouched({ displayName: "Asha", place: "Pune" }, new Set(["displayName"]))).toEqual({ place: "Pune" });
+});
+
+it("keeps the last words when a reply only repeats what is known", async () => {
+  const { form, news, heard, filled } = start();
+  form.add(PIECE);
+  await heard(0, "I am Asha");
+  await filled(0, { displayName: "Asha" });
+  form.add(PIECE);
+  await heard(1, "yes, Asha");
+  await filled(1, { displayName: "Asha" });
+  expect(news.map(({ kind }) => kind)).toEqual(["heard", "fields", "heard"]);
+});
+
+it("says that typed words stay, and why the microphone is off, also after the last words", () => {
+  const name = { kind: "fields", fields: { displayName: "Asha" } } as const;
+  expect(newsText({ kind: "fields", fields: {} }, { hasKept: true })).toBe("I kept what you typed.");
+  expect(newsText(name, { hasKept: true })).toBe("Filled in: name. I kept what you typed.");
+  expect(newsText(name, { isOff: true, why: "quiet" })).toBe("Filled in: name. It was quiet, so the microphone is off. Tap to talk again.");
+  expect(newsText({ kind: "missed" })).toBe("That did not get through. Say it again, or type it.");
+  expect(newsText({ kind: "missed" }, { isOff: true })).toBe("That did not get through. Tap to talk again, or type it.");
+  expect(newsText({ kind: "heard" }, { isOff: true, why: "quiet" })).toBeNull();
 });

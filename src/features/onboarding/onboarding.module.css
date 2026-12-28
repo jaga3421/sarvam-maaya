@@ -9,6 +9,7 @@
 .back { display: grid; flex: none; place-items: center; width: 48px; height: 48px; margin-left: -0.5rem; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
 .back:hover { background: var(--tint); }
 .back svg, .arrow svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.close { display: grid; place-items: center; min-width: 3rem; min-height: 3rem; color: var(--ink); font-weight: 700; text-underline-offset: 0.25em; }
 .dots { display: flex; gap: 0.5rem; }
 .bar .dots { margin-left: auto; }
 .dots span { width: 10px; height: 10px; border-radius: 5px; background: var(--line-strong); opacity: 0.5; transition: width 0.2s, background-color 0.2s; }
@@ -16,6 +17,8 @@
 .dots .here { width: 24px; background: var(--rani); opacity: 1; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* A screen reader hears it from the field itself. */
+.needed label::after { content: " *"; content: " *" / ""; color: var(--rani); }
 .group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 .step [data-voice] { scroll-margin-top: 1.25rem; }
 .measure { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem 1rem; }
@@ -23,7 +26,7 @@
 /* The unit has a name for a screen reader. Everybody else sees it beside the number. */
 .unit { flex: none; max-width: 100%; }
 .unit legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.feet { display: grid; grid-template-columns: repeat(2, minmax(4rem, 7rem)); align-items: end; gap: 0.5rem; }
+.feet { display: grid; grid-template-columns: repeat(2, minmax(4rem, 7rem)); align-items: start; gap: 0.5rem; }
 .feet > * { min-width: 0; }
 .feet > p { grid-column: 1 / -1; font-weight: 700; }
 .part { font: 800 min(1.375rem, 10vw)/1.1 var(--font-display), system-ui, sans-serif; font-stretch: 88%; }
@@ -45,6 +48,9 @@
 .cards h2 { font: 800 min(1.625rem, 9vw)/1.1 var(--font-display), system-ui, sans-serif; font-stretch: 88%; }
 .later { padding: 0.1rem 0.75rem; border-radius: 1rem; background: var(--tint); font-size: 0.9375rem; font-weight: 700; }
 .arrow { display: inline-flex; align-items: center; gap: 0.5rem; }
+
+.last { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.last h2 { font: 800 min(1.375rem, 10vw)/1.1 var(--font-display), system-ui, sans-serif; font-stretch: 88%; }
 
 .waiting { display: grid; gap: 1rem; padding-top: 1rem; }
 .soft { color: var(--ink-soft); }

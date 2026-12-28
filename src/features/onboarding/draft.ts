@@ -23,6 +23,13 @@ export interface Draft extends Body {
   kit: (Equipment | "nothing")[];
   loadKg: StepperValue;
   workoutTime: LocalTime; callTime: LocalTime; restDays: Weekday[];
+  /** Whether the person set the time of the call. If not, it follows the workout time. */
+  callChosen: boolean;
+  callAfterMinutes: NonNullable<Profile["callAfterMinutes"]>;
+  /** Null means not answered, which is fine. */
+  handsFree: boolean | null;
+  /** Whether they have a plan on paper. Only the last page needs it. */
+  hasPlan: boolean | null;
   weeklyGoal: StepperValue;
   /** Whether the person set the goal. If not, it follows the rest days. */
   goalChosen: boolean;
@@ -34,9 +41,11 @@ export interface Draft extends Body {
 }
 export type Problems = Partial<Record<keyof Draft, string>>;
 
-/** The pages of the setup. The last one shows the plan. */
-export const PAGE = { about: 1, body: 2, cards: 3, training: 4, times: 5, plan: 6 } as const;
+/** The pages of the setup. The last one comes after saving. */
+export const PAGE = { about: 1, body: 2, cards: 3, training: 4, times: 5, last: 6 } as const;
 const FIRST_GOAL = 4;
+/** Minutes before the workout: where the call starts, and the latest that is allowed. */
+const CALL_BEFORE = { usual: 30, least: 15 };
 
 /** The fields that belong together. Settings shows some of them alone, each with the number of its group, from 1 on. */
 const STEPS: (keyof Draft)[][] = [
@@ -44,7 +53,7 @@ const STEPS: (keyof Draft)[][] = [
   ["heightCm", "weightKg", "waistCm", "measuredOn", "units", "skipsBody"],
   ["experience"],
   ["kit", "loadKg"],
-  ["workoutTime", "callTime", "restDays", "weeklyGoal", "reminderMinutes"],
+  ["workoutTime", "callTime", "restDays", "weeklyGoal", "reminderMinutes", "callAfterMinutes", "handsFree"],
   ["goals", "food"],
   ["hurts"],
 ];
@@ -58,12 +67,28 @@ export const emptyDraft = (timeZone: string): Draft => ({
   displayName: "", code: "en", mix: false, timeZone, bornOn: "", place: "", adult: false, units: { height: "cm", weight: "kg" }, skipsBody: false,
   heightCm: null, weightKg: null, waistCm: null, ...NOT_READ,
   experience: null, kit: [], loadKg: null,
-  workoutTime: "19:00", callTime: "08:00", restDays: [7], weeklyGoal: FIRST_GOAL, goalChosen: false, reminderMinutes: 30,
+  workoutTime: "19:00", callTime: "18:30", callChosen: false, callAfterMinutes: 60, handsFree: null, hasPlan: null, restDays: [7], weeklyGoal: FIRST_GOAL, goalChosen: false, reminderMinutes: 30,
   goals: [], food: "none", hurts: [], sent: [],
 });
 
 export const hasWeights = ({ kit }: Pick<Draft, "kit">): boolean => kit.includes("dumbbells") || kit.includes("bottles_backpack");
 export const mostDays = ({ restDays }: Pick<Draft, "restDays">): number => Math.max(1, 7 - restDays.length);
+
+const minutesIn = (time: LocalTime): number | null => (/^\d{2}:\d{2}$/.test(time) ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) : null);
+
+/** A new workout time. The call moves with it until somebody sets its time. It stays on the same day. */
+export function withWorkoutTime(draft: Draft, workoutTime: LocalTime): Partial<Draft> {
+  const start = minutesIn(workoutTime);
+  if (draft.callChosen || start === null) return { workoutTime };
+  const call = Math.max(0, start - CALL_BEFORE.usual);
+  return { workoutTime, callTime: [Math.floor(call / 60), call % 60].map((part) => String(part).padStart(2, "0")).join(":") };
+}
+
+/** Right after midnight no earlier time is left on that day. Then the server calls 15 minutes before. */
+function callsTooLate({ workoutTime, callTime }: Draft): boolean {
+  const [start, call] = [minutesIn(workoutTime), minutesIn(callTime)];
+  return start !== null && call !== null && start >= CALL_BEFORE.least && call > start - CALL_BEFORE.least;
+}
 
 /** New rest days, and a weekly goal that still fits in the days left. */
 export function withRestDays(draft: Draft, restDays: Weekday[]): Partial<Draft> {
@@ -77,28 +102,44 @@ export function pick<T extends string>(before: (T | "nothing")[], after: (T | "n
   return after.filter((item) => item !== "nothing");
 }
 
-/** What somebody said, on top of what the form has. It counts as typed, so a photo does not replace it. */
+/**
+ * What somebody said, on top of what the form has. It counts as typed, so a photo does not replace it. Equipment and
+ * places that hurt are added to what is chosen: only a tap takes one away.
+ */
 export function applyFields(draft: Draft, fields: FormFields): Partial<Draft> {
-  const { displayName, bornOn, place, units, language, experience, equipment, loadKg, goals, food, hurts, workoutTime, callTime, restDays } = fields;
+  const { displayName, bornOn, place, units, language, experience, equipment, loadKg, goals, food, hurts, workoutTime, callTime, restDays, callAfterMinutes, handsFree, hasPlan } = fields;
   let body: Draft = draft;
   for (const field of NUMBERS) if (fields[field] !== undefined) body = { ...body, ...typeIn(body, field, fields[field]) };
-  const listOf = <T extends string>(said: T[] | "nothing"): (T | "nothing")[] => (said === "nothing" ? ["nothing"] : said);
+  const added = <T extends string>(chosen: (T | "nothing")[], said: T[] | "nothing"): (T | "nothing")[] => {
+    const known = chosen.filter((item) => item !== "nothing");
+    return said !== "nothing" ? [...new Set([...known, ...said])] : known.length > 0 ? known : ["nothing"];
+  };
   return {
     ...(displayName !== undefined && { displayName }), ...(bornOn !== undefined && { bornOn }), ...(place !== undefined && { place }),
     ...(body !== draft && { heightCm: body.heightCm, weightKg: body.weightKg, waistCm: body.waistCm, typed: body.typed, fromPhoto: body.fromPhoto }),
     ...(units && { units: { ...draft.units, ...units } }),
-    ...(language && { code: language.code, mix: language.mix }), ...(experience && { experience }), ...(equipment && { kit: listOf(equipment) }),
-    ...(loadKg !== undefined && { loadKg }), ...(goals && { goals }), ...(food && { food }), ...(hurts && { hurts: listOf(hurts) }),
-    ...(workoutTime && { workoutTime }), ...(callTime && { callTime }), ...(restDays && withRestDays(draft, restDays)),
+    ...(language && { code: language.code, mix: language.mix }), ...(experience && { experience }), ...(equipment && { kit: added(draft.kit, equipment) }),
+    ...(loadKg !== undefined && { loadKg }), ...(goals && { goals }), ...(food && { food }), ...(hurts && { hurts: added(draft.hurts, hurts) }),
+    ...(workoutTime && withWorkoutTime(draft, workoutTime)), ...(callTime && { callTime, callChosen: true }), ...(callAfterMinutes && { callAfterMinutes }),
+    ...(handsFree !== undefined && { handsFree }), ...(hasPlan !== undefined && { hasPlan }), ...(restDays && withRestDays(draft, restDays)),
   };
+}
+
+/** The fields that can be seen on the page with what was said, for the words about it. */
+export function seenFields(draft: Draft, fields: FormFields): FormFields {
+  const next = { ...draft, ...applyFields(draft, fields) };
+  const isHidden = (name: string) => (name === "loadKg" && !hasWeights(next))
+    || (name === "equipment" && fields.equipment === "nothing" && !next.kit.includes("nothing"))
+    || (name === "hurts" && fields.hurts === "nothing" && !next.hurts.includes("nothing"));
+  return Object.fromEntries(Object.entries(fields).filter(([name]) => !isHidden(name)));
 }
 
 /** "Skip to next": leaves out what is empty or wrong, and keeps numbers that are right. */
 export function skipBody(draft: Draft, now: Instant): Partial<Draft> {
   const isRight = (changes: Partial<Draft>) => Object.keys(checkPage(PAGE.body, { ...draft, skipsBody: false, ...changes }, now)).length === 0;
   if (isRight({})) return { skipsBody: false };
-  const without = { waistCm: null, measuredOn: null };
-  return isRight(without) ? { ...without, skipsBody: false } : { skipsBody: true };
+  const kept = [{ waistCm: null }, { measuredOn: null }, { waistCm: null, measuredOn: null }].find(isRight);
+  return kept ? { ...kept, skipsBody: false } : { skipsBody: true };
 }
 
 /** With the same day as before for an area that was sent already, so that it stays one injury. */
@@ -128,6 +169,7 @@ export function requestOf(draft: Draft, now: Instant): Record<string, unknown> {
     ...(hasWeights(draft) && loadKg !== null && { loadKg }),
     workoutTime: draft.workoutTime, callTime: draft.callTime, restDays: draft.restDays, weeklyGoal: draft.weeklyGoal,
     goals: draft.goals, food: draft.food, reminderMinutes: draft.reminderMinutes,
+    callAfterMinutes: draft.callAfterMinutes, ...(draft.handsFree !== null && { handsFree: draft.handsFree }),
     injuries: hurts.length > 0
       ? [
         ...hurting(draft, today).map((injury) => ({ ...injury, cleared: false, source: "setup" })),
@@ -149,6 +191,7 @@ function messageFor(field: keyof Draft, draft: Draft, now: Instant): string {
     case "displayName": return "Enter your name, up to 40 characters.";
     case "timeZone": return "Choose another time zone.";
     case "bornOn":
+      if (isBirthday(draft.bornOn, "9999-12-31") && draft.bornOn > localDate(now, "Pacific/Kiritimati")) return "This date is still to come. Please check it.";
       return isBirthday(draft.bornOn, localDate(now, "Pacific/Kiritimati")) ? "Maaya is only for people who are 18 or older." : "Enter your date of birth.";
     case "place": return "Use up to 60 characters.";
     case "heightCm": return draft.units.height === "ft" ? "Enter 4 ft to 7 ft 6 in." : "Enter 120 to 230 cm, with one decimal at most.";
@@ -196,7 +239,10 @@ function check(fields: (keyof Draft)[], draft: Draft, now: Instant): Problems {
   return Object.fromEntries(Object.entries(problems).filter(([field]) => fields.includes(field as keyof Draft)));
 }
 export const checkStep = (step: number, draft: Draft, now: Instant): Problems => check(STEPS[step - 1] ?? [], draft, now);
-export const checkPage = (page: number, draft: Draft, now: Instant): Problems => check(PAGES[page - 1] ?? [], draft, now);
+export const checkPage = (page: number, draft: Draft, now: Instant): Problems => ({
+  ...(page === PAGE.times && callsTooLate(draft) && { callTime: `At least ${CALL_BEFORE.least} minutes before.` }),
+  ...check(PAGES[page - 1] ?? [], draft, now),
+});
 
 /** The first page with something wrong, or null. */
 export function firstWrong(draft: Draft, now: Instant): { page: number; problems: Problems } | null {

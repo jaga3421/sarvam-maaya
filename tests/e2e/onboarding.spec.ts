@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page, test } from "./test";
+import type { HomeView } from "@/contracts/calls";
+import type { ProfileView } from "@/contracts/profile";
+import { type BrowserContext, expect, type Page, test } from "./test";
 import { settled } from "./layout";
 
 test.beforeEach(async ({ context, page, baseURL }) => {
@@ -53,62 +55,67 @@ async function answer(page: Page, kit = "Dumbbells", hurts = "Nothing") {
   await training(page, kit, hurts);
   await expect(heading(page)).toHaveText("Set your times");
   await next(page);
-  await expect(heading(page)).toHaveText("Your plan");
+  await expect(heading(page)).toHaveText("Last step");
 }
+const begin = (page: Page) => page.getByRole("button", { name: "Begin" });
+const homeOf = async (context: BrowserContext) => (await (await context.request.get("/api/v1/home")).json()) as HomeView;
+const profileOf = async (context: BrowserContext) => ((await (await context.request.get("/api/v1/profile")).json()) as ProfileView).profile!;
 
-test("with dumbbells there is a resistance day, and saying yes saves the consent", async ({ page, context }) => {
+test("the answers are saved, and a yes to calls too", async ({ page, context }) => {
   await answer(page);
-  await expect(page.getByText("Resistance").first()).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ has: page.getByRole("heading") })).toHaveCount(7);
-  await expect(page.getByText("Rest", { exact: true })).toBeVisible();
-
-  await page.getByRole("button", { name: "Looks good" }).click();
+  expect(await profileOf(context)).toMatchObject({ callTime: "18:30", callAfterMinutes: 60, weeklyGoal: 4 });
+  await page.getByRole("button", { name: "Allow calls" }).click();
   const sheet = page.getByRole("dialog", { name: "Let the coach call you?" });
   await expect(sheet).toContainText("Maaya is an AI coach, not a person. It rings you before and after a workout.");
   await expect(sheet).toContainText("Sarvam AI runs the voice service. It records and transcribes each call. Recordings are kept until we delete them.");
-  await expect(sheet).toContainText("You can turn calls off in Settings at any time.");
 
   // Closing it is no answer, and a failed save can be tried again.
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
-  await expect(heading(page)).toHaveText("Your plan");
-  await page.getByRole("button", { name: "Looks good" }).click();
+  await page.getByRole("button", { name: "Allow calls" }).click();
   await page.route("**/api/v1/consents", (route) => route.abort(), { times: 1 });
   await page.getByRole("button", { name: "Yes, call me" }).click();
   await expect(sheet.getByText("We could not connect.")).toBeVisible();
-  expect((await (await context.request.get("/api/v1/home")).json()).callsConsent).toBe(false);
+  expect((await homeOf(context)).callsConsent).toBe(false);
   await page.getByRole("button", { name: "Yes, call me" }).click();
+  await expect(page.getByText("Yes, she may call you.")).toBeVisible();
+  expect((await homeOf(context)).callsConsent).toBe(true);
+  await begin(page).click();
   await page.waitForURL("**/app/home");
-  expect((await (await context.request.get("/api/v1/home")).json()).callsConsent).toBe(true);
 
   // The questions do not come back empty.
   await page.goBack();
   await page.waitForURL("**/app/home");
 });
 
-test("without weights there is no resistance day, and refusing calls leads home", async ({ page, context }) => {
+test("refusing calls is fine, and Begin leads home", async ({ page, context }) => {
   await answer(page, "Nothing", "Knee");
-  await expect(page.getByText("Calisthenics").first()).toBeVisible();
-  await expect(page.getByText("Resistance")).toHaveCount(0);
-  const left = page.getByRole("region", { name: "Left out for you" });
-  await expect(left).toContainText("Needs dumbbells");
-  await expect(left).toContainText("You told us your knee hurts");
-  await page.getByRole("button", { name: "Looks good" }).click();
+  await page.getByRole("button", { name: "Allow calls" }).click();
   await page.getByRole("button", { name: "Not now" }).click();
+  await expect(page.getByText("No calls. You can change this in Settings.")).toBeVisible();
+  await begin(page).click();
   await page.waitForURL("**/app/home");
-  expect((await (await context.request.get("/api/v1/home")).json())).toMatchObject({ callsConsent: false, displayName: "Meena" });
+  expect(await homeOf(context)).toMatchObject({ callsConsent: false, displayName: "Meena" });
+  expect((await profileOf(context)).injuries).toMatchObject([{ area: "knee", cleared: false }]);
 });
 
 test("Back, reload and a failed save lose nothing", async ({ page }) => {
-  let saves = 0;
-  // The step about the body reads the same address.
-  await page.route("**/api/v1/profile", async (route) => (route.request().method() === "PUT" && ++saves === 1 ? route.abort() : route.continue()));
-  await answer(page);
+  await page.route("**/api/v1/profile", (route) => (route.request().method() === "PUT" ? route.abort() : route.continue()));
+  await aboutYou(page);
+  await next(page);
+  await fillBody(page);
+  await next(page);
+  await seeCards(page);
+  await training(page);
+  await next(page);
   await expect(page.getByText("We could not connect.")).toBeVisible();
+  await expect(heading(page)).toHaveText("Set your times");
+  await page.unroute("**/api/v1/profile");
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByRole("button", { name: "Looks good" })).toBeVisible();
+  await expect(heading(page)).toHaveText("Last step");
   await page.reload();
-  await expect(page.getByRole("button", { name: "Looks good" })).toBeVisible();
+  await expect(heading(page)).toHaveText("Last step");
+  await expect(begin(page)).toBeVisible();
 
   await page.goBack();
   await expect(heading(page)).toHaveText("Set your times");
@@ -119,65 +126,111 @@ test("Back, reload and a failed save lose nothing", async ({ page }) => {
   await page.reload();
   await expect(heading(page)).toHaveText("About your training");
   await expect(page.getByLabel("Get stronger Main goal")).toBeChecked();
-
-  await page.goForward();
-  await page.goForward();
-  await page.getByRole("button", { name: "Change something" }).click();
-  await expect(heading(page)).toHaveText("About your training");
-  await expect(page.getByLabel("Dumbbells")).toBeChecked();
-  await page.getByRole("button", { name: "Back" }).click();
-  await expect(heading(page)).toHaveText("What Maaya does");
 });
 
-test("an area that is taken back before the plan is accepted brings its moves back", async ({ page, context }) => {
-  const openAreas = async () => {
-    const { profile } = await (await context.request.get("/api/v1/profile")).json();
-    return profile.injuries.filter(({ cleared }: { cleared: boolean }) => !cleared).map(({ area }: { area: string }) => area);
-  };
+test("an area that is taken back before the end is closed", async ({ page, context }) => {
+  const openAreas = async () => (await profileOf(context)).injuries.filter(({ cleared }) => !cleared).map(({ area }) => area);
   await answer(page, "Dumbbells", "Knee");
-  await expect(page.getByRole("button", { name: "Looks good" })).toBeVisible();
-  await expect(page.getByText("Squat", { exact: true })).toHaveCount(0);
   expect(await openAreas()).toEqual(["knee"]);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Looks good" })).toBeVisible();
   await page.goBack();
   await page.getByRole("button", { name: "Back" }).click();
   await hurting(page).getByLabel("Nothing", { exact: true }).click();
   await next(page);
   await next(page);
-  await expect(page.getByText("Squat", { exact: true }).first()).toBeVisible();
+  await expect(heading(page)).toHaveText("Last step");
   expect(await openAreas()).toEqual([]);
 });
 
-test("a plan from paper takes the place of the first plan, without what hurts, and Maaya's comes back", async ({ page, context, baseURL }) => {
+test("the call before follows the workout until it is chosen, and has to be 15 minutes before", async ({ page, context }) => {
+  await aboutYou(page);
+  await next(page);
+  await fillBody(page);
+  await next(page);
+  await seeCards(page);
+  await training(page);
+  const [workout, call] = [page.getByLabel("When do you work out?"), page.getByLabel("When should Maaya call you before it?")];
+  await expect(call).toHaveValue("18:30");
+  await workout.fill("07:00");
+  await expect(call).toHaveValue("06:30");
+  await call.fill("06:50");
+  await next(page);
+  await expect(call).toBeFocused();
+  await expect(page.locator("form").getByText("At least 15 minutes before.")).toHaveCount(2);
+  await call.fill("06:40");
+  await workout.fill("07:30");
+  await expect(call).toHaveValue("06:40");
+  await tap(page, "1½ hours");
+  await page.getByRole("group", { name: "Do you want voice help during the workout?" }).getByLabel("Yes").click();
+  await next(page);
+  await expect(heading(page)).toHaveText("Last step");
+  expect(await profileOf(context)).toMatchObject({ workoutTime: "07:30", callTime: "06:40", callAfterMinutes: 90, handsFree: true });
+});
+
+test("a plan from paper can be used at the end, or later", async ({ page, context, baseURL }) => {
   await context.request.post("/api/v1/consents", { data: { kind: "documents", granted: true }, headers: { origin: baseURL! } });
   await answer(page, "Dumbbells", "Wrist");
-  await expect(page.getByText("The next 7 days.")).toBeVisible();
-  const read = async () => {
-    await expect(page.getByRole("button", { name: /from a photo$/ })).toBeEnabled();
-    await page.getByLabel("Photo or PDF").setInputFiles({ name: "plan.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 plan") });
-    await page.getByRole("button", { name: "Use this PDF" }).click();
-    await expect(heading(page)).toHaveText("Check your plan");
-  };
-  await read();
+  await expect(page.getByRole("region", { name: "Your own plan" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("group", { name: "Do you have a workout plan?" }).getByLabel("Yes").click();
+  await next(page);
+  await expect(page.getByRole("button", { name: /from a photo$/ })).toBeEnabled();
+  await page.getByLabel("Photo or PDF").setInputFiles({ name: "plan.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 plan") });
+  await page.getByRole("button", { name: "Use this PDF" }).click();
+  await expect(heading(page)).toHaveText("Check your plan");
   await expect(page.getByRole("listitem").filter({ hasText: "Push-up" })).toContainText("You told us your wrist hurts");
-  await page.goBack();
-  await expect(heading(page)).toHaveText("Your plan");
-  await expect(page.getByText("The next 7 days.")).toBeVisible();
-
-  await read();
   await page.getByRole("button", { name: "Leave out: “Skipping”" }).click();
   await page.getByRole("button", { name: "Use this plan" }).click();
-  await expect(heading(page)).toHaveText("Your plan");
-  await expect(heading(page)).toBeFocused();
-  await expect(page.getByText("The next 7 days, from your own plan.")).toBeVisible();
-  await expect(page.getByText("2 × 30 s", { exact: false }).first()).toBeVisible();
-  await expect(page.getByText("Squat", { exact: true })).toHaveCount(0);
+  await expect(heading(page)).toHaveText("Last step");
+  await expect(page.getByText("You use your own plan.")).toBeVisible();
+  expect((await homeOf(context)).next?.isOwn).toBe(true);
+  await page.reload();
+  await expect(page.getByText("You use your own plan.")).toBeVisible();
+  await begin(page).click();
+  await page.waitForURL("**/app/home");
+});
 
-  await page.getByRole("button", { name: "Go back to Maaya’s plan" }).click();
-  await page.getByRole("button", { name: "Use Maaya’s plan" }).click();
-  await expect(page.getByText("The next 7 days.")).toBeVisible();
-  await expect(page.getByText("Squat", { exact: true }).first()).toBeVisible();
+test("the paper plan can wait", async ({ page }) => {
+  await answer(page);
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("group", { name: "Do you have a workout plan?" }).getByLabel("Yes").click();
+  await next(page);
+  await page.getByRole("button", { name: "I will do this later" }).click();
+  await expect(page.getByText("You can add your plan later in Settings.")).toBeVisible();
+  await begin(page).click();
+  await page.waitForURL("**/app/home");
+});
+
+test("once more: all is filled in, Close saves nothing, and saving keeps the history", async ({ page, context, baseURL }) => {
+  await context.request.post("/api/v1/session", { data: { persona: "sample_beginner" }, headers: { origin: baseURL! } });
+  const before = await profileOf(context);
+  await page.goto("/app/home");
+  await page.goto("/app/onboarding?again=1");
+  const name = page.getByLabel("Name", { exact: true });
+  await expect(name).toHaveValue(before.displayName);
+  await expect(bornInput(page)).toHaveValue(before.bornOn!);
+  await expect(page.getByRole("button", { name: "Choose another person" })).toHaveCount(0);
+  await name.fill("Nobody");
+  await page.getByRole("link", { name: "Close" }).click();
+  await page.waitForURL("**/app/home");
+  expect(await profileOf(context)).toEqual(before);
+
+  await page.goto("/app/onboarding?again=1");
+  await expect(name).toHaveValue(before.displayName);
+  await next(page);
+  await expect(page.getByLabel("Weight, in kg", { exact: true })).toHaveValue(String(before.measurements.at(-1)!.weightKg));
+  await next(page);
+  await seeCards(page);
+  await hurting(page).getByLabel("Ankle", { exact: true }).click();
+  await next(page);
+  await next(page);
+  await expect(heading(page)).toHaveText("Last step");
+  const after = await profileOf(context);
+  expect(after.measurements).toEqual(before.measurements);
+  expect(after.injuries.slice(0, before.injuries.length)).toEqual(before.injuries);
+  expect(after.injuries.at(-1)).toMatchObject({ area: "ankle", cleared: false });
+  await begin(page).click();
+  await page.waitForURL("**/app/home");
 });
 
 test("Next explains what is wrong and goes to the first field", async ({ page }) => {
@@ -252,8 +305,7 @@ test("without measurements the setup still works to the end", async ({ page, con
   await training(page);
   await next(page);
   await expect(page.getByText("You can add your measurements in Settings.")).toBeVisible();
-  await page.getByRole("button", { name: "Looks good" }).click();
-  await page.getByRole("button", { name: "Not now" }).click();
+  await begin(page).click();
   await page.waitForURL("**/app/home");
   const { profile } = await (await context.request.get("/api/v1/profile")).json();
   expect(profile).toMatchObject({ measurements: [], bornOn: "1998-05-05" });
@@ -280,11 +332,10 @@ test("feet and pounds are kept as cm and kg, and Settings shows them as they wer
   await seeCards(page);
   await training(page);
   await next(page);
-  await expect(page.getByRole("button", { name: "Looks good" })).toBeVisible();
+  await expect(begin(page)).toBeVisible();
   const { profile } = await (await context.request.get("/api/v1/profile")).json();
   expect(profile).toMatchObject({ units: { height: "ft", weight: "lb" }, measurements: [{ heightCm: 167.6, weightKg: 68 }] });
-  await page.getByRole("button", { name: "Looks good" }).click();
-  await page.getByRole("button", { name: "Not now" }).click();
+  await begin(page).click();
   await page.waitForURL("**/app/home");
   await page.goto("/app/settings");
   await expect(page.getByText("150 lb, 5 ft 6 in")).toBeVisible();
@@ -391,12 +442,13 @@ test("works with the keyboard alone", async ({ page }) => {
   await expect(heading(page)).toHaveText("Set your times");
   await reach("All good, next");
   await press("Enter");
-  await expect(heading(page)).toHaveText("Your plan");
-  await expect(page.getByRole("button", { name: "Looks good" })).toBeVisible();
-  await reach("Looks good");
+  await expect(heading(page)).toHaveText("Last step");
+  await reach("Allow calls");
   await press("Enter");
   await expect(page.getByRole("dialog")).toBeVisible();
   await reach("Not now");
+  await press("Enter");
+  await reach("Begin");
   await press("Enter");
   await page.waitForURL("**/app/home");
 });
@@ -445,7 +497,7 @@ test("every step fits, also at twice the text size, and targets are large", asyn
   await training(page, "Mat", "Knee");
   await check();
   await next(page);
-  await expect(page.getByRole("button", { name: "Looks good" })).toBeVisible();
+  await expect(begin(page)).toBeVisible();
   await check();
 });
 
