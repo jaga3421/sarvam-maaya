@@ -290,7 +290,7 @@ test("Next explains what is wrong and goes to the first field", async ({ page })
   await next(page);
   await expect(name).toBeFocused();
   await expect(name).toHaveAccessibleDescription("Enter your name, up to 40 characters.");
-  await expect(bornInput(page)).toHaveAccessibleDescription("Enter your date of birth.");
+  await expect(bornInput(page)).toHaveAccessibleDescription("Only to check that you are 18 or older. Enter your date of birth.");
   await name.fill("Meena");
   await expect(page.getByText("Enter your name")).toBeHidden();
   await next(page);
