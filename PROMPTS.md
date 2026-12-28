@@ -727,7 +727,7 @@ Each text below was made by the code that sends it in the app, for an invented p
 | `model` | sarvam-105b |
 | `temperature` | 0 |
 | `max_tokens` | 1500 |
-| We wait at most | 4 seconds |
+| We wait at most | 2.4 seconds |
 
 The rules (`system`):
 
@@ -941,7 +941,7 @@ The person has heard these already, so give none of them and nothing nearly the 
 | `model` | sarvam-105b |
 | `temperature` | 0 |
 | `max_tokens` | 1500 |
-| We wait at most | 2.3 seconds |
+| We wait at most | 1.38 seconds |
 
 The rules (`system`):
 
@@ -1057,7 +1057,7 @@ What they are applied to, an example (`user`):
 | `model` | sarvam-105b |
 | `temperature` | 0 |
 | `max_tokens` | 1500 |
-| We wait at most | 15 seconds |
+| We wait at most | 9 seconds |
 
 The rules (`system`):
 
@@ -1158,7 +1158,7 @@ The same rules, except for these lines:
 | `model` | sarvam-105b |
 | `temperature` | 0.3 |
 | `max_tokens` | 1500 |
-| We wait at most | 8 seconds |
+| We wait at most | 4.8 seconds |
 
 The rules (`system`):
 
@@ -1582,7 +1582,7 @@ Never guess a number that was not said.
 | `model` | sarvam-105b |
 | `temperature` | 0 |
 | `max_tokens` | 1500 |
-| We wait at most | 8 seconds |
+| We wait at most | 4.8 seconds |
 
 The rules (`system`):
 

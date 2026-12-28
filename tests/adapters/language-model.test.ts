@@ -15,6 +15,7 @@ const FAST = z.object({ line: z.string(), reps: z.number().nullable() });
 const CAREFUL = z.object({ line: z.string(), reps: z.number().nullish().transform((value) => value ?? null) });
 const ask = (effort: Effort = "fast", waitMs = 5_000) =>
   sarvamLanguageModel(KEY).ask({ job: "test", rules: "Rules.", input: SECRET, reply: effort === "fast" ? FAST : CAREFUL, effort, waitMs });
+const modelsAsked = () => vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string).model as string);
 let log: string[];
 beforeEach(() => {
   log = [];
@@ -59,9 +60,21 @@ it("sends the shape for a fast answer, and lets a careful one think", async () =
 it.each([429, 503])("tries once more after %i", async (status) => {
   reply([{}, status, { "retry-after": "0.01" }], [said('{"line":"Hi","reps":1}')]);
   expect(await ask()).toEqual({ line: "Hi", reps: 1 });
-  reply([{}, status, { "retry-after": "0.01" }], [{}, status]);
+  reply([{}, status, { "retry-after": "0.01" }], [{}, status], [said('{"line":"From the other one","reps":1}')]);
+  expect(await ask()).toEqual({ line: "From the other one", reps: 1 });
+  expect(modelsAsked()).toEqual(["sarvam-105b", "sarvam-105b", "gemma4"]);
+});
+
+it("asks no other model with a key that is refused, for a slow answer, or without time for it", async () => {
+  reply([{}, 403]);
   await expect(ask()).rejects.toMatchObject({ code: "UPSTREAM" });
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(modelsAsked()).toEqual(["sarvam-105b"]);
+  reply([{}, 500]);
+  await expect(ask("careful")).rejects.toMatchObject({ code: "UPSTREAM" });
+  expect(modelsAsked()).toEqual(["sarvam-105b"]);
+  reply([{}, 500]);
+  await expect(ask("fast", 1_000)).rejects.toMatchObject({ code: "UPSTREAM" });
+  expect(modelsAsked()).toEqual(["sarvam-105b"]);
 });
 
 it("does not wait for a second try that would come too late", async () => {
@@ -74,16 +87,15 @@ it.each([
   [{ error: { message: SECRET } }, 400, 400], [{}, 500, 500], [{ choices: [] }, 200, "unreadable reply"], [said(SECRET), 200, "wrong shape"],
   [said('{"line":5,"reps":null}'), 200, "wrong shape"], [said('{"line":"a sec', "length"), 200, "cut off"],
 ])("says only what went wrong for %j", async (body, status, told) => {
-  reply([body, status]);
+  reply([body, status], [body, status]);
   await expect(ask()).rejects.toMatchObject({ code: "UPSTREAM" });
-  expect(fetch).toHaveBeenCalledTimes(1);
-  expect(log).toEqual([JSON.stringify({ upstream: "language-model", job: "test", status: told })]);
+  expect(log).toEqual(["sarvam-105b", "gemma4"].map((model) => JSON.stringify({ upstream: "language-model", job: "test", model, status: told })));
 });
 
 it("keeps to the time it was given", async () => {
   const limit = vi.spyOn(AbortSignal, "timeout");
   vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new DOMException(SECRET, "TimeoutError"))));
-  await expect(ask("fast", 1_234)).rejects.toMatchObject({ code: "UPSTREAM" });
+  await expect(ask("careful", 1_234)).rejects.toMatchObject({ code: "UPSTREAM" });
   expect(limit).toHaveBeenCalledWith(1_234);
   expect(log.join()).not.toContain("secret");
 });

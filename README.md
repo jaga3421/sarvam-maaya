@@ -42,7 +42,7 @@ Both are made up. You can also tap "Set it up yourself" and go through the setup
 | Product | What it does here | Code |
 |---|---|---|
 | **Voice Agents** | The live calls before and after a workout | [`voice-agent.ts`](src/live/engines/voice-agent.ts), [`agents/`](agents) |
-| **Sarvam 105B** | Answers in the chat, fills in the setup from what you say, reads workout notes, and writes the advice and ideas for a call | [`language-model.ts`](src/adapters/sarvam/language-model.ts) |
+| **Sarvam 105B** | Answers in the chat, fills in the setup from what you say, reads workout notes, and writes the advice and ideas for a call. It runs on Token Factory, where Gemma 4 takes over when 105B gives no usable answer | [`language-model.ts`](src/adapters/sarvam/language-model.ts) |
 | **Bulbul** | The coach's voice in the chat and in the short call without a live line, in English | [`speech.ts`](src/adapters/sarvam/speech.ts) |
 | **Saaras** | Hears your answers in the setup and the hands-free commands | [`hearing.ts`](src/adapters/sarvam/hearing.ts) |
 | **Dictate** | Writes down what you say in the chat, and turns "squats 10, 9, 8, that was hard" into sets you can check and save | [`dictate.ts`](src/adapters/sarvam/dictate.ts) |
