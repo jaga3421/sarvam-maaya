@@ -1,0 +1,16 @@
+.mic { position: relative; display: grid; flex: none; place-items: center; width: 56px; height: 56px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: var(--action); color: #fff; cursor: pointer; transition: background-color 0.15s, box-shadow 0.1s linear; }
+.mic svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.mic rect { fill: currentColor; }
+.mic:hover:not(:disabled, [aria-disabled]) { background: var(--action-dark); }
+.mic:is(:disabled, [aria-disabled]) { cursor: default; }
+.mic:is(:disabled, [aria-busy]) { opacity: 0.5; }
+.large { width: 72px; height: 72px; }
+.large svg { width: 36px; height: 36px; }
+
+/* On: dark, with a ring that grows with the voice. */
+.mic.on, .mic.on:hover:not(:disabled) { border-color: var(--card); background: var(--ink); box-shadow: 0 0 0 3px var(--ink), 0 0 0 calc(6px + var(--level, 0) * 10px) rgb(238 31 107 / 0.4); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mic { transition: none; }
+  .mic.on, .mic.on:hover:not(:disabled) { box-shadow: 0 0 0 3px var(--ink), 0 0 0 8px rgb(238 31 107 / 0.4); }
+}

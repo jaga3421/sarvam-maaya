@@ -52,6 +52,8 @@ describe('a piece', () => {
     const longest = toWav(new Float32Array(PIECE.rate * PIECE.seconds));
     expect([longest.length, isPiece(longest)]).toEqual([PIECE_BYTES, true]);
     expect(isPiece(toWav(new Float32Array(PIECE.rate * PIECE.seconds + 1)))).toBe(false);
+    expect(isPiece(toWav(new Float32Array(PIECE.rate * 12)), 12)).toBe(true);
+    expect(isPiece(toWav(new Float32Array(PIECE.rate * 12 + 1)), 12)).toBe(false);
     expect(isPiece(new Uint8Array(500))).toBe(false);
     expect(isPiece(toWav(new Float32Array(0)))).toBe(false);
     // A lower rate would make the same number of bytes last longer.

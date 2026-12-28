@@ -19,3 +19,7 @@ export const VOICE_NOTE_TEXT =
 /** Said before the first photo of a page. Sarvam's own pages say 45 days and 8 days. Change it when the owner has an answer. */
 export const DOCUMENT_TEXT = 'Sarvam may keep it for up to 45 days. We cannot delete it sooner.';
 export const DOCUMENT_DEMO_TEXT = 'This is a demo. Please use a made-up page, not your real health papers.';
+
+/** Beside the microphone of a form. */
+export const FORM_VOICE_TEXT =
+  'What you say goes to Sarvam to be written down and read. We do not keep it. We do not know how long Sarvam keeps it.';
