@@ -113,7 +113,7 @@ const FACTS: Record<Fact, string> = {
   form_trend: "new, same, improving or fixed, or none",
   meal_tip: "How the person eats, then up to three food ideas from Sarvam 105B",
   stretch_tip: "Up to three warm-up ideas from Sarvam 105B",
-  workout_status: "done, skipped, not_logged or stopped early",
+  workout_status: "done, skipped, not_logged or stopped early. none when a pain report closed it before it began",
   workout_summary: "What was logged today",
   next_plan: "The moves of the next workout",
   next_start: "When the next workout starts",

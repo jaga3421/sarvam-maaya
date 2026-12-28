@@ -98,6 +98,7 @@ it("begins differently from call to call, and never praises or asks why after pa
     voiceWords({ user_name: "Asha", ...(status && { workout_status: status, call_style: "normal" }) } as FirstCallFacts | SecondCallFacts, "en", turn).greeting);
   expect([null, "done", "skipped", "not_logged", "stopped early"].map((status) => new Set(greetings(status)).size)).toEqual([3, 3, 2, 2, 1]);
   expect(greetings("stopped early")[0]).toBe("Hi Asha, this is Maaya, your AI coach. Is it okay to talk for a minute?");
+  expect(greetings("none")).toEqual(greetings("stopped early"));
   expect(greetings("skipped").join()).not.toMatch(/workout|go today/);
 });
 

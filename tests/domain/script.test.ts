@@ -86,6 +86,11 @@ describe('second call', () => {
       'Hi Asha. You stopped early, and that was the right thing to do. How do you feel now?', 'Take it easy today.', 'Okay. Talk to you soon!']);
     expect(play(first({ last_status: 'stopped early' }), 'Tomorrow')[1]).toBe('Last time you stopped early, and that was the right thing to do.');
   });
+  it('only asks how they are when a report closed the workout before it began', () => {
+    const script = second({ workout_status: 'none' });
+    expect(labels(script, 'hello')).toEqual(['I feel okay', 'Something hurts']);
+    expect(play(script, 'I feel okay')).toEqual(['Hi Asha. How do you feel now?', 'Take it easy today.', 'Okay. Talk to you soon!']);
+  });
   it('offers nothing that a skipped workout can no longer do', () => {
     const script = second({ workout_status: 'skipped' });
     expect(labels(script, 'hello')).toEqual(['No time', 'Too tired', 'Something hurts']);

@@ -651,7 +651,7 @@ Each text below was made by the code that sends it in the app, for an invented p
 | `form_cue` | How to fix it | none |
 | `form_trend` | new, same, improving or fixed, or none | none |
 | `meal_tip` | How the person eats, then up to three food ideas from Sarvam 105B | &lt;how the person eats> &lt;a food idea> |
-| `workout_status` | done, skipped, not_logged or stopped early | done |
+| `workout_status` | done, skipped, not_logged or stopped early. none when a pain report closed it before it began | done |
 | `workout_summary` | What was logged today | Knee push-ups 2 sets of 10, squats 2 sets of 8, glute bridges 2 sets of 10, plank 2 holds of 15 seconds |
 | `next_plan` | The moves of the next workout | Cat-cow 2 sets of 8, downward dog 2 holds of 15 seconds, Warrior II 1 hold of 20 seconds each side, tree pose 1 hold of 15 seconds each side |
 | `next_start` | When the next workout starts | tomorrow at 7:00 PM |
@@ -671,7 +671,7 @@ Each text below was made by the code that sends it in the app, for an invented p
 | `form_cue` | How to fix it | none |
 | `form_trend` | new, same, improving or fixed, or none | none |
 | `meal_tip` | How the person eats, then up to three food ideas from Sarvam 105B | &lt;how the person eats> &lt;a food idea> |
-| `workout_status` | done, skipped, not_logged or stopped early | done |
+| `workout_status` | done, skipped, not_logged or stopped early. none when a pain report closed it before it began | done |
 | `workout_summary` | What was logged today | none |
 | `next_plan` | The moves of the next workout | Push-ups 3 sets of 10, floor presses 3 sets of 10, shoulder presses 3 sets of 8 |
 | `next_start` | When the next workout starts | tomorrow at 7:00 PM |

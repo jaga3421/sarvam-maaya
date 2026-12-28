@@ -108,7 +108,7 @@ describe('shorten', () => {
   });
   it('still knows that pain ended the last one', () => {
     const call: Call = { id: 'call', workoutId: 'now', kind: 'pre_workout', dueAt: NOW, state: 'scheduled', attempt: 1, origin: 'plan', events: [] };
-    const past = withPast([done('a', '2027-01-01'), workoutOn('b', '2027-01-02', { state: 'skipped', reason: 'pain' }), workoutOn('now', '2027-03-01')], { calls: [call] });
+    const past = withPast([done('a', '2027-01-01'), workoutOn('b', '2027-01-02', { state: 'skipped', reason: 'pain', doneAt: NOW }), workoutOn('now', '2027-03-01')], { calls: [call] });
     const before = { ...past, profile: { ...past.profile!, injuries: [{ id: 'i', area: 'knee' as const, since: '2027-01-02', cleared: true, source: 'log' as const }] } };
     expect(buildFacts(shorten(before, NOW), ctxAt(NOW), call)).toMatchObject({ last_status: 'stopped early' });
   });

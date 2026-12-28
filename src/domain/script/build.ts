@@ -60,10 +60,10 @@ function firstCall(facts: FirstCallFacts, topic: string, lastLine: string, { foo
 
 function secondCall(facts: SecondCallFacts, topic: string, { food, stretches }: ReadyTips): Script {
   const bye: Step = { id: 'bye', say: say(LINES.bye), choices: [], next: null };
-  if (facts.workout_status === STOPPED) {
-    // It is not asked why. Whoever wants to say it can.
+  if (facts.workout_status === STOPPED || facts.workout_status === 'none') {
+    // It is not asked why. Whoever wants to say it can. With "none" there is nothing to say about the workout.
     return { start: 'hello', steps: [
-      { id: 'hello', say: say(LINES.stopped(facts.user_name)), choices: [{ label: 'I feel okay', next: 'rest' }, HURTS] },
+      { id: 'hello', say: say(facts.workout_status === STOPPED ? LINES.stopped(facts.user_name) : LINES.howAreYou(facts.user_name)), choices: [{ label: 'I feel okay', next: 'rest' }, HURTS] },
       { id: 'rest', say: say(LINES.takeItEasy), choices: [], next: 'bye' },
       bye,
     ] };

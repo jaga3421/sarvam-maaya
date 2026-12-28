@@ -69,9 +69,9 @@ describe('a workout that pain ended', () => {
 
   it.each<[string, Partial<Workout>, Partial<UserDoc>]>([
     ['logged after an urgent report', { ...inFull, reason: 'pain' }, {}],
-    ['closed by the report on that day', { state: 'skipped', reason: 'pain' }, told('2026-12-25')],
+    ['closed by the report on that day after it had begun', { state: 'skipped', reason: 'pain', doneAt: '2026-12-25T14:00:00.000Z' }, told('2026-12-25')],
     ['closed after some sets', { state: 'skipped', reason: 'pain' }, { sets: [pushUps('hurt', 5, {})] }],
-    ['closed by a second report about the same place', { state: 'skipped', reason: 'pain' }, { restUntil: '2026-12-26T14:00:00.000Z' }],
+    ['closed by a second report about the same place', { state: 'skipped', reason: 'pain', doneAt: '2026-12-25T14:00:00.000Z' }, { restUntil: '2026-12-26T14:00:00.000Z' }],
     ['ended by pain that was not urgent', inPart, told('2026-12-25')],
   ])('%s is told as stopped early', (_, changes, more) => {
     expect(said(docWith([before, on(changes), today], more))).toEqual(STOPPED);
@@ -85,6 +85,15 @@ describe('a workout that pain ended', () => {
   ])('%s is told as before', (_, changes, more, day) => {
     const doc = docWith([before, on(changes), today], more);
     expect(facts(doc, 'pre_workout')).toMatchObject({ last_status: 'done', last_summary: expect.stringMatching(`^${day}: knee push-ups`) });
+  });
+  it.each<[string, Partial<UserDoc>]>([
+    ['on the day of the report', told('2026-12-25')], ['by a rest that began the day before', told('2026-12-24')],
+  ])('says nothing about one that was closed before it began, %s', (_, more) => {
+    const closed = on({ state: 'skipped', reason: 'pain' });
+    expect(said(docWith([before, closed, today], more))).toEqual(['done', expect.stringMatching(/^Wednesday: /)]);
+    expect(said(docWith([closed, today], more))).toEqual(['none', 'none']);
+    // Neither stopped nor missed, and no moves or ideas.
+    expect(facts(docWith([closed], more), 'post_workout', NOW, 'hurt')).toMatchObject({ workout_status: 'none', workout_summary: 'none', form_point: 'none', recovery_tip: 'none', call_style: 'normal' });
   });
   it('never gets a written line', () => {
     const doc = docWith([before, on({ ...inFull, reason: 'pain' }), today]);

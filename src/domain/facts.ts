@@ -7,7 +7,7 @@ import { FAULTS } from './library/faults';
 import { LANGUAGE_NAMES, spokenName } from './library/names';
 import { seenIn, sessionOf } from './mistakes';
 import { mistakeTopic, notTheirChoice } from './progress';
-import { endedForPain } from './rest';
+import { endedForPain, stoppedEarly } from './rest';
 import { capitalise } from './text';
 import { localDate, sayNow, sayPastDay, sayWhen } from './time';
 import type { ReadyTips } from './tips';
@@ -44,7 +44,7 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', t
   const today = localDate(ctx.now, tz);
 
   // After pain, nothing about the moves, so that the coach cannot bring it up.
-  const isHurt = call.kind === 'post_workout' && endedForPain(doc, workout);
+  const isHurt = call.kind === 'post_workout' && (endedForPain(doc, workout) || workout.reason === 'pain');
   const shared: Record<SharedFact, string> = {
     user_name: profile.displayName,
     local_now: sayNow(ctx.now, tz),
@@ -57,7 +57,8 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', t
     const style = callStyle(doc, workout, ctx.now, call);
     return tidy<SecondCallFact>({
       ...shared,
-      workout_status: isHurt ? STOPPED : workout.state === 'done' || workout.state === 'skipped' ? workout.state : 'not_logged',
+      // Closed by a report before it began: nobody stopped early or missed it, so the coach says nothing about it.
+      workout_status: isHurt ? (stoppedEarly(doc, workout) ? STOPPED : NONE) : workout.state === 'done' || workout.state === 'skipped' ? workout.state : 'not_logged',
       workout_summary: workout.log && !isHurt ? capitalise(sayLog(workout)) : '',
       next_plan: next ? capitalise(sayPlan(next.items)) : '',
       next_start: next ? sayWhen(next.startAt, ctx.now, tz) : NONE,
@@ -68,7 +69,7 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', t
     });
   }
   const last = lastBefore(doc, workout);
-  const isStopped = last !== undefined && endedForPain(doc, last);
+  const isStopped = last !== undefined && stoppedEarly(doc, last);
   const ready = last && !isStopped && readyLine ? ` Say: ${readyLine}` : '';
   return tidy<FirstCallFact>({
     ...shared,
@@ -86,11 +87,11 @@ export const nextAfter = (doc: UserDoc, ctx: Pick<Ctx, 'now'>, workout: Workout)
   .filter((item) => item.id !== workout.id && isActive(item) && item.startAt > ctx.now)
   .sort((a, b) => a.startAt.localeCompare(b.startAt))[0];
 
-/** The workout before this one that was done, that pain ended, or that the person chose to skip. */
+/** The workout before this one that was done, that pain ended after it had begun, or that the person chose to skip. */
 export function lastBefore(doc: UserDoc, workout: Workout): Workout | undefined {
   return doc.workouts
     .filter((item) => item.startAt < workout.startAt && item.id !== workout.id
-      && (item.state === 'done' || (item.state === 'skipped' && !notTheirChoice(item)) || endedForPain(doc, item)))
+      && (item.state === 'done' || (item.state === 'skipped' && !notTheirChoice(item)) || stoppedEarly(doc, item)))
     .sort((a, b) => b.startAt.localeCompare(a.startAt))[0];
 }
 

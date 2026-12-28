@@ -72,7 +72,7 @@ export function voiceWords(facts: FirstCallFacts | SecondCallFacts, code: Langua
   const language = GREETINGS[code] ? code : 'en';
   const status = 'workout_status' in facts ? facts.workout_status : null;
   const after = 'call_style' in facts ? facts : null;
-  const english = IN_ENGLISH[status === null ? 'before' : status === 'done' ? 'done' : status === STOPPED ? 'stopped' : after?.call_style === 'save' ? 'untold' : 'missed'];
+  const english = IN_ENGLISH[status === null ? 'before' : status === 'done' ? 'done' : status === STOPPED || status === 'none' ? 'stopped' : after?.call_style === 'save' ? 'untold' : 'missed'];
   const greet = (status === 'done' && AFTER[language]) || GREETINGS[language] || english[turn % english.length]!;
   return { languageName: LANGUAGE_NAMES[language], greeting: after?.call_style === 'short' ? shortGreeting(name, after.day_name) : greet(name), variables: { ...facts, user_name: name } };
 }

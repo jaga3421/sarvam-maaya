@@ -1,6 +1,6 @@
 import { DomainError } from './errors';
 import { notTheirChoice } from './progress';
-import { endedForPain } from './rest';
+import { stoppedEarly } from './rest';
 import { ofOwnPlan } from './targets';
 import { addDays, addMinutes, localDate } from './time';
 import type { Call, Instant, SetResult, UserDoc, Workout } from './types';
@@ -33,7 +33,7 @@ export function shorten(doc: UserDoc, now: Instant, { days, detailDays, dropsStr
   // The own plan has its own ones, because it does not look at other logs.
   const targets = targetSources(doc.workouts.filter(isOld), ofOwnPlan(doc).filter(isOld));
   // The first call tells what happened last, however long ago that was.
-  const last = doc.workouts.filter((workout) => isCounted(workout) || endedForPain(doc, workout)).reduce<Workout | null>((a, b) => (a && a.startAt >= b.startAt ? a : b), null);
+  const last = doc.workouts.filter((workout) => isCounted(workout) || stoppedEarly(doc, workout)).reduce<Workout | null>((a, b) => (a && a.startAt >= b.startAt ? a : b), null);
   const named = new Set(doc.mistakes.flatMap((mistake) => [mistake.openedInWorkoutId, mistake.latestWorkoutId]));
 
   const isPassed = dropsStreaks ? passedStreaks(doc.workouts) : () => false;
