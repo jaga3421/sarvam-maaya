@@ -233,7 +233,7 @@ test("going back during a call ends it, and the coach falls silent", async ({ pa
   await button(page, "Answer").click();
   await expect.poll(starts).toBeGreaterThan(0);
   await page.goBack();
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   const before = await starts();
   await page.waitForTimeout(3_000);
   expect(await starts()).toBe(before);
@@ -452,7 +452,7 @@ test("the end of a call that failed at first is sent again when the person taps 
   await page.route("**/finish", (route) => route.abort(), { times: 1 });
   await expect(heading(page, "Call ended")).toBeVisible({ timeout: 25_000 });
   await page.getByRole("link", { name: "Home" }).click();
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   await expect.poll(() => stateOf(page, id)).toBe("completed");
   await expect.poll(() => kept(page)).toBeNull();
 });
@@ -488,7 +488,7 @@ test("an unsent end waits for the next page, but never for the next person", asy
   });
   await expect(page.getByText(NOT_SAVED)).toBeVisible({ timeout: 30_000 });
   await page.goto("/app/home");
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   expect(await kept(page)).not.toBeNull();
   await page.unroute("**/finish");
   await page.reload();
@@ -500,7 +500,7 @@ test("an unsent end waits for the next page, but never for the next person", asy
   const sent: string[] = [];
   page.on("request", (request) => void (request.url().endsWith("/finish") && sent.push(request.url())));
   await page.reload();
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   await expect.poll(() => kept(page)).toBeNull();
   await page.waitForTimeout(1_000);
   expect(sent).toEqual([]);
@@ -665,7 +665,7 @@ test("a tab knows the new person as soon as the other tab shows home", async ({ 
   const other = await context.newPage();
   await send(other, "/session", { persona: "sample_beginner" });
   await other.goto("/app/home");
-  await expect(other.getByText("Hi Asha")).toBeVisible();
+  await expect(other.getByText("Welcome Asha")).toBeVisible();
   const sent: string[] = [];
   page.on("request", (request) => void (request.url().endsWith("/finish") && sent.push(request.url())));
   await page.unroute("**/finish");

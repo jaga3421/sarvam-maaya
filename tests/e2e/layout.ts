@@ -20,7 +20,14 @@ export async function expectReachable(page: Page, where: string) {
       // The first and the last line too, because a bar can lie on a part of it.
       for (const y of [top + 4, (top + bottom) / 2, bottom - 4]) {
         if (y < 0 || y > window.innerHeight) continue;
-        const hit = document.elementFromPoint((left + right) / 2, y);
+        let hit = document.elementFromPoint((left + right) / 2, y);
+        // The end of something taller than the window can lie under a bar at the bottom. What counts is that it can be scrolled to.
+        if (hit && !main.contains(hit) && !hit.contains(main)) {
+          const before = window.scrollY;
+          window.scrollBy({ top: y - window.innerHeight / 2, behavior: "instant" });
+          hit = document.elementFromPoint((left + right) / 2, y + before - window.scrollY);
+          window.scrollTo({ top: before, behavior: "instant" });
+        }
         // The line of the big number is taller than its digits, and what is over them is empty.
         if (hit?.matches("[role=timer]")) continue;
         if (hit && !element.contains(hit) && !hit.contains(element)) found.push(`${name(hit)} lies on ${name(element)}`);

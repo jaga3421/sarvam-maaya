@@ -13,7 +13,7 @@ const heading = (page: Page, name: string) => page.getByRole("heading", { level:
 async function goHome(page: Page) {
   await page.getByRole("link", { name: "Go to Home" }).click();
   await expect(page).toHaveURL(/\/app\/home$/);
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
 }
 async function fits(page: Page) {
   const before = page.viewportSize()!;
@@ -39,7 +39,7 @@ test("/app alone is home", async ({ page }) => {
   await signIn(page);
   await page.goto("/app");
   await expect(page).toHaveURL(/\/app\/home$/);
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
 });
 
 test("an error on a page says so and leads home", async ({ page }) => {

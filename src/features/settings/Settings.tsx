@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
@@ -202,10 +201,7 @@ export function Settings({ owner, account }: { owner: string; /** Null when ther
 
   return (
     <main className={styles.settings}>
-      <div className={styles.top}>
-        <h1>Settings</h1>
-        <Link href="/app/home">Home</Link>
-      </div>
+      <h1>Settings</h1>
       <ReportNote />
 
       {account && (

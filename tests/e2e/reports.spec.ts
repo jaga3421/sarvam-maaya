@@ -183,7 +183,7 @@ test("knee pain told offline, and the session ends: the words stay, then the sig
   const sent: string[] = [];
   page.on("request", (request) => void (/\/(pain|decision)$/.test(request.url()) && sent.push(request.url())));
   await page.getByRole("button", { name: /^Ravi/ }).click();
-  await expect(page.getByText("Hi Ravi")).toBeVisible();
+  await expect(page.getByText("Welcome Ravi")).toBeVisible();
   await expect(page.getByText(INSIDE)).toBeVisible();
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/knee|maaya\.reports/);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/report-next-person-${page.viewportSize()!.width}.png` });
@@ -192,7 +192,7 @@ test("knee pain told offline, and the session ends: the words stay, then the sig
   await button(page, "Close").click();
   await expect(page.getByText(INSIDE)).toHaveCount(0);
   await page.reload();
-  await expect(page.getByText("Hi Ravi")).toBeVisible();
+  await expect(page.getByText("Welcome Ravi")).toBeVisible();
   await expect(page.getByText(INSIDE)).toHaveCount(0);
   expect(sent).toEqual([]);
   expect(await injuries(page)).toEqual([]);
@@ -282,7 +282,7 @@ test("a closed app and an ended session: the sign-in page says it, without the c
 test("a report of somebody else, or one older than 48 hours, is never sent", async ({ page }) => {
   await today(page);
   await page.goto("/app/home");
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   await page.evaluate(() => {
     const owner = localStorage.getItem("maaya.person");
     localStorage.setItem("maaya.reports", JSON.stringify([

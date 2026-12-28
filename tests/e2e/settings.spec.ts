@@ -47,7 +47,7 @@ test("home leads to settings and back, and a stranger goes to the sign-in page",
   await open(page);
   await shot(page, "page", true);
   await page.getByRole("link", { name: "Home", exact: true }).click();
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(heading(page, "Settings")).toBeVisible();
   await expect(page.getByText("Powered by Sarvam AI.")).toBeVisible();

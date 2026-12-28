@@ -183,7 +183,7 @@ test("sign-in and setup", async ({ page }) => {
 test("home, settings and the test pages", async ({ page }) => {
   await signInToday(page);
   await page.goto("/app/home");
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   await expectAccessible(page, "home");
   await button(page, "Ring me later").click();
   await expect(page.getByRole("dialog")).toBeVisible();

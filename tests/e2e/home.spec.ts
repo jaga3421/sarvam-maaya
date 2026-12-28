@@ -41,8 +41,8 @@ for (const [persona, name, streak, note] of [
   test(`${persona} sees their own plan`, async ({ page }) => {
     const home = await signIn(page, persona);
     await page.goto("/app/home");
-    await expect(page.getByText(`Hi ${name}`)).toBeVisible();
-    await expect(page.getByText("Demo data")).toBeVisible();
+    await expect(page.getByText(`Welcome ${name}`)).toBeVisible();
+    await expect(page.getByText("Demo", { exact: true })).toBeVisible();
     const [, time] = home.next!.when.split(" at ");
     await expect(page.getByRole("heading", { level: 1 })).toContainText(time!);
     for (const move of home.next!.moves) await expect(page.locator("section", { has: page.getByRole("heading", { level: 1 }) }).getByText(move.name, { exact: true })).toBeVisible();
@@ -184,7 +184,7 @@ test("loading holds the space, and a first failure can be tried again", async ({
   await expect(page.getByRole("heading", { name: "We could not load your plan." })).toBeVisible();
   await shot(page, "failed");
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
 });
 
 test("a failed refresh keeps the last data, and being offline does too", async ({ page, context }) => {
@@ -215,7 +215,7 @@ test("refreshes every 60 seconds while visible, and not while hidden", async ({ 
   page.on("request", (request) => void (request.url().endsWith("/api/v1/home") && count++));
   await page.clock.install();
   await page.goto("/app/home");
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   const first = count;
   await page.clock.runFor(61_000);
   await expect.poll(() => count).toBe(first + 1);
@@ -232,7 +232,7 @@ test("refreshes every 60 seconds while visible, and not while hidden", async ({ 
 test("fits the screen at twice the text size", async ({ page }) => {
   await signIn(page, "sample_beginner");
   await page.goto("/app/home");
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   await page.addStyleTag({ content: "html { font-size: 200% !important }" });
   await shot(page, "200");
   expect(await fits(page)).toBe(true);
@@ -269,23 +269,11 @@ for (const [width, size] of [[320, 100], [360, 115]] as const) {
     await signIn(page, "sample_beginner");
     await page.setViewportSize({ width, height: 740 });
     await page.goto("/app/home");
-    await expect(page.getByText("Hi Asha")).toBeVisible();
+    await expect(page.getByText("Welcome Asha")).toBeVisible();
     await page.addStyleTag({ content: `html { font-size: ${size}% !important }` });
     expect(await brokenWords(page)).toEqual([]);
     expect(await fits(page)).toBe(true);
     await shot(page, `narrow-${width}`);
-  });
-}
-
-for (const letter of ["m", "மா"]) {
-  test(`a name of 40 letters, such as ${letter}, stays on the page`, async ({ page }) => {
-    await signIn(page, "sample_beginner");
-    const displayName = letter.repeat(40 / letter.length);
-    await changeHome(page, () => ({ displayName }));
-    await page.goto("/app/home");
-    await expect(page.getByText(displayName)).toBeVisible();
-    expect(await fits(page)).toBe(true);
-    await shot(page, "name");
   });
 }
 
@@ -354,7 +342,7 @@ test("the keyboard goes on where the page changed", async ({ page }) => {
   await page.route("**/api/v1/home", (route) => route.fulfill({ status: 500, body: "" }), { times: 1 });
   await page.goto("/app/home");
   await page.getByRole("button", { name: "Try again" }).press("Enter");
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   await expect(page.locator("main")).toBeFocused();
 
   // The offer after a time that has passed is the next thing to press.
@@ -370,6 +358,6 @@ test("“Setting up…” does not stay over home", async ({ page }) => {
   await page.context().request.post("/api/v1/invite", { data: { code: "test-invite" }, headers: { origin: test.info().project.use.baseURL! } });
   await page.goto("/login");
   await page.getByRole("button", { name: /Asha/ }).first().click();
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   await expect(page.getByText("Setting up…")).toHaveCount(0, { timeout: 500 });
 });

@@ -132,8 +132,8 @@ test("a new person signs up, logs out, and logs in to the same plan", async ({ p
 
   await setUp(page);
   await page.goto("/app/home");
-  await expect(page.getByText("Hi Tara")).toBeVisible();
-  await expect(page.getByText("Demo data")).toHaveCount(0);
+  await expect(page.getByText("Welcome Tara")).toBeVisible();
+  await expect(page.getByText("Demo", { exact: true })).toHaveCount(0);
   await page.goto("/app/settings");
   await expect(button(page, "Switch person")).toHaveCount(0);
   await button(page, "Log out").click();

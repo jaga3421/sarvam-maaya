@@ -327,7 +327,7 @@ test("leaving while the voice file loads starts no call and leaves nothing on", 
   await expect.poll(scripts.held).toBeGreaterThan(0);
   await expect.poll(microphones.on).toBe(1);
   await page.goBack();
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   await expect.poll(microphones.on).toBe(0);
   scripts.open("continue");
   await page.waitForTimeout(1_500);
@@ -429,7 +429,7 @@ test("going back while the microphone question is open leaves nothing on", async
   expect(await page.evaluate(() => (window as unknown as TestMic).testMic.asked)).toBe(1);
   // The router keeps the same page alive here, so nothing but our own clean-up can help.
   await page.goBack();
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   await allow(page);
   await expect.poll(() => openMicrophones(page)).toBe(0);
   await page.waitForTimeout(500);
@@ -482,7 +482,7 @@ for (const place of ["home", "a started workout"]) test(`an urgent report that c
   await button(page, "End call").click();
   await expect(heading(page, "Call ended")).toBeVisible();
   await page.getByRole("link", { name: "Home", exact: true }).click();
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   if (place !== "home") {
     await page.getByRole("link", { name: "Start workout", exact: true }).click();
     await expect(page.getByLabel("Reps done", { exact: true })).toBeVisible();
@@ -492,10 +492,10 @@ for (const place of ["home", "a started workout"]) test(`an urgent report that c
   await expect(page.getByRole("link", { name: "Call 112" })).toBeVisible();
   await shot(page, `late-${place === "home" ? "home" : "workout"}`);
   await button(page, "Close").click();
-  if (place === "home") await expect(page.getByText("Hi Asha")).toBeVisible();
+  if (place === "home") await expect(page.getByText("Welcome Asha")).toBeVisible();
   else await expect(heading(page, "Your workout is stopped.")).toBeVisible();
   await page.goto("/app/home");
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   await expect(page.getByRole("link", { name: "Start workout", exact: true })).toHaveCount(0);
   // Long enough for another look.
   await page.waitForTimeout(6_000);

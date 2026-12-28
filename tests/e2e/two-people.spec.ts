@@ -34,7 +34,7 @@ async function openAsAsha(page: Page, path: string): Promise<void> {
 async function becomeRavi(page: Page): Promise<void> {
   await button(page, "Switch person").click();
   await page.getByRole("button", { name: /Ravi/ }).click();
-  await expect(page.getByText("Hi Ravi")).toBeVisible();
+  await expect(page.getByText("Welcome Ravi")).toBeVisible();
 }
 async function secondTabBecomesRavi(context: BrowserContext): Promise<Page> {
   const second = await context.newPage();
@@ -114,28 +114,28 @@ test("\"It feels fine now\" of the person before never saves their profile for t
 
   // Without a new load of the page, so what was tapped goes on.
   await page.getByRole("link", { name: "Home", exact: true }).click();
-  await expect(page.getByText("Hi Ravi")).toBeVisible();
+  await expect(page.getByText("Welcome Ravi")).toBeVisible();
   letGo();
   await expect.poll(() => saves).toEqual([403]);
   expect(await read(page, "/profile")).toEqual(ravi);
   // The page of Ravi has nothing to do with it.
-  await expect(page.getByText("Hi Ravi")).toBeVisible();
+  await expect(page.getByText("Welcome Ravi")).toBeVisible();
   await expect(notice(page)).toBeHidden();
 });
 
 test("home of the person before says it by itself, and never shows the plan of the new one", async ({ page, context }) => {
   await openAsAsha(page, "/app/home");
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   await secondTabBecomesRavi(context);
   // Home looks for a ring every few seconds.
   await expect(notice(page)).toBeVisible({ timeout: 15_000 });
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await page.waitForTimeout(1_000);
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   await expect(page.getByText("Could not refresh.")).toBeHidden();
   await shot(page, "home");
   await button(page, "Load again").click();
-  await expect(page.getByText("Hi Ravi")).toBeVisible();
+  await expect(page.getByText("Welcome Ravi")).toBeVisible();
   await expect(notice(page)).toBeHidden();
 });
 
@@ -165,7 +165,7 @@ test("a report that comes late is dropped unread, and the next person learns onl
   await expect.poll(() => page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/knee/);
 
   await page.goto("/app/home");
-  await expect(page.getByText("Hi Ravi")).toBeVisible();
+  await expect(page.getByText("Welcome Ravi")).toBeVisible();
   await expect(page.getByText(/^A report made on this phone before was not saved/)).toBeVisible();
   await page.waitForTimeout(4_000);
   expect(answers).toEqual([403]);

@@ -75,12 +75,6 @@ export function Home({ owner }: { owner: string }) {
 
   return (
     <main ref={main} tabIndex={-1} className={styles.home}>
-      <div className={styles.top}>
-        <p>Hi {home.displayName}</p>
-        {home.demo && <p className={styles.demo}>Demo data</p>}
-        <Link href="/app/settings" className={styles.settings}>Settings</Link>
-      </div>
-
       <div role="alert" className={styles.alert}>
         {isRinging && (
           <p className={styles.ringing}>
@@ -191,7 +185,6 @@ function Loading() {
   return (
     <>
       <p className={styles.unseen}>Loading your plan…</p>
-      <Skeleton width="7rem" height="1.6rem" />
       <Skeleton height="27rem" />
       <Skeleton height="14rem" />
       <Skeleton height="8.5rem" />

@@ -96,7 +96,7 @@ for (const [place, report] of Object.entries(PLACES)) {
         await expect(button(page, name)).toHaveCount(0);
       }
     };
-    await expect(page.getByText("Hi Asha")).toBeVisible();
+    await expect(page.getByText("Welcome Asha")).toBeVisible();
     await held();
     await shot(page, `home-${place}`);
     // Which one and since when to rest, and nothing about why.

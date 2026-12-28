@@ -84,7 +84,7 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     await shot(page, "2-plan");
     await button(page, "Looks good").click();
     await sheet(page).getByRole("button", { name: "Not now" }).click();
-    await expect(page.getByText("Hi Meena")).toBeVisible();
+    await expect(page.getByText("Welcome Meena")).toBeVisible();
     const days = (await typesOf(page)).filter(({ type }) => type === "resistance").map(({ date }) => date);
     expect(days.length).toBeGreaterThan(0);
 
@@ -104,7 +104,7 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     await button(page, "Switch person").click();
     // Asha is there at two moments. This one trained yesterday, so the streak can grow.
     await page.getByRole("button", { name: /^Asha, just started/ }).click();
-    await expect(page.getByText("Hi Asha")).toBeVisible();
+    await expect(page.getByText("Welcome Asha")).toBeVisible();
     before = await homeOf(page);
     // Late in the evening the sample person's workout is already tomorrow's.
     if (!before.next!.when.startsWith("today")) {

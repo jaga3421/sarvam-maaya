@@ -1,12 +1,17 @@
 import { redirect } from "next/navigation";
+import { AppFrame } from "@/features/frame/AppFrame";
 import { Settings } from "@/features/settings/Settings";
 import { SignedIn } from "@/features/SignedIn";
-import { accountOfVisitor, ownerOfVisitor, placeOfVisitor } from "@/server/session";
+import { accountOfVisitor, visitor } from "@/server/session";
 
 export default async function SettingsPage() {
-  const place = await placeOfVisitor();
-  const owner = await ownerOfVisitor();
-  if (place !== "/app/home" || !owner) redirect(place ?? "/login");
+  const who = await visitor();
+  if (!who) redirect("/login");
+  if (who.place !== "/app/home") redirect(who.place);
   const account = await accountOfVisitor();
-  return <SignedIn key={owner} owner={owner} hasAccount={account?.isGuest === false}><Settings owner={owner} account={account} /></SignedIn>;
+  return (
+    <SignedIn key={who.owner} owner={who.owner} hasAccount={who.hasAccount}>
+      <AppFrame here="settings" name={who.name} isDemo={who.isDemo} hasAccount={who.hasAccount}><Settings owner={who.owner} account={account} /></AppFrame>
+    </SignedIn>
+  );
 }

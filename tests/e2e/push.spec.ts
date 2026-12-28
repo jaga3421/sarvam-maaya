@@ -144,7 +144,7 @@ for (const way of ["Go on without notifications", "Close"]) {
 test("a tapped notification moves the open app to the call", async ({ page, context }) => {
   await signIn(context, "sample_beginner");
   await page.goto("/app/home");
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   const say = (path: string) => page.evaluate((path) => {
     navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "open", path } }));
   }, path);
@@ -275,7 +275,7 @@ test("choosing another person in a second tab gives up the address of the first"
   // With Supabase a session stays with its first person, so that one leaves first, as "Switch person" does it.
   if (SUPABASE) await context.clearCookies({ name: SESSION });
   await choose(second, /Ravi/);
-  await expect(second.getByText("Hi Ravi")).toBeVisible();
+  await expect(second.getByText("Welcome Ravi")).toBeVisible();
   await expect.poll(() => ravis.length).toBeGreaterThan(0);
   expect(ravis).not.toContain(ashas);
   expect(await givenUp(second)).toEqual([ashas]);
@@ -291,7 +291,7 @@ test("so does choosing another person after the session ended, also when the ser
   const ravis = addresses(page);
   await page.route("**/api/v1/devices", (route) => route.fulfill({ status: 500, body: "" }), { times: 1 });
   await choose(page, /Ravi/);
-  await expect(page.getByText("Hi Ravi")).toBeVisible();
+  await expect(page.getByText("Welcome Ravi")).toBeVisible();
   await expect.poll(() => ravis.length, { timeout: 15_000 }).toBeGreaterThan(0);
   expect(ravis).not.toContain(ashas);
   expect(await givenUp(page)).toEqual([ashas]);
@@ -321,7 +321,7 @@ test("home looks for a ring only while it is seen, and only with consent", async
   page.on("request", (request) => void (request.url().endsWith("/calls/active") && looks++));
   await page.clock.install();
   await page.goto("/app/home");
-  await expect(page.getByText("Hi Asha")).toBeVisible();
+  await expect(page.getByText("Welcome Asha")).toBeVisible();
   await page.clock.runFor(20_000);
   expect(looks).toBe(0);
   await context.request.post("/api/v1/consents", { data: { kind: "calls", granted: true }, headers: { origin: origin() } });

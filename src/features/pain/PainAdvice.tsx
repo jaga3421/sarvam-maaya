@@ -47,7 +47,8 @@ export function PainAdvice({ pain: { area, urgent }, onClose, onStop }: Props) {
   };
 
   return (
-    <main className={`${styles.advice} ${urgent ? styles.urgent : ""}`}>
+    // data-alone: the bars around the page are not there meanwhile.
+    <main data-alone className={`${styles.advice} ${urgent ? styles.urgent : ""}`}>
       <FocusHeading>{urgent ? "Get help now" : "Take care of it"}</FocusHeading>
       <p role="alert">{painText(area, urgent, isSaved)}</p>
       <ReportNote />
