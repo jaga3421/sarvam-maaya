@@ -42,6 +42,15 @@ describe("a turn", () => {
     expect(deps.model.ask).toHaveBeenCalledWith(expect.objectContaining({ job: "talk", effort: "fast", freedom: 0.3, waitMs: 8_000 }));
     expect(await deps.store.read(actor)).toEqual(before);
   });
+  it("asks the model once more after an empty reply, and never a third time", async () => {
+    const empty = { ...GOOD, say: " " };
+    deps.model.ask.mockResolvedValueOnce(empty);
+    expect(await say("Hi")).toMatchObject({ say: GOOD.say });
+    expect(deps.model.ask.mock.calls.map(([asked]) => asked.waitMs)).toEqual([8_000, 4_000]);
+    deps.model.ask.mockClear().mockResolvedValue(empty);
+    expect(await say("Hi")).toMatchObject({ say: expect.stringContaining("I am here"), propose: null });
+    expect(deps.model.ask).toHaveBeenCalledTimes(2);
+  });
   it("has no line without a voice", async () => {
     deps.voices = [];
     expect((await say("Hi")).line).toBeNull();

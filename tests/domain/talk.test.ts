@@ -189,6 +189,12 @@ describe('another time', () => {
   });
 });
 
+it.each(["Skip today's workout please", 'Please skip it', 'Can we skip today?', 'Skip the workout for today.'])('knows a clear skip that the model missed: %s', (words) => {
+  expect(turn({ action: 'none', say: 'Okay.' }, words).propose).toEqual({ kind: 'skip', workoutId: 'mon' });
+});
+it.each(["I don't want to skip it", 'Can we skip the squats', 'Should I skip today or not', 'I like to skip rope'])('has no card for: %s', (words) => {
+  expect(turn({ action: 'none', say: 'Okay.' }, words).propose).toBeNull();
+});
 it('offers to skip only an open workout', () => {
   expect(turn({ action: 'skip' })).toEqual({ say: 'Rest is fine too. Shall I skip it?', askPain: null, propose: { kind: 'skip', workoutId: 'mon' } });
   expect(turn({ action: 'skip' }, '', { doc: week({ state: 'done' }) }).propose).toBeNull();

@@ -101,13 +101,19 @@ export async function talk(deps: TalkDeps, actor: User, request: TalkRequest): P
     // "Nothing hurts" has a word for pain, and is no question. The turn is counted for this address already.
     painAsked || painWords(words) ? false : soundsLikePain({ ...deps, countForAddress: async () => undefined }, actor, words).then(({ ask }) => ask),
     // The adapter has logged the reason, without the words.
-    deps.model.ask({
-      job: "talk", rules: TALK_RULES, input: talkInput(asked.facts, request), reply: Told, effort: "fast", freedom: TALK_FREEDOM, waitMs: TALK_WAIT_MS,
-    }).then((told): RawTalk => ({ ...told, entries: told.entries.map(setsOf) })).catch(() => null),
+    askTwice(deps.model, talkInput(asked.facts, request)).then((told): RawTalk => ({ ...told, entries: told.entries.map(setsOf) })).catch(() => null),
   ]);
   if (hurts) return reply(askPain(words));
   if (!raw) return { ...reply({ say: SLOW, askPain: null, propose: null }), isDown: true };
   return reply(checkTalk(raw, doc, now, asked));
+}
+
+/** Now and then the model fills in nothing at all, and does better at once when it is asked again. */
+async function askTwice(model: LanguageModel, input: string): Promise<z.infer<typeof Told>> {
+  const ask = (waitMs: number) => model.ask({ job: "talk", rules: TALK_RULES, input, reply: Told, effort: "fast", freedom: TALK_FREEDOM, waitMs });
+  const told = await ask(TALK_WAIT_MS);
+  const isBlank = told.action === "none" && !told.say.trim() && told.entries.length === 0;
+  return isBlank ? ask(TALK_WAIT_MS / 2) : told;
 }
 
 function lineOf({ lines, voices }: TalkDeps, speech: string, lang: string): Line | null {

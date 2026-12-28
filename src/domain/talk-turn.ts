@@ -387,9 +387,13 @@ function checkCall({ action }: RawTalk, doc: UserDoc, now: Instant): TalkTurn | 
   return call && only('Good idea. Shall I call you?', { kind: 'call', call });
 }
 
+/** A clear wish for no workout today, which the model misses now and then. One move alone is something else. */
+const isSkip = (words: string): boolean => /^(?:(?:please|can you|can we|could you|let's|lets|just|i want to|i would like to) )*skip (?:it|today|(?:today's|the|my) workout|the workout of today)(?: (?:please|today|for today))*[.!?]*$/
+  .test(words.normalize('NFC').toLowerCase().replace(/\u2019/g, '\'').replace(/,/g, '').trim());
+
 /** What she says and offers, once everything is gone that was not said or cannot be done. */
 export function checkTalk(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked): TalkTurn {
-  switch (raw.action) {
+  switch (raw.action === 'none' && isSkip(asked.words) ? 'skip' : raw.action) {
     case 'pain':
       return asked.painAsked ? only(NO_PAIN) : askPain(asked.words);
     case 'log':
