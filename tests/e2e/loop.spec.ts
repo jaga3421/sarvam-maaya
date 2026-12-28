@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "./test";
 import type { HomeView } from "@/contracts/calls";
+import type { LogSaved } from "@/contracts/workouts";
+import { localTime } from "@/domain/time";
 
 // The whole loop in one browser, by taps only: docs 02a, section 11.1, point 2. The other files test each part closely.
 test.describe.configure({ timeout: 180_000 });
@@ -177,11 +179,11 @@ test.describe("the loop of the demo", () => {
     await tour.getByRole("button", { name: "Done" }).click();
     await expect(tour).toBeHidden();
   }
-  /** The day and the time of this run must not matter: a strength workout that starts in five minutes. */
+  /** The day and the time of this run must not matter: a strength workout of today. "In five minutes" can be tomorrow. */
   async function trainToday(page: Page): Promise<HomeView> {
     let { next } = await homeOf(page);
     if (!next!.when.startsWith("today")) {
-      await post(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } });
+      await post(page, `/workouts/${next!.id}/decision`, { action: "move", to: { day: "today", time: "23:59" } });
       // On its new day it is another workout.
       ({ next } = await homeOf(page));
     }
@@ -203,6 +205,47 @@ test.describe("the loop of the demo", () => {
     await page.getByRole("link", { name: "Home" }).click();
   }
 
+  const callNow = async (page: Page) => (await homeOf(page)).activeCall;
+
+  /** Says the sets in the chat, checks the card and saves it. The server must have kept just that. */
+  async function tellSets(page: Page, name: string) {
+    const mic = button(page, "Talk");
+    await settle(page);
+    await mic.click();
+    await expect(mic).toHaveAttribute("aria-pressed", "true");
+    await page.waitForTimeout(1_000);
+    await mic.click();
+    const sets = page.getByRole("region", { name: "Your sets" });
+    await expect(sets).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("log")).toContainText("Push-ups 10, 8 and squats 12.");
+    await expect(sets.getByRole("listitem")).toHaveText([/push-up.*10, 8/i, /squat.*12/i]);
+    await expect(sets.getByLabel("Hard", { exact: true })).toBeChecked();
+    await settle(page);
+    await shot(page, `${name}-sets`);
+    const saved = page.waitForResponse((response) => response.url().endsWith("/log") && response.request().method() === "POST");
+    await sets.getByRole("button", { name: "Save my workout" }).click();
+    const { log } = (await (await saved).json()) as LogSaved;
+    expect(log.felt).toBe("hard");
+    expect(log.entries.map(({ exerciseId, sets: kept }) => [exerciseId, kept.map(({ reps }) => reps)])).toEqual([["push_up", [10, 8]], ["squat", [12]]]);
+    await expect(page.getByText("Saved ✓")).toBeVisible();
+  }
+
+  /** Yesterday was missed in the app only: a tap on that day, and the sets. */
+  async function tellYesterday(page: Page) {
+    const { streak, toConfirm } = await homeOf(page);
+    expect(toConfirm).not.toBeNull();
+    await page.locator("[data-tour=streak]").getByRole("listitem").nth(5).getByRole("button").click();
+    await page.getByRole("link", { name: "I did it. Tell Maaya" }).click();
+    await expect(page).toHaveURL(/\/app\/talk\?log=yesterday$/);
+    await expect(page.getByRole("log")).toContainText("Tell me what you did yesterday.");
+    await tellSets(page, "Ravi-yesterday");
+    await page.goto("/app/home");
+    const after = await homeOf(page);
+    expect(after.toConfirm).toBeNull();
+    expect(after.streak.current).toBeGreaterThan(streak.current);
+    expect(after.plan.today.workout?.state).not.toBe("done");
+  }
+
   const PEOPLE = [
     { name: "Asha", choose: (page: Page) => page.getByRole("button", { name: /Asha, about to work out/ }).click() },
     { name: "Ravi", choose: (page: Page) => page.getByRole("button", { name: /Ravi, missed yesterday/ }).click() },
@@ -218,12 +261,14 @@ test.describe("the loop of the demo", () => {
   ];
   for (const { name, choose } of PEOPLE) {
     test(`${name}: the tour, a call before, the sets by voice in the chat, a call after, and a longer streak`, async ({ page }) => {
+      test.skip(localTime(new Date().toISOString(), "Asia/Kolkata") >= "23:54", "Today would end during this test.");
       if (page.viewportSize()!.width < 400) await page.setViewportSize({ width: 360, height: 640 });
       await post(page, "/invite", { code: "test-invite" });
       await page.goto("/login?demo");
       await choose(page);
       await expect(page.getByText(`Welcome ${name}`)).toBeVisible({ timeout: 20_000 });
       await seeTour(page, name);
+      if (name === "Ravi") await test.step("the workout of yesterday", () => tellYesterday(page));
       const before = await trainToday(page);
       await expect(page.getByRole("dialog", { name: "A short tour" })).toHaveCount(0);
       await shot(page, `${name}-home`);
@@ -232,6 +277,8 @@ test.describe("the loop of the demo", () => {
         await button(page, "Talk now").click();
         // A new person has said yes in the setup.
         if (!before.callsConsent) await button(page, "Yes, call me").click();
+        await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 30_000 });
+        expect(await callNow(page)).toMatchObject({ kind: "pre_workout", workout: { id: before.next!.id } });
         await answerCall(page);
         await shot(page, `${name}-before`);
         await endCall(page);
@@ -241,25 +288,12 @@ test.describe("the loop of the demo", () => {
         await page.getByRole("link", { name: "Workout done" }).click();
         await expect(page).toHaveURL(/\/app\/talk\?log=today$/);
         await expect(page.getByRole("log")).toContainText(`Well done, ${name}. Tell me what you did.`);
-        const mic = button(page, "Talk");
-        await settle(page);
-        await mic.click();
-        await expect(mic).toHaveAttribute("aria-pressed", "true");
-        await page.waitForTimeout(1_000);
-        await mic.click();
-        const sets = page.getByRole("region", { name: "Your sets" });
-        await expect(sets).toBeVisible({ timeout: 20_000 });
-        await expect(page.getByRole("log")).toContainText("Push-ups 10, 8 and squats 12.");
-        await expect(sets.getByRole("listitem")).toHaveText([/push-up.*10, 8/i, /squat.*12/i]);
-        await expect(sets.getByLabel("Hard", { exact: true })).toBeChecked();
-        await settle(page);
-        await shot(page, `${name}-sets`);
-        await sets.getByRole("button", { name: "Save my workout" }).click();
-        await expect(page.getByText("Saved ✓")).toBeVisible();
+        await tellSets(page, name);
       });
 
       await test.step("the call after opens by itself", async () => {
         await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 30_000 });
+        expect(await callNow(page)).toMatchObject({ kind: "post_workout", workout: { id: before.next!.id } });
         const lines = await linesOf(page);
         await answerCall(page);
         await expect(button(page, "Hard")).toBeVisible({ timeout: 30_000 });
