@@ -36,7 +36,7 @@ import { useLive } from "./useLive";
  * One page for the ring, the call and what comes after it. Its address never changes, because an installed iPhone
  * app may then ask for the microphone again. So nothing in here may use the router, a Link or the history.
  */
-export function Live({ owner, callId, wants }: { owner: string; callId: Id | null; wants: Wants }) {
+export function Live({ owner, callId, wants, wantsHandsFree = false }: { owner: string; callId: Id | null; wants: Wants; wantsHandsFree?: boolean }) {
   const api = useApi();
   useEffect(() => resumeUnsent(owner), [owner]);
   const { state, dispatch, load, urgentCall, closeUrgent, isStopped } = useLive(callId, wants);
@@ -155,7 +155,7 @@ export function Live({ owner, callId, wants }: { owner: string; callId: Id | nul
       case "idle":
         return <Idle workout={state.workout} note={state.note} restUntil={state.restUntil ?? null} onStart={train} />;
       case "workout":
-        return <Workout owner={owner} key={state.workout.id} workout={state.workout} onFinish={(workout, done) => dispatch({ type: "log", workout, done })} />;
+        return <Workout owner={owner} key={state.workout.id} workout={state.workout} wantsHandsFree={wantsHandsFree} onFinish={(workout, done) => dispatch({ type: "log", workout, done })} />;
       case "log":
         return (
           <Log

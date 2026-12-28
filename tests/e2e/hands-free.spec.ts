@@ -117,6 +117,32 @@ test("goes through sets with a few words, and takes a done back", async ({ page 
   await expect(button(page, `Take back set 2 of ${first.name}`)).toBeVisible();
 });
 
+test("somebody who asked for voice help finds the switch first, and still has to tap it", async ({ page }) => {
+  const { items: [first] } = await open(page);
+  const { profile } = await read<{ profile: Record<string, unknown> & { injuries: { id: string }[] } }>(page, "/profile");
+  const saved = await page.context().request.put("/api/v1/profile", {
+    data: { ...profile, handsFree: true, injuries: profile.injuries.map((injury) => ({ ...injury, id: undefined })) }, headers: { origin: test.info().project.use.baseURL! },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+  for (const size of SMALL) {
+    await page.setViewportSize(size);
+    await page.goto("/app/live?start=1");
+    await expect(page.getByText("You wanted voice help. Turn it on.")).toBeVisible();
+    await expect(toggle(page)).toHaveCount(1);
+    await expect(toggle(page)).not.toBeChecked();
+    expect((await toggle(page).boundingBox())!.y).toBeLessThan((await heading(page, first.name).boundingBox())!.y);
+    await shot(page, "wanted");
+  }
+  expect(await hands(page, (it) => it.opened())).toBe(0);
+  await toggle(page).check();
+  await expect(status(page)).toHaveText("Listening.");
+  await expect(page.getByText("You wanted voice help. Turn it on.")).toHaveCount(0);
+  await shot(page, "wanted-on");
+  await say(page, "done");
+  await expect(heading(page, "Rest")).toBeVisible();
+  await expect(toggle(page)).toHaveCount(1);
+});
+
 test("a hold starts with next, and stop ends it at once and not the workout", async ({ page }) => {
   await open(page, "yoga");
   while (!(await button(page, "Start hold").isVisible())) await button(page, "Skip this move").click();

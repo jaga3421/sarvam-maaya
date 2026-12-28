@@ -16,7 +16,7 @@ import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { sendPain } from "../pain/send";
 import { useApi } from "../useApi";
 import { ChangeType } from "./ChangeType";
-import { HandsFree } from "./HandsFree";
+import { HandsFree, HandsFreeWords } from "./HandsFree";
 import { Move } from "./Move";
 import { currentMove, type DoneSet, type DoneSets, hasBegun, holdAt, lastSet, leftText, setsOf } from "./progress";
 import { Hold, Rest } from "./Timers";
@@ -29,6 +29,8 @@ interface Props {
   /** The mark of the signed-in person, for what must still reach the server later. */
   owner: string;
   workout: WorkoutView;
+  /** The person asked for voice help in the setup. */
+  wantsHandsFree?: boolean;
   /** After the last set, or "Finish" before that. */
   onFinish: (workout: WorkoutView, done: DoneSets) => void;
 }
@@ -43,7 +45,7 @@ const amountOf = ({ reps, holdSeconds, eachSide }: MoveView): string =>
  * Follows a workout move by move, for a phone that lies on the floor. It is a view of /app/live, so nothing in here
  * may use the router, a Link or the history. Give it the workout's ID as its key.
  */
-export function Workout({ owner, workout: first, onFinish }: Props) {
+export function Workout({ owner, workout: first, wantsHandsFree = false, onFinish }: Props) {
   const { workout, progress, dispatch, save, problem, isLater, isResting, isOpen, accept, refresh, close } = useWorkout(owner, first);
   const [holdStart, setHoldStart] = useState<number | null>(null);
   const [asking, setAsking] = useState<"pain" | "type" | null>(null);
@@ -251,7 +253,8 @@ export function Workout({ owner, workout: first, onFinish }: Props) {
         }}
         onHold={startHold}
         doneRef={pressDone}
-        handsFree={<HandsFree handsFree={handsFree} ownLanguage={workout.ownLanguage} />}
+        handsFreeFirst={wantsHandsFree && <HandsFree isWanted handsFree={handsFree} />}
+        handsFree={wantsHandsFree ? <HandsFreeWords ownLanguage={workout.ownLanguage} /> : <HandsFree handsFree={handsFree} ownLanguage={workout.ownLanguage} />}
         header={
           <>
             {safety}

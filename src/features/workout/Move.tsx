@@ -27,6 +27,8 @@ interface Props {
   /** "Form check is off" is said once for each workout. */
   tellsOff: boolean;
   header: ReactNode;
+  /** Before the name of the move, for somebody who wants it. */
+  handsFreeFirst: ReactNode;
   handsFree: ReactNode;
   footer: ReactNode;
   /** Presses "Set done" for somebody who said it. False when the number of reps is wrong. */
@@ -57,7 +59,7 @@ function Translate({ name, onTranslate }: { name: string; onTranslate: () => Pro
 }
 
 /** One move: what to do, how, and the button for the set that is on. */
-export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEnglish, set, isSettled, isOtherSide, tellsOff, header, handsFree, footer, doneRef, onReps, onHold }: Props) {
+export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEnglish, set, isSettled, isOtherSide, tellsOff, header, handsFreeFirst, handsFree, footer, doneRef, onReps, onHold }: Props) {
   const { name, sets, reps, holdSeconds, eachSide, weightKg, formCheck } = move;
   const own = ownLanguage && move.own;
   const { steps, cue } = own && !isEnglish ? own : move;
@@ -69,6 +71,7 @@ export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEngli
     <main className={styles.view}>
       {header}
       <div className={styles.body}>
+        {handsFreeFirst}
         <FocusHeading>{name}</FocusHeading>
         <p className={styles.target}>
           <b>{isHold ? holdSeconds : reps}</b>
