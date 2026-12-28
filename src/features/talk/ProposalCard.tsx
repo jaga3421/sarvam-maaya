@@ -16,35 +16,38 @@ import { readSuggestion, sayMoved } from "../home/words";
 import { useApi } from "../useApi";
 import { clearProgress } from "../workout/storage";
 import styles from "./cards.module.css";
-import { CLOSED } from "./log-card";
 import { LogCard } from "./LogCard";
 
 export interface ProposalNews { kind: "logged" | "moved" | "skipped"; home: HomeView; text: string }
+const CHANGED = "Your plan has changed already. You can see it on your home page.";
+
 interface Props {
   proposal: Proposal; workout: WorkoutView | null;
   onDone: (news: ProposalNews) => void; onGone: () => void;
+  /** The server has another plan than this page, for example because an answer got lost. */
+  onStale: () => void;
   /** `unknown`: moves that were heard and still have no name. */
   onChange: (log: OpenLog, unknown: DraftEntry[]) => void;
 }
 
 /** What Maaya offers to do. Nothing happens before the tap on its first button. */
-export function ProposalCard({ proposal, workout, onDone, onGone, onChange }: Props) {
+export function ProposalCard({ proposal, workout, onDone, onGone, onStale, onChange }: Props) {
   // A second tap was meant for what stood here before.
   const place = `${styles.card} ${useSettled("card") ? "" : styles.settling}`;
   switch (proposal.kind) {
     case "log":
       return workout
-        ? <LogCard className={place} proposal={proposal} workout={workout} onDone={onDone} onGone={onGone} onChange={onChange} />
+        ? <LogCard className={place} proposal={proposal} workout={workout} onDone={onDone} onGone={onGone} onStale={onStale} onChange={onChange} />
         : <Skeleton height="10rem" />;
     case "move":
       return (
         <Ask className={place} title={`Move your workout to ${proposal.when}?`} yes="Yes, move it" workoutId={proposal.workoutId}
-          decision={{ action: "move", to: proposal.to }} onDone={onDone} onGone={onGone} />
+          decision={{ action: "move", to: proposal.to }} onDone={onDone} onGone={onGone} onStale={onStale} />
       );
     case "skip":
       return (
         <Ask className={place} title="Skip today’s workout?" yes="Yes, skip it" workoutId={proposal.workoutId}
-          decision={{ action: "skip" }} onDone={onDone} onGone={onGone} />
+          decision={{ action: "skip" }} onDone={onDone} onGone={onGone} onStale={onStale} />
       );
     case "call":
       return (
@@ -67,10 +70,10 @@ function Frame({ title, className, children }: { title: string; className: strin
   );
 }
 
-interface AskProps extends Pick<Props, "onDone" | "onGone"> { className: string; title: string; yes: string; workoutId: string; decision: Decision }
+interface AskProps extends Pick<Props, "onDone" | "onGone" | "onStale"> { className: string; title: string; yes: string; workoutId: string; decision: Decision }
 
 /** Another time, or no workout. */
-function Ask({ className, title, yes, workoutId, decision, onDone, onGone }: AskProps) {
+function Ask({ className, title, yes, workoutId, decision, onDone, onGone, onStale }: AskProps) {
   const api = useApi();
   const [saving, setSaving] = useState<Decision | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -87,7 +90,12 @@ function Ask({ className, title, yes, workoutId, decision, onDone, onGone }: Ask
       onDone({ kind: "skipped", home, text: "Okay, no workout today. See you at the next one." });
     } catch (error) {
       const { code, details } = error instanceof ApiError ? error : {};
-      setProblem(code === "WORKOUT_CLOSED" ? { message: CLOSED, retryable: false, code } : problemOf(error));
+      if (code === "WORKOUT_CLOSED") {
+        // The skip had worked. A workout that was begun meanwhile keeps its sets.
+        if (wanted.action === "skip" && details?.from === "skipped") clearProgress(workoutId);
+        onStale();
+      }
+      setProblem(code === "WORKOUT_CLOSED" ? { message: CHANGED, retryable: false, code } : problemOf(error));
       setSuggestion(code === "TIME_PAST" && readSuggestion(details?.suggestion) ? String(details?.suggestion) : null);
       setSaving(null);
     }

@@ -178,6 +178,21 @@ test("a skip changes today, and a closed workout says so", async ({ page }) => {
   await expect(card(page, "Your sets")).toHaveCount(0);
 });
 
+test("a move whose answer got lost says that the plan has changed", async ({ page }) => {
+  const workout = await today(page);
+  await offer(page, { kind: "move", workoutId: workout.id, to: { day: "tomorrow", time: "07:00" }, when: "tomorrow at 7:00 AM" });
+  await page.route("**/decision", async (route) => {
+    await route.fetch();
+    await route.abort();
+  }, { times: 1 });
+  await page.waitForTimeout(650);
+  await button(page, "Yes, move it").click();
+  const loaded = page.waitForResponse((response) => response.url().endsWith("/api/v1/home"));
+  await button(page, "Try again").click();
+  await expect(page.getByRole("log")).toContainText("Your plan has changed already.");
+  await loaded;
+});
+
 test("the cards fit small phones and large text", async ({ page }) => {
   const workout = await today(page);
   const entries = [...workout.items.map(({ exerciseId }) => entry(exerciseId, "one", 10, 10, 10)), entry(null, "frog things", 9)];

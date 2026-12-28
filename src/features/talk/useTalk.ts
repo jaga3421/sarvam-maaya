@@ -8,22 +8,36 @@ import { noteFormat, recordNote } from "@/live/recorder";
 import { unlockSound } from "@/live/sound";
 import { ApiError } from "../api";
 import { useApi } from "../useApi";
-import { historyOf, NOT_HEARD, reduce, START, type Told } from "./turns";
+import { forDay, historyOf, NOT_HEARD, reduce, START, type Told } from "./turns";
 
 /** Longer than the time between the two taps of a double tap. */
 const SETTLE_MS = 600;
+const NO_MICROPHONE = "We found no microphone. Connect one and try again.";
+const MICROPHONE_IN_USE = "The microphone does not work now. Maybe another app uses it.";
+
+const isNamed = (error: unknown, ...names: string[]): boolean => error instanceof DOMException && names.includes(error.name);
+
+interface Recording { drop: AbortController; stop: AbortController; isOpen: boolean }
+interface About {
+  /** The workout that the talk is about. Null means today's. */
+  workoutId: Id | null;
+  /** The open workout of yesterday, for somebody who talks about it without being asked. */
+  yesterday: Id | null;
+}
 
 /** The talk: one recording, her answer, and her voice. It lives as long as the page. */
-export function useTalk(workoutId: Id | null, onLevel: (level: number) => void) {
+export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number) => void) {
   const api = useApi();
   const [state, dispatch] = useReducer(reduce, START);
   const [isMuted, setMuted] = useState(false);
   /** Set after each drawing of the page. A request that is under way must use what the page says now. */
-  const now = useRef({ state, isMuted, workoutId, onLevel });
-  useEffect(() => void (now.current = { state, isMuted, workoutId, onLevel }));
+  const now = useRef({ state, isMuted, workoutId, yesterday, onLevel });
+  useEffect(() => void (now.current = { state, isMuted, workoutId, yesterday, onLevel }));
 
-  /** `drop` forgets the recording, `stop` keeps it. */
-  const recording = useRef<{ drop: AbortController; stop: AbortController } | null>(null);
+  /** The one recording, until its microphone is off. `drop` forgets it, `stop` keeps it. */
+  const recording = useRef<Recording | null>(null);
+  /** The question that waits for an answer. An answer to any other one comes too late. */
+  const question = useRef<object | null>(null);
   const page = useRef<AbortController | null>(null);
   const again = useRef<() => void>(() => {});
   const tappedAt = useRef(0);
@@ -64,24 +78,48 @@ export function useTalk(workoutId: Id | null, onLevel: (level: number) => void) 
     dispatch({ type: "failed", text: error instanceof ApiError && error.code === "NETWORK" ? "No connection." : "That did not work." });
   };
 
+  const ask = (told: Told, painAsked: boolean, signal: AbortSignal) => {
+    const { state: { log }, workoutId: about } = now.current;
+    return api.talk({ words: told.words, history: told.history, workoutId: about, log, painAsked }, signal);
+  };
   const answer = async (told: Told, painAsked = false) => {
     const { signal } = page.current!;
+    const mine = (question.current = {});
+    const isLate = () => isLeft(signal) || question.current !== mine;
     dispatch({ type: "step", step: "thinking" });
     try {
-      const { state: { log }, workoutId: about } = now.current;
-      const reply = await api.talk({ words: told.words, history: told.history, workoutId: about, log, painAsked }, signal);
-      if (isLeft(signal)) return;
-      dispatch({ type: "answered", reply, told });
-      // Without an answer of the model the page says something else than the line.
-      if (!reply.isDown) void speak(reply.line);
+      const reply = await ask(told, painAsked, signal);
+      if (isLate()) return;
+      dispatch({ type: "answered", reply, told, isAsked: painAsked });
+      // Then the page says something else than the line.
+      if (!reply.isDown && !(painAsked && reply.askPain)) void speak(reply.line);
     } catch (error) {
-      if (!isLeft(signal)) fail(error, () => void answer(told, painAsked));
+      if (!isLate()) fail(error, () => void answer(told, painAsked));
     }
   };
-  const tell = (heard: Omit<Told, "history">) => {
+  /** After a pain report: the sets that were told with it, or the correction. The advice is on the screen meanwhile. */
+  const readReported = async (told: Told) => {
+    const { signal } = page.current!;
+    const mine = (question.current = {});
+    const hasSets = told.draft !== null || now.current.state.log !== null;
+    if (hasSets) dispatch({ type: "step", step: "thinking" });
+    const reply = hasSets ? await ask(told, true, signal).catch(() => null) : null;
+    if (!isLeft(signal) && question.current === mine) dispatch({ type: "reported", reply, told });
+  };
+  /** Nothing more is logged. An answer that is still on its way is not shown. */
+  const dropCards = () => {
+    question.current = null;
+    dispatch({ type: "dropCards" });
+  };
+  const tell = (words: Omit<Told, "history">) => {
+    const heard = forDay(words, now.current.workoutId, now.current.yesterday);
     const history = historyOf(now.current.state.turns);
     dispatch({ type: "said", words: heard.words });
     void answer({ ...heard, history });
+  };
+  const notHeard = () => {
+    dispatch({ type: "step", step: "ready" });
+    dispatch({ type: "maaya", text: NOT_HEARD });
   };
   const hear = async (blob: Blob) => {
     const { signal } = page.current!;
@@ -90,16 +128,17 @@ export function useTalk(workoutId: Id | null, onLevel: (level: number) => void) 
       const heard = await api.hearTalk(now.current.workoutId, blob, signal);
       if (isLeft(signal)) return;
       if (heard.words.trim()) tell({ ...heard, words: heard.words.trim() });
-      else dispatch({ type: "maaya", text: NOT_HEARD });
+      else notHeard();
     } catch (error) {
       if (!isLeft(signal)) fail(error, () => void hear(blob));
     }
   };
 
-  const record = async () => {
+  const record = async (): Promise<void> => {
+    if (recording.current) return;
     const format = noteFormat();
     if (!format) return dispatch({ type: "off", why: "noRecorder" });
-    const mine = (recording.current = { drop: new AbortController(), stop: new AbortController() });
+    const mine: Recording = (recording.current = { drop: new AbortController(), stop: new AbortController(), isOpen: false });
     const { signal } = mine.drop;
     signal.addEventListener("abort", () => mine.stop.abort(), { once: true });
     dispatch({ type: "step", step: "opening" });
@@ -107,16 +146,18 @@ export function useTalk(workoutId: Id | null, onLevel: (level: number) => void) 
     let blob: Blob | null = null;
     try {
       const stream = await openMicrophone(signal);
+      mine.isOpen = true;
       dispatch({ type: "step", step: "recording" });
       timer = setTimeout(() => mine.stop.abort(), NOTE_SECONDS * 1_000);
       blob = await recordNote(stream, format, mine.stop.signal, (level) => now.current.onLevel(level));
     } catch (error) {
       if (!signal.aborted) {
-        if (error instanceof Error && error.message === "recorder") dispatch({ type: "maaya", text: NOT_HEARD });
-        else dispatch({ type: "off", why: "refused" });
         mine.drop.abort();
         recording.current = null;
-        return;
+        if (error instanceof Error && error.message === "recorder") return notHeard();
+        if (isNamed(error, "NotAllowedError", "SecurityError")) return dispatch({ type: "off", why: "refused" });
+        again.current = () => void record();
+        return dispatch({ type: "failed", text: isNamed(error, "NotFoundError") ? NO_MICROPHONE : MICROPHONE_IN_USE });
       }
     } finally {
       clearTimeout(timer);
@@ -126,7 +167,7 @@ export function useTalk(workoutId: Id | null, onLevel: (level: number) => void) 
     mine.drop.abort();
     recording.current = null;
     if (isDropped || !blob) dispatch({ type: "step", step: "ready" });
-    else if (blob.size === 0) dispatch({ type: "maaya", text: NOT_HEARD });
+    else if (blob.size === 0) notHeard();
     else void hear(blob);
   };
 
@@ -134,8 +175,8 @@ export function useTalk(workoutId: Id | null, onLevel: (level: number) => void) 
     unlockSound();   // inside the tap
     if (Date.now() - tappedAt.current < SETTLE_MS) return;
     tappedAt.current = Date.now();
-    if (state.step === "opening") recording.current?.drop.abort();
-    else if (state.step === "recording") recording.current?.stop.abort();
+    const open = recording.current;
+    if (open) (open.isOpen ? open.stop : open.drop).abort();
     else if (state.step === "ready" || state.step === "speaking") {
       stopSound();
       void record();
@@ -176,5 +217,5 @@ export function useTalk(workoutId: Id | null, onLevel: (level: number) => void) 
     };
   }, []);
 
-  return { state, dispatch, isFree, isMuted, tap, choose, mute, stopSound, retry: () => again.current(), answerPain: (told: Told) => void answer(told, true) };
+  return { state, dispatch, isFree, isMuted, tap, choose, mute, stopSound, retry: () => again.current(), dropCards, readReported, answerPain: (told: Told) => void answer(told, true) };
 }

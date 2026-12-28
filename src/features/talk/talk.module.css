@@ -1,6 +1,7 @@
 /* Wider than the other pages on a computer. Twice, to be stronger than the rule for every page. */
 main.talk.talk { gap: 1rem; max-width: 40rem; min-width: 0; }
-.talk:focus { outline: none; }
+/* It only takes the focus for a keyboard to go on here. With the name of the element, to be stronger than the rule for every focus. */
+main.talk:focus { outline: none; }
 /* Both bars stay in sight only where the words have room beside them: not on a phone on its side, and not with very large text. */
 .top { position: sticky; z-index: 2; top: min(0px, (100dvh - 28rem) * 100); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 min(1rem, 3vw); background: var(--bg); }
 .top h1 { font-size: 1.375rem; }

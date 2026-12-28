@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { HomeView, WorkoutView } from "@/contracts/calls";
 import type { DraftEntry, LogDraft } from "@/contracts/logs";
 import type { Proposal, TalkReply } from "@/contracts/talk";
-import { FIRST_CARD, greetingOf, historyOf, reduce, START, type TalkEvent, type TalkState, type Told } from "@/features/talk/turns";
+import { FIRST_CARD, forDay, greetingOf, historyOf, reduce, START, type TalkEvent, type TalkState, type Told } from "@/features/talk/turns";
 
 const run = (...events: TalkEvent[]): TalkState => events.reduce(reduce, START);
 const entry = (exerciseId: string | null, ...reps: (number | null)[]): DraftEntry =>
@@ -33,10 +33,12 @@ it("keeps the words after a failure, and clears the message with the next step",
   expect(run({ type: "off", why: "today" })).toMatchObject({ off: "today", step: "ready" });
 });
 
-it("shows first what the reader of the recording found, and later what the server made of it", () => {
-  const first = run({ type: "answered", reply: reply({ propose: log(entry("push_up", 99)) }), told: told({ draft: draft(entry("push_up", 10, 8)) }) });
-  expect(newest(first).card?.proposal).toEqual({ kind: "log", workoutId: "w1", entries: [entry("push_up", 10, 8)], felt: "hard" });
-  expect(first.log?.entries).toEqual([{ exerciseId: "push_up", sets: [{ reps: 10 }, { reps: 8 }] }]);
+it("shows what the server made of the words, and asks to check where the reader of the recording heard something else", () => {
+  const first = run({ type: "answered", reply: reply({ propose: log(entry("push_up", 10, 8), entry("squat", 5)) }), told: told({ draft: draft(entry("push_up", 10, 9)) }) });
+  const doubt = entry("push_up", 10, 8);
+  doubt.sets[1]!.check = true;
+  expect(newest(first).card?.proposal).toEqual(log(doubt, entry("squat", 5)));
+  expect(first.log?.entries).toEqual([{ exerciseId: "push_up", sets: [{ reps: 10 }, { reps: 8 }] }, { exerciseId: "squat", sets: [{ reps: 5 }] }]);
   const changed = reduce(first, { type: "answered", reply: reply({ propose: log(entry("push_up", 10, 7)) }), told: told({ draft: draft(entry("push_up", 7)) }) });
   expect(changed.turns.map(({ card }) => card?.state)).toEqual(["old", "open"]);
   expect(newest(changed).card?.proposal).toEqual(log(entry("push_up", 10, 7)));
@@ -62,6 +64,82 @@ it("asks about pain and shows no card", () => {
   expect(newest(asked).card).toBeUndefined();
   expect(run({ type: "answered", reply: reply({ askPain: "somewhere" }), told: told() }).ask?.guess).toBeNull();
   expect(reduce(asked, { type: "painAnswered" }).ask).toBeNull();
+});
+
+it("puts the sets of yesterday on the card of yesterday", () => {
+  const yesterday = told({ words: "Yesterday I did 10 push-ups", draft: draft(entry("push_up", 10)), workoutId: "today" });
+  const answered = run({ type: "answered", reply: reply({ propose: { kind: "log", workoutId: "w0", entries: [entry("push_up", 10)], felt: null } }), told: yesterday });
+  expect(newest(answered).card?.proposal).toEqual({ kind: "log", workoutId: "w0", entries: [entry("push_up", 10)], felt: null });
+  expect(answered.log?.workoutId).toBe("w0");
+  // Also without an answer of the model.
+  expect(forDay(yesterday, null, "w0")).toMatchObject({ workoutId: "w0", draft: yesterday.draft });
+  expect(forDay(yesterday, null, null).draft).toBeNull();
+  expect(forDay(yesterday, "w0", "w0")).toBe(yesterday);
+  const today = told({ draft: draft(entry("push_up", 10)) });
+  expect(forDay(today, null, "w0")).toBe(today);
+});
+
+it("greets without touching the microphone, and before words that came first", () => {
+  const hello: TalkEvent = { type: "greeting", text: "Hi Asha." };
+  expect(run({ type: "step", step: "recording" }, hello)).toMatchObject({ step: "recording", turns: [{ text: "Hi Asha." }] });
+  expect(run({ type: "step", step: "recording" }, { type: "maaya", text: "Saved." }).step).toBe("recording");
+  const late = run({ type: "said", words: "Hello" }, hello);
+  expect(late).toMatchObject({ step: "thinking", turns: [{ text: "Hi Asha." }, { text: "Hello" }] });
+  expect(new Set(late.turns.map(({ id }) => id)).size).toBe(2);
+});
+
+it("keeps the question about pain, and the sets told with it, while other words are answered", () => {
+  const asked = run({ type: "answered", reply: reply({ askPain: "knee" }), told: told({ words: "10 push-ups, my knee hurts", draft: draft(entry("push_up", 10)) }) });
+  const other = reduce(asked, { type: "answered", reply: reply(), told: told({ words: "What is next?" }) });
+  expect(other.ask).toBe(asked.ask);
+  const again = reduce(other, { type: "answered", reply: reply({ askPain: "somewhere" }), told: told({ words: "It hurts" }) });
+  expect(again.ask).toMatchObject({ guess: "knee", told: { words: "10 push-ups, my knee hurts ; It hurts", draft: { entries: [{ exerciseId: "push_up" }] }, workoutId: "w1" } });
+});
+
+it("never asks about pain again for words that were answered with no", () => {
+  const no = run({ type: "answered", isAsked: true, reply: reply({ say: "Did something hurt?", askPain: "knee" }), told: told() });
+  expect(no.ask).toBeNull();
+  expect(newest(no).text).toBe("Good that nothing hurts. What do you want to do now?");
+  const withSets = run({ type: "answered", isAsked: true, reply: reply({ askPain: "knee" }), told: told({ draft: draft(entry("push_up", 10)) }) });
+  expect(newest(withSets)).toMatchObject({ text: FIRST_CARD, card: { state: "open" } });
+});
+
+it("changes only the set that a correction names, also without the model", () => {
+  const open = run({ type: "maaya", text: "", proposal: log(entry("push_up", 10, 10, 10)) });
+  const down = reply({ isDown: true, say: "slow" });
+  const correct = (state: TalkState, id: string | null) =>
+    reduce(state, { type: "answered", reply: down, told: told({ words: "no, the last one was 7", draft: draft({ ...entry(id, 7), said: "the last one" }) }) });
+  for (const id of ["push_up", null]) expect(correct(open, id).log?.entries).toEqual([{ exerciseId: "push_up", sets: [{ reps: 10 }, { reps: 10 }, { reps: 7 }] }]);
+  // Which of two moves is meant, nobody knows.
+  const two = run({ type: "maaya", text: "", proposal: log(entry("push_up", 10, 10), entry("squat", 12)) });
+  const unclear = correct(two, null);
+  expect(unclear.log).toBe(two.log);
+  expect(unclear.turns[0]!.card?.state).toBe("open");
+  expect(newest(unclear).text).toContain("I did not understand which move you mean.");
+});
+
+it("leaves sets that are not saved open under another card", () => {
+  const open = run({ type: "maaya", text: "", proposal: log(entry("push_up", 10)) });
+  for (const proposal of [{ kind: "call", call: "pre_workout" }, { kind: "skip", workoutId: "w1" }, { kind: "move", workoutId: "w1", to: { day: "tomorrow", time: "07:00" }, when: "tomorrow at 7:00 AM" }] satisfies Proposal[]) {
+    const both = reduce(open, { type: "maaya", text: "Shall I?", proposal });
+    expect(both.turns.map(({ card }) => card?.state)).toEqual(["open", "open"]);
+    expect(both.log).toBe(open.log);
+    expect(reduce(both, { type: "card", id: 2, state: "gone" }).log).toBe(open.log);
+    expect(reduce(both, { type: "maaya", text: "", proposal }).turns.map(({ card }) => card?.state)).toEqual(["open", "old", "open"]);
+  }
+  const long = Array.from({ length: 60 }, (_, i): TalkEvent => ({ type: "said", words: `words ${i}` })).reduce(reduce, open);
+  expect(long.turns[0]!.card?.state).toBe("open");
+});
+
+it("makes a correction that was told with a pain once the question is answered", () => {
+  const open = run({ type: "maaya", text: "", proposal: log(entry("push_up", 10, 10)) });
+  const words = told({ words: "the last one was 7 and my knee hurts", draft: draft({ ...entry("push_up", 7), said: "the last one" }) });
+  const asked = reduce(open, { type: "answered", reply: reply({ askPain: "knee" }), told: words });
+  expect(asked.log).toBe(open.log);
+  const byServer = reduce(asked, { type: "reported", reply: reply({ say: "I changed it.", propose: log(entry("push_up", 10, 7)) }), told: words });
+  const alone = reduce(asked, { type: "reported", reply: null, told: words });
+  for (const state of [byServer, alone]) expect(state.log?.entries).toEqual([{ exerciseId: "push_up", sets: [{ reps: 10 }, { reps: 7 }] }]);
+  expect(newest(reduce(asked, { type: "reported", reply: reply(), told: told() })).text).toContain("Thank you for telling me.");
 });
 
 it("closes a card once, and all of them after an urgent report", () => {

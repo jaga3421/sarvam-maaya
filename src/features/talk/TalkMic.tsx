@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { type RefObject, useRef } from "react";
 import { Button } from "@/components/ui/Button";
 import { MicButton } from "@/components/ui/MicButton";
 import type { Off, Step } from "./turns";
@@ -23,19 +23,30 @@ interface Props {
   meter: RefObject<HTMLDivElement | null>;
   /** Where the sets can be typed. */
   typing: string;
+  /** What the talk is about has not loaded yet. */
+  isWaiting: boolean;
   onTap: () => void; onQuiet: () => void; onRetry: () => void;
+  /** Opens the question about pain that was put away. Null when there is none. */
+  onQuestion: (() => void) | null;
 }
 
 /** The lower part of the chat: what happens now, and the one large microphone. */
-export function TalkMic({ step, off, trouble, meter, typing, onTap, onQuiet, onRetry }: Props) {
+export function TalkMic({ step, off, trouble, meter, typing, isWaiting, onTap, onQuiet, onRetry, onQuestion }: Props) {
+  const button = useRef<HTMLButtonElement>(null);
   const isOn = step === "opening" || step === "recording";
   return (
     <div ref={meter} className={styles.mic}>
-      <p role="status">{off ? OFF[off] : trouble ?? LINES[step]}</p>
+      {onQuestion && <Button tone="plain" disabled={step !== "ready" && step !== "speaking"} onClick={onQuestion}>Answer the question</Button>}
+      <p role="status">{off ? OFF[off] : trouble ?? (isWaiting ? "First we need your workout of yesterday." : LINES[step])}</p>
       {off && <a href={typing} className={styles.link}>Type my sets</a>}
       {!off && trouble && step === "ready" && <Button tone="quiet" onClick={onRetry}>Try again</Button>}
-      {step === "speaking" && <Button tone="quiet" onClick={onQuiet}>Stop the sound</Button>}
-      <MicButton size="large" label="Talk" isOn={isOn} isBusy={step === "hearing" || step === "thinking"} disabled={off !== null} onClick={onTap} />
+      {step === "speaking" && (
+        <Button tone="quiet" onClick={() => {
+          onQuiet();
+          button.current?.focus({ preventScroll: true });   // this one goes away
+        }}>Stop the sound</Button>
+      )}
+      <MicButton ref={button} size="large" label="Talk" isOn={isOn} isBusy={step === "hearing" || step === "thinking"} disabled={isWaiting || off === "noRecorder" || off === "today"} onClick={onTap} />
     </div>
   );
 }

@@ -37,11 +37,11 @@ function saySaved({ streak: { current }, callsConsent }: HomeView, { postCallId 
 
 interface Props {
   className: string; proposal: Proposal & { kind: "log" }; workout: WorkoutView;
-  onDone: (news: ProposalNews) => void; onGone: () => void; onChange: (log: OpenLog, unknown: DraftEntry[]) => void;
+  onDone: (news: ProposalNews) => void; onGone: () => void; onStale: () => void; onChange: (log: OpenLog, unknown: DraftEntry[]) => void;
 }
 
 /** The sets as they were heard, to check. Only "Save my workout" saves them. */
-export function LogCard({ className, proposal, workout, onDone, onGone, onChange }: Props) {
+export function LogCard({ className, proposal, workout, onDone, onGone, onStale, onChange }: Props) {
   const api = useApi();
   const id = useId();
   const [done] = useState(() => advance(readProgress(workout.id), { type: "synced", workout }).done);
@@ -76,6 +76,7 @@ export function LogCard({ className, proposal, workout, onDone, onGone, onChange
       onDone({ kind: "logged", home: saved.home, text: saySaved(saved.home, saved, !isSameLog(sent, saved.log)) });
     } catch (error) {
       const trouble = problemOf(error);
+      if (trouble.code === "WORKOUT_CLOSED") onStale();
       setProblem(trouble.code === "WORKOUT_CLOSED" ? { message: CLOSED, retryable: false, code: trouble.code } : trouble);
     }
     isSending.current = false;

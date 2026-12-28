@@ -8,7 +8,7 @@ import type { DoneSets } from "../workout/progress";
 
 // The rows of the card "Your sets". No request and no page in here.
 
-export const CLOSED = "This workout is closed already.";
+export const CLOSED = "Your plan has changed. This workout is closed already.";
 
 /** A move that came back without sets: they were taken out by hand before. Without words it was not said now. */
 const isTakenOut = ({ said, sets }: DraftEntry): boolean => said === "" && sets.length === 0;

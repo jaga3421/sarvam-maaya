@@ -22,7 +22,7 @@ import { clearProgress, hasKeptSets } from "../workout/storage";
 import { Bubble } from "./Bubble";
 import { ProposalCard, type ProposalNews } from "./ProposalCard";
 import { TalkMic } from "./TalkMic";
-import { FIRST_CARD, greetingOf, isOpen, type Told, type Turn, type Wants } from "./turns";
+import { greetingOf, isOpen, type Told, type Turn, type Wants } from "./turns";
 import { useTalk } from "./useTalk";
 import styles from "./talk.module.css";
 
@@ -47,35 +47,46 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
   const [savedAt, setSavedAt] = useState<number | null>(null);
   /** The workout of yesterday that the talk is about. Without one the server takes today's. */
   const [about, setAbout] = useState<Id | null>(null);
+  const [isGreeted, setGreeted] = useState(false);
+  /** The workout of yesterday did not load. */
+  const [isLost, setLost] = useState(false);
   const meter = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null);
-  const { state, dispatch, isFree, isMuted, tap, choose, mute, stopSound, retry: sendAgain, answerPain } =
-    useTalk(about, (level) => meter.current?.style.setProperty("--level", level.toFixed(2)));
+  const newest = useRef<HTMLDivElement>(null);
+  const { state, dispatch, isFree, isMuted, tap, choose, mute, stopSound, retry: sendAgain, answerPain, readReported, dropCards } =
+    useTalk({ workoutId: about, yesterday: home?.toConfirm?.id ?? null }, (level) => meter.current?.style.setProperty("--level", level.toFixed(2)));
   const { turns, step, off, trouble, ask, log } = state;
 
   const greet = useEffectEvent(async () => {
     const yesterdayId = wants === "yesterday" ? home?.toConfirm?.id : undefined;
+    setLost(false);
     const yesterday = yesterdayId ? await api.getWorkout(yesterdayId).catch(() => null) : null;
+    if (yesterdayId && !yesterday) return setLost(true);
     if (yesterday) {
       setAbout(yesterday.id);
       setWorkouts((all) => ({ ...all, [yesterday.id]: yesterday }));
     }
     const { hasChips: withChips, ...first } = greetingOf(home!, wants, yesterday, hasKeptSets);
     setChips(withChips);
-    dispatch({ type: "maaya", ...first });
+    setGreeted(true);
+    dispatch({ type: "greeting", ...first });
   });
   const isLoaded = home !== null;
-  const isGreeted = useRef(false);
+  const hasBegun = useRef(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
-    if (!isLoaded || isGreeted.current) return;
-    isGreeted.current = true;
+    if (!isLoaded || hasBegun.current) return;
+    hasBegun.current = true;
     void greet();
-  }, [isLoaded]);
+  }, [isLoaded, tries]);
+  const greetAgain = () => {
+    hasBegun.current = false;
+    setTries(tries + 1);
+  };
 
   // A card shows the names and the plan of its workout.
-  const open = turns.findLast(({ card }) => card?.state === "open");
-  const proposal = open?.card?.proposal;
-  const needed = proposal && "workoutId" in proposal ? proposal.workoutId : null;
+  const sets = turns.findLast(({ card }) => card?.state === "open" && card.proposal.kind === "log")?.card?.proposal;
+  const needed = sets?.kind === "log" ? sets.workoutId : null;
   const isMissing = needed !== null && !workouts[needed];
   useEffect(() => {
     if (!needed || !isMissing) return;
@@ -91,13 +102,22 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
 
   const isAskShown = ask !== null && closedAsk !== ask.told;
 
-  // The newest words are always in view.
+  const shownPain = pain ?? (urgentCall ? URGENT : null);
+  const hasAdvice = shownPain !== null;
+  const hasQuestion = ask !== null && !isAskShown;
+  // The newest words are always in view, also when the advice about pain is closed.
   const isWaiting = step === "thinking";
   useEffect(() => {
+    if (hasAdvice) return;
     if (turns.length > 0) window.scrollTo(0, document.documentElement.scrollHeight);
     // A tapped button can be gone with its card.
     if (document.activeElement === document.body) main.current?.focus({ preventScroll: true });
-  }, [turns, isWaiting, isMissing]);
+  }, [turns, isWaiting, isMissing, hasAdvice, hasQuestion]);
+  const hadAdvice = useRef(false);
+  useEffect(() => {
+    if (hadAdvice.current && !hasAdvice) newest.current?.focus({ preventScroll: true });
+    hadAdvice.current = hasAdvice;
+  }, [hasAdvice]);
 
   const ringing = home?.activeCall?.state === "ringing" ? home.activeCall : null;
   const openRing = useEffectEvent((id: Id) => {
@@ -108,7 +128,6 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
     if (ringId) openRing(ringId);
   }, [ringId, isFree]);
 
-  const shownPain = pain ?? (urgentCall ? URGENT : null);
   if (shownPain) {
     const today = home?.plan.today.workout;
     const canStop = !shownPain.urgent && !about && today && isOpen(today.state) && today.state !== "in_progress";
@@ -118,7 +137,7 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
         onStop={canStop ? async () => {
           const { home: next } = await api.decide(today.id, { action: "skip" });
           accept(next);
-          dispatch({ type: "dropCards" });
+          dropCards();
         } : null}
         onClose={() => {
           setPain(null);
@@ -130,20 +149,18 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
   }
 
   const report = async (told: Pain) => {
-    const { draft, workoutId } = ask!.told;
+    const { told: words } = ask!;
     setReporting(true);
     stopSound();
-    const id = about ?? workoutId ?? home?.plan.today.workout?.id ?? null;
+    const id = about ?? words.workoutId ?? home?.plan.today.workout?.id ?? null;
     const sent = sendPain(owner, { ...told, source: "log" }, id, () => void refresh());
     if (told.urgent) {
       if (id) clearProgress(id);
-      dispatch({ type: "dropCards" });
+      dropCards();
       dispatch({ type: "maaya", text: "Rest now. Your health comes first." });
     } else {
       await soon(sent);
-      const first = draft?.entries.length && workoutId && !log
-        ? { text: FIRST_CARD, proposal: { kind: "log" as const, workoutId, entries: draft.entries, felt: draft.felt } } : null;
-      dispatch({ type: "maaya", ...(first ?? { text: "Thank you for telling me. What do you want to do now?" }) });
+      void readReported(words);
     }
     dispatch({ type: "painAnswered" });
     setReporting(false);
@@ -163,7 +180,7 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
     if (isLogged) setSavedAt(Date.now());
     dispatch({ type: "maaya", text: news.text, ...(isLogged && !news.home.callsConsent && { proposal: { kind: "call", call: "post_workout" } }) });
   };
-  const hasUnsaved = proposal?.kind === "log" && (state.unknown.length > 0 || log?.entries.some(({ sets }) => sets.length > 0) === true);
+  const hasUnsaved = sets !== undefined && (state.unknown.length > 0 || log?.entries.some(({ sets }) => sets.length > 0) === true);
 
   return (
     <main ref={main} tabIndex={-1} className={styles.talk}>
@@ -186,10 +203,11 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
       </div>
       <ReportNote />
       {!home && (problem ? <ErrorNote error={problem} onRetry={isRetrying ? undefined : retry} /> : <Skeleton height="6rem" />)}
+      {isLost && <ErrorNote error={{ message: "Your workout of yesterday did not load.", retryable: true }} onRetry={greetAgain} />}
 
       <div role="log" aria-live="polite" aria-label="Talk with Maaya" className={styles.log}>
-        {turns.map((turn) => (
-          <div key={turn.id} className={styles.turn}>
+        {turns.map((turn, i) => (
+          <div key={turn.id} ref={i === turns.length - 1 ? newest : undefined} tabIndex={-1} className={styles.turn}>
             <Bubble who={turn.who}>
               {turn.text}
               {turn.moves && <ul>{turn.moves.map(({ name, target }) => <li key={name}><span>{name}</span> <span>{target}</span></li>)}</ul>}
@@ -200,6 +218,7 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
                 workout={"workoutId" in turn.card.proposal ? workouts[turn.card.proposal.workoutId] ?? null : null}
                 onDone={(news) => onDone(turn, news)}
                 onGone={() => dispatch({ type: "card", id: turn.id, state: "gone" })}
+                onStale={() => void refresh()}
                 onChange={(next, unknown) => dispatch({ type: "log", log: next, unknown })}
               />
             )}
@@ -209,17 +228,17 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
         ))}
         {isWaiting && <Bubble who="maaya" isWaiting>{null}</Bubble>}
       </div>
-      {ask && !isAskShown && <Button tone="plain" onClick={() => setClosedAsk(null)}>Answer the question</Button>}
-      {hasChips && turns.length === 1 && (
+      {hasChips && isGreeted && turns.length === 1 && (
         <div className={styles.chips}>
           {CHIPS.map((words) => <Button key={words} tone="plain" disabled={!isFree || off === "today"} onClick={() => choose(words)}>{words}</Button>)}
         </div>
       )}
-      {turns.length === 1 && <p className={styles.soft}>{TALK_TEXT}</p>}
+      {turns.length <= 1 && <p className={styles.soft}>{TALK_TEXT}</p>}
 
       <TalkMic
         step={step} off={off} trouble={trouble} meter={meter} typing={about ? "/app/live?log=yesterday" : "/app/live?log=1"}
-        onTap={tap} onQuiet={stopSound} onRetry={sendAgain}
+        onTap={tap} onQuiet={stopSound} onRetry={sendAgain} isWaiting={wants === "yesterday" && !isGreeted}
+        onQuestion={hasQuestion ? () => setClosedAsk(null) : null}
       />
 
       <Sheet keepHistory open={isAskShown} title="Did something hurt?" onClose={() => setClosedAsk(ask?.told ?? null)}>

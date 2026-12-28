@@ -18,7 +18,8 @@ test.beforeEach(async ({ context }) => {
     Object.assign(window, { microphones: all, playing });
     const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = async (wanted) => {
-      if (sessionStorage.getItem("refuse")) throw new DOMException("no", "NotAllowedError");
+      const refuse = sessionStorage.getItem("refuse");
+      if (refuse) throw new DOMException("no", refuse);
       const stream = await open(wanted);
       all.push(stream);
       return stream;
@@ -133,6 +134,7 @@ test("her sound stops with its button and stays off with the switch", async ({ p
   await button(page, "Stop the sound").click();
   expect(await playing(page)).toBe(0);
   await expect(line(page, "Tap and talk")).toBeVisible();
+  await expect(mic(page)).toBeFocused();
   await button(page, "Sound on").click();
   await say(page);
   await expect(bubbles(page).last()).toContainText("Hi again.");
@@ -188,11 +190,61 @@ test("without a microphone it says so, and a hidden page turns it off", async ({
   await expect.poll(() => microphonesOn(page)).toBe(0);
   await expect(line(page, "Tap and talk")).toBeVisible();
   expect(sent).toBe(0);
-  await page.evaluate(() => sessionStorage.setItem("refuse", "1"));
+  await page.evaluate(() => sessionStorage.setItem("refuse", "NotAllowedError"));
   await page.waitForTimeout(650);
   await mic(page).click();
   await expect(line(page, "Microphone is off. Turn it on in your browser.")).toBeVisible();
+  // Another reason has other words, and the button works again without a reload.
+  await page.evaluate(() => sessionStorage.setItem("refuse", "NotFoundError"));
+  await page.waitForTimeout(650);
+  await mic(page).click();
+  await expect(line(page, "We found no microphone.")).toBeVisible();
+  await page.evaluate(() => sessionStorage.setItem("refuse", "NotReadableError"));
+  await button(page, "Try again").click();
+  await expect(line(page, "Maybe another app uses it.")).toBeVisible();
+  await page.evaluate(() => sessionStorage.removeItem("refuse"));
+  await page.waitForTimeout(650);
+  await mic(page).click();
+  await expect(line(page, "Listening… tap when you are done")).toBeVisible();
+  expect(await microphonesOn(page)).toBe(1);
+});
+
+test("a late greeting leaves the one recording alone", async ({ page }) => {
+  await play(page, ["Hello"], []);
+  await open(page);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/v1/home", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.reload();
+  await mic(page).click();
+  await expect(line(page, "Listening… tap when you are done")).toBeVisible();
+  release();
+  await expect(bubbles(page).first()).toContainText("What do you want to talk about?");
+  await expect(line(page, "Listening… tap when you are done")).toBeVisible();
+  await expect(mic(page)).toHaveAttribute("aria-pressed", "true");
+  expect(await microphonesOn(page)).toBe(1);
+  await page.waitForTimeout(650);
+  await mic(page).click();
+  await expect(bubbles(page).last()).toContainText("Good.");
+  expect(await microphonesOn(page)).toBe(0);
+});
+
+test("a workout of yesterday that does not load can be tried again", async ({ page }) => {
+  const home = await open(page);
+  // The person of the other tests has saved yesterday, so another workout stands in for it.
+  await page.route("**/api/v1/home", (route) => route.fulfill({ json: { ...home, toConfirm: { id: home.next!.id, hasSets: false } } }));
+  await page.route(`**/api/v1/workouts/${home.next!.id}`, (route) => route.abort());
+  await page.goto("/app/talk?log=yesterday");
+  await expect(page.getByText("Your workout of yesterday did not load.")).toBeVisible();
+  await expect(page.getByText("saved already")).toHaveCount(0);
   await expect(mic(page)).toBeDisabled();
+  await page.unroute(`**/api/v1/workouts/${home.next!.id}`);
+  await button(page, "Try again").click();
+  await expect(bubbles(page).first()).toContainText("Tell me what you did yesterday.");
+  await expect(mic(page)).toBeEnabled();
 });
 
 test("pain leads to the fixed questions, and no is an answer", async ({ page }) => {
@@ -207,6 +259,7 @@ test("pain leads to the fixed questions, and no is an answer", async ({ page }) 
   // Put away, the question stays.
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
+  await expect(button(page, "Answer the question")).toBeInViewport({ ratio: 1 });
   await button(page, "Answer the question").click();
   await sheet.getByRole("button", { name: "No, nothing hurts" }).click();
   await expect(bubbles(page).last()).toContainText("Good that nothing hurts.");
@@ -219,6 +272,8 @@ test("pain leads to the fixed questions, and no is an answer", async ({ page }) 
   await page.waitForTimeout(650);
   await button(page, "Close").click();
   await expect(bubbles(page).last()).toContainText("Rest now. Your health comes first.");
+  await expect(bubbles(page).last()).toBeInViewport({ ratio: 1 });
+  await expect(bubbles(page).last()).toBeFocused();
 });
 
 test("the address says what the talk is about", async ({ page }) => {
