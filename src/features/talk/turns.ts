@@ -32,8 +32,10 @@ export interface TalkState {
   ask: { guess: BodyArea | null; told: Told } | null;
   /** The open card with the sets, as it is now. */
   log: OpenLog | null;
+  /** The moves of that card that still have no name. */
+  unknown: DraftEntry[];
 }
-export const START: TalkState = { turns: [], step: "ready", off: null, trouble: null, ask: null, log: null };
+export const START: TalkState = { turns: [], step: "ready", off: null, trouble: null, ask: null, log: null, unknown: [] };
 
 export type TalkEvent =
   | { type: "step"; step: Step }
@@ -44,7 +46,7 @@ export type TalkEvent =
   | { type: "answered"; reply: TalkReply; told: Told }
   | { type: "failed"; text: string }
   | { type: "off"; why: Off }
-  | { type: "log"; log: OpenLog }
+  | { type: "log"; log: OpenLog; unknown: DraftEntry[] }
   | { type: "card"; id: number; state: "done" | "gone" }
   | { type: "painAnswered" }
   /** After an urgent report nothing is logged. */
@@ -61,6 +63,7 @@ function add(state: TalkState, turn: Omit<Turn, "id" | "card">, proposal?: Propo
   return {
     ...state, turns: [...earlier, { ...turn, id, card: { proposal, state: "open" as const } }].slice(-TALK_KEPT),
     log: proposal.kind === "log" ? openLogOf(proposal) : null,
+    unknown: proposal.kind === "log" ? proposal.entries.filter(({ exerciseId }) => exerciseId === null) : [],
   };
 }
 
@@ -108,24 +111,26 @@ export function reduce(state: TalkState, event: TalkEvent): TalkState {
         const guess = reply.askPain === "somewhere" ? null : reply.askPain;
         return { ...add(ready, { who: "maaya", text: reply.say }), ask: { guess, told } };
       }
-      const proposal = proposalOf(reply, told.draft, told.workoutId, state.log);
+      const made = proposalOf(reply, told.draft, told.workoutId, state.log);
+      // The server never hears about a move without a name, so it stays here until somebody clears it up.
+      const proposal = made?.kind === "log" && made.workoutId === state.log?.workoutId ? { ...made, entries: [...made.entries, ...state.unknown] } : made;
       const text = !reply.isDown ? reply.say : proposal ? FIRST_CARD : TRY_LATER;
       return add(ready, { who: "maaya", text }, proposal);
     }
     case "failed": return { ...state, step: "ready", trouble: event.text };
     case "off": return { ...state, step: "ready", trouble: null, off: event.why };
-    case "log": return { ...state, log: event.log };
+    case "log": return { ...state, log: event.log, unknown: event.unknown };
     case "card": {
       const card = state.turns.find(({ id }) => id === event.id)?.card;
       if (card?.state !== "open") return state;
       return {
-        ...state, log: card.proposal.kind === "log" ? null : state.log,
+        ...state, ...(card.proposal.kind === "log" && { log: null, unknown: [] }),
         turns: state.turns.map((turn) => (turn.id === event.id ? { ...turn, card: { ...card, state: event.state } } : turn)),
       };
     }
     case "painAnswered": return { ...state, ask: null };
     case "dropCards": return {
-      ...state, log: null, turns: state.turns.map((turn) => (turn.card?.state === "open" ? { ...turn, card: { ...turn.card, state: "gone" } } : turn)),
+      ...state, log: null, unknown: [], turns: state.turns.map((turn) => (turn.card?.state === "open" ? { ...turn, card: { ...turn.card, state: "gone" } } : turn)),
     };
   }
 }

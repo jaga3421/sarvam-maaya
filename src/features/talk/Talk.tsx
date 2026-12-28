@@ -158,13 +158,12 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
 
   const onDone = (turn: Turn, news: ProposalNews) => {
     dispatch({ type: "card", id: turn.id, state: "done" });
-    if (news.kind === "calling") return window.location.assign(`/app/live?call=${news.callId}`);
     accept(news.home);
     const isLogged = news.kind === "logged";
     if (isLogged) setSavedAt(Date.now());
     dispatch({ type: "maaya", text: news.text, ...(isLogged && !news.home.callsConsent && { proposal: { kind: "call", call: "post_workout" } }) });
   };
-  const hasUnsaved = proposal?.kind === "log" && (log?.entries.length ?? 0) > 0;
+  const hasUnsaved = proposal?.kind === "log" && (state.unknown.length > 0 || log?.entries.some(({ sets }) => sets.length > 0) === true);
 
   return (
     <main ref={main} tabIndex={-1} className={styles.talk}>
@@ -201,7 +200,7 @@ export function Talk({ owner, wants }: { owner: string; wants: Wants }) {
                 workout={"workoutId" in turn.card.proposal ? workouts[turn.card.proposal.workoutId] ?? null : null}
                 onDone={(news) => onDone(turn, news)}
                 onGone={() => dispatch({ type: "card", id: turn.id, state: "gone" })}
-                onChange={(next) => dispatch({ type: "log", log: next })}
+                onChange={(next, unknown) => dispatch({ type: "log", log: next, unknown })}
               />
             )}
             {turn.card?.state === "old" && <p className={styles.ended}>Changed</p>}
