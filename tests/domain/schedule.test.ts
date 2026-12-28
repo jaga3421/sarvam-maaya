@@ -132,6 +132,16 @@ describe('a new time on the same date', () => {
     expect(callsOf(decide(sent, today('21:00'), now).doc, first.id, 'reminder').map((call) => [call.state, call.dueAt]))
       .toEqual([['completed', at(SATURDAY, '18:30')], ['scheduled', at(SATURDAY, '20:30')]]);
   });
+  it('brings the first call forward when it would come too late, and then sends no reminder', () => {
+    const doc = fillPlan(docOf(profileOf({ callTime: '18:30' })), ctxAt());
+    const { id } = doc.workouts[0];
+    const moved = decide(doc, today('16:00'), NOW, id).doc;
+    expect(callsOf(moved, id, 'pre_workout').map((call) => [call.state, call.dueAt]))
+      .toEqual([['cancelled', at(SATURDAY, '18:30')], ['scheduled', at(SATURDAY, '15:45')]]);
+    expect(callsOf(moved, id, 'reminder')).toEqual([]);
+    const late = decide(doc, today('16:00'), at(SATURDAY, '15:50'), id).doc;
+    expect(callsOf(late, id, 'pre_workout').map((call) => call.state)).toEqual(['cancelled']);
+  });
   it('makes no calls without consent', () => {
     const doc = fillPlan(docOf(profileOf(), { consents: {} }), ctxAt());
     const [workout] = doc.workouts;

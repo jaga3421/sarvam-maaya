@@ -154,7 +154,7 @@ test("choosing a person starts a session, and a visitor with one is sent on", as
   await page.waitForURL("**/app/home");
 
   const home = await (await context.request.get("/api/v1/home")).json();
-  expect(home).toMatchObject({ displayName: "Asha", streak: { current: 3, best: 3 } });
+  expect(home).toMatchObject({ displayName: "Asha", streak: { current: 5, best: 5 } });
   await page.goto("/login");
   await expect(page).toHaveURL(/\/app\/home$/);
 

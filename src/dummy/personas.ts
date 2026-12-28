@@ -12,23 +12,29 @@ import type {
 
 const TIME_ZONE = 'Asia/Kolkata';
 const WORKOUT_TIME = '19:00';
+const CALL_TIME = '18:30';
 
 type Day = [daysBefore: number, type: WorkoutType, end: 'done' | 'skipped'];
 interface Sample { person: Partial<Profile>; heightCm: number; weightKg: number; days: Day[]; hasShallowPushUps: boolean }
 
 const ASHA: Partial<Profile> = {
   displayName: 'Asha', language: { code: 'ta', mix: true }, experience: 'new', loadKg: 3, food: 'veg', weeklyGoal: 4,
+  bornOn: '1998-05-05', callAfterMinutes: 60,
+};
+const RAVI: Partial<Profile> = {
+  displayName: 'Ravi', language: { code: 'en', mix: false }, experience: 'returning', loadKg: 10, food: 'non_veg', weeklyGoal: 5,
+  bornOn: '1998-05-05', callAfterMinutes: 60,
 };
 
 /** Oldest day first. The day four before is a rest day. */
 const SAMPLES: Record<Exclude<PersonaId, 'fresh_start' | 'after_abs_day'>, Sample> = {
   sample_beginner: {
     person: ASHA, heightCm: 162, weightKg: 64, hasShallowPushUps: true,
-    days: [[5, 'resistance', 'skipped'], [3, 'calisthenics', 'done'], [2, 'resistance', 'done'], [1, 'calisthenics', 'done']],
+    days: [[6, 'calisthenics', 'done'], [5, 'resistance', 'done'], [3, 'calisthenics', 'done'], [2, 'resistance', 'done'], [1, 'calisthenics', 'done']],
   },
   skipped_yesterday: {
-    person: ASHA, heightCm: 162, weightKg: 64, hasShallowPushUps: true,
-    days: [[5, 'calisthenics', 'done'], [3, 'resistance', 'done'], [2, 'calisthenics', 'done'], [1, 'calisthenics', 'skipped']],
+    person: RAVI, heightCm: 174, weightKg: 72, hasShallowPushUps: true,
+    days: [[6, 'resistance', 'done'], [5, 'calisthenics', 'done'], [3, 'resistance', 'done'], [2, 'calisthenics', 'done'], [1, 'resistance', 'skipped']],
   },
   not_a_beginner: {
     person: {
@@ -50,9 +56,19 @@ export function buildPersona(id: PersonaId, ctx: Ctx): UserDoc {
 
   const { person, heightCm, weightKg, days, hasShallowPushUps } = SAMPLES[id];
   const today = localDate(ctx.now, TIME_ZONE);
+  // In the evening it starts an hour from now, so that "today at …" can still be tried. It stays today until midnight,
+  // because only a workout of today can be done now, and the call after a workout belongs to one of today.
+  const inAnHour = roundUp(addMinutes(ctx.now, 60), 5);
+  const lastMinute = toInstant(today, '23:59', TIME_ZONE);
+  const isEvening = localTime(ctx.now, TIME_ZONE) >= '18:00';
+  const startAt = isEvening ? earlier(inAnHour, lastMinute) : undefined;
+  // The call comes half an hour before that, and never at a time that has passed.
+  const halfAnHourBefore = startAt && addMinutes(startAt, -30);
+  const callAt = halfAnHourBefore && (halfAnHourBefore < ctx.now ? earlier(roundUp(ctx.now, 1), lastMinute) : halfAnHourBefore);
+
   const profile: Profile = {
     displayName: '', timeZone: TIME_ZONE, language: { code: 'en', mix: false }, experience: 'new',
-    equipment: ['mat', 'dumbbells'], workoutTime: WORKOUT_TIME, callTime: '08:00', restDays: [weekday(addDays(today, 3))],
+    equipment: ['mat', 'dumbbells'], workoutTime: WORKOUT_TIME, callTime: callAt ? localTime(callAt, TIME_ZONE) : CALL_TIME, restDays: [weekday(addDays(today, 3))],
     weeklyGoal: 4, goals: ['strength'], injuries: [], food: 'none', reminderMinutes: 30,
     measurements: [{ date: addDays(today, -7), heightCm, weightKg }], adultConfirmed: true, ...person,
   };
@@ -72,12 +88,6 @@ export function buildPersona(id: PersonaId, ctx: Ctx): UserDoc {
     }
   }
 
-  // In the evening it starts an hour from now, so that "today at …" can still be tried. It stays today until midnight,
-  // because only a workout of today can be done now, and the call after a workout belongs to one of today.
-  const inAnHour = roundUp(addMinutes(ctx.now, 60), 5);
-  const lastMinute = toInstant(today, '23:59', TIME_ZONE);
-  const isEvening = localTime(ctx.now, TIME_ZONE) >= '18:00';
-  const startAt = isEvening ? (inAnHour < lastMinute ? inAnHour : lastMinute) : undefined;
   const planned = fillPlan(add(doc, newWorkout(ctx, doc, profile, today, 'calisthenics', startAt)), ctx);
   // Today always has push-ups, whatever the week says, so tomorrow must not be a second strength day beside it.
   const tomorrow = planned.workouts.find(({ date }) => date === addDays(today, 1));
@@ -113,6 +123,7 @@ function afterAbsDay(empty: UserDoc, ctx: Ctx): UserDoc {
   return fillPlan({ ...doc, workouts: doc.workouts.map((workout) => ({ ...done(workout), createdAt: empty.createdAt })) }, ctx);
 }
 
+const earlier = (one: Instant, other: Instant): Instant => (one < other ? one : other);
 const add = (doc: UserDoc, workout: Workout): UserDoc => ({ ...doc, workouts: [...doc.workouts, workout] });
 
 function newWorkout(ctx: Ctx, doc: UserDoc, profile: Profile, date: LocalDate, type: WorkoutType, at?: Instant): Workout {

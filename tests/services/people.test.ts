@@ -65,22 +65,22 @@ describe("home", () => {
   it("shows a whole dashboard", async () => {
     const home = await getHome(deps, await enter());
     expect(home).toMatchObject({
-      serverNow: MORNING, timeZone: "Asia/Kolkata", displayName: "Asha", demo: true, streak: { current: 3, best: 3 },
+      serverNow: MORNING, timeZone: "Asia/Kolkata", displayName: "Asha", demo: true, streak: { current: 5, best: 5 },
       insight: { text: "Work on push-up depth: 3 of 10 reps last time.", trend: "open" }, activeCall: null, pushReady: false, callsConsent: false });
     expect(home.next).toMatchObject({ when: "today at 7:00 PM", state: "planned", type: "calisthenics" });
     expect(home.next?.moves).toEqual([
       { name: "Knee push-up", target: "2 × 10" }, { name: "Squat", target: "2 × 8" },
       { name: "Glute bridge", target: "2 × 10" }, { name: "Plank", target: "2 × 15 s" }]);
     expect(home.upcoming.length).toBeGreaterThan(3);
-    expect(home.week.days.map((day) => day.mark)).toEqual(["skipped", "rest", "done", "done", "done", "planned", "planned"]);
-    expect(home.week).toMatchObject({ done: 3, goal: 4 });
+    expect(home.week.days.map((day) => day.mark)).toEqual(["done", "rest", "done", "done", "done", "planned", "planned"]);
+    expect(home.week).toMatchObject({ done: 4, goal: 4 });
   });
   it("saves nothing when nothing changed, and catches up when time has passed", async () => {
     const actor = await enter();
     await getHome(deps, actor);
     expect((await read(actor)).version).toBe(1);
     now = "2026-12-27T03:30:00.000Z";
-    expect((await getHome(deps, actor)).streak).toEqual({ current: 0, best: 3 });
+    expect((await getHome(deps, actor)).streak).toEqual({ current: 0, best: 5 });
     expect((await read(actor)).version).toBe(2);
   });
   it("needs a profile", async () => {
@@ -183,7 +183,7 @@ describe("a workout", () => {
     const workoutId = await nextId(actor);
     const saved = await confirmLog(deps, actor, { workoutId, log });
     expect(saved.postCallId).not.toBeNull();
-    expect(saved.home.streak).toEqual({ current: 4, best: 4 });
+    expect(saved.home.streak).toEqual({ current: 6, best: 6 });
     expect(await confirmLog(deps, actor, { workoutId, log })).toEqual(saved);
     // The first one stays, and the reply says so.
     const later = { ...log, felt: "hard" as const, note: "later", entries: [{ exerciseId: "squat", sets: [{ reps: 99 }] }] };
@@ -247,6 +247,10 @@ describe("profile", () => {
   });
   it("adds none of the newer facts to an older profile", async () => {
     const actor = await enter();
+    await edit(actor, (doc) => {
+      const { bornOn: _, callAfterMinutes: __, ...older } = doc.profile!;
+      return { ...doc, profile: older };
+    });
     const { profile } = await getProfile(deps, actor);
     const saved = (await saveProfile(deps, actor, input(profile))).profile;
     for (const key of Object.keys(FACTS)) expect(saved).not.toHaveProperty(key);

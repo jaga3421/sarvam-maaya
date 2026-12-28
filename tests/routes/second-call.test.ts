@@ -115,7 +115,7 @@ it("a second confirm logs nothing twice, and without consent nobody calls", asyn
   expect(await call<Saved>(log, today, { ...LOG, entries: [{ exerciseId: "squat", sets: [{ reps: 1 }] }] })).toEqual(first);
   const quiet = await person({ calls: false });
   const saved = await quiet.call<Saved>(log, quiet.today, LOG);
-  expect([saved.postCallId, saved.home.streak.current]).toEqual([null, 4]);
+  expect([saved.postCallId, saved.home.streak.current]).toEqual([null, 6]);
 });
 
 it("a pain report after the log leaves it saved, and the second call still rings", async () => {

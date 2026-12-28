@@ -5,7 +5,7 @@ import { LIMITS } from './limits';
 import { assertRested, startRest } from './rest';
 import { addDays, addHours, addMinutes, localDate, localTime, roundUp, sayWhen, toInstant, weekday } from './time';
 import { assertWorkoutTransition } from './transitions';
-import type { Id, Instant, LocalDate, LocalTime, Profile, UserDoc, Workout, WorkoutState } from './types';
+import type { Call, CallKind, Id, Instant, LocalDate, LocalTime, Profile, UserDoc, Workout, WorkoutState } from './types';
 
 export type Decision =
   | { action: 'confirm' }
@@ -103,10 +103,12 @@ function finish(doc: UserDoc, ctx: Ctx, profile: Profile, workout: Workout, othe
 function changeTime(doc: UserDoc, ctx: Ctx, profile: Profile, workout: Workout, startAt: Instant): Outcome {
   const next: Workout = { ...workout, startAt, state: 'confirmed' };
   const latestFirstCall = addMinutes(startAt, -FIRST_CALL_GAP_MINUTES);
-  let calls = doc.calls.map((call) =>
-    call.workoutId === workout.id && call.kind === 'pre_workout' && call.state === 'scheduled' && call.dueAt > latestFirstCall
-      ? { ...call, state: 'cancelled' as const } : call);
-  if (doc.consents.calls?.granted) calls = retimeCalls(calls, next, profile, ctx, doc.restUntil, ['reminder', 'post_workout']);
+  const isTooLate = (call: Call) =>
+    call.workoutId === workout.id && call.kind === 'pre_workout' && call.state === 'scheduled' && call.dueAt > latestFirstCall;
+  let calls = doc.calls.map((call) => (isTooLate(call) ? { ...call, state: 'cancelled' as const } : call));
+  // A first call that would come too late rings earlier instead, when there is still time.
+  const kinds: CallKind[] = doc.calls.some(isTooLate) ? ['pre_workout', 'reminder', 'post_workout'] : ['reminder', 'post_workout'];
+  if (doc.consents.calls?.granted) calls = retimeCalls(calls, next, profile, ctx, doc.restUntil, kinds);
   return finish({ ...replace(doc, next), calls }, ctx, profile, next);
 }
 

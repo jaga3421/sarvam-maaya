@@ -1,6 +1,6 @@
-import type { CallCard, DayPlan, HomeView, LiveView, MoveView, WorkoutCard, WorkoutView } from "@/contracts/calls";
+import type { CallCard, CallTime, DayPlan, DayTile, HomeView, LiveView, MoveView, WorkoutCard, WorkoutView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
-import { currentWorkout, isResting, toTell } from "@/domain/calls";
+import { callTimes, currentWorkout, isResting, toTell } from "@/domain/calls";
 import { dayName, isShortCall } from "@/domain/demo";
 import { DomainError } from "@/domain/errors";
 import { saidMoves } from "@/domain/facts";
@@ -13,10 +13,10 @@ import { LIMITS } from "@/domain/limits";
 import { waitsForConfirm } from "@/domain/log";
 import { currentMistake, sessionOf } from "@/domain/mistakes";
 import { leftOut, leftOutOfOwn } from "@/domain/plan";
-import { insight, streak, weekOf } from "@/domain/progress";
+import { insight, lastDays, markOn, streak, weekOf } from "@/domain/progress";
 import { endedForPain } from "@/domain/rest";
 import { capitalise } from "@/domain/text";
-import { addDays, addSeconds, localDate, sayWhen } from "@/domain/time";
+import { addDays, addSeconds, localDate, sayClock, sayWhen } from "@/domain/time";
 import type { Call, Id, Instant, LocalDate, Mistake, PlannedMove, Profile, UserDoc, Workout } from "@/domain/types";
 
 const UPCOMING = 6;
@@ -130,6 +130,42 @@ const restOf = (doc: UserDoc, { timeZone }: Profile, now: Instant): string | nul
 /** The workout of yesterday that home asks about. */
 const unconfirmed = (doc: UserDoc, now: Instant): Workout | undefined => doc.workouts.findLast((workout) => waitsForConfirm(doc, workout, now));
 
+const didOf = (workout: Workout) => saidMoves(workout).map(({ name, amounts }) => ({ name: capitalise(name), amounts }));
+
+/** The one workout that stands for a day: the done one, else the open one, else the last that did not move away. */
+function workoutOn({ workouts }: UserDoc, date: LocalDate): Workout | undefined {
+  const onDay = workouts.filter((workout) => workout.date === date && workout.state !== "moved");
+  return onDay.findLast(({ state }) => state === "done") ?? onDay.findLast(({ state }) => state !== "skipped") ?? onDay.at(-1);
+}
+
+function dayTile(doc: UserDoc, { date, mark }: Pick<DayTile, "date" | "mark">): DayTile {
+  const workout = workoutOn(doc, date);
+  if (!workout) return { date, mark };
+  const name = dayName(doc, workout);
+  // After pain, nothing about the moves.
+  const did = mark === "done" ? didOf(workout) : [];
+  const felt = workout.log?.felt;
+  return { date, mark, type: workout.type, ...(name && { name }), ...(did.length > 0 && { did }), ...(felt && { felt }) };
+}
+
+/** When the coach rings about today's workout, or rang. */
+function callTimesOf(doc: UserDoc, workout: Workout | undefined, profile: Profile, now: Instant): HomeView["callTimes"] {
+  if (!workout || workout.state === "skipped") return { before: null, after: null };
+  const planned = callTimes(workout, profile);
+  const timeOf = (kind: "pre_workout" | "post_workout"): CallTime => {
+    const calls = doc.calls.filter((call) => call.kind === kind && currentWorkout(doc, call.workoutId)?.id === workout.id);
+    const waiting = calls.findLast(({ state }) => state === "scheduled");
+    // A call of yesterday can have moved its workout to today.
+    const done = calls.findLast(({ state, answeredAt, dueAt }) =>
+      state === "completed" && localDate(answeredAt ?? dueAt, profile.timeZone) === workout.date);
+    const at = (waiting ?? done)?.dueAt ?? planned[kind];
+    // Once the workout is done, only a call that waits still rings.
+    const isOver = at < now || (workout.state === "done" && !waiting);
+    return { at, clock: sayClock(at, profile.timeZone), state: !waiting && done ? "done" : isOver ? "over" : "planned" };
+  };
+  return { before: timeOf("pre_workout"), after: timeOf("post_workout") };
+}
+
 export function homeView(doc: UserDoc, now: Instant): HomeView {
   const profile = needProfile(doc);
   const [next, ...later] = activeWorkouts(doc).map((workout) => workoutCard(doc, workout, profile, now));
@@ -137,15 +173,20 @@ export function homeView(doc: UserDoc, now: Instant): HomeView {
   const today = localDate(now, profile.timeZone);
   const short = doc.workouts.findLast((workout) => workout.date === today && isShortCall(doc, workout));
   const past = unconfirmed(doc, now);
-  const emptyDay = (date: LocalDate): DayPlan => ({ date, mark: "none", workout: null });
+  const isStopped = (workout: Workout) => endedForPain(doc, workout);
+  const dayPlan = (date: LocalDate): DayPlan => {
+    const workout = workoutOn(doc, date);
+    return { date, mark: markOn(doc.workouts, profile, date, isStopped), workout: workout ? workoutCard(doc, workout, profile, now) : null };
+  };
   return {
     serverNow: now, timeZone: profile.timeZone, displayName: profile.displayName, demo: doc.kind === "sample",
     next: next ?? null, upcoming: later.slice(0, UPCOMING),
-    ...(short && { shortCall: { name: dayName(doc, short) ?? "Your workout", logged: saidMoves(short).map(({ name, amounts }) => ({ name: capitalise(name), amounts })) } }),
+    ...(short && { shortCall: { name: dayName(doc, short) ?? "Your workout", logged: didOf(short) } }),
     ...(toTell(doc, now) && !isResting(doc, now) && { canTell: true as const }),
-    streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now, (workout) => endedForPain(doc, workout)), insight: insight(doc),
-    // Not worked out yet.
-    days: [], plan: { today: emptyDay(today), tomorrow: emptyDay(addDays(today, 1)) }, callTimes: { before: null, after: null },
+    streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now, isStopped), insight: insight(doc),
+    days: lastDays(doc.workouts, profile, now, isStopped).map((day) => dayTile(doc, day)),
+    plan: { today: dayPlan(today), tomorrow: dayPlan(addDays(today, 1)) },
+    callTimes: callTimesOf(doc, workoutOn(doc, today), profile, now),
     tourSeen: profile.tourSeen ?? false,
     toConfirm: past ? { id: past.id, hasSets: past.state === "done" } : null,
     restUntil: restOf(doc, profile, now),

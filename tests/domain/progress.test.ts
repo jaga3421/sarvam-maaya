@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { insight, streak, weekOf } from '@/domain/progress';
+import { insight, lastDays, streak, weekOf } from '@/domain/progress';
 import { addDays } from '@/domain/time';
 import type { FaultCode, Mistake, MistakeState, SetResult, Workout } from '@/domain/types';
 import { docOf, NOW, profileOf } from './build';
@@ -40,6 +40,26 @@ it('weekOf counts a workout that pain ended, under its own mark', () => {
   const week = weekOf([workout('2026-12-25', 'done', 'pain'), workout('2026-12-26', 'done')], profileOf(), NOW, ({ reason }) => reason === 'pain');
   expect(week.days.slice(4, 6).map((day) => day.mark)).toEqual(['stopped', 'done']);
   expect(week.done).toBe(2);
+});
+
+describe('lastDays', () => {
+  const marks = (...args: Parameters<typeof lastDays>) => lastDays(...args).map(({ mark }) => mark);
+  it('ends today, with a mark for each day', () => {
+    const days = lastDays([
+      workout('2026-12-19', 'done'), workout('2026-12-21', 'done', 'pain'), workout('2026-12-22', 'skipped', 'day_passed'),
+      workout('2026-12-24', 'moved'), workout('2026-12-25', 'in_progress'), workout('2026-12-26', 'planned'), workout('2026-12-27', 'planned'),
+    ], profileOf(), NOW, ({ reason }) => reason === 'pain');
+    expect(days.map(({ date }) => date)).toEqual(Array.from({ length: 7 }, (_, index) => addDays('2026-12-20', index)));
+    expect(days.map(({ mark }) => mark)).toEqual(['rest', 'stopped', 'skipped', 'none', 'none', 'planned', 'planned']);
+  });
+  it('has nothing for the days before the first workout, also when they are rest days', () => {
+    const profile = profileOf({ restDays: [5, 6, 7] });
+    expect(marks([workout('2026-12-24', 'done')], profile, NOW)).toEqual(['none', 'none', 'none', 'none', 'done', 'rest', 'rest']);
+    expect(marks([], profile, NOW)).toEqual(['none', 'none', 'none', 'none', 'none', 'none', 'rest']);
+  });
+  it('goes by the day of the person', () => {
+    expect(lastDays([], profileOf(), '2026-12-26T18:35:00.000Z').at(-1)!.date).toBe('2026-12-27');
+  });
 });
 
 describe('insight', () => {

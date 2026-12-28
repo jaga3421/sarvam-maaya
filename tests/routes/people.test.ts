@@ -196,7 +196,7 @@ describe("a day", () => {
     expect(await twice(sets, setOf(id))).toMatchObject({ mistake: { state: "improving" } });
     expect((await call(live, cookie)).body).toMatchObject({ show: "workout", workout: { id, sets: [{ reps: 10 }] } });
     const saved = await twice(log, LOG);
-    expect(saved.home.streak).toEqual({ current: 4, best: 4 });
+    expect(saved.home.streak).toEqual({ current: 6, best: 6 });
     expect(saved.postCallId).toEqual(expect.any(String));
     expect(((await call(workout, cookie, { id })).body as WorkoutView).state).toBe("done");
     expect(outcome(await call(decision, cookie, { id, body: { action: "skip" } }))).toEqual([409, "WORKOUT_CLOSED"]);

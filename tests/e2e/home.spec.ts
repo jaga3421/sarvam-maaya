@@ -32,8 +32,8 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
 const week = (page: Page) => page.locator("section", { has: page.getByRole("heading", { name: "This week" }) });
 
 for (const [persona, name, streak, note] of [
-  ["sample_beginner", "Asha", "3 in a row", "Work on push-up depth: 3 of 10 reps last time."],
-  ["skipped_yesterday", "Asha", "Your next workout starts a new streak.", "Work on push-up depth: 3 of 10 reps last time."],
+  ["sample_beginner", "Asha", "5 in a row", "Work on push-up depth: 3 of 10 reps last time."],
+  ["skipped_yesterday", "Ravi", "Your next workout starts a new streak.", "Work on push-up depth: 3 of 10 reps last time."],
   ["not_a_beginner", "Ravi", "4 in a row", "Log a workout and your progress shows up here."],
 ] as const) {
   test(`${persona} sees their own plan`, async ({ page }) => {
@@ -47,7 +47,7 @@ for (const [persona, name, streak, note] of [
     await expect(week(page)).toContainText(streak);
     await expect(week(page)).toContainText(`${home.week.done} of ${home.week.goal} workouts`);
     await expect(week(page).getByRole("listitem")).toHaveCount(7);
-    if (persona === "skipped_yesterday") await expect(week(page)).toContainText("Best: 3");
+    if (persona === "skipped_yesterday") await expect(week(page)).toContainText("Best: 4");
     else await expect(week(page)).not.toContainText("Best");
     await expect(page.getByText(note)).toBeVisible();
     await expect(page.getByRole("button")).toHaveText(["Change time", "Skip", "Let the coach call you"]);
@@ -122,7 +122,7 @@ test("skipping asks once, and can be left alone", async ({ page }) => {
   await shot(page, "skip");
   await page.getByRole("button", { name: "Keep it" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
-  await expect(week(page)).toContainText("3 in a row");
+  await expect(week(page)).toContainText("5 in a row");
 
   await page.getByRole("button", { name: "Skip" }).click();
   await page.route("**/decision", (route) => route.abort(), { times: 1 });
@@ -131,7 +131,7 @@ test("skipping asks once, and can be left alone", async ({ page }) => {
   await page.getByRole("button", { name: "Skip it" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.getByText("Workout skipped.")).toBeVisible();
-  await expect(week(page)).toContainText("Best: 3");
+  await expect(week(page)).toContainText("Best: 5");
   if (home.next!.when.startsWith("today")) await expect(page.getByText("No workout today. Here is your next one.")).toBeVisible();
   await shot(page, "skipped");
 });
@@ -189,11 +189,11 @@ test("loading holds the space, and a first failure can be tried again", async ({
 test("a failed refresh keeps the last data, and being offline does too", async ({ page, context }) => {
   await signIn(page, "sample_beginner");
   await page.goto("/app/home");
-  await expect(week(page)).toContainText("3 in a row");
+  await expect(week(page)).toContainText("5 in a row");
   await page.route("**/api/v1/home", (route) => route.fulfill({ status: 500, body: "" }));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.getByText("Could not refresh.")).toBeVisible();
-  await expect(week(page)).toContainText("3 in a row");
+  await expect(week(page)).toContainText("5 in a row");
   await shot(page, "stale");
   await page.unroute("**/api/v1/home");
   await page.getByRole("button", { name: "Try again" }).click();
@@ -201,7 +201,7 @@ test("a failed refresh keeps the last data, and being offline does too", async (
 
   await context.setOffline(true);
   await expect(page.getByText("You are offline. We will try again when you are back.")).toBeVisible();
-  await expect(week(page)).toContainText("3 in a row");
+  await expect(week(page)).toContainText("5 in a row");
   await shot(page, "offline");
   const refreshed = page.waitForResponse("**/api/v1/home");
   await context.setOffline(false);

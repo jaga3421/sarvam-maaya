@@ -34,9 +34,24 @@ export function weekOf(
   return {
     done: workouts.filter((workout) => workout.state === 'done' && days.includes(workout.date)).length,
     goal: profile.weeklyGoal,
-    days: days.map((date) => ({ date, mark: markFor(workouts.filter((workout) => workout.date === date), date, profile, isStopped) })),
+    days: days.map((date) => ({ date, mark: markOn(workouts, profile, date, isStopped) })),
   };
 }
+
+/** The last seven days. Today is the last one. A day before the first workout has no mark, not even as a rest day. */
+export function lastDays(
+  workouts: readonly Workout[], profile: Profile, now: Instant, isStopped: (workout: Workout) => boolean = () => false,
+): { date: LocalDate; mark: DayMark }[] {
+  const today = localDate(now, profile.timeZone);
+  const first = workouts.reduce((date, workout) => (workout.date < date ? workout.date : date), today);
+  return Array.from({ length: 7 }, (_, index) => addDays(today, index - 6))
+    .map((date) => ({ date, mark: date < first ? 'none' : markOn(workouts, profile, date, isStopped) }));
+}
+
+/** The mark of one day, also of one to come. */
+export const markOn = (
+  workouts: readonly Workout[], profile: Profile, date: LocalDate, isStopped: (workout: Workout) => boolean = () => false,
+): DayMark => markFor(workouts.filter((workout) => workout.date === date), date, profile, isStopped);
 
 function markFor(onDay: Workout[], date: LocalDate, profile: Profile, isStopped: (workout: Workout) => boolean): DayMark {
   const done = onDay.filter((workout) => workout.state === 'done');

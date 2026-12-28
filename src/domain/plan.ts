@@ -392,7 +392,7 @@ export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): Use
   const hasNewGoal = !!before && before.goals[0] !== profile.goals[0];
   const changed = (...keys: (keyof Profile)[]) => !!before && keys.some((key) => before[key] !== profile[key]);
   const newStart = changed('workoutTime', 'timeZone');
-  const newCallTimes = newStart || changed('callTime', 'reminderMinutes');
+  const newCallTimes = newStart || changed('callTime', 'reminderMinutes', 'callAfterMinutes');
 
   let calls = doc.calls;
   const close = (workout: Workout, reason: 'no_slot' | 'pain'): Workout => {

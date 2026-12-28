@@ -39,10 +39,12 @@ export function currentWorkout(doc: UserDoc, workoutId: Id): Workout | undefined
 export function callTimes(workout: Workout, profile: Profile): Record<'pre_workout' | 'post_workout', Instant> & { reminder: Instant | null } {
   const callTime = toInstant(workout.date, profile.callTime, profile.timeZone);
   const latest = addMinutes(workout.startAt, -LIMITS.preCallLeadMinutes);
+  const before = callTime < latest ? callTime : latest;
+  const reminder = addMinutes(workout.startAt, -profile.reminderMinutes);
   return {
-    pre_workout: callTime < latest ? callTime : latest,
-    reminder: addMinutes(workout.startAt, -profile.reminderMinutes),
-    post_workout: addMinutes(workout.startAt, LIMITS.postCallAfterStartMinutes),
+    pre_workout: before,
+    reminder: before > addMinutes(reminder, -LIMITS.reminderGapMinutes) ? null : reminder,
+    post_workout: addMinutes(workout.startAt, profile.callAfterMinutes ?? LIMITS.postCallAfterStartMinutes),
   };
 }
 
