@@ -93,6 +93,7 @@ test("from the last set to the ring, on one page", async ({ page }) => {
 
 test("a reply that got lost does not log twice", async ({ page }) => {
   const workout = await today(page);
+  const before = await read<HomeView>(page, "/home");
   await didTrain(page);
   await button(page, /^As planned: 10 reps/).first().click();
   await page.route("**/log", async (route) => {
@@ -108,7 +109,7 @@ test("a reply that got lost does not log twice", async ({ page }) => {
   await expect(page.getByText(/coach/i)).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Home" })).toBeVisible();
   const { streak } = await read<HomeView>(page, "/home");
-  expect(streak.current).toBe(4);
+  expect(streak.current).toBe(before.streak.current + 1);
 });
 
 test("numbers that cannot be read stop the log, and an empty one offers to skip", async ({ page }) => {
