@@ -9,7 +9,7 @@ Most people don't quit the gym because they're lazy. They quit because nobody no
 
 Powered by [Sarvam AI](https://www.sarvam.ai). Built for the Sarvam Year-End Hackathon, track "Hit the Gym".
 
-<img src="public/screenshots/today.png" alt="The Today screen of Maaya, with the time and the exercises of the day's workout" width="280">
+<img src="public/screenshots/today.png" alt="Home of the sample person Asha: today's workout and the call before it, buttons to talk to Maaya or log the workout, and five workouts in a row" width="280"> <img src="public/screenshots/chat.png" alt="The chat with Maaya: she has turned spoken words into a card, Your sets, with the reps of three exercises, to check and save" width="280">
 
 ## What it does
 
