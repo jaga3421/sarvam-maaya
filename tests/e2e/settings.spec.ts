@@ -181,7 +181,7 @@ test("without consent the planned calls go, and home offers it again", async ({ 
   await sheet(page).getByRole("button", { name: "Not now" }).click();
   await expect(consent).not.toBeChecked();
   await page.goto("/app/home");
-  await expect(button(page, "Let the coach call you")).toBeVisible();
+  await expect(button(page, "Turn on")).toBeVisible();
 });
 
 test("taking the calls back counts while something else is being saved, and stays after it", async ({ page }) => {
@@ -410,9 +410,7 @@ for (const size of SMALL) test(`every sheet of settings and home fits with text 
 
   await send(page, "/consents", { kind: "calls", granted: true });
   await go(page, "/app/home");
-  await button(page, "Ring me later").click();
-  await measure(page, "ring-later");
-  await button(page, "Change time").click();
+  await button(page, "Reschedule").click();
   await measure(page, "change-time");
   await button(page, "Skip").click();
   await measure(page, "skip");

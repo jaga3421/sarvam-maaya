@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { HomeView, WorkoutCard } from "@/contracts/calls";
 import type { DayMark } from "@/domain/progress";
-import { aboutNothing, aboutToday, dayOf, readSuggestion, sayMoved, shortDay, splitWhen, timeOf, untilStart } from "@/features/home/words";
+import { aboutNothing, dayOf, dayParts, readSuggestion, sayMoved, timeOf, untilStart } from "@/features/home/words";
 
 const TZ = "Asia/Kolkata";
 const workout: WorkoutCard = {
@@ -21,8 +21,7 @@ it("reads days and times in the person's own zone", () => {
   expect(dayOf("2026-12-25T18:29:00.000Z", TZ)).toBe("2026-12-25");
   expect(dayOf("2026-12-25T18:30:00.000Z", TZ)).toBe("2026-12-26");
   expect(timeOf("2026-12-25T18:35:00.000Z", TZ)).toBe("00:05");
-  expect(shortDay("2026-12-28")).toBe("Mon 28 Dec");
-  expect(splitWhen("Tuesday 29 December at 7:00 PM")).toEqual({ day: "Tuesday 29 December", clock: "7:00", half: "PM" });
+  expect(dayParts("2026-12-28")).toEqual({ number: "28", month: "DEC" });
 });
 
 it.each([
@@ -34,25 +33,12 @@ it.each([
   ["2026-12-25T10:10:00.000Z", {}, null],
 ])("at %s it says how long until the start", (now, next, text) => expect(untilStart(home(now, next))).toBe(text));
 
-it("explains today when the next workout is on another day", () => {
-  const now = "2026-12-26T10:10:00.000Z";
-  const later = { date: "2026-12-27" };
-  expect(aboutToday(home(now, later, "done"))).toBe("Today’s workout is done. Nice work.");
-  expect(aboutToday(home(now, later, "stopped"))).toBe("You stopped early today, and that was the right thing to do.");
-  expect(aboutToday(home(now, later, "skipped"))).toBe("No workout today. Here is your next one.");
-  expect(aboutToday(home(now, later, "rest"))).toBe("Today is a rest day.");
-  expect(aboutToday(home(now, later, "none"))).toBeNull();
-  expect(aboutToday(home(now))).toBeNull();
-  expect(aboutToday(home(now, null, "done"))).toBeNull();
-});
-
-it("says why nothing is planned, and rest after an urgent report before all else", () => {
+it("says why nothing is planned, and rest after an urgent report first", () => {
   const empty = home("2026-12-26T10:10:00.000Z", null);
   const restUntil = "tomorrow at 3:00 PM";
   expect(aboutNothing(empty)).toBe("Nothing planned for the next days.");
   expect(aboutNothing({ ...empty, hasInjury: true })).toBe("Rest until your injury is cleared.");
   expect(aboutNothing({ ...empty, hasInjury: true, restUntil })).toBe("You are resting until tomorrow at 3:00 PM.");
-  expect(aboutToday({ ...home(empty.serverNow, { date: "2026-12-28" }, "skipped"), restUntil })).toBe("You are resting until tomorrow at 3:00 PM.");
 });
 
 it("says which workout made room, by the day it was on", () => {

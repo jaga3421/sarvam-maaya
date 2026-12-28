@@ -87,24 +87,18 @@ test("the app can be installed", async ({ page, context, request }) => {
   expect(await worker.text()).not.toMatch(/coach|voice|sarvam|workout/i);
 });
 
-test("a yes to calls also turns on notifications, and then the phone may be locked", async ({ page, context }) => {
+test("a yes to calls also turns on notifications", async ({ page, context }) => {
   await signIn(context, "sample_beginner");
   await fakePush(context, "granted");
   await page.goto("/app/home");
-  await page.getByRole("button", { name: "Let the coach call you" }).click();
+  await page.getByRole("button", { name: "Turn on", exact: true }).click();
   const seen = changes(page);
   await page.getByRole("dialog").getByRole("button", { name: /^Yes/ }).click();
-  await expect(page.getByRole("button", { name: "Call coach now" })).toBeVisible();
+  await expect(page.getByText("Calls are off.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Talk now" })).toBeVisible();
   expect(seen.sort()).toEqual(["POST /consents", "POST /devices"]);
   await expect(page.getByText("The coach can only ring while the app is open.")).toBeHidden();
   await shot(page, "ready");
-  await page.getByRole("button", { name: "Ring me later" }).click();
-  await shot(page, "later");
-  // The answer is made up, so that no real push is sent.
-  await page.route("**/api/v1/calls", (route) => route.fulfill({ status: 202, json: { call: {} } }));
-  await page.getByRole("button", { name: "In 2 minutes" }).click();
-  await expect(page.getByText("Ringing in 2 minutes. You can lock your phone.")).toBeVisible();
-  await shot(page, "countdown");
   expect(await fits(page)).toBe(true);
 });
 
@@ -112,16 +106,15 @@ test("after a refusal the coach rings in the open app only, and home says so", a
   await signIn(context, "sample_beginner");
   await fakePush(context, "denied");
   await page.goto("/app/home");
-  await page.getByRole("button", { name: "Let the coach call you" }).click();
+  await page.getByRole("button", { name: "Turn on", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: /^Yes/ }).click();
   await expect(page.getByText("Notifications are off, so the coach can only ring while the app is open.")).toBeAttached();
   await expect(page.getByText("The coach can only ring while the app is open.", { exact: true })).toBeVisible();
   await expect(page.getByText(/^Notifications are blocked\./)).toBeVisible();
   await expect(page.getByRole("button", { name: "Turn on notifications" })).toHaveCount(0);
   await shot(page, "refused");
-  await page.getByRole("button", { name: "Call coach now" }).click();
-  await expect(page.getByText("Coach is calling")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Call coach now" })).toBeDisabled();
+  await page.getByRole("button", { name: "Talk now" }).click();
+  await expect(page.getByRole("heading", { name: "Coach is calling" })).toBeVisible({ timeout: 20_000 });
   await shot(page, "ringing");
 });
 
@@ -131,7 +124,7 @@ for (const way of ["Go on without notifications", "Close"]) {
     await fakePush(context, "granted");
     await context.addInitScript(() => void (Notification.requestPermission = () => new Promise(() => {})));
     await page.goto("/app/home");
-    await page.getByRole("button", { name: "Let the coach call you" }).click();
+    await page.getByRole("button", { name: "Turn on", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: /^Yes/ }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: "Go on without notifications" })).toBeVisible();
@@ -251,9 +244,10 @@ async function ashaRegisters(page: Page): Promise<string> {
   const saved = addresses(page);
   await page.goto("/login");
   await choose(page, /Asha/);
-  await page.getByRole("button", { name: "Let the coach call you" }).click();
+  await page.getByRole("button", { name: "Turn on", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: /^Yes/ }).click();
-  await expect(page.getByRole("button", { name: "Call coach now" })).toBeVisible();
+  await expect(page.getByText("Calls are off.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Talk now" })).toBeVisible();
   await expect.poll(() => saved.length).toBeGreaterThan(0);
   await expect.poll(async () => (await (await page.context().request.get("/api/v1/home")).json()).pushReady).toBe(true);
   expect(new Set(saved).size).toBe(1);
@@ -308,10 +302,11 @@ test("an open home shows a ring within seconds, without notifications", async ({
   await signIn(context, "sample_beginner", { calls: true });
   await fakePush(context, "denied", "denied");
   await page.goto("/app/home");
-  await expect(page.getByRole("button", { name: "Call coach now" })).toBeVisible();
+  await expect(page.getByText("Calls are off.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Talk now" })).toBeVisible();
   // From elsewhere, so that no countdown on this page looks for it.
   await context.request.post("/api/v1/calls", { data: { kind: "pre_workout", delaySeconds: 0 }, headers: { origin: origin() } });
-  await expect(page.getByText("Coach is calling")).toBeVisible({ timeout: 8_000 });
+  await expect(page.getByRole("heading", { name: "Maaya is calling" })).toBeVisible({ timeout: 8_000 });
 });
 
 test("home looks for a ring only while it is seen, and only with consent", async ({ page, context }) => {
@@ -326,7 +321,8 @@ test("home looks for a ring only while it is seen, and only with consent", async
   expect(looks).toBe(0);
   await context.request.post("/api/v1/consents", { data: { kind: "calls", granted: true }, headers: { origin: origin() } });
   await page.reload();
-  await expect(page.getByRole("button", { name: "Call coach now" })).toBeVisible();
+  await expect(page.getByText("Calls are off.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Talk now" })).toBeVisible();
   await page.clock.runFor(4_500);
   await expect.poll(() => looks).toBe(1);
   await page.evaluate(() => Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true }));
@@ -342,39 +338,8 @@ test("a missed call has a line on home", async ({ page, context }) => {
     await route.fulfill({ response, json: { ...(await response.json()), missedCall: "today at 7:05 PM" } });
   });
   await page.goto("/app/home");
-  await expect(page.getByText("The coach called you today at 7:05 PM.")).toBeVisible();
+  await expect(page.getByText("Maaya called you today at 7:05 PM.")).toBeVisible();
   await shot(page, "missed");
-});
-
-test("the countdown ends when its call is called off", async ({ page, context }) => {
-  await signIn(context, "sample_beginner", { calls: true });
-  await fakePush(context, "denied", "denied");
-  await page.goto("/app/home");
-  await page.getByRole("button", { name: "Ring me later" }).click();
-  await page.getByRole("button", { name: "In 1 minute" }).click();
-  await expect(page.getByText(/^Ringing in 1 minute/)).toBeVisible();
-  await page.getByRole("button", { name: "Skip", exact: true }).click();
-  await page.getByRole("button", { name: "Skip it" }).click();
-  await expect(page.getByText("Your plan changed, so the coach will not ring now.")).toBeVisible({ timeout: 8_000 });
-  await expect(page.getByText(/^Ringing in/)).toBeHidden();
-  await expect(page.getByRole("button", { name: "Call coach now" })).toBeEnabled();
-});
-
-test("the keyboard stays at the calls after a yes and after choosing a delay", async ({ page, context }) => {
-  await signIn(context, "sample_beginner");
-  await fakePush(context, "denied", "denied");
-  await page.goto("/app/home");
-  const focused = () => page.evaluate(() => document.activeElement!.textContent);
-  await page.getByRole("button", { name: "Let the coach call you" }).press("Enter");
-  await page.getByRole("dialog").getByRole("button", { name: /^Yes/ }).press("Enter");
-  await expect(page.getByRole("button", { name: "Call coach now" })).toBeVisible();
-  await expect.poll(focused).toMatch(/^Call coach now/);
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Call coach now" })).toBeFocused();
-  await page.getByRole("button", { name: "Ring me later" }).press("Enter");
-  await page.getByRole("button", { name: "In 2 minutes" }).press("Enter");
-  await expect(page.getByText(/^Ringing in 2 minutes/)).toBeVisible();
-  await expect.poll(focused).toMatch(/^Ringing in 2 minutes/);
 });
 
 test("the push test page says when nobody is signed in", async ({ page, context }) => {

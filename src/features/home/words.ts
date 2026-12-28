@@ -1,18 +1,8 @@
 import type { HomeView } from "@/contracts/calls";
-import type { DayMark } from "@/domain/progress";
 import type { Decision, DecisionResult } from "@/domain/schedule";
 import type { Instant, LocalDate } from "@/domain/types";
 
 // Plain functions that turn what the server sent into words for the page.
-
-const capitalise = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
-
-/** "today at 7:00 PM" → "Today", "7:00", "PM". */
-export function splitWhen(when: string): { day: string; clock: string; half: string } {
-  const [day = "", time = ""] = when.split(" at ");
-  const [clock = "", half = ""] = time.split(" ");
-  return { day: capitalise(day), clock, half };
-}
 
 /** The calendar day in the person's zone. sv-SE writes dates as 2026-12-26. */
 export const dayOf = (at: Instant, timeZone: string): LocalDate => new Intl.DateTimeFormat("sv-SE", { timeZone }).format(new Date(at));
@@ -27,8 +17,9 @@ const say = (date: LocalDate, options: Intl.DateTimeFormatOptions): string =>
 export const weekdayOf = (date: LocalDate): string => say(date, { weekday: "long" });
 /** "12 December 2026". */
 export const sayDate = (date: LocalDate): string => say(date, { day: "numeric", month: "long", year: "numeric" });
-/** "Mon 28 Dec". */
-export const shortDay = (date: LocalDate): string => say(date, { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
+/** For the tile with the date: "28" and "DEC". */
+export const dayParts = (date: LocalDate): { number: string; month: string } =>
+  ({ number: say(date, { day: "numeric" }), month: say(date, { month: "short" }).toUpperCase() });
 
 /** How long until today's workout, or null when it is not today. */
 export function untilStart({ next, serverNow, timeZone }: HomeView): string | null {
@@ -41,27 +32,9 @@ export function untilStart({ next, serverNow, timeZone }: HomeView): string | nu
   return `In ${parts.filter(Boolean).join(" ")}`;
 }
 
-/** What to say about today when the next workout is on another day. */
-export function aboutToday({ next, week, serverNow, timeZone, restUntil, shortCall }: HomeView): string | null {
-  const today = dayOf(serverNow, timeZone);
-  if (next && restUntil) return `You are resting until ${restUntil}.`;
-  if (!next || next.date === today) return null;
-  // Home shows that day by itself.
-  if (shortCall) return null;
-  const mark = week.days.find((day) => day.date === today)?.mark;
-  if (mark === "done") return "Today’s workout is done. Nice work.";
-  if (mark === "stopped") return "You stopped early today, and that was the right thing to do.";
-  if (mark === "skipped") return "No workout today. Here is your next one.";
-  return mark === "rest" ? "Today is a rest day." : null;
-}
-
 /** Why there is no workout at all. */
 export const aboutNothing = ({ restUntil, hasInjury }: HomeView): string =>
   restUntil ? `You are resting until ${restUntil}.` : hasInjury ? "Rest until your injury is cleared." : "Nothing planned for the next days.";
-
-export const MARK_NAMES: Record<DayMark, string> = {
-  done: "done", stopped: "stopped early", skipped: "skipped", planned: "planned", rest: "rest day", none: "nothing planned",
-};
 
 /** The answer to a changed time, with the workout that had to make room. */
 export function sayMoved({ startAt, when, shifted, dropped }: DecisionResult, timeZone: string): string {

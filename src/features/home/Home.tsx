@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
@@ -12,17 +12,19 @@ import { PainAdvice } from "../pain/PainAdvice";
 import { URGENT } from "../pain/seen";
 import { ReportNote } from "../pain/ReportNote";
 import { InstallNote } from "../push/InstallNote";
+import { Notifications } from "../push/Notifications";
+import { PhoneSteps } from "../push/PhoneSteps";
+import { isReadyHere, onPermission, permission } from "../push/subscription";
 import { STILL_SAVING, STOPPED_TITLE, useIsStopping, useStopped } from "../stopped";
 import { UNSAVED_INSIDE } from "../unsaved";
 import { UnsavedNote } from "../UnsavedNote";
 import { resumeUnsent } from "../unsent";
-import { CallCoach } from "./CallCoach";
 import styles from "./home.module.css";
-import { NextWorkout } from "./NextWorkout";
 import { PlanCard } from "./PlanCard";
 import { StreakCard } from "./StreakCard";
+import { TodayCard } from "./TodayCard";
 import { useHome } from "./useHome";
-import { dayOf, shortDay, splitWhen } from "./words";
+import { dayOf } from "./words";
 
 const momentOf = ({ next, serverNow, timeZone }: HomeView): string => `${dayOf(serverNow, timeZone)} ${next?.id} ${next?.startAt}`;
 
@@ -34,6 +36,8 @@ export function Home({ owner }: { owner: string }) {
   const stopped = useStopped(owner, home?.next?.id);
   const isRingStopped = useStopped(owner, home?.activeCall?.workout.id) !== "no";
   const isStopping = useIsStopping(owner);
+  // Read again whenever the phone changes its answer.
+  useSyncExternalStore(onPermission, permission, () => null);
   const main = useRef<HTMLElement>(null);
   const wasUsed = useRef(false);
   // A tapped button can be gone with what it did. Then a keyboard goes on here, and not at the top of the browser.
@@ -70,18 +74,15 @@ export function Home({ owner }: { owner: string }) {
   };
   // Words such as "tomorrow" are wrong on another day, and the note is old once the plan changes again.
   const isNewsFresh = news.about === momentOf(home);
-  const coach = <CallCoach home={home} onChange={() => void refresh()} />;
   const isRinging = home.activeCall?.state === "ringing" && !isRingStopped;
+  const onStale = () => {
+    wasUsed.current = true;
+    void refresh();
+  };
 
   return (
     <main ref={main} tabIndex={-1} className={styles.home}>
-      <div role="alert" className={styles.alert}>
-        {isRinging && (
-          <p className={styles.ringing}>
-            Coach is calling <Link href={`/app/live?call=${home.activeCall!.id}`}>Answer</Link>
-          </p>
-        )}
-      </div>
+      <p role="alert" className={styles.unseen}>{isRinging && "Maaya is calling."}</p>
       {/* Trying again does not help when somebody else is signed in. SignedIn.tsx says that. */}
       {problem && problem.code !== "OTHER_PERSON" && (
         <Banner tone="warn">
@@ -102,82 +103,30 @@ export function Home({ owner }: { owner: string }) {
       <ReportNote />
       <UnsavedNote text={UNSAVED_INSIDE} />
 
-      {home.missedCall && !home.activeCall && (
-        <Banner>
-          <p>The coach called you {home.missedCall}.</p>
-        </Banner>
-      )}
-
       {home.toConfirm && (home.toConfirm.hasSets || hasKeptSets(home.toConfirm.id)) && (
-        <section className={styles.next}>
+        <section className={styles.yesterday}>
           <h2>Did you finish yesterday?</h2>
           <p>Your sets from yesterday are here. Check them and save your workout.</p>
-          <Link href="/app/live?log=yesterday" className={styles.start}>Check yesterday’s sets</Link>
+          <div className={styles.pair}>
+            <Link href="/app/live?log=yesterday" className={styles.start}>Check yesterday’s sets</Link>
+            <Link href="/app/talk?log=yesterday" className={styles.other}>Tell Maaya</Link>
+          </div>
         </section>
       )}
 
-      {stopped === "no" ? (
-        <>
-          {home.shortCall && <Today {...home.shortCall} />}
-          {home.shortCall && coach}
-          <NextWorkout home={home} onSaved={saved} onStale={() => void refresh()} />
-          {!home.shortCall && coach}
-        </>
-      ) : (
-        <section className={styles.next}>
-          <h1 className={styles.nothing}>{STOPPED_TITLE}</h1>
-          <p role="status">{stopped === "saving" && STILL_SAVING}</p>
-        </section>
-      )}
-      <StreakCard home={home} canLog={stopped === "no"} />
-      <PlanCard plan={home.plan} />
-      <InstallNote canPutOff />
-
-      <section className={styles.note}>
-        <h2>Form note</h2>
-        <p>{home.insight.text}</p>
-      </section>
-
-      {home.upcoming.length > 0 && (
-        <section className={styles.later}>
-          <h2>Coming up</h2>
-          <ul>
-            {home.upcoming.map((workout) => {
-              const { day, clock, half } = splitWhen(workout.when);
-              return (
-                <li key={workout.id}>
-                  <b>{day === "Today" || day === "Tomorrow" ? day : shortDay(workout.date)}</b>
-                  <span className={styles.type}>{workout.name ?? workout.type}</span>
-                  <span>
-                    {clock} {half}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
+      <div className={styles.cards}>
+        {/* A ring for a workout that was stopped here is not shown. */}
+        <TodayCard home={isRingStopped ? { ...home, activeCall: null } : home} stopped={isRinging ? "no" : stopped} onSaved={saved} onStale={onStale} />
+        <div className={styles.side}>
+          <StreakCard home={home} canLog={stopped === "no"} />
+          <PlanCard plan={home.plan} />
+        </div>
+        <div className={styles.rest}>
+          {home.callsConsent && stopped === "no" && (isReadyHere(home.pushReady) ? <PhoneSteps /> : <Notifications onReady={() => void refresh()} />)}
+          <InstallNote canPutOff />
+        </div>
+      </div>
     </main>
-  );
-}
-
-/** The day that is done, with what its log holds. */
-function Today({ name, logged }: NonNullable<HomeView["shortCall"]>) {
-  return (
-    <section className={styles.next}>
-      <p className={styles.about}>Today</p>
-      <h2>{name} is done.</h2>
-      {logged.length === 0 ? <p>No sets saved yet. Tell the coach what you did.</p> : (
-        <ul className={styles.moves}>
-          {logged.map((move) => (
-            <li key={move.name}>
-              <span>{move.name}</span>
-              <b>{move.amounts}</b>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }
 
@@ -185,9 +134,13 @@ function Loading() {
   return (
     <>
       <p className={styles.unseen}>Loading your plan…</p>
-      <Skeleton height="27rem" />
-      <Skeleton height="14rem" />
-      <Skeleton height="8.5rem" />
+      <div className={styles.cards}>
+        <Skeleton height="17rem" />
+        <div className={styles.side}>
+          <Skeleton height="18rem" />
+          <Skeleton height="16rem" />
+        </div>
+      </div>
     </>
   );
 }

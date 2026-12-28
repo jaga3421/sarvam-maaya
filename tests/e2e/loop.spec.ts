@@ -114,11 +114,9 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
       expect(moved.ok()).toBe(true);
       await page.reload();
     }
-    await button(page, "Let the coach call you").click();
+    await button(page, "Talk now").click();
     await button(page, "Yes, call me").click();
-    await button(page, "Call coach now").click();
-    await page.getByRole("link", { name: "Answer" }).click({ timeout: 30_000 });
-    await button(page, "Answer").click();
+    await button(page, "Answer").click({ timeout: 30_000 });
     await button(page, "Later today").click({ timeout: 30_000 });
     await shot(page, "3-later");
     await sheet(page).getByLabel("New time today").fill("23:59");
@@ -126,7 +124,7 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     await expect(page.getByText("Moved to today at 11:59 PM")).toBeVisible();
     await expect(heading(page, "Call ended")).toBeVisible({ timeout: 25_000 });
     await page.getByRole("link", { name: "Home" }).click();
-    await expect(heading(page, "11:59")).toBeVisible();
+    await expect(heading(page, "Today’s workout: 11:59 PM")).toBeVisible();
     await shot(page, "3-home");
   });
 
@@ -135,8 +133,7 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     await expect(page.getByLabel("Not deep enough", { exact: true })).toHaveValue("3");
     await button(page, "Send this set").click();
     await expect(page.locator("pre")).toContainText("Mistake after: pushup.shallow");
-    await page.goto("/app/home");
-    await page.getByRole("link", { name: "I did train" }).click();
+    await page.goto("/app/live?log=1");
     await expect(heading(page, "How did it go?")).toBeVisible();
     await expect(page.getByText("10 reps, counted")).toBeVisible();
     await page.getByLabel("Squat, set 1, reps", { exact: true }).fill("12");
@@ -151,14 +148,13 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     expect((await lines()).join("\n")).toMatch(/3 of (?:your )?10 push-ups were not deep enough.*Lower your chest/is);
   });
 
-  await test.step("5. Home shows the longer streak, one more workout and the form note", async () => {
+  await test.step("5. Home shows the longer streak and one more workout", async () => {
     await page.getByRole("link", { name: "Home" }).click();
-    await expect(page.getByText("Today’s workout is done. Nice work.")).toBeVisible();
+    await expect(page.getByText("Done for today. Nice work.")).toBeVisible();
     await shot(page, "5-home");
     const { streak, week, insight } = await homeOf(page);
     expect([streak.current, week.done]).toEqual([before.streak.current + 1, before.week.done + 1]);
     await expect(page.getByRole("heading", { name: `${streak.current} workouts in a row` })).toBeVisible();
     expect(insight.text).toContain("push-up depth: 3 of 10 reps");
-    await expect(page.getByText(insight.text)).toBeVisible();
   });
 });

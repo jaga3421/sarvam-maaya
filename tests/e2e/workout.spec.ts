@@ -201,7 +201,7 @@ test("finishing early can be taken back, and home offers to continue", async ({ 
   expect(page.url()).toBe(address);
   await expect.poll(() => stateOf(page, workout)).toBe("in_progress");
   await page.goto("/app/home");
-  await expect(page.getByRole("link", { name: "Continue workout" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go on" })).toBeVisible();
   // Without "start" the page finds the running workout by itself.
   await page.goto("/app/live");
   await expect(heading(page, workout.items[0].name)).toBeVisible();

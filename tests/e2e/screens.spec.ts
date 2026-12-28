@@ -187,9 +187,9 @@ test("home, settings and the test pages", async ({ page }) => {
   await page.goto("/app/home");
   await expect(page.getByText("Welcome Asha")).toBeVisible();
   await expectAccessible(page, "home");
-  await button(page, "Ring me later").click();
+  await button(page, "Reschedule").click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await expectAccessible(page, "ring me later");
+  await expectAccessible(page, "reschedule");
   await page.goto("/app/settings");
   await expect(page.getByRole("heading", { name: "Training" })).toBeVisible();
   await expectAccessible(page, "settings");

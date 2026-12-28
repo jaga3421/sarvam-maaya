@@ -84,7 +84,7 @@ test("sets that never arrived are asked about the next day, and the streak count
   const { toConfirm, streak } = await enter(page, "skipped_yesterday");
   expect(toConfirm).toEqual({ id: expect.any(String), hasSets: false });
   await page.goto("/app/home");
-  await expect(page.getByText("Coming up")).toBeVisible();
+  await expect(page.locator("[data-tour=plan]")).toBeVisible();
   await expect(link(page, CHECK)).toHaveCount(0);
 
   const { items } = await read<WorkoutView>(page, `/workouts/${toConfirm!.id}`);
@@ -95,6 +95,7 @@ test("sets that never arrived are asked about the next day, and the streak count
   })), { id: toConfirm!.id, exerciseId: move.exerciseId });
   await page.reload();
   await expect(link(page, CHECK)).toBeVisible();
+  await expect(link(page, "Tell Maaya")).toHaveAttribute("href", "/app/talk?log=yesterday");
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/kept-home-${page.viewportSize()!.width}.png` });
 
   // Today's workout does not push them out.
@@ -112,6 +113,6 @@ test("sets that never arrived are asked about the next day, and the streak count
   expect(after.toConfirm).toBeNull();
   expect(after.streak.current).toBeGreaterThan(streak.current);
   await page.goto("/app/home");
-  await expect(page.getByText("Coming up")).toBeVisible();
+  await expect(page.locator("[data-tour=plan]")).toBeVisible();
   await expect(link(page, CHECK)).toHaveCount(0);
 });

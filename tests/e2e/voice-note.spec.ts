@@ -50,8 +50,7 @@ async function openLog(page: Page): Promise<WorkoutView> {
   if (!next!.when.startsWith("today")) {
     ({ home: { next } } = await send<{ home: HomeView }>(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } }));
   }
-  await page.goto("/app/home");
-  await page.getByRole("link", { name: "I did train" }).click();
+  await page.goto("/app/live?log=1");
   await expect(page.getByRole("heading", { name: "How did it go?" })).toBeVisible();
   return read(page, `/workouts/${next!.id}`);
 }

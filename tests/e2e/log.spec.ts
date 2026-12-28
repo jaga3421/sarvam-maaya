@@ -38,10 +38,9 @@ async function shot(page: Page, name: string) {
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${process.env.SHOTS}/log-${name}-${page.viewportSize()!.width}.png`, fullPage: true });
 }
-/** Opens the log from home, for someone who trained without the app. */
+/** Opens the log to type in, for someone who trained without the app. */
 async function didTrain(page: Page) {
-  await page.goto("/app/home");
-  await page.getByRole("link", { name: "I did train" }).click();
+  await page.goto("/app/live?log=1");
   await expect(heading(page, "How did it go?")).toBeVisible();
 }
 /** Every log that reaches the server. */
@@ -342,9 +341,9 @@ test("a second call that nobody answers is a plain line on home", async ({ page 
   // The ring starts after 10 seconds and lasts for a minute.
   await expect.poll(async () => (await read<HomeView>(page, "/home")).missedCall, { timeout: 110_000, intervals: [3_000] }).not.toBeNull();
   await page.goto("/app/home");
-  await expect(page.getByText(/^The coach called you today at \d+:\d\d [AP]M\.$/)).toBeVisible();
-  await expect(page.getByText("Today’s workout is done. Nice work.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "I did train" })).toHaveCount(0);
+  await expect(page.getByText(/^Maaya called you today at \d+:\d\d [AP]M\.$/)).toBeVisible();
+  await expect(page.getByText("Done for today. Nice work.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Workout done" })).toHaveCount(0);
   await shot(page, "missed");
 });
 

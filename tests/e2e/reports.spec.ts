@@ -115,7 +115,8 @@ test("urgent pain told offline starts the rest from the next page, and nothing s
   expect(home.restUntil).toMatch(/^tomorrow at /);
   expect(home.activeCall).toBeNull();
   expect(await stateOf(page, id)).toBe("skipped");
-  for (const name of ["Start workout", "I did train"]) await expect(link(page, name)).toHaveCount(0);
+  await expect(heading(page, "Time to rest")).toBeVisible();
+  for (const name of ["Start workout", "Workout done", "Talk to Maaya"]) await expect(link(page, name)).toHaveCount(0);
   if (home.next) {
     const moved = await post(page, `/workouts/${home.next.id}/decision`, { action: "move", to: { inMinutes: 5 } });
     expect([moved.status(), (await moved.json()).error.code]).toEqual([409, "RESTING"]);
