@@ -94,6 +94,7 @@ test("without a microphone everything can be typed", async ({ page }) => {
   await expect(page.getByText("Microphone is off. You can type it.").first()).toBeVisible();
   await page.getByLabel("Name", { exact: true }).fill("Asha");
   await page.getByLabel("Date of birth").fill("1998-05-05");
+  await page.setViewportSize(SMALL[0]!);
   await largeText(page);
   await expectReachable(page, "after a refusal");
   await next(page);

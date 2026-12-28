@@ -13,6 +13,7 @@ export async function expectReachable(page: Page, where: string) {
     }
     for (const element of main.querySelectorAll("h1, p, li, legend, button, input, textarea, a")) {
       if (!element.checkVisibility({ visibilityProperty: true }) || element.getClientRects().length === 0 || element.closest("dialog")) continue;
+      if (element.getBoundingClientRect().width <= 1) continue;   // only for a screen reader
       if (element.matches("input[type=radio], input[type=checkbox]")) continue;
       element.scrollIntoView({ block: "center", behavior: "instant" });
       const { left, right, top, bottom } = element.getBoundingClientRect();

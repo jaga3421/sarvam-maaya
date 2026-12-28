@@ -26,8 +26,8 @@
 .feet > * { min-width: 0; }
 .feet > p { grid-column: 1 / -1; font-weight: 700; }
 .part { font: 800 min(1.375rem, 10vw)/1.1 var(--font-display), system-ui, sans-serif; font-stretch: 88%; }
-/* The longest word of a title still fits with very large text. */
-.top h1 { font-size: min(2rem, 11vw); }
+/* Two classes, because the order of the style files is another one in a build. The longest word still fits with very large text. */
+.setup .top h1 { font-size: min(2rem, 11vw); }
 .more { border-top: 1px solid var(--line); }
 .more summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.25rem; font-weight: 700; cursor: pointer; list-style: none; }
 .more summary::-webkit-details-marker { display: none; }

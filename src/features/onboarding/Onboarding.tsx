@@ -87,12 +87,15 @@ function OtherPerson({ onDelete }: { onDelete: () => void }) {
 function Start({ userId, hasProfile }: Props) {
   const router = useRouter();
   const [saved] = useState(() => readSaved(userId));
+  // The history can still hold the page of the person before, on the same device.
+  const [initial] = useState(() => (saved === null || saved === "done"
+    ? { page: 1, draft: emptyDraft(here()) } : { ...saved, page: pageIn(window.history.state) ?? saved.page }));
   const isDone = saved === "done" || (saved === null && hasProfile);
   useEffect(() => {
     if (isDone) router.replace("/app/home");
   }, [isDone, router]);
   if (isDone) return <Waiting />;
-  return <Flow userId={userId} initial={saved ?? { page: 1, draft: emptyDraft(here()) }} />;
+  return <Flow userId={userId} initial={initial} />;
 }
 
 /** A page of the history of the browser. Another version of this page can have written it. */
@@ -103,7 +106,7 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState(initial.draft);
-  const [page, setPage] = useState<number>(() => pageIn(window.history.state) ?? initial.page);
+  const [page, setPage] = useState(initial.page);
   const [problems, setProblems] = useState<Problems>({});
   const [isDeleting, setDeleting] = useState(false);
   const [isUrgent, setUrgent] = useState(false);
@@ -117,7 +120,7 @@ function Flow({ userId, initial }: { userId: string; initial: Saved }) {
   // Each page is a history entry, so the browser's Back button goes one page back. An entry also names the page
   // before it. The rest of the state belongs to Next.js.
   useEffect(() => {
-    if (pageIn(window.history.state) === null) window.history.replaceState({ ...window.history.state, setup: initial.page }, "");
+    if (pageIn(window.history.state) !== initial.page) window.history.replaceState({ ...window.history.state, setup: initial.page, before: undefined }, "");
     const onBack = (event: PopStateEvent) => {
       const to = pageIn(event.state);
       if (to === null) return;
