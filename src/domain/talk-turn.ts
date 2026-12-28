@@ -8,7 +8,7 @@ import { assertCanLog } from './log';
 import { painIn } from './pain-denied';
 import { painWords } from './pain-words';
 import { streak } from './progress';
-import { assertRested, endedForPain } from './rest';
+import { assertRested, endedForPain, stoppedEarly } from './rest';
 import { resolveStart } from './schedule';
 import { checkReading, MOVES_LINE, type RawReading, SETS_RULES } from './second-reading';
 import { HURT_QUESTION, type OpenLog, type Proposal } from './talk';
@@ -136,7 +136,9 @@ export function talkFacts(doc: UserDoc, now: Instant, about: Workout | undefined
   const from = about ?? { id: '', startAt: now } as Workout;
   const [last, next] = [lastBefore(doc, from), nextAfter(doc, { now }, from)];
   const isHurt = (workout: Workout) => workout.reason === 'pain' || endedForPain(doc, workout);
-  const statusOf = (workout: Workout) => (isHurt(workout) ? STOPPED : workout.state === 'confirmed' ? 'planned' : workout.state);
+  // A report also closes a workout that nobody had begun. That one was neither stopped nor missed, so nothing is said about it.
+  const isClosed = (workout: Workout) => isHurt(workout) && !stoppedEarly(doc, workout);
+  const statusOf = (workout: Workout) => (isClosed(workout) ? 'none' : isHurt(workout) ? STOPPED : workout.state === 'confirmed' ? 'planned' : workout.state);
   // After pain, nothing about the moves, so that she cannot bring it up.
   const moves = !about || isHurt(about) ? [] : about.items.map((item) => {
     const [planned] = plannedMoves([item]);
@@ -145,7 +147,7 @@ export function talkFacts(doc: UserDoc, now: Instant, about: Workout | undefined
   return {
     now: sayNow(now, timeZone).replace(/ .*,/, ''), name: nameForVoice(profile.displayName), speak,
     today: {
-      status: about ? statusOf(about) : 'rest', start: about ? sayClock(about.startAt, timeZone) : null, moves,
+      status: about ? statusOf(about) : 'rest', start: about && !isClosed(about) ? sayClock(about.startAt, timeZone) : null, moves,
       sets: about && !isHurt(about) ? joined(saidMoves(about)) : '',
     },
     about_day: about && about.date < today ? 'yesterday' : 'today',

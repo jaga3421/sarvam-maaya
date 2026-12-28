@@ -284,6 +284,11 @@ describe('what the model gets', () => {
     const doc = docOf(profileOf(), { workouts: [done('sun', SUNDAY, { reason: 'pain' }), done('mon', MONDAY, { reason: 'pain' })] });
     expect(JSON.parse(input(doc))).toMatchObject({ today: { status: 'stopped early', moves: [], sets: '' }, last: { status: 'stopped early', sets: '' } });
   });
+  it('says "stopped early" only for a workout that had begun', () => {
+    const closed = (changes: Partial<Workout>) => JSON.parse(input(week({ state: 'skipped', reason: 'pain', ...changes }, { restUntil: '2026-12-29T12:30:00.000Z' }))).today;
+    expect(closed({ doneAt: EVENING })).toMatchObject({ status: 'stopped early', moves: [], sets: '' });
+    expect(closed({})).toEqual({ status: 'none', start: null, moves: [], sets: '' });
+  });
 });
 
 it('talks about the named workout of yesterday, and about today for one that has gone', () => {
