@@ -233,6 +233,58 @@ test("once more: all is filled in, Close saves nothing, and saving keeps the his
   await page.waitForURL("**/app/home");
 });
 
+test("once more: after a reload on a later page it begins at the first one, and Back leaves the setup", async ({ page, context, baseURL }) => {
+  await context.request.post("/api/v1/session", { data: { persona: "sample_beginner" }, headers: { origin: baseURL! } });
+  await page.goto("/app/home");
+  await page.goto("/app/onboarding?again=1");
+  await expect(heading(page)).toHaveText("About you");
+  await next(page);
+  await expect(heading(page)).toHaveText("Measurements");
+  await next(page);
+  await seeCards(page);
+  await expect(heading(page)).toHaveText("About your training");
+  await page.reload();
+  await expect(heading(page)).toHaveText("About you");
+  await expect.poll(() => page.evaluate(() => (window.history.state as { depth?: number }).depth ?? 0)).toBe(0);
+  await next(page);
+  await expect(heading(page)).toHaveText("Measurements");
+  await page.goBack();
+  await expect(heading(page)).toHaveText("About you");
+  await page.goBack();
+  await page.waitForURL("**/app/home");
+});
+
+test("Back while the times are saved stays on the page that it shows", async ({ page, context }) => {
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route("**/api/v1/profile", async (route) => {
+    if (route.request().method() === "PUT") await held;
+    await route.continue();
+  });
+  await aboutYou(page);
+  await next(page);
+  await fillBody(page);
+  await next(page);
+  await seeCards(page);
+  await training(page);
+  await expect(heading(page)).toHaveText("Set your times");
+  await next(page);
+  await expect(page.getByRole("button", { name: "Making your plan…" })).toBeVisible();
+  await page.goBack();
+  await expect(heading(page)).toHaveText("About your training");
+  await expect(page.getByRole("button", { name: "All good, next" })).toBeEnabled();
+  const saved = page.waitForResponse((response) => response.url().endsWith("/api/v1/profile") && response.request().method() === "PUT");
+  letGo();
+  expect((await saved).ok()).toBe(true);
+  await page.waitForTimeout(1_000);
+  await expect(heading(page)).toHaveText("About your training");
+  // Saving again is fine, and leads on.
+  await next(page);
+  await next(page);
+  await expect(heading(page)).toHaveText("Last step");
+  expect((await profileOf(context)).displayName).toBe("Meena");
+});
+
 test("Next explains what is wrong and goes to the first field", async ({ page }) => {
   const name = page.getByLabel("Name", { exact: true });
   await next(page);

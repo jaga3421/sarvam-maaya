@@ -67,6 +67,62 @@ test("the first two pages can be told", async ({ page }) => {
   await expect(mic(page)).toHaveCount(0);
 });
 
+test("the training and the times can be told", async ({ page }) => {
+  await page.getByLabel("Name", { exact: true }).fill("Asha");
+  await page.getByLabel("Date of birth").fill("1998-05-05");
+  await next(page);
+  await expect(heading(page)).toHaveText("Measurements");
+  await page.getByRole("button", { name: "Skip to next" }).click();
+  await expect(heading(page)).toHaveText("What Maaya does");
+  for (let card = 1; card < 4; card++) {
+    await expect(page.getByRole("status").filter({ hasText: "Card" })).toHaveText(`Card ${card} of 4`);
+    await page.getByRole("button", { name: "Next card" }).click();
+  }
+  await page.getByRole("button", { name: "Let’s start" }).click();
+
+  await expect(heading(page)).toHaveText("About your training");
+  const inGroup = (group: string, name: string) => page.getByRole("group", { name: group }).getByLabel(name, { exact: true });
+  let pages = await hears(page, {
+    language: { code: "ta", mix: true }, experience: "returning", equipment: ["mat", "dumbbells"], loadKg: 3, goals: ["stamina"], food: "egg", hurts: ["knee"],
+  });
+  await mic(page).click();
+  // The words come some seconds later, all at once.
+  await expect(page.getByLabel("I used to train", { exact: true })).toBeChecked({ timeout: 20_000 });
+  await expect(page.getByLabel("Which language do you want?")).toHaveValue("ta");
+  await expect(page.getByLabel("Mix with English")).toBeChecked();
+  await expect(inGroup("What do you have?", "Mat")).toBeChecked();
+  await expect(inGroup("What do you have?", "Dumbbells")).toBeChecked();
+  // This field opens only with the dumbbells.
+  await expect(page.getByLabel("Weight in each hand, in kg", { exact: true })).toHaveValue("3");
+  await expect(page.getByLabel("More stamina Main goal")).toBeChecked();
+  await expect(inGroup("What do you eat? (optional)", "Eggs too")).toBeChecked();
+  await expect(inGroup("Does anything hurt now?", "Knee")).toBeChecked();
+  expect(new Set(pages)).toEqual(new Set(["training"]));
+  await next(page);
+
+  await expect(heading(page)).toHaveText("Set your times");
+  await expect.poll(() => microphones.on()).toBe(0);
+  pages = await hears(page, { workoutTime: "07:30", callAfterMinutes: 90, restDays: [6, 7], handsFree: true, hasPlan: false });
+  await mic(page).click();
+  await expect(page.getByLabel("When do you work out?")).toHaveValue("07:30", { timeout: 20_000 });
+  // Nobody has told it, so it follows.
+  await expect(page.getByLabel("When should Maaya call you before it?")).toHaveValue("07:00");
+  await expect(inGroup("When should she call after it?", "1½ hours")).toBeChecked();
+  await expect(inGroup("Which days do you rest?", "Sat")).toBeChecked();
+  await expect(inGroup("Which days do you rest?", "Sun")).toBeChecked();
+  await expect(inGroup("Do you want voice help during the workout?", "Yes")).toBeChecked();
+  await expect(inGroup("Do you have a workout plan?", "No")).toBeChecked();
+  expect(new Set(pages)).toEqual(new Set(["times"]));
+  await next(page);
+  await expect(heading(page)).toHaveText("Last step");
+  await expect.poll(() => microphones.on()).toBe(0);
+  const { profile } = await (await page.context().request.get("/api/v1/profile")).json();
+  expect(profile).toMatchObject({
+    language: { code: "ta", mix: true }, experience: "returning", equipment: ["mat", "dumbbells"], loadKg: 3, goals: ["stamina"], food: "egg",
+    workoutTime: "07:30", callTime: "07:00", callAfterMinutes: 90, restDays: [6, 7], handsFree: true, injuries: [{ area: "knee", cleared: false }],
+  });
+});
+
 test("what is typed while talking stays", async ({ page }) => {
   await page.route("**/api/v1/forms/hear**", async (route) => {
     await page.getByLabel("Name", { exact: true }).fill("Aisha");

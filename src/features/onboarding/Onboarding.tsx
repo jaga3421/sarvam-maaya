@@ -185,27 +185,40 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
   const frame = settledPage === page ? styles.setup : `${styles.setup} ${styles.fresh}`;
 
   // Each page is a history entry, so the browser's Back button goes one page back. An entry also names the page
-  // before it. The rest of the state belongs to Next.js.
+  // before it, and how many entries of the setup are behind it. The rest of the state belongs to Next.js.
+  const isRewound = useRef(false);
+  /** Whether the save that is under way may still lead to the last page. Not once somebody has gone back meanwhile. */
+  const leadsOn = useRef(false);
   useEffect(() => {
-    if (pageIn(window.history.state) !== initial.page) window.history.replaceState({ ...window.history.state, setup: initial.page, before: undefined }, "");
+    const { depth } = (window.history.state ?? {}) as { depth?: unknown };
+    // Begun again after a reload, as "once more" is: then the entries of the pages before are ahead, not behind.
+    if (initial.page === 1 && typeof depth === "number" && depth > 0) {
+      if (!isRewound.current) window.history.go(-depth);
+      isRewound.current = true;
+    } else if (pageIn(window.history.state) !== initial.page) window.history.replaceState({ ...window.history.state, setup: initial.page, before: undefined }, "");
     const onBack = (event: PopStateEvent) => {
       const to = pageIn(event.state);
       if (to === null) return;
+      leadsOn.current = false;
       setProblems({});
       setPage(to);
     };
     window.addEventListener("popstate", onBack);
-    return () => window.removeEventListener("popstate", onBack);
+    return () => {
+      leadsOn.current = false;
+      window.removeEventListener("popstate", onBack);
+    };
   }, [initial.page]);
 
   const go = (next: number) => {
-    window.history.pushState({ ...window.history.state, setup: next, before: page }, "");
+    window.history.pushState({ ...window.history.state, setup: next, before: page, depth: (window.history.state?.depth ?? 0) + 1 }, "");
     setProblems({});
     setPage(next);
   };
   const back = () => {
     if (window.history.state?.before === page - 1) return window.history.back();
     window.history.replaceState({ ...window.history.state, setup: page - 1, before: undefined }, "");
+    leadsOn.current = false;
     setProblems({});
     setPage(page - 1);
   };
@@ -232,6 +245,7 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
     const wrong = firstWrong(complete, now, saved);
     if (wrong) return showWrong(wrong.page, wrong.problems);
     setSaving(true);
+    leadsOn.current = true;
     setProblem(null);
     const starts = known.current;
     // Before the request, because its answer can get lost.
@@ -240,8 +254,10 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
     try {
       const newest: Profile | null = isAgain ? (await api.getProfile()).profile : null;
       await api.saveProfile(newest ? withAgain(newest, starts, complete, now) : toProfile(complete, now));
-      go(PAGE.last);
+      if (leadsOn.current) go(PAGE.last);
     } catch (error) {
+      // They are on another page by now, and will save again from the last one.
+      if (!leadsOn.current) return;
       const fields = error instanceof ApiError && error.code === "INVALID_INPUT" ? error.details?.fields : null;
       const found = Array.isArray(fields) ? problemsOf(fields.map(String), complete) : {};
       const wrongPage = pageOf(found);
@@ -253,7 +269,7 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (isSaving) return;
+    if (isSaving && page === PAGE.times) return;
     const complete = page === PAGE.body ? { ...draft, skipsBody: false } : draft;
     const found = checkPage(page, complete, new Date().toISOString(), saved);
     if (Object.keys(found).length > 0) return showProblems(found);
@@ -307,7 +323,7 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
           }} />
         <View draft={draft} problems={problems} change={change} />
         {page === PAGE.about && !isAgain && <OtherPerson onDelete={() => setDeleting(true)} />}
-        {problem && <InView on={problem}><ErrorNote error={problem} onRetry={() => void save(draft)} /></InView>}
+        {problem && page === PAGE.times && <InView on={problem}><ErrorNote error={problem} onRetry={() => void save(draft)} /></InView>}
         <div className={`${styles.actions} ${styles.choices}`}>
           {page === PAGE.body && (
             <Button tone="quiet" onClick={() => {
@@ -315,7 +331,7 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
               go(page + 1);
             }}>Skip to next</Button>
           )}
-          <Button type="submit" busy={isSaving} busyText="Making your plan…">All good, next</Button>
+          <Button type="submit" busy={isSaving && page === PAGE.times} busyText="Making your plan…">All good, next</Button>
         </div>
       </form>
       <Sheet open={isDeleting} title="Delete everything?" onClose={() => setDeleting(false)}>

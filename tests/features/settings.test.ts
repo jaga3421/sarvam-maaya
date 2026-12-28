@@ -117,6 +117,15 @@ describe("the setup once more", () => {
     // Not reported again, because it was cleared elsewhere.
     expect(saved.injuries.map(({ area, cleared }) => [area, cleared])).toEqual([["knee", true]]);
   });
+  it("writes no usual value as an answer for somebody who never gave one, also after a failed try", () => {
+    const { place: _, units: __, callAfterMinutes: ___, handsFree: ____, ...old } = profile;
+    const shown = draftOf(old);
+    for (const starts of [[shown], [shown, { ...shown, sent: [] }]]) {
+      const saved = withAgain(old, starts, shown, NOW);
+      for (const field of ["place", "units", "callAfterMinutes", "handsFree"]) expect(saved).not.toHaveProperty(field);
+    }
+    expect(withAgain(old, [shown], { ...shown, place: "Chennai" }, NOW)).toMatchObject({ place: "Chennai" });
+  });
   it("takes back what was sent from here before", () => {
     const first = { ...start, displayName: "Meera", hurts: [...start.hurts, "ankle" as const] };
     const stored = { ...profile, displayName: "Meera", injuries: [...profile.injuries, injury("ankle")] };
