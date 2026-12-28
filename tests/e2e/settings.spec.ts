@@ -143,7 +143,13 @@ test("one training day leaves one workout a week", async ({ page }) => {
   await open(page);
   await change(page, "Times");
   const days = sheet(page).getByRole("group", { name: "Rest days" });
-  for (const day of await days.getByRole("checkbox").all()) await day.setChecked((await day.getAttribute("value")) !== "6", { force: true });
+  // A person taps the chip. The box in it is not visible.
+  for (const chip of await days.locator("label").all()) {
+    const box = chip.getByRole("checkbox");
+    const rest = (await box.getAttribute("value")) !== "6";
+    if ((await box.isChecked()) !== rest) await chip.click();
+    await expect(box).toBeChecked({ checked: rest });
+  }
   await expect(sheet(page).getByText("You train on one day, so this is 1.")).toBeVisible();
   await sheet(page).getByLabel("Workouts each week", { exact: true }).fill("2");
   await save(page);

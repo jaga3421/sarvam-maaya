@@ -25,7 +25,7 @@
 .measure > :first-child { flex: 0 1 auto; min-width: 0; }
 /* The unit has a name for a screen reader. Everybody else sees it beside the number. */
 .unit { flex: none; max-width: 100%; }
-.unit legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.unit legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .feet { display: grid; grid-template-columns: repeat(2, minmax(4rem, 7rem)); align-items: start; gap: 0.5rem; }
 .feet > * { min-width: 0; }
 .feet > p { grid-column: 1 / -1; font-weight: 700; }
@@ -33,7 +33,7 @@
 /* Two classes, because the order of the style files is another one in a build. The longest word still fits with very large text. */
 .setup .top h1 { font-size: min(2rem, 11vw); }
 .more { border-top: 1px solid var(--line); }
-.more summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.25rem; font-weight: 700; cursor: pointer; list-style: none; }
+.more summary { display: flex; align-items: center; justify-content: space-between; gap: min(1rem, 3vw); min-height: 3.25rem; font-weight: 700; cursor: pointer; list-style: none; }
 .more summary::-webkit-details-marker { display: none; }
 .more summary::after { flex: none; width: 0.6rem; height: 0.6rem; margin-right: 0.35rem; border: solid currentColor; border-width: 0 2.4px 2.4px 0; transform: translateY(-0.15rem) rotate(45deg); content: ""; }
 .more[open] summary::after { transform: translateY(0.15rem) rotate(225deg); }
