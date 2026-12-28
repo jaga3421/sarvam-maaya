@@ -5,7 +5,7 @@ import { capitalise } from './text';
 import { addDays, localDate, weekday, weekStart } from './time';
 import type { Instant, LocalDate, Mistake, MistakeState, Profile, UserDoc, Workout } from './types';
 
-/** `stopped`: pain ended it, with or without a log, so nothing praises it. */
+/** `stopped`: it had begun and pain ended it, with or without a log, so nothing praises it. */
 export type DayMark = 'done' | 'stopped' | 'skipped' | 'planned' | 'rest' | 'none';
 
 /** Closed for a rest day or an injury: the person did not choose to skip. */

@@ -7,10 +7,14 @@ import { sayDate, weekdayOf } from "./words";
 
 export const TYPE_NAMES: Record<WorkoutType, string> = { calisthenics: "Strength", yoga: "Yoga", resistance: "Resistance" };
 
+export const REST_WELL = "Rest well. Your health comes first.";
+/** After pain ended a workout that had begun. The same on every page. */
+export const STOPPED_EARLY = "Stopped early";
+
 /** The words beside the streak. Of the days only the latest three count, today with them. */
-export function kindWords(current: number, days: readonly Pick<DayTile, "mark">[]): string {
-  const last = days.findLast(({ mark }) => mark === "done" || mark === "stopped" || mark === "skipped");
-  if (last?.mark === "stopped") return "Rest well. Your health comes first.";
+export function kindWords(current: number, days: readonly Pick<DayTile, "mark" | "isHurt">[]): string {
+  const last = days.findLast(({ mark, isHurt }) => isHurt || mark === "done" || mark === "stopped" || mark === "skipped");
+  if (last?.isHurt || last?.mark === "stopped") return REST_WELL;
   if (current >= 7) return "Wow. This is who you are now.";
   if (current >= 3) return "You are building a habit.";
   if (current >= 1) return "Good start. Keep going.";
@@ -61,10 +65,10 @@ const MOST_MOVES = 5;
 /** One half of the plan card. */
 export function planOf({ mark, workout }: DayPlan): { title: string; note?: string; moves: { name: string; target: string }[]; more: number } {
   const without = (title: string) => ({ title, moves: [], more: 0 });
+  // After pain, nothing about the moves. First, because without a log its state is "skipped".
+  if (workout && mark === "stopped") return { ...without(workout.name ?? TYPE_NAMES[workout.type]), note: STOPPED_EARLY };
   if (!workout || workout.state === "skipped") return without(mark === "rest" ? "Rest day" : "No workout");
   const title = workout.name ?? TYPE_NAMES[workout.type];
-  // After pain, nothing about the moves.
-  if (mark === "stopped") return { ...without(title), note: "Stopped early" };
   const moves = workout.moves.slice(0, MOST_MOVES);
   return { title, ...(mark === "done" && { note: "Done" }), moves, more: workout.moves.length - moves.length };
 }

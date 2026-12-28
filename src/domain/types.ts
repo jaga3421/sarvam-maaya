@@ -91,7 +91,8 @@ export interface Workout {
   id: Id; date: LocalDate; startAt: Instant; state: WorkoutState; type: WorkoutType;
   items: PlannedMove[]; virtualPt: boolean; movedFrom?: Id;
   reason?: 'user_moved' | 'shifted' | 'user_skipped' | 'day_passed' | 'no_slot' | 'pain';
-  log?: WorkoutLog; createdAt: Instant; doneAt?: Instant;
+  log?: WorkoutLog; createdAt: Instant;
+  doneAt?: Instant;                      // when it ended: done, or stopped for pain after it had begun
   ownDay?: number;                       // made from this day of the person's own plan, counted from 0
 }
 

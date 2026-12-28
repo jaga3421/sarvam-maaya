@@ -1,18 +1,21 @@
 import type { HomeView, WorkoutCard } from "@/contracts/calls";
 import type { ProfileSaved } from "@/contracts/profile";
 import { LIMITS } from "@/domain/limits";
-import { leftOut } from "@/domain/plan";
+import { leftOut, pickMoves } from "@/domain/plan";
 import { addDays, localDate, weekday } from "@/domain/time";
-import type { LocalDate, Profile } from "@/domain/types";
+import type { LocalDate, Profile, WorkoutType } from "@/domain/types";
 
 export interface PlanDay { date: LocalDate; name: string; workout: WorkoutCard | null; note: string }
 
 const format = (date: LocalDate, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 
+const TYPES: WorkoutType[] = ["calisthenics", "yoga", "resistance"];
+
 /** The next seven days, each with its workout or the reason why there is none. */
 export function planDays({ profile, home }: ProfileSaved): PlanDay[] {
   const today = localDate(home.serverNow, home.timeZone);
+  const isNothingSafe = TYPES.every((type) => pickMoves(profile, type).length === 0);
   const cards = [home.next, ...home.upcoming];
   return Array.from({ length: LIMITS.planDays }, (_, ahead) => {
     const date = addDays(today, ahead);
@@ -21,7 +24,8 @@ export function planDays({ profile, home }: ProfileSaved): PlanDay[] {
     return {
       date, name: `${day}, ${format(date, { day: "numeric", month: "long" })}`,
       workout: cards.find((card) => card?.date === date) ?? null,
-      note: isRest ? "Rest" : ahead === 0 && hasPassed(profile, home) ? "Your workout time has passed for today." : "Nothing planned. No move is safe for you now.",
+      note: isRest ? "Rest" : ahead === 0 && hasPassed(profile, home) ? "Your workout time has passed for today."
+        : isNothingSafe ? "Nothing planned. No move is safe for you now." : "Nothing planned.",
     };
   });
 }

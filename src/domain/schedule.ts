@@ -2,7 +2,7 @@ import { callsFor, cancelCalls, replaceCalls, retimeCalls } from './calls';
 import type { Ctx } from './ctx';
 import { DomainError } from './errors';
 import { LIMITS } from './limits';
-import { assertRested, startRest } from './rest';
+import { assertRested, closeForPain, startRest } from './rest';
 import { addDays, addHours, addMinutes, localDate, localTime, roundUp, sayWhen, toInstant, weekday } from './time';
 import { assertWorkoutTransition } from './transitions';
 import type { Call, CallKind, Id, Instant, LocalDate, LocalTime, Profile, UserDoc, Workout, WorkoutState } from './types';
@@ -74,7 +74,7 @@ export function applyDecision(
     const left = rested.workouts.find((item) => item.id === workoutId)!;
     if (!isActive(left)) return finish(rested, ctx, profile, left);
     // Without a rest, or when it is over by now, only this workout ends.
-    const stopped: Workout = { ...left, state: 'skipped', reason: decision.restFrom ? 'pain' : 'user_skipped' };
+    const stopped: Workout = decision.restFrom ? closeForPain(left, ctx.now) : { ...left, state: 'skipped', reason: 'user_skipped' };
     return finish({ ...replace(rested, stopped), calls: cancelCalls(rested.calls, workoutId) }, ctx, profile, stopped);
   }
   if (decision.action === 'skip') {

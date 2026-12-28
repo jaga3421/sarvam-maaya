@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HomeView, WorkoutCard } from "@/contracts/calls";
+import { AREAS } from "@/domain/safety";
 import { heightOf, inFeet, sayHeight, sayWeight } from "@/features/onboarding/body";
 import { applyFields, checkPage, checkStep, type Draft, emptyDraft, firstWrong, PAGE, pageOf, pick, problemsOf, seenFields, skipBody, toProfile, withRestDays, withSent, withWorkoutTime } from "@/features/onboarding/draft";
 import { planDays, reasons } from "@/features/onboarding/week";
@@ -187,8 +188,13 @@ describe("the plan", () => {
       "Thursday, 31 December", "Friday, 1 January",
     ]);
     expect(days.map(({ workout, note }) => (workout ? "" : note)).slice(0, 5)).toEqual([
-      "Your workout time has passed for today.", "Rest", "", "", "Nothing planned. No move is safe for you now.",
+      "Your workout time has passed for today.", "Rest", "", "", "Nothing planned.",
     ]);
+  });
+  it("says that no move is safe only when none is", () => {
+    const all = AREAS.map((area) => injury(area));
+    const notes = planDays({ profile: profileOf({ injuries: all }), home: { ...home, next: null, upcoming: [] } }).map(({ note }) => note);
+    expect(notes).toContain("Nothing planned. No move is safe for you now.");
   });
   it("groups the moves that are left out by reason", () => {
     const groups = reasons(profileOf({ equipment: [], injuries: [injury("knee")] }));

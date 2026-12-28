@@ -14,7 +14,7 @@ import { waitsForConfirm } from "@/domain/log";
 import { currentMistake, sessionOf } from "@/domain/mistakes";
 import { leftOut, leftOutOfOwn } from "@/domain/plan";
 import { insight, lastDays, markOn, streak, weekOf } from "@/domain/progress";
-import { endedForPain } from "@/domain/rest";
+import { stoppedEarly } from "@/domain/rest";
 import { capitalise } from "@/domain/text";
 import { addDays, addSeconds, localDate, sayClock, sayWhen } from "@/domain/time";
 import type { Call, Id, Instant, LocalDate, Mistake, PlannedMove, Profile, UserDoc, Workout } from "@/domain/types";
@@ -138,6 +138,16 @@ function workoutOn({ workouts }: UserDoc, date: LocalDate): Workout | undefined 
   return onDay.findLast(({ state }) => state === "done") ?? onDay.findLast(({ state }) => state !== "skipped") ?? onDay.at(-1);
 }
 
+/** Where the person moved the workout of this day, such as "tomorrow", while it is still to come there. */
+function movedFrom(doc: UserDoc, date: LocalDate, { timeZone }: Profile, now: Instant): string | null {
+  const moved = doc.workouts.findLast((workout) => workout.date === date && workout.state === "moved" && workout.reason === "user_moved");
+  const copy = moved && currentWorkout(doc, moved.id);
+  return copy && activeWorkouts(doc).includes(copy) ? sayWhen(copy.startAt, now, timeZone).split(" at ")[0]! : null;
+}
+
+const isHurt = (doc: UserDoc, workout: Workout | undefined): boolean =>
+  workout?.state === "skipped" && workout.reason === "pain" && !stoppedEarly(doc, workout);
+
 function dayTile(doc: UserDoc, { date, mark }: Pick<DayTile, "date" | "mark">): DayTile {
   const workout = workoutOn(doc, date);
   if (!workout) return { date, mark };
@@ -145,7 +155,7 @@ function dayTile(doc: UserDoc, { date, mark }: Pick<DayTile, "date" | "mark">): 
   // After pain, nothing about the moves.
   const did = mark === "done" ? didOf(workout) : [];
   const felt = workout.log?.felt;
-  return { date, mark, type: workout.type, ...(name && { name }), ...(did.length > 0 && { did }), ...(felt && { felt }) };
+  return { date, mark, type: workout.type, ...(name && { name }), ...(did.length > 0 && { did }), ...(felt && { felt }), ...(isHurt(doc, workout) && { isHurt: true as const }) };
 }
 
 const LIVE: Call["state"][] = ["in_call", "ringing", "scheduled"];
@@ -178,10 +188,14 @@ export function homeView(doc: UserDoc, now: Instant): HomeView {
   const today = localDate(now, profile.timeZone);
   const short = doc.workouts.findLast((workout) => workout.date === today && isShortCall(doc, workout));
   const past = unconfirmed(doc, now);
-  const isStopped = (workout: Workout) => endedForPain(doc, workout);
+  const isStopped = (workout: Workout) => stoppedEarly(doc, workout);
   const dayPlan = (date: LocalDate): DayPlan => {
     const workout = workoutOn(doc, date);
-    return { date, mark: markOn(doc.workouts, profile, date, isStopped), workout: workout ? workoutCard(doc, workout, profile, now) : null };
+    const movedTo = workout ? null : movedFrom(doc, date, profile, now);
+    return {
+      date, mark: markOn(doc.workouts, profile, date, isStopped), workout: workout ? workoutCard(doc, workout, profile, now) : null,
+      ...(movedTo && { movedTo }), ...(isHurt(doc, workout) && { isHurt: true as const }),
+    };
   };
   return {
     serverNow: now, timeZone: profile.timeZone, displayName: profile.displayName, demo: doc.kind === "sample",

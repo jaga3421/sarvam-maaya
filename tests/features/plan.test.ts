@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 import type { HomeView, WorkoutCard } from "@/contracts/calls";
-import type { Profile } from "@/domain/types";
 import { daysOf } from "@/features/plan/days";
+import { profileOf } from "../domain/build";
 
-const profile = { restDays: [7], workoutTime: "19:00" } as unknown as Profile;
+const profile = profileOf();
 const card = (date: string, more: Partial<WorkoutCard> = {}): WorkoutCard =>
   ({ id: date, date, startAt: `${date}T13:30:00Z`, when: "today at 7:00 PM", state: "planned", type: "yoga", moves: [{ name: "Plank", target: "2 × 20 s" }], ...more });
 /** Monday 28 December, 10:00 in India. */
@@ -31,4 +31,21 @@ it("shows a workout of today that is over, without the moves after pain", () => 
 
 it("says nothing about a reason on a day when nothing at all is planned", () => {
   expect(daysOf({ profile, home: home(day("none", null), []) }).slice(0, 6).every(({ about, note }) => about === "No workout" && note === null)).toBe(true);
+});
+
+it("says where a moved workout went, and nothing about safety", () => {
+  const today = { ...day("none", null), movedTo: "tomorrow" };
+  const [first, ...others] = daysOf({ profile, home: home(today, [card("2026-12-29")]) });
+  expect(first).toMatchObject({ about: "No workout", note: "You moved it to tomorrow.", moves: [] });
+  expect(others.every(({ note }) => note === null)).toBe(true);
+  expect(daysOf({ profile, home: home(day("none", null), [card("2026-12-29")]) })[0]).toMatchObject({ about: "No workout", note: "Nothing planned." });
+});
+
+it("says that pain ended a workout only when it had begun", () => {
+  const closed = card("2026-12-28", { state: "skipped", type: "calisthenics" });
+  const later = [card("2026-12-29")];
+  expect(daysOf({ profile, home: home(day("stopped", closed), later) })[0]).toMatchObject({ about: "Strength", clock: null, note: "Stopped early", moves: [] });
+  expect(daysOf({ profile, home: home({ ...day("none", closed), isHurt: true }, later) })[0])
+    .toMatchObject({ about: "No workout", note: "Rest well. Your health comes first.", moves: [] });
+  expect(daysOf({ profile, home: home(day("rest", closed), later) })[0]).toMatchObject({ about: "Rest day", note: null });
 });

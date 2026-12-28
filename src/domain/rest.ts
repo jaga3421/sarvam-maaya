@@ -17,6 +17,10 @@ export function reportedAt(at: Instant | undefined, now: Instant): Instant {
   return at < earliest ? earliest : at;
 }
 
+/** Keeps whether the workout had begun, because its state no longer says so. See `stoppedEarly`. */
+export const closeForPain = (workout: Workout, at: Instant): Workout =>
+  ({ ...workout, state: 'skipped', reason: 'pain', ...(workout.state === 'in_progress' && { doneAt: at }) });
+
 /**
  * Closes what is under way, on the day of the report or in the 24 hours after it, and cancels every call that waits
  * or rings in that time. A report that arrives after those 24 hours closes nothing, and a longer rest stays.
@@ -35,7 +39,7 @@ export function startRest(doc: UserDoc, ctx: Ctx, { timeZone }: Pick<Profile, 't
   return {
     ...hurt, restUntil,
     workouts: hurt.workouts.map((workout) =>
-      closed.has(workout.id) ? { ...workout, state: 'skipped', reason: 'pain' } : workout),
+      closed.has(workout.id) ? closeForPain(workout, from) : workout),
     calls: hurt.calls.map((call) => (call.state === 'scheduled' || call.state === 'ringing')
       && (call.dueAt < restUntil || closed.has(call.workoutId)) ? { ...call, state: 'cancelled' } : call),
   };
@@ -81,3 +85,10 @@ export function endedForPain(doc: UserDoc, workout: Workout): boolean {
   if (state === 'skipped') return wasReported || doc.sets.some((set) => set.workoutId === id);
   return wasReported && !isAllDone(workout);
 }
+
+/**
+ * Whether the person had begun this workout and pain ended it. Only then may a page say that they stopped early: a report
+ * also closes a workout that nobody had started.
+ */
+export const stoppedEarly = (doc: UserDoc, workout: Workout): boolean => endedForPain(doc, workout)
+  && (workout.state === 'done' || workout.doneAt !== undefined || doc.sets.some((set) => set.workoutId === workout.id));

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { fillPlan } from "@/domain/plan";
+import { fillPlan, startWorkout } from "@/domain/plan";
+import { reportPain } from "@/domain/safety";
+import { applyDecision } from "@/domain/schedule";
 import { addDays, toInstant } from "@/domain/time";
 import type { Call, UserDoc, Workout } from "@/domain/types";
+import { planOf } from "@/features/home/kind-words";
+import { todayWords } from "@/features/home/today";
+import { daysOf } from "@/features/plan/days";
 import { homeView, workoutView } from "@/services/views";
 import { ctxAt, docOf, injury, NOW, profileOf, workoutOn } from "../domain/build";
 
@@ -101,5 +106,46 @@ describe("the call times on the home page", () => {
       expect(timesOf(NOW, {}, [call, first, second], { workouts })).toEqual(["6:30 PM planned", "8:00 PM planned"]);
       expect(timesOf(NOW, {}, [call], { workouts })).toEqual(["6:30 PM over", "8:00 PM over"]);
     }
+  });
+});
+
+describe("today on home and on the plan page", () => {
+  const plan = fillPlan(docOf(), ctxAt());
+  const workoutId = plan.workouts[0]!.id;
+  const seen = (doc: UserDoc) => {
+    const home = homeView(doc, NOW);
+    const today = daysOf({ profile: doc.profile!, home })[0]!;
+    return { home, mark: home.plan.today.mark, title: todayWords(home).title, card: planOf(home.plan.today), page: [today.about, today.note] };
+  };
+  const hurt = (doc: UserDoc, urgent = true) => reportPain(doc, ctxAt(), { area: "knee", urgent, source: "set" }).doc;
+
+  it("say where a moved workout went", () => {
+    const { doc } = applyDecision(plan, ctxAt(), { workoutId, decision: { action: "move", to: { day: "tomorrow" } } });
+    expect(seen(doc)).toMatchObject({ title: "No workout today", page: ["No workout", "You moved it to tomorrow."] });
+    // Moved back: it is simply there again.
+    const copy = doc.workouts.find((workout) => workout.movedFrom === workoutId)!;
+    const back = applyDecision(doc, ctxAt(), { workoutId: copy.id, decision: { action: "move", to: { day: "today", time: "18:00" } } }).doc;
+    expect(seen(back)).toMatchObject({ mark: "planned", page: [expect.any(String), null] });
+    expect(seen(back).home.plan.today.movedTo).toBeUndefined();
+  });
+
+  it("say the same after pain ended a workout that had begun, without a log", () => {
+    const begun = startWorkout(plan, ctxAt(), { workoutId, virtualPt: false });
+    const stopped = applyDecision(hurt(begun, false), ctxAt(), { workoutId, decision: { action: "stop", restFrom: NOW } }).doc;
+    for (const doc of [hurt(begun), stopped]) {
+      const { mark, card, page } = seen(doc);
+      expect([mark, card.note, page[1]]).toEqual(["stopped", "Stopped early", "Stopped early"]);
+      expect(card.title).toBe(page[0]);
+    }
+  });
+
+  it("never say that somebody stopped who had not begun", () => {
+    const { home, mark, title, card, page } = seen(hurt(plan));
+    expect(mark).toBe("none");
+    expect(home.days.at(-1)).toMatchObject({ mark: "none", isHurt: true });
+    expect(page).toEqual(["No workout", "Rest well. Your health comes first."]);
+    expect(JSON.stringify([title, card, page])).not.toMatch(/stopped/i);
+    expect(todayWords({ ...home, restUntil: null }).title).toBe("No workout today");
+    expect(todayWords({ ...home, restUntil: null, next: null })).toEqual({ title: "Nothing planned", lines: ["Rest until your injury is cleared."] });
   });
 });

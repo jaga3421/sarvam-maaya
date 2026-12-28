@@ -49,9 +49,11 @@ export interface DayTile {
   /** From the log, with amounts such as "10, 8". Missing without a log. */
   did?: { name: string; amounts: string }[];
   felt?: Felt;
+  /** A pain report closed that day's workout before it began. */
+  isHurt?: true;
 }
-/** The workout can also be one that is done. */
-export interface DayPlan { date: LocalDate; mark: DayMark; workout: WorkoutCard | null }
+/** The workout can also be one that is over. `movedTo`: the person moved it away, such as to "tomorrow". `isHurt` as above. */
+export interface DayPlan { date: LocalDate; mark: DayMark; workout: WorkoutCard | null; movedTo?: string; isHurt?: true }
 /** `clock` is such as "6:30 PM". */
 export interface CallTime { at: Instant; clock: string; state: "planned" | "over" | "done" }
 export interface HomeView {
