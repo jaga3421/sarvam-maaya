@@ -67,6 +67,18 @@ export function greetingTurn(doc: UserDoc, now: Instant, call: Pick<Call, 'id' |
 const shortGreeting = (name: string, day: string): string =>
   `Hi ${name}, this is Maaya, your AI coach. How was your day, and which sets and reps did you do${day === 'none' ? '' : ` on ${day}`}?`;
 
+/** For a talk that the person has begun, so nobody asks whether it is a good time. */
+const ANY_TIME = {
+  en: (name: string) => `Hi ${name}, this is Maaya, your AI coach. What is on your mind?`,
+  ta: (name: string) => `Hi ${name}, நான் Maaya, உங்க AI coach. என்ன பேசலாம்?`,
+  hi: (name: string) => `Hi ${name}, मैं Maaya, आपकी AI coach. क्या बात करनी है?`,
+};
+
+export function anyTimeWords(facts: FirstCallFacts, code: LanguageCode) {
+  const words = voiceWords(facts, code);
+  return { ...words, greeting: ANY_TIME[code === 'ta' || code === 'hi' ? code : 'en'](words.variables.user_name) };
+}
+
 export function voiceWords(facts: FirstCallFacts | SecondCallFacts, code: LanguageCode, turn = 0) {
   const name = nameForVoice(facts.user_name);
   const language = GREETINGS[code] ? code : 'en';

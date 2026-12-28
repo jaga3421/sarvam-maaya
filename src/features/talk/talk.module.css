@@ -6,6 +6,9 @@ main.talk.talk { gap: 1rem; max-width: 40rem; min-width: 0; }
 .top h1 { font-size: 1.375rem; }
 .link { display: inline-flex; align-items: center; gap: 0.25rem; min-width: 3rem; min-height: 3rem; padding: 0; border: 0; background: none; color: var(--ink); font: 600 1.0625rem/1.25 var(--font-body), system-ui, sans-serif; text-decoration: underline; text-underline-offset: 0.25em; cursor: pointer; }
 .top .link { text-decoration: none; }
+/* On its own line, on the smallest phones, it stays at the right. */
+.top .live { margin-left: auto; color: var(--action); }
+.live:disabled { opacity: 0.5; cursor: default; }
 .link svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 /* Always there, so that a screen reader hears the change. An empty one takes no room. */
 .alert:empty { margin-top: -1rem; }

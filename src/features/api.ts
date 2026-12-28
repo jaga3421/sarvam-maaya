@@ -1,6 +1,6 @@
 import type {
   ActiveCall, AnswerRequest, CallCreated, CallStatus, CallTicket, ConnectedRequest, CreateCall, FinishRequest,
-  FinishSaved, HomeView, Line, LiveView, RespondRequest, RespondSaved, WorkoutView,
+  FinishSaved, HomeView, Line, LiveView, RespondRequest, RespondSaved, VoiceTicket, WorkoutView,
 } from "@/contracts/calls";
 import type { CommandHeard } from "@/contracts/commands";
 import type { StepsReply } from "@/contracts/steps";
@@ -120,6 +120,8 @@ export function apiFor(owner: string | null) {
     hearTalk: (workoutId: Id | null, recording: Blob, signal: AbortSignal) =>
       request<TalkHeard>("POST", workoutId ? `/talk/hear?workout=${encodeURIComponent(workoutId)}` : "/talk/hear", recording, { limitMs: NOTE_LIMIT_MS, signal }),
     talk: (body: TalkRequest, signal: AbortSignal) => request<TalkReply>("POST", "/talk", body, { limitMs: TALK_LIMIT_MS, signal }),
+    /** A live talk with its minutes. Asked only once the microphone is there. */
+    talkLive: () => request<VoiceTicket>("POST", "/talk/live"),
     speakTalk: (line: Line) => sound("/talk/speech", line),
     seeTour: () => request<void>("POST", "/tour"),
     reportPain: (body: PainRequest) => request<PainSaved>("POST", "/pain", body, { keepalive: true, staysHere: true }),

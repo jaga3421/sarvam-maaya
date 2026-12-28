@@ -107,7 +107,7 @@ function NotLive({ talk: { mic, fallback, language }, onTryLive }: { talk: Talk;
   );
 }
 
-function Timer({ since }: { since: number }) {
+export function Timer({ since }: { since: number }) {
   const [now, setNow] = useState(since);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500);

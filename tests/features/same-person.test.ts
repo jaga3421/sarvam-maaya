@@ -69,6 +69,7 @@ const CALLS: { [Name in Exclude<keyof Api, "owner">]: () => unknown } = {
   readForm: () => api.readForm({} as never, signal),
   hearTalk: () => api.hearTalk(null, sound, signal),
   talk: () => api.talk({} as never, signal),
+  talkLive: () => api.talkLive(),
   speakTalk: () => api.speakTalk({ speech: "x", lang: "en-IN", sig: "s" } as never),
   seeTour: () => api.seeTour(),
 };

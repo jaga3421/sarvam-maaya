@@ -1,17 +1,20 @@
-import { minutesOf } from "@/domain/answered";
+import { minutesOf, mostMinutes } from "@/domain/answered";
 import type { Ctx } from "@/domain/ctx";
 import { DomainError } from "@/domain/errors";
+import { LIMITS } from "@/domain/limits";
 import type { Call, UserDoc } from "@/domain/types";
 import {
   callOfToken, endedByVoice, painByVoice, readPain, readUpdate, sayRefused, type ToolReply, updateByVoice,
 } from "@/domain/voice-tools";
 import { change, type Deps } from "./deps";
+import { LIVE_TALK, onLiveTalk } from "./talk-live";
 import type { VoiceDeps } from "./voice";
 
 /** What the voice agent sent. Only the names below are ever read, so a user ID in it means nothing. */
 export type HookBody = Record<string, unknown>;
 
 const MAX_TOKEN = 100;
+const isLiveTalk = ({ call_token: token }: HookBody): boolean => typeof token === "string" && token.startsWith(LIVE_TALK);
 
 /** Finds the person through the token alone, then runs the rule on that one call. Any of them can bring news of a pain. */
 export async function onCall<T>(
@@ -22,6 +25,7 @@ export async function onCall<T>(
   const hash = deps.tokens.hash(token);
   const found = await deps.store.findByToken(hash);
   if (!found) throw new DomainError("NOT_FOUND");
+  if (isLiveTalk(body)) return onLiveTalk(deps, found, rule);
   return change(deps, { kind: "system", userId: found.userId, reason: "voice_hook" }, (doc, ctx) =>
     rule(doc, ctx, callOfToken(doc, ctx, { callId: found.callId, hash, orClosed })), { mustSave: true });
 }
@@ -51,7 +55,7 @@ export async function callEnded(deps: Deps & VoiceDeps, body: HookBody): Promise
   const { interaction_id, pain_area, decision, feeling, felt, question } = body;
   const told = { interaction_id, pain_area, decision, feeling, felt, question };
   const { id: callId, kind } = await onCall(deps, body, (doc, ctx, call) => ({ doc: endedByVoice(doc, ctx, call, told), result: call }), true);
-  const minutes = minutesOf(body.seconds, kind);
+  const minutes = minutesOf(body.seconds, isLiveTalk(body) ? LIMITS.minutesAnyCall : mostMinutes(kind));
   // Only the first settling counts, so a repeat is harmless.
   if (minutes !== null) await deps.usage.settle(callId, minutes);
 }

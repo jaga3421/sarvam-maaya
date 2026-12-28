@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { minutesOf, MINUTES_WITHOUT_COACH } from "@/domain/answered";
+import { minutesOf, MINUTES_WITHOUT_COACH, mostMinutes } from "@/domain/answered";
 import { callInput, callRules, type SaidLine } from "@/domain/call-words";
 import { DomainError } from "@/domain/errors";
 import { addMinutes } from "@/domain/time";
@@ -65,7 +65,7 @@ export async function collectResults(
       isUnknown = found === null;
       if (!found) continue;
       await save({ ...found.told, interaction_id: found.interactionId }, "pulled");
-      const minutes = minutesOf(found.seconds, kind);
+      const minutes = minutesOf(found.seconds, mostMinutes(kind));
       if (minutes !== null) await deps.usage.settle(callId, minutes);
       now = await look();
       if (now.isTold) return { from: "pulled" };

@@ -108,10 +108,10 @@ export const MINUTES_WITHOUT_COACH = 1;
 export const mostMinutes = (kind: CallKind): number => (kind === 'post_workout' ? LIMITS.minutesPostCall : LIMITS.minutesPreCall);
 
 /** The live minutes of one call, from the seconds that the voice service gave. Null when they cannot be read. */
-export function minutesOf(seconds: unknown, kind: CallKind): number | null {
+export function minutesOf(seconds: unknown, most: number): number | null {
   const count = typeof seconds === 'string' && seconds.trim() !== '' ? Number(seconds) : seconds;
   if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) return null;
-  return Math.min(Math.max(1, Math.ceil(count / 60)), mostMinutes(kind));
+  return Math.min(Math.max(1, Math.ceil(count / 60)), most);
 }
 
 /** Ends a call once. A repeat, or a call that was closed in another way, stays as it is. */
