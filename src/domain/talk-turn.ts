@@ -12,7 +12,7 @@ import { assertRested, endedForPain } from './rest';
 import { resolveStart } from './schedule';
 import { checkReading, MOVES_LINE, type RawReading, SETS_RULES } from './second-reading';
 import type { OpenLog, Proposal } from './talk';
-import { asksNumber, correctSets, dayTold, dayWanted, hasTime, inOrderOf, isOnlyPlanned, isQuestion, isSkip, isYes, movesIn, saysAmount, saysTime, setsAlone, wordsAbout, yesTo } from './talk-heard';
+import { amountsAlone, asksNumber, correctSets, dayTold, dayWanted, hasTime, inOrderOf, isOnlyEffort, isOnlyPlanned, isQuestion, isSkip, isYes, movesIn, saysAmount, saysTime, setsAlone, wordsAbout, yesTo } from './talk-heard';
 import { checkSay, clocksIn } from './talk-say';
 import { addDays, localDate, localTime, sayClock, sayNow, sayPastDay, sayWhen } from './time';
 import type { BodyArea, Felt, Id, Instant, LocalDate, LocalTime, Profile, UserDoc, Workout } from './types';
@@ -249,13 +249,13 @@ const EFFORT: [Felt, RegExp][] = [
   ['right', /(?<![a-z])(?:theek|thik) (?:tha|thaa)(?![a-z])|ठीक था/],
 ];
 const NOT_IT = /(?<![a-z])(?:nahi|nahin|illa|illai)(?![a-z])|नही|இல்ல/;
-/** The effort, only when the person said it. */
-function feltOf(felt: Felt | null, words: string): Felt | null {
+/** The effort that the person said, when it is clear. */
+function feltIn(words: string): Felt | null {
   const text = words.normalize('NFC').toLowerCase();
   const own = NOT_IT.test(text) ? [] : EFFORT.filter(([, pattern]) => pattern.test(text));
-  const said = feltSaid({ sets: '', feeling: words }) ?? (own.length === 1 ? own[0]![0] : null);
-  return felt !== null && felt === said ? felt : null;
+  return feltSaid({ sets: '', feeling: words }) ?? (own.length === 1 ? own[0]![0] : null);
 }
+const feltOf = (felt: Felt | null, words: string): Felt | null => (felt !== null && felt === feltIn(words) ? felt : null);
 
 const RECENT = 3;
 /** What the person said just before, since the last card. "10 and 8" can be the answer to "How many squats?". */
@@ -414,12 +414,15 @@ const OTHER_TIME = /(?<![a-z])(?:call|calls|ring|phone|did|was|were|yesterday|be
 const ASKS_TIME = /(?<![a-z])(?:when|time|later|o'clock|am|pm|baje|mani)(?![a-z])|बजे|மணி/;
 
 /**
- * The answer to words that are clear without a model: a skip, numbers alone after a question about one move, and a yes to
- * a question with one time. The model often gets these wrong. Null for all others.
+ * The answer to words that are clear without a model: a skip, only how hard it was, numbers alone after a question about
+ * moves, and a yes to a question with one time. The model often gets these wrong. Null for all others.
  */
 export function checkAlone(doc: UserDoc, now: Instant, asked: Asked): TalkTurn | null {
   const { words, history, log, about } = asked;
   if (isSkip(words)) return checkTalk({ ...BLANK, action: 'skip' }, doc, now, asked);
+  const open = openOf(log, about);
+  const felt = open && isOnlyEffort(words) ? feltIn(words) : null;
+  if (felt) return felt === open!.felt ? only(TAP_SAVE) : checkLog({ ...BLANK, action: 'log', felt }, doc, now, asked);
   const question = history.at(-1)?.who === 'maaya' ? history.at(-1)!.text : '';
   if (log || !question || question.includes('[card:')) return null;
 
@@ -431,10 +434,16 @@ export function checkAlone(doc: UserDoc, now: Instant, asked: Asked): TalkTurn |
     // Her question counts more: "I did squats and planks", "How many squats?"
     const own = asksNumber(question) ? movesIn(question, items) : [];
     const [text, moves] = own.length > 0 ? [question, own] : [before, isOnlyPlanned(before) ? [] : movesIn(before, items)];
-    if (moves.length !== 1) return null;
-    const { exerciseId, said } = moves[0]!;
-    const sets = amounts.map((amount) => ({ reps: isHold(exerciseId) ? null : amount, seconds: isHold(exerciseId) ? amount : null, weight_kg: null }));
-    return checkLog({ ...BLANK, action: 'log', entries: [{ move: exerciseId, said, sets }] }, doc, now, asked, text);
+    if (moves.length === 0) return null;
+    const entryOf = ({ exerciseId, said }: (typeof moves)[number], numbers: number[]) =>
+      ({ move: exerciseId, said, sets: numbers.map((one) => ({ reps: isHold(exerciseId) ? null : one, seconds: isHold(exerciseId) ? one : null, weight_kg: null })) });
+    if (moves.length === 1) return checkLog({ ...BLANK, action: 'log', entries: [entryOf(moves[0]!, amounts)] }, doc, now, asked, text);
+    // One number for each move, in the order of the moves. Nobody said which is which, so the person has to look.
+    if (amountsAlone(words)?.length !== moves.length) return only(TELL_SETS);
+    const turn = checkLog({ ...BLANK, action: 'log', entries: moves.map((one, i) => entryOf(one, [amounts[i]!])) }, doc, now, asked, text);
+    if (turn.propose?.kind !== 'log') return turn;
+    const entries = turn.propose.entries.map((entry) => ({ ...entry, sets: entry.sets.map((one) => ({ ...one, check: true })) }));
+    return { ...turn, propose: { ...turn.propose, entries } };
   }
 
   const lower = question.toLowerCase();

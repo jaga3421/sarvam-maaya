@@ -192,6 +192,19 @@ export function setsAlone(words: string): number[] | null {
   return values.length === 1 && Number.isInteger(count.value) && count.value >= 1 && count.value <= MOST.sets ? Array.from({ length: count.value }, () => values[0]!) : null;
 }
 
+const HAS_COUNT = /(?<![a-z])(?:sets?|rounds?|x|times|baar)(?![a-z])|\dx\d|सेट|बार|செட்|தடவை/;
+/** Numbers alone, one for each of several moves. "Three sets of ten" is not that. */
+export const amountsAlone = (words: string): number[] | null => (HAS_COUNT.test(plain(words)) ? null : setsAlone(words));
+
+/** [SPEAKER] What can stand beside the effort in a sentence about nothing else. "Not" is missing here on purpose. */
+const BESIDE_EFFORT = /^(?:it|that|this|today|the|a|bit|little|my|workout|session|was|were|is|felt|feels|really|very|so|quite|pretty|too|all|just|about|for|me|yes|okay|ok|and|oh|wow|today's|it's|that's|bahut|kaafi|romba|konjam|tha|thi|irundhuchu|irundhudhu|था|थी|बहुत|काफी|काफ़ी|आज|ரொம்ப|இருந்துச்சு|இருந்தது|இன்னைக்கு)$/;
+const EFFORT = /^(?:hard|tough|difficult|challenging|brutal|killer|intense|easy|light|simple|right|mushkil|kathin|kashtam|kashtama|aasa?an|sulabam|sulabama|theek|thik|मुश्किल|कठिन|आसान|ठीक|கஷ்டமா|கஷ்டம்|கடினமா|சுலபமா|எளிதா)$/;
+/** Whether the words tell how hard it was, and nothing else. */
+export function isOnlyEffort(words: string): boolean {
+  const tokens = plain(words).match(/[\p{L}\p{M}\p{N}']+/gu) ?? [];
+  return !isQuestion(words) && tokens.some((one) => EFFORT.test(one)) && tokens.every((one) => EFFORT.test(one) || BESIDE_EFFORT.test(one));
+}
+
 /** The moves of ours that a sentence names, with the words that name them. */
 export function movesIn(sentence: string, today: readonly string[]): { exerciseId: string; said: string }[] {
   const words = plain(sentence).replace(/(?<![a-z])in a row(?![a-z])/g, ' ').match(/[\p{L}\p{M}\p{N}'-]+/gu) ?? [];
@@ -247,15 +260,18 @@ export function correctSets(old: readonly DraftSet[], change: readonly DraftSet[
   const text = plain(words).replace(NO_PLACE, ' ');
   const [one] = change;
   if (!one || old.length === 0) return [...change];
-  const add = () => [...old, one].slice(0, most);
-  if (change.length === 1 && MORE_SETS.test(text)) return add();
   const places = placesIn(text, old.length);
   const said = saidAmounts(text).filter(({ at }) => !places.some((place) => at >= place.at && at < place.end));
+  // Only the new set is added, also when the model wrote down all sets, and wrote them wrong.
+  if (MORE_SETS.test(text) || (ONE_MORE.test(text) && places.length === 0)) {
+    const [amount, another] = said;
+    if (amount && !another) return [...old, change.find((set) => amountOf(set) === amount.value) ?? withAmount({ ...one, weightKg: null }, amount.value)].slice(0, most);
+    if (change.length === 1) return [...old, one].slice(0, most);
+  }
   // "First squats 9, 9, 9" tells all sets, and names none.
   const isList = places.length === 1 && change.length > 1 && said.filter(({ at }) => at > places[0]!.at).length >= change.length;
   if (places.length === 0 || isList) {
-    if (change.length > 1 || ONE_SET.test(text) && !ONE_MORE.test(text)) return [...change];
-    if (ONE_MORE.test(text)) return add();
+    if (change.length > 1 || ONE_SET.test(text)) return [...change];
     return old.length === 1 ? [one] : [...old.slice(0, -1), one];
   }
   const named = [...new Set(places.flatMap(({ sets }) => sets))].sort((a, b) => a - b);

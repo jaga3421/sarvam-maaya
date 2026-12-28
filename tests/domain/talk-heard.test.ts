@@ -29,6 +29,7 @@ describe('the set that is meant', () => {
     ['the first was 9 and the last 7', [9, 7], [9, 10, 7]], ['9 in the second and 7 in the last', [9, 7], [10, 9, 7]], ['the last two were 7', [7], [10, 7, 7]],
     ['another thing, the first squat set was 9', [9], [9, 10, 8]], ['one more thing, the second was 9', [9], [10, 9, 8]], ['one more squat in the last set, 9', [9], [10, 10, 9]],
     ['I did a fourth set of squats, 5', [5], [10, 10, 8, 5]], ['one more set of 5', [5], [10, 10, 8, 5]], ['another set, 5', [5], [10, 10, 8, 5]],
+    ['one more set of squats, 6', [10, 10, 6], [10, 10, 8, 6]], ['one more set of squats, 6', [10, 10, 8, 6], [10, 10, 8, 6]], ['one more set of squats, 6', [6], [10, 10, 8, 6]], ['one more set of squats, 6', [10, 10, 8], [10, 10, 8, 6]], ['one more squat, 9', [10, 10, 9], [10, 10, 8, 9]],
     ['remove the last set of squats', [10, 10], [10, 10]], ['first squats 9, 9, 9', [9, 9, 9], [9, 9, 9]], ['squats were 12, 12, 12', [12, 12, 12], [12, 12, 12]], ['only one set, 7', [7], [7]],
   ])('%s, read as %j', (words, sets, result) => expect(squats(words, ...sets)).toEqual(result));
   it('is looked for in the part about its own move', () => {
@@ -141,9 +142,26 @@ describe('an answer that is clear without a model', () => {
     expect(alone('30 seconds', [you('I did a plank'), maaya('How long?')])!.propose).toMatchObject({ entries: [{ exerciseId: 'plank', sets: [{ holdSeconds: 30, reps: null }] }] });
   });
   it.each<[string, Said['history']]>([
-    ['several moves', [you('I did squats and push-ups'), maaya('How many?')]], ['no move', [you('I trained'), maaya('How many?')]], ['a time', [you('squats later please'), maaya('Which time is good?')]],
+    ['no move', [you('I trained'), maaya('How many?')]], ['a time', [you('squats later please'), maaya('Which time is good?')]],
     ['a question of theirs', [you('How do I do squats?'), maaya('Feet apart. Ready?')]], ['a card', [you('I did squats'), maaya('Is this right? [card: your sets]')]], ['nothing', []],
   ])('is none after %s', (_, history) => expect(alone('8', history)).toBeNull());
+  it('gives each of several moves its number, in the order of the moves, and marks them', () => {
+    const each = [you('I did squats and push ups'), maaya('How many of each?')];
+    expect(alone('12 and 10', each)!.propose).toMatchObject({ entries: [
+      { exerciseId: 'squat', sets: [{ reps: 12, check: true }] }, { exerciseId: 'push_up', sets: [{ reps: 10, check: true }] },
+    ] });
+    for (const words of ['12', '12, 10 and 8', '2 sets of 10']) expect(alone(words, each)).toMatchObject({ say: 'Tell me the move and the numbers, like: squats 10, 10, 8.', propose: null });
+  });
+  it('sets the effort on the open card', () => {
+    const felt = (words: string, open = log) => alone(words, [], { log: open })?.propose;
+    for (const [words, one] of [['it was easy', 'easy'], ['That was hard.', 'hard'], ['very hard', 'hard'], ['it was just right', 'right'], ['bahut mushkil tha', 'hard'], ['ரொம்ப கஷ்டமா இருந்துச்சு', 'hard']] as const) {
+      expect(felt(words)).toMatchObject({ kind: 'log', felt: one, entries: [{ exerciseId: 'squat', sets: [{ reps: 10 }, { reps: 10 }, { reps: 8 }] }, { exerciseId: 'push_up' }] });
+    }
+    for (const words of ['It was not easy', "it wasn't hard", 'was it hard?', 'the last one was hard', 'easy, then hard', 'that is right', 'it was easy, squats 12']) expect(felt(words)).toBeUndefined();
+    expect(alone('it was easy', [], { log: { ...log, felt: 'easy' } })).toMatchObject({ say: 'Then tap Save.', propose: null });
+    expect(alone('it was easy', [])).toBeNull();
+    expect(turn({ action: 'log', felt: 'easy' }, 'It was not easy', { log }).propose).toBeNull();
+  });
   it('is none while a card is open', () => {
     expect(alone('10 and 8', many, { log })).toBeNull();
     expect(alone('yes', [maaya('Shall we do it at 8 PM today?')], { log })).toBeNull();
