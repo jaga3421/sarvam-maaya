@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { MIC, put } from "./mic";
 import { expect, type Page, stayWithTheLog, test } from "./test";
 import type { CallCard, HomeView } from "@/contracts/calls";
 
 // Each screen can be read (contrast), heard (names, one title, language) and used with the keyboard alone.
 test.describe.configure({ timeout: 90_000 });
 // Chrome plays a beep as the microphone, so nobody's voice is recorded.
-test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
+test.use({ launchOptions: { args: MIC } });
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
 
 const origin = () => ({ origin: test.info().project.use.baseURL! });
@@ -78,7 +79,7 @@ async function keyboardProblems(page: Page): Promise<string[]> {
     return all.length + 3 * all.filter((element) => element instanceof HTMLInputElement && element.type === "time").length;
   });
   const problems: string[] = [];
-  for (let i = 0; i < count + 3; i++) {
+  for (let i = 0; i < count + 8; i++) {
     await page.keyboard.press("Tab");
     const problem = await page.evaluate(() => {
       const at = document.activeElement as HTMLElement | null;
@@ -290,10 +291,11 @@ test("the chat with its sets", async ({ page }) => {
   await expectAccessible(page, "chat");
   await page.goto("/app/talk?log=today");
   await expect(page.getByRole("log")).toContainText("Tell me what you did.");
+  const ms = await put("Push-ups 10, 8 and squats 12. It was hard.");
   await page.waitForTimeout(700);
   await button(page, "Talk").click();
   await expect(button(page, "Talk")).toHaveAttribute("aria-pressed", "true");
-  await page.waitForTimeout(1_000);
+  await page.waitForTimeout(ms + 700);
   await button(page, "Talk").click();
   await expect(page.getByRole("region", { name: "Your sets" })).toBeVisible({ timeout: 20_000 });
   await expectAccessible(page, "chat, the sets");

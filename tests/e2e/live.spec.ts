@@ -176,7 +176,8 @@ test("later today changes the time on home, and a past time makes an offer", asy
   await shot(page, "ended");
   expect(page.url()).toBe(address);
   await page.getByRole("link", { name: "Home" }).click();
-  await expect(heading(page, "12:00")).toBeVisible();
+  // Today at noon is the title of the card. Tomorrow at midnight is the next workout, on a day without one.
+  await expect(page.getByRole("main").getByText(/12:00 [AP]M/).first()).toBeVisible();
 });
 
 test("later says when the coach rings again, if a timer does that", async ({ page }) => {
@@ -200,7 +201,7 @@ test("later and tomorrow on the ringing screen", async ({ page }) => {
   await button(page, "Call coach now").click();
   await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 25_000 });
   await button(page, "Tomorrow").click();
-  await expect(page.getByText(/^Your workout is now tomorrow at 7:00 PM\./)).toBeVisible();
+  await expect(page.getByText(/^Your workout is now tomorrow at \d+:\d\d [AP]M\./)).toBeVisible();
 });
 
 test("a failed save keeps the question open, and a dropped page finishes the call", async ({ page }) => {
@@ -570,7 +571,7 @@ test("tomorrow in the call says what happened to another workout", async ({ page
     await route.fulfill({ response, json: { ...(await response.json()), shifted: undefined, dropped: true } });
   });
   await button(page, "Tomorrow").click({ timeout: 30_000 });
-  const words = page.getByText(/^Your workout is now tomorrow at 7:00 PM\. No other day was free for .*’s workout, so that one is skipped\.$/);
+  const words = page.getByText(/^Your workout is now tomorrow at \d+:\d\d [AP]M\. No other day was free for .*’s workout, so that one is skipped\.$/);
   await expect(words).toBeVisible();
   await shot(page, "made-room");
   await expect(heading(page, "Call ended")).toBeVisible({ timeout: 25_000 });

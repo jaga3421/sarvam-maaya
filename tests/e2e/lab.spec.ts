@@ -1,3 +1,4 @@
+import { REAL } from "./mic";
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, type Page, test } from "./test";
 import { fakeSarvam, watchMicrophones } from "./sarvam";
@@ -22,6 +23,7 @@ test("the lab lists both tests", async ({ page }) => {
 });
 
 test("without settings the voice page says what is missing, and a try ends with a clear message", async ({ page }) => {
+  test.skip(REAL, "It is about the stand-in.");
   await page.goto("/app/lab/voice");
   await expect(page.getByText("A live call is not possible yet.")).toBeVisible();
   for (const name of ["SARVAM_FAKE is 1", "SARVAM_ORG_ID", "SARVAM_WORKSPACE_ID", "SARVAM_PRE_AGENT_ID", "SARVAM_PRE_AGENT_VERSION"]) {
@@ -259,6 +261,7 @@ test("no script holds the name of a secret or the text of the test pages", () =>
 });
 
 test("the page test shows what was copied beside the draft, and its result has only counts", async ({ page, context, baseURL }) => {
+  test.skip(REAL, "Its pages are made up by the stand-in.");
   await context.request.post("/api/v1/session", { data: { persona: "sample_beginner" }, headers: { origin: baseURL! } });
   await page.goto("/app/lab/document");
   const file = { name: "Asha private.png", mimeType: "image/png", buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) };

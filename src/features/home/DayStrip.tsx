@@ -37,7 +37,7 @@ export function DayStrip({ days, today, canTellYesterday = false }: { days: DayT
               }}
             >
               <span className={styles.sign}>
-                {SIGNS[day.mark] ? <svg viewBox="0 0 24 24"><path d={SIGNS[day.mark]} /></svg>
+                {SIGNS[day.mark] ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d={SIGNS[day.mark]} /></svg>
                   : day.mark === "rest" ? "REST" : day.mark === "planned" && day.date !== today && "?"}
               </span>
               <span className={styles.number}>{dayNumber(day.date)}</span>
