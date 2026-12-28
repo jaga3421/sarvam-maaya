@@ -58,27 +58,48 @@ describe("the call times on the home page", () => {
     const { before, after } = homeView(docOf(profileOf({ callTime: "18:30" }), { workouts: [workoutOn("a", TODAY, workout)], calls, ...changes }), now).callTimes;
     return [before, after].map((time) => time && `${time.clock} ${time.state}`);
   };
-  it("are the planned ones, also without a yes to calls", () => {
-    expect(timesOf(NOW, {}, [], { consents: {} })).toEqual(["6:30 PM planned", "8:00 PM planned"]);
-    expect(timesOf(at("18:40"))).toEqual(["6:30 PM over", "8:00 PM planned"]);
+  const [first, second] = [callOf("pre_workout", "scheduled", at("18:30")), callOf("post_workout", "scheduled", at("20:00"))];
+  it("are what would be planned, without a yes to calls", () => {
+    const quiet = { consents: {} };
+    expect(timesOf(NOW, {}, [], quiet)).toEqual(["6:30 PM planned", "8:00 PM planned"]);
+    expect(timesOf(at("18:40"), {}, [], quiet)).toEqual(["6:30 PM over", "8:00 PM planned"]);
+    expect(timesOf(at("17:00"), { state: "done" }, [], quiet)).toEqual(["6:30 PM over", "8:00 PM over"]);
   });
   it("are not there without a workout today, or when it is skipped", () => {
     expect(timesOf(NOW, { state: "skipped" })).toEqual([null, null]);
     expect(timesOf(NOW, { date: addDays(TODAY, 1), startAt: at("19:00", "2026-12-27") })).toEqual([null, null]);
   });
-  it("follow a call that was put off, and say which took place", () => {
-    expect(timesOf(at("18:35"), {}, [callOf("pre_workout", "moved", at("18:30")), callOf("pre_workout", "scheduled", at("19:01"), { origin: "later" })]))
+  it("follow the planned calls, also one that was put off", () => {
+    expect(timesOf(NOW, {}, [first, second])).toEqual(["6:30 PM planned", "8:00 PM planned"]);
+    expect(timesOf(at("18:35"), {}, [callOf("pre_workout", "moved", at("18:30")), callOf("pre_workout", "scheduled", at("19:01"), { origin: "later" }), second]))
       .toEqual(["7:01 PM planned", "8:00 PM planned"]);
-    expect(timesOf(at("18:35"), {}, [callOf("pre_workout", "completed", at("18:30"))])).toEqual(["6:30 PM done", "8:00 PM planned"]);
+  });
+  it("say which call took place", () => {
+    expect(timesOf(at("18:35"), {}, [callOf("pre_workout", "completed", at("18:30")), second])).toEqual(["6:30 PM done", "8:00 PM planned"]);
     expect(timesOf(at("21:00"), { state: "done" }, [callOf("post_workout", "completed", at("19:40"))])).toEqual(["6:30 PM over", "7:40 PM done"]);
   });
-  it("promise no call that will not come once the workout is done", () => {
-    expect(timesOf(at("17:00"), { state: "done" })).toEqual(["6:30 PM over", "8:00 PM over"]);
-    expect(timesOf(at("17:00"), { state: "done" }, [callOf("post_workout", "scheduled", at("17:01"))])).toEqual(["6:30 PM over", "5:01 PM planned"]);
+  it.each(["scheduled", "ringing", "in_call"] as const)("keep the time of a call that is due and %s", (state) => {
+    const call = callOf("post_workout", state, at("19:20"));
+    expect(timesOf(at("19:22"), { state: "done" }, [call])).toEqual(["6:30 PM over", "7:20 PM planned"]);
+    // The one that runs comes before one that waits.
+    expect(timesOf(at("19:22"), {}, [call, ...(state === "scheduled" ? [] : [second])])[1]).toBe("7:20 PM planned");
+  });
+  it("promise no call that nobody has planned", () => {
+    expect(timesOf(NOW)).toEqual(["6:30 PM over", "8:00 PM over"]);
+    const missed = [callOf("pre_workout", "missed", at("09:00"), { origin: "manual" }), callOf("post_workout", "missed", at("09:30"), { origin: "manual" })];
+    expect(timesOf(at("10:00"), {}, missed)).toEqual(["9:00 AM over", "9:30 AM over"]);
+    // The last one counts: "Later" was missed too.
+    expect(timesOf(at("19:30"), {}, [callOf("pre_workout", "missed", at("18:30")), callOf("pre_workout", "missed", at("19:01"), { id: "later", origin: "later" }), second]))
+      .toEqual(["7:01 PM over", "8:00 PM planned"]);
+    // Cancelled by a rest, or by a workout that was logged early.
+    expect(timesOf(NOW, {}, [first, second].map((call) => ({ ...call, state: "cancelled" as const })))).toEqual(["6:30 PM over", "8:00 PM over"]);
   });
   it("do not count a call of yesterday that moved the workout to today", () => {
     const workouts = [workoutOn("old", "2026-12-25", { state: "moved" }), workoutOn("a", TODAY, { movedFrom: "old" })];
-    const call = callOf("pre_workout", "completed", at("18:30", "2026-12-25"), { workoutId: "old" });
-    expect(timesOf(NOW, {}, [call], { workouts })).toEqual(["6:30 PM planned", "8:00 PM planned"]);
+    for (const state of ["completed", "missed"] as const) {
+      const call = callOf("pre_workout", state, at("17:15", "2026-12-25"), { workoutId: "old" });
+      expect(timesOf(NOW, {}, [call, first, second], { workouts })).toEqual(["6:30 PM planned", "8:00 PM planned"]);
+      expect(timesOf(NOW, {}, [call], { workouts })).toEqual(["6:30 PM over", "8:00 PM over"]);
+    }
   });
 });

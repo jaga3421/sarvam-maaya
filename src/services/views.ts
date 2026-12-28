@@ -148,20 +148,25 @@ function dayTile(doc: UserDoc, { date, mark }: Pick<DayTile, "date" | "mark">): 
   return { date, mark, type: workout.type, ...(name && { name }), ...(did.length > 0 && { did }), ...(felt && { felt }) };
 }
 
-/** When the coach rings about today's workout, or rang. */
+const LIVE: Call["state"][] = ["in_call", "ringing", "scheduled"];
+
+/** When the coach rings about today's workout, or rang. With the consent, no call is promised that nobody has planned. */
 function callTimesOf(doc: UserDoc, workout: Workout | undefined, profile: Profile, now: Instant): HomeView["callTimes"] {
   if (!workout || workout.state === "skipped") return { before: null, after: null };
   const planned = callTimes(workout, profile);
+  const mayCall = doc.consents.calls?.granted ?? false;
   const timeOf = (kind: "pre_workout" | "post_workout"): CallTime => {
     const calls = doc.calls.filter((call) => call.kind === kind && currentWorkout(doc, call.workoutId)?.id === workout.id);
-    const waiting = calls.findLast(({ state }) => state === "scheduled");
+    const say = (at: Instant, state: CallTime["state"]) => ({ at, clock: sayClock(at, profile.timeZone), state });
+    // One that is due, rings or runs is still planned until it ends.
+    const live = LIVE.map((state) => calls.findLast((call) => call.state === state)).find((call) => call !== undefined);
+    if (live) return say(live.dueAt, "planned");
     // A call of yesterday can have moved its workout to today.
-    const done = calls.findLast(({ state, answeredAt, dueAt }) =>
-      state === "completed" && localDate(answeredAt ?? dueAt, profile.timeZone) === workout.date);
-    const at = (waiting ?? done)?.dueAt ?? planned[kind];
-    // Once the workout is done, only a call that waits still rings.
-    const isOver = at < now || (workout.state === "done" && !waiting);
-    return { at, clock: sayClock(at, profile.timeZone), state: !waiting && done ? "done" : isOver ? "over" : "planned" };
+    const ofToday = calls.filter(({ answeredAt, dueAt }) => localDate(answeredAt ?? dueAt, profile.timeZone) === workout.date);
+    const done = ofToday.findLast(({ state }) => state === "completed");
+    if (done) return say(done.dueAt, "done");
+    if (mayCall) return say(ofToday.findLast(({ state }) => state === "missed")?.dueAt ?? planned[kind], "over");
+    return say(planned[kind], planned[kind] < now || workout.state === "done" ? "over" : "planned");
   };
   return { before: timeOf("pre_workout"), after: timeOf("post_workout") };
 }
