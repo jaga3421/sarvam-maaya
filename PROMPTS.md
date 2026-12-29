@@ -76,11 +76,11 @@ When somebody changed only a setting in the dashboard, change it in `settings.md
 
 | The live version |  |
 | --- | --- |
-| Version in the dashboard | 2 |
-| SHA-256 of its instructions | `247e0435135f5ef3f6f13d23ead4404f74c5d68a61735c41486e48b886982b1e` |
+| Version in the dashboard | 3 |
+| SHA-256 of its instructions | `179b0eef3ac9695d61ec229be7be917e5eb94ab1846bee7c8afb9e6ba7002bd0` |
 | SHA-256 of the instructions below | `179b0eef3ac9695d61ec229be7be917e5eb94ab1846bee7c8afb9e6ba7002bd0` |
-| The same? | **No. The dashboard still has another text than the one below.** Paste it there and commit a new version. |
-| Last looked at | 2026-12-27 |
+| The same? | Yes. Version 3 was made from the text below. |
+| Last looked at | 2026-12-29 |
 
 **Greeting.** Our app sends its own greeting for each call. This one is only for a call without it.
 
@@ -285,7 +285,7 @@ If it is urgent, say the message and end the call.
 | Important words (Advanced) | Add one at a time: Maaya, push-up, plank, glute bridge, cat-cow, goblet squat, Warrior |
 | Protect sensitive info (Advanced) | On |
 
-**Settings seen in the dashboard** on 2026-12-27
+**Settings seen in the dashboard** on 2026-12-29
 
 | Setting | Value |
 | --- | --- |
@@ -306,11 +306,11 @@ If it is urgent, say the message and end the call.
 
 | The live version |  |
 | --- | --- |
-| Version in the dashboard | 2 |
-| SHA-256 of its instructions | `76a8a566db21e3a2b255ec5f094aa04d4159a57631d3c3692fd1809a84c0ad48` |
+| Version in the dashboard | 3 |
+| SHA-256 of its instructions | `00f189190eac9bd8e92a17d02a17ffb7a9d709ce0fe50cc6687cfd1b2908af29` |
 | SHA-256 of the instructions below | `00f189190eac9bd8e92a17d02a17ffb7a9d709ce0fe50cc6687cfd1b2908af29` |
-| The same? | **No. The dashboard still has another text than the one below.** Paste it there and commit a new version. |
-| Last looked at | 2026-12-27 |
+| The same? | Yes. Version 3 was made from the text below. |
+| Last looked at | 2026-12-29 |
 
 **Greeting.** Our app sends its own greeting for each call. This one is only for a call without it.
 
@@ -565,7 +565,7 @@ If it is urgent, say the message and end the call.
 | Protect sensitive info (Advanced) | On |
 | Words while a tool runs | None, if the dashboard offers it **[check]** |
 
-**Settings seen in the dashboard** on 2026-12-27
+**Settings seen in the dashboard** on 2026-12-29
 
 | Setting | Value |
 | --- | --- |

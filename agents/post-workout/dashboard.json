@@ -1,7 +1,7 @@
 {
-  "version": 2,
-  "instructions_sha256": "76a8a566db21e3a2b255ec5f094aa04d4159a57631d3c3692fd1809a84c0ad48",
-  "checked": "2026-12-27",
+  "version": 3,
+  "instructions_sha256": "00f189190eac9bd8e92a17d02a17ffb7a9d709ce0fe50cc6687cfd1b2908af29",
+  "checked": "2026-12-29",
   "settings": {
     "Voice": "Simran - AI Companion",
     "Model temperature": "0.5",
