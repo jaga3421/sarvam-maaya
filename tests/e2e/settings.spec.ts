@@ -57,6 +57,8 @@ test("without dumbbells the next resistance day changes, and the page says why w
   // On a small phone the message stands below the part that was changed, and was out of sight.
   await page.setViewportSize({ width: 360, height: 740 });
   await open(page);
+  // The sample person has such a day on most days of the week only, so one is chosen.
+  await send(page, `/workouts/${(await homeOf(page)).upcoming.at(-1)!.id}/type`, { type: "resistance" });
   expect(await typesOf(page)).toContain("resistance");
   await change(page, "What you have");
   await shot(page, "sheet");

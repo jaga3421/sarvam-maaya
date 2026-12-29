@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillPlan, leftOut, pickMoves, rebuildPlan, setOwnPlan, typeFor } from '@/domain/plan';
+import { changeType, fillPlan, leftOut, pickMoves, rebuildPlan, setOwnPlan, typeFor } from '@/domain/plan';
 import { addDays, localDate, weekday } from '@/domain/time';
 import type { BodyArea, Equipment, Goal, PlannedMove, Profile, UserDoc, Weekday } from '@/domain/types';
 import { ctxAt, docOf, injury, NOW, profileOf, weighing } from './build';
@@ -73,6 +73,25 @@ describe.each(Object.keys(UNSAFE) as (keyof typeof UNSAFE)[])('with a painful %s
       expect(names).not.toEqual(expect.arrayContaining(['squat', 'goblet_squat']));
       expect(names).not.toEqual(expect.arrayContaining(['squat', 'leg_press']));
     }
+  });
+});
+
+describe('a changed type', () => {
+  const doc = fillPlan(docOf(), ctxAt());
+  const change = (from: UserDoc, index: number, type: 'yoga' | 'resistance') => changeType(from, { workoutId: from.workouts[index]!.id, type });
+  const easy = doc.workouts.findIndex(({ type }) => type === 'yoga');
+  it('makes the day after a strength day the easy one, and no other', () => {
+    const types = change(doc, easy, 'resistance').workouts.map(({ type }) => type);
+    const expected = doc.workouts.map(({ type }) => type);
+    expect(expected[easy + 1]).not.toBe('yoga');
+    expected.splice(easy, 2, 'resistance', 'yoga');
+    expect(types).toEqual(expected);
+  });
+  it('leaves what the person agreed to, and changes nothing else for yoga', () => {
+    const agreed = { ...doc, workouts: doc.workouts.map((item, i) => (i === easy + 1 ? { ...item, state: 'confirmed' as const } : item)) };
+    expect(change(agreed, easy, 'resistance').workouts[easy + 1]).toEqual(agreed.workouts[easy + 1]);
+    const strong = doc.workouts.findIndex(({ type }) => type !== 'yoga');
+    expect(change(doc, strong, 'yoga').workouts.filter((_, i) => i !== strong)).toEqual(doc.workouts.filter((_, i) => i !== strong));
   });
 });
 

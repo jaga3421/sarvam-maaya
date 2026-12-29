@@ -346,7 +346,15 @@ export function changeType(doc: UserDoc, { workoutId, type }: { workoutId: Id; t
   const items = pickMoves(profile, usable, doc.workouts);
   const changed = withContent(workout, profile, { type: usable, items });
   const { [workoutId]: _, ...standIns } = doc.ownPlan?.standIns ?? {};   // now it is the person's choice
-  return withStandIns({ ...doc, workouts: doc.workouts.map((item) => item === workout ? changed : item) }, profile, standIns);
+  const workouts = doc.workouts.map((item) => item === workout ? changed : usable === 'yoga' ? item : easyAfter(item, changed.date, doc.workouts, profile));
+  return withStandIns({ ...doc, workouts }, profile, standIns);
+}
+
+/** The day after a strength day that somebody chose gets the easy type. What they agreed to, and their own plan, stay. */
+function easyAfter(workout: Workout, chosen: LocalDate, workouts: Workout[], profile: Profile): Workout {
+  if (workout.date !== addDays(chosen, 1) || workout.state !== 'planned' || workout.type === 'yoga' || workout.ownDay !== undefined) return workout;
+  const items = pickMoves(profile, 'yoga', workouts);
+  return items.length === 0 ? workout : withContent(workout, profile, { type: 'yoga', items });
 }
 
 /** Opens a workout for training. Opening it again changes nothing. */
