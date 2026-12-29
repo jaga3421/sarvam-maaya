@@ -51,6 +51,7 @@ it("the sheet of a day says what happened, without blame and without praise afte
   const about = (mark: DayMark, changes?: Partial<DayTile>) => aboutDay(tile(mark, changes), TODAY);
   expect(about("done", { did: [{ name: "Squats", amounts: "2 sets of 8" }] })).toBe("Done. Nice work.");
   expect(about("done")).toBe("Done. Nice work. No sets are saved for this day.");
+  expect(about("done", { leftOut: true })).toBe("Done. Nice work. Leaving out the move that hurt was the right thing to do.");
   expect(about("stopped")).toBe("You stopped early, and that was the right thing to do.");
   expect(about("skipped")).toBe("You missed this one. That happens.");
   expect(about("skipped", { date: TODAY })).toBe("No workout today. That is okay.");

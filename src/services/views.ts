@@ -14,7 +14,7 @@ import { waitsForConfirm } from "@/domain/log";
 import { seenLastTime, sessionOf } from "@/domain/mistakes";
 import { leftOut, leftOutOfOwn } from "@/domain/plan";
 import { insight, lastDays, markOn, streak, weekOf } from "@/domain/progress";
-import { stoppedEarly } from "@/domain/rest";
+import { leftOutForPain, stoppedEarly } from "@/domain/rest";
 import { capitalise } from "@/domain/text";
 import { addDays, addSeconds, localDate, sayClock, sayWhen } from "@/domain/time";
 import type { Call, Id, Instant, LocalDate, Mistake, PlannedMove, Profile, UserDoc, Workout } from "@/domain/types";
@@ -155,7 +155,10 @@ function dayTile(doc: UserDoc, { date, mark }: Pick<DayTile, "date" | "mark">): 
   // After pain, nothing about the moves.
   const did = mark === "done" ? didOf(workout) : [];
   const felt = workout.log?.felt;
-  return { date, mark, type: workout.type, ...(name && { name }), ...(did.length > 0 && { did }), ...(felt && { felt }), ...(isHurt(doc, workout) && { isHurt: true as const }) };
+  return {
+    date, mark, type: workout.type, ...(name && { name }), ...(did.length > 0 && { did }), ...(felt && { felt }), ...(isHurt(doc, workout) && { isHurt: true as const }),
+    ...(leftOutForPain(doc, workout) && { leftOut: true as const }),
+  };
 }
 
 const LIVE: Call["state"][] = ["in_call", "ringing", "scheduled"];
@@ -195,6 +198,7 @@ export function homeView(doc: UserDoc, now: Instant): HomeView {
     return {
       date, mark: markOn(doc.workouts, profile, date, isStopped), workout: workout ? workoutCard(doc, workout, profile, now) : null,
       ...(movedTo && { movedTo }), ...(isHurt(doc, workout) && { isHurt: true as const }),
+      ...(workout && leftOutForPain(doc, workout) && { leftOut: true as const }),
     };
   };
   return {

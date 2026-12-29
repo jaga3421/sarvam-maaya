@@ -8,7 +8,7 @@ import { assertCanLog } from './log';
 import { painIn } from './pain-denied';
 import { painWords } from './pain-words';
 import { streak } from './progress';
-import { assertRested, endedForPain, stoppedEarly } from './rest';
+import { assertRested, endedForPain, stoppedEarly, withoutLeftOut } from './rest';
 import { resolveStart } from './schedule';
 import { checkReading, MOVES_LINE, type RawReading, SETS_RULES } from './second-reading';
 import { HURT_QUESTION, type OpenLog, type Proposal } from './talk';
@@ -145,8 +145,8 @@ export function talkFacts(doc: UserDoc, now: Instant, about: Workout | undefined
   const statusOf = (workout: Workout) => (isClosed(workout) ? 'none' : isHurt(workout) ? STOPPED : workout.state === 'confirmed' ? 'planned' : workout.state);
   // After pain, nothing about the moves, so that she cannot bring it up.
   // Once it is done, a move has what was logged in place of its plan, or she tells them that they did all of it.
-  const did = about?.state === 'done' ? saidMoves(about) : null;
-  const moves = !about || isHurt(about) ? [] : about.items.map((item) => {
+  const did = about?.state === 'done' ? saidMoves(withoutLeftOut(doc, about)) : null;
+  const moves = !about || isHurt(about) ? [] : withoutLeftOut(doc, about).items.map((item) => {
     const [planned] = plannedMoves([item]);
     const target = did ? did.find(({ exerciseId }) => exerciseId === item.exerciseId)?.amounts ?? 'not done' : planned!.amounts;
     return { move: item.exerciseId, name: planned!.name, target, cue: howTo(item, profile.equipment)?.cue ?? '' };
@@ -155,10 +155,10 @@ export function talkFacts(doc: UserDoc, now: Instant, about: Workout | undefined
     now: sayNow(now, timeZone).replace(/ .*,/, ''), name: nameForVoice(profile.displayName), speak,
     today: {
       status: about ? statusOf(about) : 'rest', start: about && !isClosed(about) ? sayClock(about.startAt, timeZone) : null, moves,
-      sets: about && !isHurt(about) ? joined(saidMoves(about)) : '',
+      sets: about && !isHurt(about) ? joined(saidMoves(withoutLeftOut(doc, about))) : '',
     },
     about_day: about && about.date < today ? 'yesterday' : 'today',
-    last: last ? { day: sayPastDay(last.date, today), status: statusOf(last), sets: isHurt(last) ? '' : joined(saidMoves(last)) } : null,
+    last: last ? { day: sayPastDay(last.date, today), status: statusOf(last), sets: isHurt(last) ? '' : joined(saidMoves(withoutLeftOut(doc, last))) } : null,
     next: next ? { start: sayWhen(next.startAt, now, timeZone), moves: joined(plannedMoves(next.items)) } : null,
     streak: streak(doc.workouts).current, calls: doc.consents.calls?.granted ? 'on' : 'off',
   };

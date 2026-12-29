@@ -51,9 +51,11 @@ export interface DayTile {
   felt?: Felt;
   /** A pain report closed that day's workout before it began. */
   isHurt?: true;
+  /** It is done, without the move that hurt. */
+  leftOut?: true;
 }
-/** The workout can also be one that is over. `movedTo`: the person moved it away, such as to "tomorrow". `isHurt` as above. */
-export interface DayPlan { date: LocalDate; mark: DayMark; workout: WorkoutCard | null; movedTo?: string; isHurt?: true }
+/** The workout can also be one that is over. `movedTo`: the person moved it away, such as to "tomorrow". `isHurt` and `leftOut` as above. */
+export interface DayPlan { date: LocalDate; mark: DayMark; workout: WorkoutCard | null; movedTo?: string; isHurt?: true; leftOut?: true }
 /** `clock` is such as "6:30 PM". */
 export interface CallTime { at: Instant; clock: string; state: "planned" | "over" | "done" }
 export interface HomeView {

@@ -6,11 +6,11 @@ import { confirmLog } from '@/domain/log';
 import { recordSet } from '@/domain/mistakes';
 import { fillPlan, rebuildPlan, startWorkout } from '@/domain/plan';
 import { streak } from '@/domain/progress';
-import { reportedAt } from '@/domain/rest';
+import { endedForPain, leftOutForPain, reportedAt, stoppedEarly, withoutLeftOut } from '@/domain/rest';
 import { type PainReport, reportPain } from '@/domain/safety';
 import { applyDecision, type Decision, type Stop } from '@/domain/schedule';
 import { addMinutes } from '@/domain/time';
-import type { UserDoc, Workout } from '@/domain/types';
+import type { LogEntry, UserDoc, Workout } from '@/domain/types';
 import { normalise } from '@/domain/upkeep';
 import { ctxAt, docOf, injury, NOW, planWithPushUps, profileOf, pushUps, workoutOn } from './build';
 
@@ -176,5 +176,48 @@ describe('a log and a report that arrive together', () => {
     expect(refusal(() => confirmLog(closed, ctxAt(hours(24)), { workoutId: id, log }))?.code).toBe('WORKOUT_CLOSED');
     expect(refusal(() => save(decide(plan, { action: 'skip' })))?.code).toBe('WORKOUT_CLOSED');
     expect(streak(save(closed).doc.workouts).current).toBe(1);
+  });
+});
+
+describe('a workout without the move that hurt', () => {
+  const day = '2026-12-26';
+  const items = [
+    { exerciseId: 'push_up', variant: 'knee' as const, sets: 2, reps: 10, eachSide: false },
+    { exerciseId: 'squat', sets: 2, reps: 10, eachSide: false }, { exerciseId: 'plank', sets: 2, holdSeconds: 15, eachSide: false },
+  ];
+  const begun = docOf(profileOf(), { workouts: [workoutOn('w', day, { state: 'in_progress', items })] });
+  const one = { exerciseId: 'push_up', variant: 'knee' as const, sets: [{ reps: 4 }] };
+  const squats = (sets: number) => ({ exerciseId: 'squat', sets: Array.from({ length: sets }, () => ({ reps: 10 })) });
+  const save = (doc: UserDoc, entries: LogEntry[]) => confirmLog(doc, ctxAt(hours(1)), { workoutId: 'w', log: { entries, source: 'typed' } }).doc;
+  const hurt = { area: 'wrist', exerciseId: 'push_up', source: 'set' } as const;
+  const left = report(begun, hurt).workouts[0]!.items.map(({ exerciseId }) => exerciseId);
+  const all: LogEntry[] = [one, ...left.map((exerciseId) => (exerciseId === 'squat' ? squats(2) : { exerciseId, sets: [{ holdSeconds: 15 }, { holdSeconds: 15 }] }))];
+  const seen = (doc: UserDoc) => {
+    const workout = doc.workouts.find((item) => item.id === 'w')!;
+    return [workout.state, leftOutForPain(doc, workout), endedForPain(doc, workout), stoppedEarly(doc, workout)];
+  };
+
+  it('is finished when every set that was left is done, whichever came first', () => {
+    expect(left).toContain('squat');
+    const saved = save(report(begun, hurt), all);
+    expect(seen(saved)).toEqual(['done', true, false, false]);
+    expect(seen(report(save(begun, all), hurt, hours(1)))).toEqual(['done', true, false, false]);
+    expect(streak(saved.workouts).current).toBe(1);
+    expect(saved.calls.some(({ kind, state }) => kind === 'post_workout' && state === 'scheduled')).toBe(true);
+    expect(withoutLeftOut(saved, saved.workouts[0]!).log!.entries.map(({ exerciseId }) => exerciseId)).toEqual(left);
+  });
+  it('is stopped early when a set is missing, or when nothing was left to do', () => {
+    expect(seen(save(report(begun, hurt), [one, squats(1)]))).toEqual(['done', false, true, true]);
+    const alone = { ...begun, workouts: [{ ...begun.workouts[0]!, items: items.slice(0, 1) }] };
+    expect(seen(save(report(alone, hurt), [one]))).toEqual(['done', false, true, true]);
+  });
+  it('is never one after an urgent report, whichever came first', () => {
+    const urgent = { ...hurt, urgent: true };
+    expect(seen(save(report(begun, urgent), all))).toEqual(['done', false, true, true]);
+    expect(seen(report(save(begun, all), urgent, hours(1)))).toEqual(['done', false, true, true]);
+    expect(seen(report(save(report(begun, hurt), all), { urgent: true, source: 'call' }, hours(1)))).toEqual(['done', false, true, true]);
+  });
+  it('stays finished when they tell her on the phone that it still hurts', () => {
+    expect(seen(report(save(report(begun, hurt), all), { area: 'neck', source: 'call' }, hours(1)))).toEqual(['done', true, false, false]);
   });
 });

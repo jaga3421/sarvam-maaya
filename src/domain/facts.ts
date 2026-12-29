@@ -7,7 +7,7 @@ import { FAULTS } from './library/faults';
 import { LANGUAGE_NAMES, spokenName } from './library/names';
 import { seenIn, sessionOf } from './mistakes';
 import { mistakeTopic, notTheirChoice } from './progress';
-import { endedForPain, stoppedEarly } from './rest';
+import { endedForPain, leftOutForPain, stoppedEarly, withoutLeftOut } from './rest';
 import { capitalise } from './text';
 import { localDate, sayNow, sayPastDay, sayWhen } from './time';
 import type { ReadyTips } from './tips';
@@ -26,6 +26,8 @@ export const LOG_IT = 'I did not get your sets, so please log them in the app.';
 const NONE = 'none';
 /** For a workout that pain ended. The coach hears no reason, and nothing to praise. */
 export const STOPPED = 'stopped early';
+/** After the sets of a workout that was finished without the move that hurt. The coach hears nothing else about it. */
+export const LEFT_OUT = 'They finished. They left out a move, and that was the right thing to do.';
 const MAX_LENGTH = 240;
 /** Three ideas, and how the person eats. */
 const LONGER: Record<string, number> = { meal_tip: 400, stretch_tip: 400, recovery_tip: 400 };
@@ -49,7 +51,7 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', t
     user_name: profile.displayName,
     local_now: sayNow(ctx.now, tz),
     language_style: languageStyle(profile.language),
-    ...(isHurt ? NO_FORM : formFacts(doc, workout)),
+    ...(isHurt || leftOutForPain(doc, workout) ? NO_FORM : formFacts(doc, workout)),
     meal_tip: tips && !isHurt ? [tips.eats, ...tips.food].join(' ') : NONE,
   };
   if (call.kind === 'post_workout') {
@@ -59,7 +61,7 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', t
       ...shared,
       // Closed by a report before it began: nobody stopped early or missed it, so the coach says nothing about it.
       workout_status: isHurt ? (stoppedEarly(doc, workout) ? STOPPED : NONE) : workout.state === 'done' || workout.state === 'skipped' ? workout.state : 'not_logged',
-      workout_summary: workout.log && !isHurt ? capitalise(sayLog(workout)) : '',
+      workout_summary: workout.log && !isHurt ? sayDone(doc, workout) : '',
       next_plan: next ? capitalise(sayPlan(next.items)) : '',
       next_start: next ? sayWhen(next.startAt, ctx.now, tz) : NONE,
       recovery_tip: isHurt ? NONE : tips?.stretches.join(' ') ?? NONE,
@@ -70,12 +72,13 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', t
   }
   const last = lastBefore(doc, workout);
   const isStopped = last !== undefined && stoppedEarly(doc, last);
-  const ready = last && !isStopped && readyLine ? ` Say: ${readyLine}` : '';
+  const isLeftOut = last !== undefined && leftOutForPain(doc, last);
+  const ready = isLeftOut ? ` ${LEFT_OUT}` : last && !isStopped && readyLine ? ` Say: ${readyLine}` : '';
   return tidy<FirstCallFact>({
     ...shared,
     last_status: !last ? NONE : isStopped ? STOPPED : last.state,
     last_summary: isStopped ? `${sayPastDay(last.date, today)}: they stopped early, and that was the right thing to do`
-      : last ? `${sayLast(last, today, MAX_LENGTH - (ready ? ready.length + 1 : 0))}${ready && `.${ready}`}` : NONE,
+      : last ? `${sayLast(withoutLeftOut(doc, last), today, MAX_LENGTH - (ready ? ready.length + 1 : 0))}${ready && `.${ready}`}` : NONE,
     today_plan: capitalise(sayPlan(workout.items)),
     today_start: sayWhen(workout.startAt, ctx.now, tz),
     stretch_tip: tips?.stretches.join(' ') ?? NONE,
@@ -144,6 +147,11 @@ function sayLast(workout: Workout, today: string, limit: number): string {
   return workout.state === 'done' && logged
     ? `${day}: ${logged}`
     : `${day}: the ${workout.type} workout ${workout.state === 'done' ? 'was done' : 'did not happen'}`;
+}
+
+function sayDone(doc: UserDoc, workout: Workout): string {
+  if (!leftOutForPain(doc, workout)) return capitalise(sayLog(workout));
+  return `${capitalise(sayLog(withoutLeftOut(doc, workout), MAX_LENGTH - LEFT_OUT.length - 2))}. ${LEFT_OUT}`;
 }
 
 /** Empty when there is nothing to say. Joins whole moves only, so a long workout is never cut in the middle of a number. */

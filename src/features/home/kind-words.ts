@@ -11,6 +11,9 @@ export const REST_WELL = "Rest well. Your health comes first.";
 /** After pain ended a workout that had begun. The same on every page. */
 export const STOPPED_EARLY = "Stopped early";
 
+/** After a workout that was finished without the move that hurt. */
+export const LEFT_OUT = "Leaving out the move that hurt was the right thing to do.";
+
 /** The words beside the streak. Of the days only the latest three count, today with them. */
 export function kindWords(current: number, days: readonly Pick<DayTile, "mark" | "isHurt">[]): string {
   const last = days.findLast(({ mark, isHurt }) => isHurt || mark === "done" || mark === "stopped" || mark === "skipped");
@@ -46,9 +49,9 @@ export const dayNumber = (date: LocalDate): number => Number(date.slice(-2));
 export const dayTitle = (date: LocalDate): string => `${weekdayOf(date)} ${sayDate(date).replace(/ \d{4}$/, "")}`;
 
 /** The first line about one day, once it is open. */
-export function aboutDay({ date, mark, did }: DayTile, today: LocalDate): string {
+export function aboutDay({ date, mark, did, leftOut }: DayTile, today: LocalDate): string {
   switch (mark) {
-    case "done": return did ? "Done. Nice work." : "Done. Nice work. No sets are saved for this day.";
+    case "done": return `Done. Nice work.${leftOut ? ` ${LEFT_OUT}` : did ? "" : " No sets are saved for this day."}`;
     case "stopped": return "You stopped early, and that was the right thing to do.";
     case "skipped": return date === today ? "No workout today. That is okay." : "You missed this one. That happens.";
     case "planned": return date === today ? "This one is still to come." : "Not logged yet.";

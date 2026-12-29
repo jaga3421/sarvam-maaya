@@ -5,6 +5,7 @@ import { type OpenLog, type Proposal, TALK_KEPT, TALK_TURNS, TALK_WORDS, type Ta
 import { correctSets, dayTold, denies, isYes, namesOnlySet, withoutZeros } from "@/domain/talk-heard";
 import { HURT_QUESTION } from "@/domain/talk";
 import type { BodyArea, Id, WorkoutState } from "@/domain/types";
+import { LEFT_OUT } from "../home/kind-words";
 
 // What the chat shows, and what one answer of the server changes in it. The microphone and the sound are in useTalk.ts.
 
@@ -279,7 +280,7 @@ interface Greeting { text: string; moves?: Turn["moves"]; proposal?: Proposal; h
 
 /** Her first words. `hasSets`: the guided workout on this device has counted some already. */
 export function greetingOf({ displayName, plan }: HomeView, wants: Wants, yesterday: WorkoutView | null, hasSets: (id: Id) => boolean): Greeting {
-  if (wants === null) return { text: `Hi ${displayName}. What do you want to talk about?`, hasChips: true };
+  if (wants === null) return { text: `Hi ${displayName}. ${plan.today.leftOut ? `You finished today. ${LEFT_OUT} ` : ""}What do you want to talk about?`, hasChips: true };
   const workout = wants === "today" ? plan.today.workout : yesterday;
   if (!workout) return { text: wants === "yesterday" ? SAVED_ALREADY : "There is no workout to log today. What else can I do?", hasChips: true };
   if (wants === "today" && !isOpen(workout.state)) {

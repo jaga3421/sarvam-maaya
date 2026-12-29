@@ -3,7 +3,7 @@ import type { Ctx } from './ctx';
 import { plannedMoves, saidMoves } from './facts';
 import { EXERCISES } from './library/exercises';
 import { numbersOf } from './numbers';
-import { endedForPain } from './rest';
+import { endedForPain, withoutLeftOut } from './rest';
 import { minutesBetween, sayClock } from './time';
 import type { BodyArea, Call, CoachLine, CoachTips, Felt, FoodPreference, Id, Injury, Stretch, Tip, UserDoc } from './types';
 
@@ -43,7 +43,7 @@ export function tipFacts(doc: UserDoc, ctx: Ctx, call: Pick<Call, 'id' | 'kind' 
   if (!profile || !workout || call.kind === 'reminder') return null;
   const isAfter = call.kind === 'post_workout';
   if (isAfter && (workout.state !== 'done' || endedForPain(doc, workout))) return null;
-  const logged = isAfter ? saidMoves(workout) : [];
+  const logged = isAfter ? saidMoves(withoutLeftOut(doc, workout)) : [];
   const all = logged.length > 0 ? logged : plannedMoves(workout.items).map((move) => ({ ...move, amounts: isAfter ? '' : move.amounts }));
   const moves = all.map(({ name, amounts }) => ({ name, amounts }));
   if (moves.length === 0) return null;

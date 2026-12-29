@@ -10,6 +10,7 @@ export const LINES = {
   hello: (name: string) => `Hi ${name}, this is Maaya, your AI gym buddy.`,
   last: {
     done: 'Last time you finished your workout. Nice.',
+    left_out: 'Last time you finished your workout. You left out a move, and that was the right thing to do.',
     skipped: 'The last workout did not happen. That is fine, we start again.',
     'stopped early': 'Last time you stopped early, and that was the right thing to do.',
     none: 'This is our first workout together.',
@@ -20,6 +21,7 @@ export const LINES = {
   skip: 'Okay, no workout today. See you at the next one.',
 
   wellDone: (name: string) => `Well done, ${name}. Workout finished.`,
+  leftOut: 'You left out the move that hurt, and that was the right thing to do.',
   nextTime: (point: string, cue: string) => `${point}. Next time: ${cue}.`,
   improving: (topic: string) => `Your ${topic} is improving. Keep going.`,
   fixed: (topic: string) => `Your ${topic} looks good now.`,
