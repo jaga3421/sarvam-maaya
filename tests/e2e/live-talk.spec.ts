@@ -98,3 +98,15 @@ test("without the agent there is no such button", async ({ page }) => {
   await expect(page.getByRole("log", { name: "Talk with Maaya" }).locator("p, div").first()).toBeVisible();
   await expect(button(page, "Call live")).toHaveCount(0);
 });
+
+test("while resting, the button only says until when", async ({ page }) => {
+  const { sarvam, microphones } = await open(page);
+  await send(page, "/pain", { area: "other", urgent: true, source: "log" });
+  await page.reload();
+  await expect(page.getByRole("log")).toContainText("You are resting until");
+  await button(page, "Call live").click();
+  await expect(page.getByRole("log").getByText(/You are resting until .* Ask a doctor before you train again\./)).toHaveCount(2);
+  await expect(button(page, "End call")).toHaveCount(0);
+  expect(await microphones.on()).toBe(0);
+  expect(sarvam.messages).toEqual([]);
+});
