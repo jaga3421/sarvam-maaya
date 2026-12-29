@@ -1,7 +1,7 @@
 import { EXERCISES } from './library/exercises';
 import { amountsIn } from './numbers';
 import type { BodyArea, Felt } from './types';
-import { matchMove, MOST } from './voice-note';
+import { kindOfToday, matchMove, MOST } from './voice-note';
 
 // A language model reads the words of a workout note once more. It never fills a log by itself: what it finds is
 // compared with the first reading, or shown as a question. Only numbers that are in the note are kept.
@@ -59,7 +59,8 @@ export function checkReading(raw: RawReading, note: string, today: readonly stri
     if (!loose(name) || !words.includes(loose(name))) return [];
     // A name that we know by ourselves counts more than the model's choice.
     const own = matchMove(name, today);
-    const exerciseId = own.exerciseId && !own.check ? own.exerciseId : (EXERCISES.find(({ id }) => id === move)?.id ?? null);
+    const found = own.exerciseId && !own.check ? own.exerciseId : (EXERCISES.find(({ id }) => id === move)?.id ?? null);
+    const exerciseId = found && (kindOfToday(found, today) ?? found);
     const kept = sets.slice(0, MOST.sets).map(({ reps, seconds, weight_kg }): ReadSet => ({
       reps: keep(reps, MOST.reps, true), holdSeconds: keep(seconds, MOST.seconds, false), weightKg: keep(weight_kg, MOST.kg, false),
     }));

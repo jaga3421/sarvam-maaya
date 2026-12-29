@@ -285,11 +285,11 @@ export const PROMPTS: Prompt[] = [
   {
     name: "Reading a workout note again",
     why: "A second, careful reading of a note, to find what the first one missed.",
-    when: "After somebody spoke or typed a note about a workout, behind the page.",
+    when: "After somebody spoke a note about a workout, behind the page. For a typed note somebody waits, so there the model does not think first.",
     fills: "Only the note itself.",
     back: "JSON in a shape that only the rules ask for. Numbers and moves that are not in the note are removed. What is left is compared with the first reading or shown as a question. It never fills the log by itself.",
     files: ["src/domain/second-reading.ts", "src/services/language.ts"],
-    places: ["src/services/language.ts ask \"note\""],
+    places: ["src/services/language.ts ask \"note\"", "src/services/language.ts ask \"typed-note\""],
     shown: [{ title: "A note", work: () => readAgain(model, "Three sets of squats, 12 each. It was hard.", []) }],
   },
   {

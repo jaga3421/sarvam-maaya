@@ -118,3 +118,20 @@ it("takes the weight that was said, and adds a move that is not in the plan", ()
   expect(hearSets(rows, entry(null, [heardSet(3)]))).toEqual(rows);
   expect(hearSets(rowsOf(plan(PUSH), {}), entry("push_up", Array.from({ length: 12 }, () => heardSet(1))))[0]!.sets).toHaveLength(10);
 });
+
+it("a weight alone goes to the sets that are there, and makes none", () => {
+  const done = rowsOf(plan(CURL), { curl: [{ reps: 8 }, { reps: 8 }] });
+  const count = done[0]!.sets.length;
+  const [weighed, ...more] = hearSets(done, entry("curl", [heardSet(null, { weightKg: 10 })]));
+  expect(more).toEqual([]);
+  expect(weighed!.sets).toHaveLength(count);
+  expect(weighed!.sets.slice(0, 2)).toEqual([{ amount: "8", weight: "10", isCounted: false, from: "heard", isUnsure: true }, { amount: "8", weight: "10", isCounted: false, from: "heard", isUnsure: true }]);
+});
+
+it("the same sets told again are not added, and only get their weight", () => {
+  const done = rowsOf(plan(CURL), { curl: [{ reps: 8 }, { reps: 8 }] });
+  const again = hearSets(done, entry("curl", [heardSet(8, { weightKg: 10 }), heardSet(8, { weightKg: 10 })]));
+  expect(again).toHaveLength(1);
+  expect(again[0]!.sets).toHaveLength(done[0]!.sets.length);
+  expect(again[0]!.sets.slice(0, 2).map(({ amount, weight, said }) => [amount, weight, said])).toEqual([["8", "10", undefined], ["8", "10", undefined]]);
+});

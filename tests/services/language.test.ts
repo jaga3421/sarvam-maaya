@@ -155,6 +155,17 @@ describe("reading a note again", () => {
     expect(asked[0]).toMatchObject({ effort: "careful", input: "push-ups 8" });
     expect(await deps.store.read(actor)).toEqual(before);
   });
+  it("answers a typed note fast, and knows the moves whose sets were done already", async () => {
+    answer = () => ({ felt: null, pain_area: null, entries: [{ move: "squat", said: "Squats", sets: [{ reps: 8, seconds: null, weight_kg: 10 }] }] });
+    const id = await workoutId();
+    await edit((doc) => ({
+      ...doc, workouts: doc.workouts.map((one) => (one.id === id ? { ...one, items: [{ exerciseId: "curl", sets: 2, reps: 8, eachSide: false }] } : one)),
+      sets: [{ id: randomUUID(), workoutId: id, exerciseId: "goblet_squat", source: "typed", startedAt: now, endedAt: now, reps: 8, perRep: [], faultyReps: {} }],
+    }));
+    expect((await rereadNote(deps, actor, { workoutId: id, note: "Squats 8 with 10 kg", isTyped: true })).moves).toEqual([
+      { exerciseId: "goblet_squat", said: "Squats", sets: [{ reps: 8, holdSeconds: null, weightKg: 10 }] }]);
+    expect(asked[0]).toMatchObject({ job: "typed-note", effort: "fast", waitMs: 5_000 });
+  });
   it("asks nobody about another person's or a closed workout", async () => {
     const id = await workoutId();
     await expect(rereadNote(deps, actor, { workoutId: randomUUID(), note: "x" })).rejects.toMatchObject({ code: "NOT_FOUND" });
