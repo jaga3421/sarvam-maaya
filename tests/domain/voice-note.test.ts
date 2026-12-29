@@ -22,6 +22,10 @@ describe('matchMove', () => {
   });
   it('takes a shorter name for the move of today, as a question', () => {
     expect(matchMove('squats', ['goblet_squat', 'curl'])).toEqual({ exerciseId: 'goblet_squat', check: true });
+    // The machines of a gym have names of their own, and the old names mean what they did.
+    for (const [said, id] of [['chest press', 'floor_press'], ['row', 'bent_over_row'], ['curls', 'curl'], ['Leg Press', 'leg_press'], ['Lat Pull-down', 'lat_pulldown'],
+      ['cable row', 'seated_row'], ['chest press machine', 'machine_chest_press'], ['hamstring curls', 'leg_curl']]) expect(matchMove(said!, [])).toEqual({ exerciseId: id, check: false });
+    expect(matchMove('chest press', ['machine_chest_press'])).toEqual({ exerciseId: 'machine_chest_press', check: true });
     expect(matchMove('press', ['floor_press', 'curl'])).toEqual({ exerciseId: 'floor_press', check: true });
     expect(matchMove('press', ['floor_press', 'shoulder_press'])).toEqual({ exerciseId: null, check: true });
   });

@@ -35,13 +35,13 @@ it("asks for rest after a report that closed a workout before it began, and neve
 
 it("each tile has words of its own", () => {
   const label = (mark: DayMark, changes?: Partial<DayTile>) => tileLabel(tile(mark, changes), TODAY);
-  expect(label("done")).toBe("Sunday 27: done, Strength");
+  expect(label("done")).toBe("Sunday 27: done, Body strength");
   expect(label("stopped", { type: "yoga" })).toBe("Sunday 27: stopped early, Yoga");
-  expect(label("skipped", { type: "resistance" })).toBe("Sunday 27: missed, Resistance");
-  expect(label("skipped", { date: TODAY })).toBe("Monday 28: today, skipped, Strength");
-  expect(label("planned")).toBe("Sunday 27: not logged yet, Strength");
+  expect(label("skipped", { type: "resistance" })).toBe("Sunday 27: missed, Weights");
+  expect(label("skipped", { date: TODAY })).toBe("Monday 28: today, skipped, Body strength");
+  expect(label("planned")).toBe("Sunday 27: not logged yet, Body strength");
   expect(label("planned", { date: TODAY, name: "Push day" })).toBe("Monday 28: today, planned, Push day");
-  expect(label("done", { date: TODAY })).toBe("Monday 28: today, done, Strength");
+  expect(label("done", { date: TODAY })).toBe("Monday 28: today, done, Body strength");
   expect(label("rest", { type: undefined })).toBe("Sunday 27: rest day");
   expect(label("none", { type: undefined, date: "2026-12-01" })).toBe("Tuesday 1: no workout");
 });
@@ -78,12 +78,12 @@ describe("where a workout is logged", () => {
 });
 
 it("the plan of a day shows at most five moves", () => {
-  expect(planOf(plan("planned", "planned", 7))).toMatchObject({ title: "Resistance", more: 2, moves: { length: 5 } });
+  expect(planOf(plan("planned", "planned", 7))).toMatchObject({ title: "Weights", more: 2, moves: { length: 5 } });
   expect(planOf(plan("planned", "planned", 5, "Push day"))).toMatchObject({ title: "Push day", more: 0, moves: { length: 5 } });
   expect(planOf(plan("done", "done"))).toMatchObject({ note: "Done", moves: { length: 2 } });
-  expect(planOf(plan("stopped", "done"))).toEqual({ title: "Resistance", note: "Stopped early", moves: [], more: 0 });
+  expect(planOf(plan("stopped", "done"))).toEqual({ title: "Weights", note: "Stopped early", moves: [], more: 0 });
   // Stopped before anything was logged.
-  expect(planOf(plan("stopped", "skipped"))).toEqual({ title: "Resistance", note: "Stopped early", moves: [], more: 0 });
+  expect(planOf(plan("stopped", "skipped"))).toEqual({ title: "Weights", note: "Stopped early", moves: [], more: 0 });
   expect(planOf(plan("none", "skipped"))).toEqual({ title: "No workout", moves: [], more: 0 });
   expect(planOf(plan("rest"))).toEqual({ title: "Rest day", moves: [], more: 0 });
   expect([planOf(plan("none")).title, planOf(plan("skipped", "skipped")).title]).toEqual(["No workout", "No workout"]);

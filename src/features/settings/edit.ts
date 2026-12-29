@@ -1,6 +1,7 @@
 import { ProfileInput } from "@/contracts/profile";
+import { hasAny, TO_LIFT } from "@/domain/library/owned";
 import { localDate } from "@/domain/time";
-import type { BodyArea, Equipment, Instant, Measurement, Profile } from "@/domain/types";
+import type { BodyArea, Instant, Measurement, Profile } from "@/domain/types";
 import { NOT_READ } from "../onboarding/body";
 import { type Draft, requestOf } from "../onboarding/draft";
 
@@ -116,7 +117,6 @@ export function withAgain(profile: Profile, starts: Draft[], draft: Draft, now: 
 export const withCleared = (profile: Profile, injuryId: string): ProfileInput =>
   inputOf({ ...profile, injuries: profile.injuries.map((injury) => (injury.id === injuryId ? { ...injury, cleared: true } : injury)) });
 
-const RESISTANCE: Equipment[] = ["dumbbells", "band", "bottles_backpack"];
-const canResist = ({ equipment }: Pick<Profile, "equipment">): boolean => RESISTANCE.some((item) => equipment.includes(item));
+const canResist = ({ equipment }: Pick<Profile, "equipment">): boolean => hasAny(equipment, TO_LIFT);
 /** Whether the days with resistance have just gone from the plan. */
 export const hasLostResistance = (before: Profile, after: Profile): boolean => canResist(before) && !canResist(after);

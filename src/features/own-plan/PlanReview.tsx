@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useEffectEvent, useId, useRef, useState } fr
 import { flushSync } from "react-dom";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
+import { showFirstWrong } from "@/components/ui/show-wrong";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import type { HomeView } from "@/contracts/calls";
@@ -60,7 +61,7 @@ export function PlanReview({ draft, profile, isOwn, onSaved, onClose }: Props) {
     const { plan, wrong: found } = readDays(days, profile);
     if (found.length > 0) {
       flushSync(() => setWrong(found));
-      form.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
+      showFirstWrong(form.current);
       return;
     }
     setBusy(true);

@@ -2,6 +2,7 @@ import type { HomeView, WorkoutCard } from "@/contracts/calls";
 import type { ProfileSaved } from "@/contracts/profile";
 import type { LocalDate } from "@/domain/types";
 import { REST_WELL, STOPPED_EARLY, TYPE_NAMES } from "../home/kind-words";
+import { EASY_DAY } from "../home/words";
 import { planDays } from "../onboarding/week";
 
 export interface Day {
@@ -41,7 +42,7 @@ export function daysOf({ profile, home }: ProfileSaved): Day[] {
     }
     const about = card.name ?? TYPE_NAMES[card.type];
     const isOver = card.state === "done";
-    return { date, name, about, clock: isOver ? null : card.when.split(" at ").at(-1)!, note: isOver ? "Done" : null, moves: (isOver && done) || card.moves, ...(said && { said }) };
+    return { date, name, about, clock: isOver ? null : card.when.split(" at ").at(-1)!, note: isOver ? "Done" : card.isEasy ? EASY_DAY : null, moves: (isOver && done) || card.moves, ...(said && { said }) };
   });
 }
 

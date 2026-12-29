@@ -42,6 +42,7 @@ function workoutCard(doc: UserDoc, workout: Workout, profile: Profile, now: Inst
   return {
     id, date, startAt, when: sayWhen(startAt, now, profile.timeZone), state, type,
     ...(name && { name }), ...(ownDay !== undefined && { isOwn: true }),
+    ...(type === "yoga" && ownDay === undefined && profile.goals[0] !== "mobility" && { isEasy: true }),
     moves: items.map((item) => ({ name: nameOf(item), target: targetOf(item) })),
   };
 }

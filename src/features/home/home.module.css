@@ -29,6 +29,7 @@ main.home:focus { outline: none; }
 .gear svg { width: 28px; height: 28px; }
 .lines { display: grid; gap: 0.15rem; font-size: 1.125rem; font-weight: 600; }
 .lines p { overflow-wrap: anywhere; }
+.lines .easy { font-size: 1rem; font-weight: 500; line-height: 1.4; }
 .off { display: flex; flex-wrap: wrap; align-items: center; }
 .pair { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .pair > * { flex: 1 1 8rem; min-width: 0; }

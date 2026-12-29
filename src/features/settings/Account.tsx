@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { CheckField } from "@/components/ui/CheckField";
+import { showFirstWrong } from "@/components/ui/show-wrong";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Field } from "@/components/ui/Field";
 import { InView } from "@/components/ui/InView";
@@ -30,7 +31,7 @@ function useForm<Errors extends object>(none: Errors) {
       setErrors(found);
       setProblem(null);
     });
-    if (Object.values(found).some(Boolean)) return form.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
+    if (Object.values(found).some(Boolean)) return showFirstWrong(form.current);
     setBusy(true);
     try {
       await work();

@@ -123,7 +123,7 @@ export const HowMuch = ({ draft, problems, change, label = "Choose the closest" 
 );
 
 export const KIT: { value: Equipment | "nothing"; label: string }[] = [
-  { value: "nothing", label: "Nothing" }, { value: "mat", label: "Mat" }, { value: "chair", label: "Chair" },
+  { value: "nothing", label: "Nothing" }, { value: "gym", label: "I go to a gym" }, { value: "mat", label: "Mat" }, { value: "chair", label: "Chair" },
   { value: "dumbbells", label: "Dumbbells" }, { value: "band", label: "Resistance band" },
   { value: "bottles_backpack", label: "Bottles and a backpack" },
 ];

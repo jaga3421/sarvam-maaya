@@ -9,7 +9,7 @@ interface Props { label: string; error?: string | null; checked: boolean; onChan
 export function CheckField({ label, error, checked, onChange }: Props) {
   const id = useId();
   return (
-    <div className={styles.field}>
+    <div className={styles.field} data-field="">
       <label className={styles.check}>
         <input
           type="checkbox"

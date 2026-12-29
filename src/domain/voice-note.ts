@@ -55,6 +55,11 @@ const OTHER_NAMES: Record<string, string[]> = {
   bent_over_row: ['row', 'dumbbell row'],
   goblet_squat: ['dumbbell squat'],
   floor_press: ['chest press', 'dumbbell press'],
+  leg_press: ['leg press machine'],
+  seated_row: ['cable row', 'seated cable row', 'machine row', 'row machine'],
+  machine_chest_press: ['chest press machine', 'seated chest press'],
+  lat_pulldown: ['pulldown', 'lat pull down', 'pull down'],
+  leg_curl: ['hamstring curl', 'leg curl machine', 'seated leg curl'],
 };
 
 const plain = (name: string): string =>

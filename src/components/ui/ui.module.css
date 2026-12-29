@@ -28,6 +28,7 @@
 .retry { margin: 0 0 -0.5rem -0.75rem; }
 
 .field { display: grid; gap: 0.4rem; min-width: 0; padding: 0; border: 0; }
+.field:is([data-field], [data-invalid]) { scroll-margin-block: 1.25rem 7rem; }
 .field > label, .field > legend { padding: 0; font-weight: 700; }
 .field > legend { margin-bottom: 0.4rem; }
 .hint { color: var(--ink-soft); line-height: 1.4; }

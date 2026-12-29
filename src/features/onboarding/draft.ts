@@ -2,6 +2,7 @@ import type { StepperValue } from "@/components/ui/Stepper";
 import { ProfileInput } from "@/contracts/profile";
 import { isAdult, isBirthday } from "@/domain/age";
 import type { FormFields } from "@/domain/form-fields";
+import { hasOwnWeights } from "@/domain/library/owned";
 import { localDate } from "@/domain/time";
 import type {
   BodyArea, Equipment, Experience, FoodPreference, Goal, Instant, LanguageCode, LocalDate, LocalTime, Profile, Weekday,
@@ -71,7 +72,7 @@ export const emptyDraft = (timeZone: string): Draft => ({
   goals: [], food: "none", hurts: [], sent: [],
 });
 
-export const hasWeights = ({ kit }: Pick<Draft, "kit">): boolean => kit.includes("dumbbells") || kit.includes("bottles_backpack");
+export const hasWeights = ({ kit }: Pick<Draft, "kit">): boolean => hasOwnWeights(kit);
 export const mostDays = ({ restDays }: Pick<Draft, "restDays">): number => Math.max(1, 7 - restDays.length);
 
 const minutesIn = (time: LocalTime): number | null => (/^\d{2}:\d{2}$/.test(time) ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) : null);

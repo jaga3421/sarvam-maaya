@@ -14,6 +14,7 @@ import { CALL_IDEAS_TEXT } from "@/domain/notices";
 import type { Id, Profile } from "@/domain/types";
 import { ApiError } from "../api";
 import { CallsConsent } from "../consent/CallsConsent";
+import { TYPE_NAMES } from "../home/kind-words";
 import { type Problem, problemOf } from "../home/useHome";
 import { aboutNothing } from "../home/words";
 import { leave } from "../leave";
@@ -37,6 +38,7 @@ import { EditPart } from "./EditPart";
 import styles from "./settings.module.css";
 import { sayBodySaved, sayPart, TITLES } from "./words";
 import { useApi } from "../useApi";
+import { NEEDS_WEIGHTS } from "../workout/ChangeType";
 
 type Place = "account" | "you" | "training" | "plan" | "injuries" | "calls" | "demo";
 interface Data { view: ProfileView; home: HomeView }
@@ -46,7 +48,7 @@ const TRAINING: Part[] = ["experience", "equipment", "goals", "times"];
 
 /** "Your plan is updated", and what comes next. */
 const sayPlan = (home: HomeView): string =>
-  `Your plan is updated. ${home.next ? `Next workout: ${home.next.type}, ${home.next.when}.` : aboutNothing(home)}`;
+  `Your plan is updated. ${home.next ? `Next workout: ${TYPE_NAMES[home.next.type].toLowerCase()}, ${home.next.when}.` : aboutNothing(home)}`;
 
 export function Settings({ owner, account }: { owner: string; /** Null when there are no accounts here. */ account: AccountView | null }) {
   const api = useApi();
@@ -322,7 +324,7 @@ export function Settings({ owner, account }: { owner: string; /** Null when ther
               accept(saved.profile, saved.home);
               setTrouble(null);
               const lost = hasLostResistance(before, saved.profile)
-                ? " Resistance needs dumbbells, a band or filled bottles, so your plan has no resistance days now." : "";
+                ? ` ${NEEDS_WEIGHTS} So your plan has no days with weights now.` : "";
               setNews(YOU.includes(part) ? { place: "you", text: part === "body" ? sayBodySaved(before, saved.profile) : "Saved." } : { place: "training", text: sayPlan(saved.home) + lost });
               setPart(null);
             }}

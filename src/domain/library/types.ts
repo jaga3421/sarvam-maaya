@@ -5,7 +5,7 @@ export interface HowTo { steps: [string, string, string]; cue: string }
 
 export interface Exercise extends HowTo {
   id: string; name: string; type: WorkoutType; level: 1 | 2;
-  equipment: Equipment[];                          // empty: none. Otherwise any one of these is enough
+  equipment: Equipment[];                          // empty: none. Otherwise any one of these is enough. A gym has them all
   loads: BodyArea[];                               // an open injury here removes the move
   measure: 'reps' | 'hold'; eachSide: boolean;
   base: Record<Experience, [sets: number, amount: number]>;
