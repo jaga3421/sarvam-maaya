@@ -11,6 +11,7 @@ import { CallIcon, SettingsIcon } from "../frame/icons";
 import { STILL_SAVING, STOPPED_TITLE, type Stopped } from "../stopped";
 import { ChangeType } from "../workout/ChangeType";
 import { ChangeTime } from "./ChangeTime";
+import { AnswerLink } from "../live/AnswerLink";
 import styles from "./home.module.css";
 import { SkipSheet } from "./SkipSheet";
 import { TalkNow } from "./TalkNow";
@@ -69,7 +70,7 @@ export function TodayCard({ home, stopped, onSaved, onStale }: Props) {
             </div>
           )}
 
-          {state === "ringing" && <Link href={`/app/live?call=${home.activeCall!.id}`} className={styles.start}>Answer</Link>}
+          {state === "ringing" && <AnswerLink callId={home.activeCall!.id} className={styles.start}>Answer</AnswerLink>}
           {state === "ahead" && (
             <>
               <div className={styles.pair}>

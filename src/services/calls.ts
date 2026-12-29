@@ -8,6 +8,7 @@ import { readyLine } from "@/domain/coach-line";
 import { DomainError } from "@/domain/errors";
 import { buildFacts, raisedMistake } from "@/domain/facts";
 import { LIMITS } from "@/domain/limits";
+import { hasOwnWords, inOwnWords, withNote } from "@/domain/own-words";
 import { mistakeTopic } from "@/domain/progress";
 import { buildScript } from "@/domain/script/build";
 import type { PlainLine } from "@/domain/script/types";
@@ -99,8 +100,11 @@ export async function answer(
       const workout = doc.workouts.find((item) => item.id === call.workoutId);
       const mistake = workout && raisedMistake(doc, workout);
       const script = buildScript(call, facts, mistake ? mistakeTopic(mistake) : "", line.english, tips);
-      const signed = ({ lang, display, speech }: PlainLine): Line => ({ lang, display, speech, sig: deps.lines.sign({ lang, speech }) });
-      const ready: Script = { ...script, steps: script.steps.map((step) => ({ ...step, say: step.say.map(signed) })) };
+      // Shown in the language of the person, and spoken in English, because she has no other voice yet. Words about pain and
+      // the ideas for food and stretches are shown in English.
+      const own = (text: string) => (hasOwnWords(language) && text === line.english && line.own) || (inOwnWords(text, language) ?? text);
+      const signed = ({ lang, display, speech }: PlainLine): Line => ({ lang, display: own(display), speech, sig: deps.lines.sign({ lang, speech }) });
+      const ready: Script = { ...script, steps: script.steps.map((step) => ({ ...step, say: (step.id === script.start ? withNote(step.say, language, step.choices.length > 0) : step.say).map(signed), choices: step.choices.map((choice) => ({ ...choice, label: own(choice.label) })) })) };
       return { doc: next, result: { ...shared, ...(reason && { fallbackReason: reason }), engine: "scripted" as const, language, script: ready } };
     });
     // Without `fallbackFrom` another window may be talking on that line, so all its minutes stay counted.

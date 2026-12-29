@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import { Stepper, type StepperValue } from "@/components/ui/Stepper";
 import type { MoveView, WorkoutView } from "@/contracts/calls";
+import { FIRST_WEIGHT } from "./ChooseWeight";
 import styles from "./workout.module.css";
 
 const MOST_REPS = 200;
@@ -20,6 +21,9 @@ interface Props {
   onEnglish: (isEnglish: boolean) => void;
   /** From 1. */
   set: number;
+  /** The weight for this set, or null when nobody has told one. */
+  weightKg: number | null;
+  onWeight: () => void;
   /** False for a moment after the view changed, when a second tap must do nothing. */
   isSettled: boolean;
   /** The first side is done, and the other one is next. */
@@ -59,14 +63,21 @@ function Translate({ name, onTranslate }: { name: string; onTranslate: () => Pro
 }
 
 /** One move: what to do, how, and the button for the set that is on. */
-export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEnglish, set, isSettled, isOtherSide, tellsOff, header, handsFreeFirst, handsFree, footer, doneRef, onReps, onHold }: Props) {
-  const { name, sets, reps, holdSeconds, eachSide, weightKg, formCheck } = move;
+export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEnglish, set, weightKg, onWeight, isSettled, isOtherSide, tellsOff, header, handsFreeFirst, handsFree, footer, doneRef, onReps, onHold }: Props) {
+  const { name, sets, reps, holdSeconds, eachSide, hasWeight = move.weightKg !== undefined, formCheck } = move;
   const own = ownLanguage && move.own;
   const { steps, cue } = own && !isEnglish ? own : move;
   const lang = own && !isEnglish ? ownLanguage.code : undefined;
   const mistake = focus?.exerciseId === move.exerciseId ? focus : null;
   const said = lang && mistake?.own ? mistake.own : mistake;
   const isHold = holdSeconds !== undefined;
+  // Above the steps only as long as it is needed for the first set.
+  const weightButton = (
+    <div className={styles.weight}>
+      {weightKg === null && <p>{FIRST_WEIGHT}</p>}
+      <Button tone="quiet" onClick={onWeight}>{weightKg === null ? "Set your weight" : "Change the weight"}</Button>
+    </div>
+  );
   return (
     <main className={styles.view}>
       {header}
@@ -77,9 +88,15 @@ export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEngli
           <b>{isHold ? holdSeconds : reps}</b>
           <span>
             {isHold ? "seconds" : "reps"}{eachSide && " each side"}
-            <small>Set {set} of {sets}{weightKg !== undefined && ` · ${weightKg} kg`}</small>
+            <small>Set {set} of {sets}{weightKg !== null && ` · ${weightKg} kg`}</small>
           </span>
         </p>
+        {hasWeight && weightKg === null && weightButton}
+        <ol className={styles.steps} lang={lang}>
+          {steps.map((step) => <li key={step}>{step}</li>)}
+        </ol>
+        <p className={styles.cue} lang={lang}>{cue}</p>
+        {hasWeight && weightKg !== null && weightButton}
         {said && (
           <section className={styles.focus} aria-label="Last time">
             <p>Last time</p>
@@ -92,10 +109,6 @@ export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEngli
             <Button tone="quiet" onClick={() => onEnglish(!isEnglish)}>Show in {isEnglish ? ownLanguage.name : "English"}</Button>
           </div>
         )}
-        <ol className={styles.steps} lang={lang}>
-          {steps.map((step) => <li key={step}>{step}</li>)}
-        </ol>
-        <p className={styles.cue} lang={lang}>{cue}</p>
         {ownLanguage?.isLive && !own && <Translate name={ownLanguage.name} onTranslate={onTranslate} />}
         <FormCheck state={formCheck} tellsOff={tellsOff} />
         {handsFree}

@@ -59,7 +59,7 @@ const pushUps = (workoutId: string, shallow: number) => ({
   perRep: Array.from({ length: 10 }, (_, index) => ({ index, angles: {}, faults: index < shallow ? ["pushup.shallow"] : [] })),
 });
 const LOG = { entries: [{ exerciseId: "push_up", variant: "knee", sets: [{ reps: 10 }, { reps: 10 }] }], source: "typed" };
-const words = (steps: Step[], id: string) => steps.find((step) => step.id === id)?.say.map((line) => line.display).join(" ");
+const words = (steps: Step[], id: string) => steps.find((step) => step.id === id)?.say.map((line) => line.speech).filter((text) => !text.startsWith("I speak English here")).join(" ");
 interface Saved { home: HomeView; postCallId: string | null }
 
 it("after 3 shallow of 10 the call names push-up depth and one cue", async () => {
@@ -111,7 +111,7 @@ it("a day without a log gets \"what happened\", and no blame", async () => {
   const { call, today, talk, ask } = await person();
   await call(decision, today, { action: "skip" });
   const steps = await talk(await ask());
-  expect(steps.map((step) => step.id)).toEqual(["hello", "bye"]);
+  expect(steps.map((step) => step.id)).toEqual(["hello", "ahead", "bye"]);
   expect(words(steps, "hello")).toBe("Hi Asha. No workout today, and that is okay. What happened?");
   expect(JSON.stringify(steps)).not.toMatch(/streak|should|must|again|missed|only|fail/i);
 });

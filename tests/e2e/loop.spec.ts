@@ -12,6 +12,9 @@ test.describe.configure({ timeout: 180_000 });
 test.use({ launchOptions: { args: MIC } });
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
 
+/** The title of the card says when only a part of the moves was told. */
+const DONE = /^(Done for today\. Nice work\.|You did \d of \d moves\. That counts\.)$/;
+
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
 const heading = (page: Page, name: string | RegExp) => page.getByRole("heading", { level: 1, name });
 const sheet = (page: Page) => page.getByRole("dialog");
@@ -120,7 +123,6 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     }
     await button(page, "Talk now").click();
     await button(page, "Yes, call me").click();
-    await button(page, "Answer").click({ timeout: 30_000 });
     await button(page, "Later today").click({ timeout: 30_000 });
     await shot(page, "3-later");
     await sheet(page).getByLabel("New time today").fill("23:59");
@@ -148,13 +150,14 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     const lines = await linesOf(page);
     await button(page, "Answer").click();
     await button(page, "Hard").click({ timeout: 30_000 });
+    await button(page, "Okay, bye").click({ timeout: 30_000 });
     await expect(heading(page, "Call ended")).toBeVisible({ timeout: 25_000 });
     expect((await lines()).join("\n")).toMatch(/3 of (?:your )?10 push-ups were not deep enough.*Lower your chest/is);
   });
 
   await test.step("5. Home shows the longer streak and one more workout", async () => {
     await page.getByRole("link", { name: "Home" }).click();
-    await expect(page.getByText("Done for today. Nice work.")).toBeVisible();
+    await expect(page.getByText(DONE)).toBeVisible();
     await shot(page, "5-home");
     const { streak, week, insight } = await homeOf(page);
     expect([streak.current, week.done]).toEqual([before.streak.current + 1, before.week.done + 1]);
@@ -298,9 +301,8 @@ test.describe("the loop of the demo", () => {
         await button(page, "Talk now").click();
         // A new person has said yes in the setup.
         if (!before.callsConsent) await button(page, "Yes, call me").click();
-        await expect(heading(page, "Maaya is calling")).toBeVisible({ timeout: 30_000 });
+        await expect(button(page, "End call")).toBeVisible({ timeout: 30_000 });
         expect(await callNow(page)).toMatchObject({ kind: "pre_workout", workout: { id: before.next!.id } });
-        await answerCall(page);
         await shot(page, `${name}-before`);
         await endCall(page);
       });
@@ -326,7 +328,7 @@ test.describe("the loop of the demo", () => {
         await endCall(page);
       });
 
-      await expect(heading(page, "Done for today. Nice work.")).toBeVisible({ timeout: 20_000 });
+      await expect(heading(page, DONE)).toBeVisible({ timeout: 20_000 });
       const { streak, week } = await homeOf(page);
       expect([streak.current, week.done]).toEqual([before.streak.current + 1, before.week.done + 1]);
       await expect(page.getByRole("heading", { name: new RegExp(`^${streak.current} workouts? in a row$`) })).toBeVisible();

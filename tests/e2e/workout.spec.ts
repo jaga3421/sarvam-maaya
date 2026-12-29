@@ -794,3 +794,53 @@ test("while taps are ignored the main button is paler, and \"Something hurts\" w
   await button(page, "Something hurts").click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });
+
+test("the weight can be set, stays for the next set, and is in the log", async ({ page }) => {
+  await today(page);
+  const { profile } = await read<ProfileView>(page, "/profile");
+  const reply = await page.context().request.put("/api/v1/profile", { data: { ...profile, equipment: ["dumbbells"], loadKg: undefined }, headers: origin() });
+  expect(reply.ok(), await reply.text()).toBe(true);
+  const { next } = await read<HomeView>(page, "/home");
+  const workout = await send<WorkoutView>(page, `/workouts/${next!.id}/type`, { type: "resistance" });
+  await open(page, workout);
+  await page.waitForTimeout(500);
+  while (!(await button(page, "Set your weight").isVisible())) await button(page, "Skip this move").click();
+  await expect(page.getByText("Pick a weight that you could lift about five more times when the set is over.")).toBeVisible();
+  await shot(page, "no-weight");
+  await button(page, "Set your weight").click();
+  await page.getByLabel("Weight, in kg").fill("201");
+  await button(page, "Use this weight").click();
+  await expect(page.getByText("Enter 0 to 200 kg, or leave it empty.")).toBeVisible();
+  await page.getByLabel("Weight, in kg").fill("7.5");
+  await shot(page, "weight");
+  await button(page, "Use this weight").click();
+  await expect(page.getByText(/Set 1 of \d · 7\.5 kg/)).toBeVisible();
+  const [name] = await page.getByRole("heading", { level: 1 }).allInnerTexts();
+  const { exerciseId } = workout.items.find((item) => item.name === name)!;
+  await button(page, "Set 1 done").click();
+  await button(page, "Skip rest").click();
+  await expect(page.getByText(/Set 2 of \d · 7\.5 kg/)).toBeVisible();
+  await expect.poll(async () => (await read<WorkoutView>(page, `/workouts/${workout.id}`)).sets.find((set) => set.exerciseId === exerciseId)).toMatchObject({ weightKg: 7.5 });
+});
+
+test("when pain takes out every move that is left, one tap makes the day a rest", async ({ page }) => {
+  const workout = await today(page);
+  await open(page, workout);
+  await expect.poll(() => stateOf(page, workout)).toBe("in_progress");
+  for (let left = workout.items.length; left > 0 && !(await heading(page, "That is all for today").isVisible()); left--) {
+    await button(page, "Something hurts").click();
+    // The shoulder first, then the knee: together they load every move of a beginner.
+    await page.getByLabel(left === workout.items.length ? "Shoulder" : left === workout.items.length - 1 ? "Knee" : "Back", { exact: true }).click();
+    await page.getByLabel("No", { exact: true }).click();
+    await button(page, "Continue").click();
+    await button(page, "Continue without that move").click();
+    await page.waitForTimeout(1_000);
+  }
+  await expect(heading(page, "That is all for today")).toBeVisible();
+  await expect(page.getByText("No sets yet.")).toHaveCount(0);
+  await shot(page, "nothing-left");
+  await button(page, "Rest today").click();
+  await expect(page).toHaveURL(/\/app\/home$/);
+  await expect(heading(page, "You stopped early today")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go on" })).toHaveCount(0);
+});

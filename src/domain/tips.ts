@@ -109,7 +109,7 @@ Food: what to eat or drink ${when} the workout.
 - "name" is the food. "say" suggests it, says how to have it, and names everything important that is in it, because the person may not be able to eat something.
 
 Stretches: ${when === 'before' ? 'gentle warm-up moves for the parts in "parts_used". Movement, not long holds' : 'stretch_1 to stretch_3 are gentle stretches for the parts in "parts_used". stretch_4 is about rest or sleep tonight'}.
-- Each of them is for another part in "parts_used", the first ones first, and "say" names that part.
+- Each of them is for another part in "parts_used", the first ones first, and "say" names that part. The move must really reach the part: the head moves for the neck, the arms for chest and shoulders, the legs for hips, thighs and calves.
 - For a beginner: slow and easy, with a wall to hold on to when it needs balance. No rolling of the head, no bouncing, no pushing into a stretch.
 - "say" tells how to do it, so that somebody can follow it by ear. No equipment.
 - No exercise of a workout, such as squats, push-ups, lunges, planks or jumps.
@@ -193,9 +193,24 @@ export function problemWithFood(tip: Tip, { food, when, minutes, now }: Pick<Tip
   return problemIn(tip, false);
 }
 
+/** Words for a part that a stretch is for, and the words of which one must move it. "Reach your arms up to stretch your neck" does not. */
+const REACHES: [part: string, movers: RegExp][] = [
+  ['neck', words('heads?|ears?|chin|look|looking|nod|nodding|gaze|turn|tilt')],
+  ['shoulders?|arms?|chest|upper back|wrists?|forearms?', words('shoulders?|arms?|elbows?|hands?|palms?|fingers?|fists?|wrists?|chest|breaths?|breathe|twists?|cobra|child\'s pose|cat cow|all fours|shrug|shrugs|wall|doorway')],
+  ['hips?|glutes?|thighs?|hamstrings?|quads?|calf|calves|ankles?|knees?|legs?', words('legs?|thighs?|knees?|hips?|foot|feet|heels?|toes?|ankles?|steps?|stepping|stand|standing|sit|sitting|squat|lie|lying|kneel|kneeling|walk|walking|march|marching|fold|folding|bend|bending|hinge|lean|leaning|bridge|butterfly|pigeon|child\'s pose|downward dog')],
+];
+const FOR_PART = REACHES.map(([part, movers]) => ({
+  movers, claim: new RegExp(`(?<![a-z])(?:(?:to |and )?(?:gently |softly |slowly )?(?:stretch(?:es|ing)?|loosen(?:s|ing)?|open(?:s|ing)?|relax(?:es|ing)?|warm(?:s|ing)?|ease(?:s)?|easing|release(?:s)?|releasing|wake(?:s)?|waking|feel(?:s|ing)?)(?: (?:up|out|it|the stretch|a stretch|in|along|for))*|for) (?:your |the )?(?:[a-z]+ )?(?:${part})(?![a-z])`, 'g'),
+}));
+/** Whether the sentence says that it is for a part of the body which nothing in it moves. */
+const mixesParts = (say: string): boolean => FOR_PART.some(({ claim, movers }) => {
+  const rest = say.replace(claim, ' ; ');
+  return rest !== say && !movers.test(rest);
+});
+
 export function problemWithStretch(tip: Tip): string | null {
   const text = loose(`${tip.name}. ${tip.say}`);
-  return EXERCISE.test(text) ? 'exercise' : RISKY.test(text) ? 'risky' : problemIn(tip, true);
+  return EXERCISE.test(text) ? 'exercise' : RISKY.test(text) ? 'risky' : mixesParts(loose(tip.say)) ? 'parts' : problemIn(tip, true);
 }
 
 const isNear = (a: string, b: string): boolean => a.includes(b) || b.includes(a);

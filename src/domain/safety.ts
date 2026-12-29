@@ -1,7 +1,8 @@
+import { cancelCalls } from './calls';
 import type { Ctx } from './ctx';
 import { DomainError } from './errors';
 import { pickMoves, rebuildPlan } from './plan';
-import { isTakenOut, markDone, reportedAt, startRest } from './rest';
+import { closeForPain, isTakenOut, markDone, reportedAt, startRest } from './rest';
 import { localDate } from './time';
 import type { BodyArea, Injury, Instant, PlannedMove, UserDoc } from './types';
 
@@ -48,7 +49,12 @@ export function reportPain(
   next = { ...next, workouts: next.workouts.map((workout) => {
     if (workout.state !== 'in_progress' || !workout.items.some(isOut)) return workout;
     const items = workout.items.filter((item) => !isOut(item));
+    // Nothing suitable is left and nothing was done, so the day is a rest. With a set there is something to log first.
+    if (items.length === 0 && !next.sets.some((set) => set.workoutId === workout.id)) return closeForPain({ ...workout, items, virtualPt: false }, reportedAt(at, ctx.now));
     return { ...workout, items, virtualPt: workout.virtualPt && items.some((item) => item.exerciseId === 'push_up') };
   }) };
+  // A call about a workout that has just been closed has no use.
+  const begun = new Set(doc.workouts.filter(({ state }) => state === 'in_progress').map(({ id }) => id));
+  for (const { id, state } of next.workouts) if (state === 'skipped' && begun.has(id)) next = { ...next, calls: cancelCalls(next.calls, id) };
   return { doc: next, result: { text: painText(area, urgent), urgent } };
 }

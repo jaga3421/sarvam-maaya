@@ -204,12 +204,22 @@ describe('a workout without the move that hurt', () => {
     expect(seen(report(save(begun, all), hurt, hours(1)))).toEqual(['done', true, false, false]);
     expect(streak(saved.workouts).current).toBe(1);
     expect(saved.calls.some(({ kind, state }) => kind === 'post_workout' && state === 'scheduled')).toBe(true);
-    expect(withoutLeftOut(saved, saved.workouts[0]!).log!.entries.map(({ exerciseId }) => exerciseId)).toEqual(left);
+    // What was done before the pain is told too. A move without any set is not.
+    const names = (doc: UserDoc) => withoutLeftOut(doc, doc.workouts[0]!).log!.entries.map(({ exerciseId }) => exerciseId);
+    expect(names(saved)).toEqual(['push_up', ...left]);
+    expect(names(save(report(begun, hurt), all.slice(1)))).toEqual(left);
   });
   it('is stopped early when a set is missing, or when nothing was left to do', () => {
     expect(seen(save(report(begun, hurt), [one, squats(1)]))).toEqual(['done', false, true, true]);
     const alone = { ...begun, workouts: [{ ...begun.workouts[0]!, items: items.slice(0, 1) }] };
     expect(seen(save(report(alone, hurt), [one]))).toEqual(['done', false, true, true]);
+  });
+  it('is a rest when pain took out every move before a set was done, and no open workout', () => {
+    const alone = { ...begun, workouts: [{ ...begun.workouts[0]!, items: items.slice(0, 1) }] };
+    const [closed] = report(alone, hurt).workouts;
+    expect(closed).toMatchObject({ state: 'skipped', reason: 'pain', items: [] });
+    const set = { id: 's', workoutId: 'w', exerciseId: 'push_up', variant: 'knee' as const, reps: 4, source: 'typed' as const, faultyReps: {}, at: hours(0) } as unknown as UserDoc['sets'][number];
+    expect(report({ ...alone, sets: [set] }, hurt).workouts[0]!.state).toBe('in_progress');
   });
   it('is never one after an urgent report, whichever came first', () => {
     const urgent = { ...hurt, urgent: true };

@@ -132,6 +132,9 @@ for (const [way, act] of [["tap", (page: Page, name: string) => button(page, nam
       await act(page, "Answer");
       await expect(button(page, "Hard")).toBeVisible({ timeout: 20_000 });
       await act(page, "Hard");
+      // What comes next stays until the person says bye.
+      await expect(page.getByText(/^Next one is /)).toBeVisible();
+      await act(page, "Okay, bye");
       await expect(heading(page, "Call ended")).toBeVisible({ timeout: 25_000 });
       const said = await lines();
       expect(said[0]).toContain("Well done, Asha. Workout finished.");
@@ -147,11 +150,10 @@ test("later today changes the time on home, and a past time makes an offer", asy
   await noSound(page);
   const id = await ring(page);
   await page.goto("/app/home");
+  // One tap opens the page of the call and answers it.
   await page.getByRole("link", { name: "Answer" }).click();
   await expect(page).toHaveURL(new RegExp(`/app/live\\?call=${id}$`));
-  await shot(page, "incoming");
   const address = page.url();
-  await button(page, "Answer").click();
   await button(page, "Later today").click({ timeout: 30_000 });
   const sheet = page.getByRole("dialog");
   // Closed without an answer: the question stays.
@@ -198,8 +200,11 @@ test("later and tomorrow on the ringing screen", async ({ page }) => {
   await button(page, "Later").click();
   await expect(page.getByText("Okay. Tap Call Maaya now when you are ready.")).toBeVisible();
   await shot(page, "later");
+  // Asked for here, so it connects without another answer.
   await button(page, "Call Maaya now").click();
-  await expect(heading(page, "Maaya is calling")).toBeVisible({ timeout: 25_000 });
+  await button(page, "End call").click({ timeout: 25_000 });
+  await expect(heading(page, "Call ended")).toBeVisible({ timeout: 25_000 });
+  await page.goto(`/app/live?call=${await ring(page)}`);
   await button(page, "Tomorrow").click();
   await expect(page.getByText(/^Your workout is now tomorrow at \d+:\d\d [AP]M\./)).toBeVisible();
 });
@@ -232,7 +237,6 @@ test("going back during a call ends it, and the coach falls silent", async ({ pa
   const id = await ring(page);
   await page.goto("/app/home");
   await page.getByRole("link", { name: "Answer" }).click();
-  await button(page, "Answer").click();
   await expect.poll(starts).toBeGreaterThan(0);
   await page.goBack();
   await expect(page.getByText("Welcome Asha")).toBeVisible();
@@ -436,7 +440,7 @@ const NOT_SAVED = "This call and your answers are not saved yet.";
 const stateOf = async (page: Page, id: string) => (await read<{ call: CallCard }>(page, `/calls/${id}`)).call.state;
 const kept = (page: Page) => page.evaluate(() => localStorage.getItem("maaya.unsent"));
 
-/** The second call, up to the tap on "Hard". Gives its ID. */
+/** The second call, up to the bye. Gives its ID. */
 async function sayHard(page: Page): Promise<string> {
   await signIn(page);
   await logToday(page);
@@ -446,6 +450,7 @@ async function sayHard(page: Page): Promise<string> {
   const { activeCall } = await read<HomeView>(page, "/home");
   await button(page, "Answer").click();
   await button(page, "Hard").click({ timeout: 30_000 });
+  await button(page, "Okay, bye").click();
   return activeCall!.id;
 }
 

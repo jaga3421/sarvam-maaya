@@ -42,8 +42,7 @@ export function daysOf({ profile, home }: ProfileSaved): Day[] {
     }
     const about = card.name ?? TYPE_NAMES[card.type];
     const isOver = card.state === "done";
-    const isEasy = !isOver && card.isEasy;
-    return { date, name, about, clock: isOver ? null : card.when.split(" at ").at(-1)!, note: isOver ? "Done" : isEasy ? EASY_DAY : null, moves: (isOver && done) || card.moves, ...(said && { said }) };
+    return { date, name, about, clock: isOver ? null : card.when.split(" at ").at(-1)!, note: isOver ? "Done" : card.isEasy ? EASY_DAY : null, moves: (isOver && done) || card.moves, ...(said && { said }) };
   });
 }
 

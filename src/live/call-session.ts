@@ -109,7 +109,9 @@ export function startSession(host: SessionHost, mic: AnswerRequest["mic"], on: S
       } catch (error) {
         if (ending) continue;
         if (current.engine === "scripted") throw error;
-        ticket = await answer({ mic, fallbackFrom: current.engine });
+        // The engine found out that the microphone does not work.
+        const isMic = (error as { reason?: unknown } | null)?.reason === "mic";
+        ticket = await answer({ mic: isMic ? "missing" : mic, fallbackFrom: current.engine });
       }
     }
   };

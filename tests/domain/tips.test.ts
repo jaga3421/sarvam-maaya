@@ -100,6 +100,9 @@ describe('a stretch', () => {
   it.each<[string, string | null]>([
     ['Roll one shoulder at a time, slow and easy.', null], ['Do a few slow squats to wake up your legs.', 'exercise'], ['Hold the stretch for thirty seconds.', 'amount'],
     ['This prevents pain in your lower back.', 'health'], ['Swing your arms to loosen your shoulders.', null],
+    ['Reach your arms up high to stretch your neck.', 'parts'], ['Tilt your head gently to stretch your neck.', null], ['Swing your arms softly to loosen your calves.', 'parts'],
+    ['Step one foot back to stretch your calves.', null], ['March on the spot to open your chest.', 'parts'], ['Fold forward slowly to stretch your hamstrings.', null],
+    ['Clasp your hands behind you to open your chest.', null], ['Roll your ankles slowly in both directions.', null],
   ])('%s: %s', (say, problem) => expect(problemWithStretch(stretch(say))).toBe(problem));
 
   const spares = (tip: Stretch, ...areas: BodyArea[]) => sparesInjuries(tip, areas.map((area) => injury(area)));

@@ -28,10 +28,10 @@ export const ofOwnPlan = ({ ownPlan, workouts }: Pick<UserDoc, 'ownPlan' | 'work
 /** The target that follows from the newest log of this move and variant, or undefined if it was never logged. */
 export function targetFromLogs(
   workouts: readonly Workout[], move: Exercise, variant?: PushUpVariant,
-): { sets: number; amount: number } | undefined {
+): { sets: number; amount: number; weightKg?: number } | undefined {
   const same = (item: { exerciseId: string; variant?: PushUpVariant }) =>
     item.exerciseId === move.id && item.variant === variant;
-  let last: { startAt: string; sets: number; amount: number } | undefined;
+  let last: { startAt: string; sets: number; amount: number; weightKg?: number } | undefined;
   for (const { state, reason, log, items, startAt } of workouts) {
     // What was done on the way to a pain says nothing about the next target.
     if (state !== 'done' || reason === 'pain' || !log || (last && startAt <= last.startAt)) continue;
@@ -39,9 +39,13 @@ export function targetFromLogs(
     const entry = log.entries.find(same);
     if (!planned || !entry) continue;
     const target = { sets: planned.sets, amount: amountOf(planned) };
-    last = { startAt, sets: target.sets, amount: nextAmount(move, target, entry.sets.map(amountOf), log.felt) };
+    // The weight that the person used last stays for the next time.
+    const weightKg = move.type === 'resistance' ? entry.sets.findLast((set) => set.weightKg)?.weightKg : undefined;
+    last = { startAt, sets: target.sets, amount: nextAmount(move, target, entry.sets.map(amountOf), log.felt), ...(weightKg !== undefined && { weightKg }) };
   }
-  return last && { sets: last.sets, amount: last.amount };
+  if (!last) return undefined;
+  const { startAt: _, ...target } = last;
+  return target;
 }
 
 /**
@@ -61,7 +65,8 @@ export function applyNextTargets(doc: UserDoc, workoutId: Id): UserDoc {
     const move = EXERCISES.find((exercise) => exercise.id === item.exerciseId);
     const target = move && targetFromLogs(logs, move, item.variant);
     if (!target) return item;
-    return move.measure === 'hold' ? { ...item, holdSeconds: target.amount } : { ...item, reps: target.amount };
+    const { amount, weightKg } = target;
+    return { ...item, ...(move.measure === 'hold' ? { holdSeconds: amount } : { reps: amount }), ...(weightKg !== undefined && { weightKg }) };
   };
   return {
     ...doc,

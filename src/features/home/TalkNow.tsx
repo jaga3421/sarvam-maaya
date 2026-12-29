@@ -8,6 +8,7 @@ import type { CreateCall } from "@/contracts/calls";
 import { unlockSound } from "@/live/sound";
 import { ApiError } from "../api";
 import { CallsConsent } from "../consent/CallsConsent";
+import { pickUp } from "../live/picked-up";
 import { useApi } from "../useApi";
 import { untilItRings, within } from "./until-it-rings";
 import { type Problem, problemOf } from "./useHome";
@@ -20,7 +21,7 @@ interface Props {
   children: ReactNode;
 }
 
-/** Rings at once. Asks for the consent first when there is none, and goes on by itself after a yes. */
+/** Calls at once, and this tap also answers. Asks for the consent first when there is none, and goes on by itself after a yes. */
 export function TalkNow({ kind, hasConsent, onChange, children }: Props) {
   const api = useApi();
   const router = useRouter();
@@ -33,7 +34,10 @@ export function TalkNow({ kind, hasConsent, onChange, children }: Props) {
     setProblem(null);
     try {
       const { call: made } = await api.createCall({ kind, delaySeconds: 0 });
-      router.push(`/app/live?call=${await untilItRings(() => api.getActiveCall(), made.id)}`);
+      const id = await untilItRings(() => api.getActiveCall(), made.id);
+      // Only the call that was asked for. Another one that rings now is for the person to answer.
+      if (id === made.id) pickUp(id);
+      router.push(`/app/live?call=${id}`);
     } catch (error) {
       const code = error instanceof ApiError ? error.code : null;
       const active = code === "CALL_BUSY" ? await within(api.getActiveCall()).catch(() => null) : null;
@@ -53,7 +57,7 @@ export function TalkNow({ kind, hasConsent, onChange, children }: Props) {
         busy={busy}
         busyText="Calling…"
         onClick={() => {
-          // This tap also lets the ring make a sound.
+          // This tap also lets the call make a sound.
           unlockSound();
           if (hasConsent) void call();
           else setAsking(true);

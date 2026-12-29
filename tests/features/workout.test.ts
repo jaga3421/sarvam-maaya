@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SetRequest } from "@/contracts/workouts";
 import type { MoveView } from "@/contracts/calls";
 import { simulatedSet } from "@/features/lab/simulated-set";
-import { advance, currentMove, hasBegun, holdAt, lastSet, leftText, lastSkipped, type Progress, setsOf, START } from "@/features/workout/progress";
+import { advance, currentMove, hasBegun, holdAt, lastSet, leftText, lastSkipped, type Progress, setsOf, START, weightOf } from "@/features/workout/progress";
 import { markLeftovers } from "@/features/person";
 import { clearProgress, dropLeftovers, hasKeptSets, readProgress, writeProgress } from "@/features/workout/storage";
 
@@ -205,4 +205,21 @@ it("rests more, also when the rest is over already, and says how much is left", 
   expect(leftText(ITEMS, START, NOW)).toBe("This is set 1 of 2. Then 1 more move.");
   expect(leftText(ITEMS, advance(START, { type: "skip", exerciseId: "push_up" }), NOW)).toBe("This is set 1 of 1. It is the last move.");
   expect(leftText(ITEMS, START, NOW, 12)).toBe("12 seconds left.");
+});
+
+it("keeps the chosen weight for the next set and after a reload", () => {
+  const curl = move("curl", { weightKg: 5, hasWeight: true });
+  expect(weightOf(START, curl)).toBe(5);
+  expect(weightOf(START, move("curl", { hasWeight: true }))).toBeNull();
+  const lifted = advance(START, { type: "set", move: curl, set: { reps: 10, weightKg: 7.5 }, now: NOW, restSeconds: 60 });
+  expect(weightOf(lifted, curl)).toBe(7.5);
+  const chosen = advance(lifted, { type: "weight", exerciseId: "curl", weightKg: 4 });
+  expect(weightOf(chosen, curl)).toBe(4);
+  expect(weightOf(chosen, move("goblet_squat", { weightKg: 6 }))).toBe(6);
+  writeProgress("w1", chosen);
+  expect(readProgress("w1").weights).toEqual({ curl: 4 });
+  // Nothing in the hands is an answer too.
+  expect(weightOf(advance(chosen, { type: "weight", exerciseId: "curl", weightKg: 0 }), curl)).toBeNull();
+  kept.set("maaya.workout.w1", JSON.stringify({ done: { curl: [{ reps: 7 }] }, skipped: [], weights: { curl: "heavy" } }));
+  expect(readProgress("w1")).not.toHaveProperty("weights");
 });

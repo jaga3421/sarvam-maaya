@@ -13,15 +13,15 @@ import { lines, ORIGIN, post, setUpServer } from "./setup";
 beforeEach(setUpServer);
 afterEach(() => void vi.restoreAllMocks());
 const context = { params: Promise.resolve({}) };
-const signIn = async () =>
-  (await enter(post("/api/v1/session", { persona: "sample_beginner" }, { cookie: `maaya_invite=${seal({ inv: inviteMark() })}` }), context)).headers.get("set-cookie")!.split(";")[0]!;
+const signIn = async (persona = "sample_beginner") =>
+  (await enter(post("/api/v1/session", { persona }, { cookie: `maaya_invite=${seal({ inv: inviteMark() })}` }), context)).headers.get("set-cookie")!.split(";")[0]!;
 const say = (cookie: string, words: unknown, more = {}) =>
   talk(post("/api/v1/talk", { words, history: [], workoutId: null, log: null, painAsked: false, ...more }, { cookie }), context);
 const record = (cookie: string, { type = "audio/webm;codecs=opus", query = "" } = {}) =>
   hear(new Request(`${ORIGIN}/api/v1/talk/hear${query}`, { method: "POST", headers: { origin: ORIGIN, "content-type": type, cookie }, body: new Uint8Array([1, 2]) }), context);
 
 it("answers with 200 when the model is down, and the line can be heard", async () => {
-  const cookie = await signIn();
+  const cookie = await signIn("skipped_yesterday");
   const response = await say(cookie, "a secret plan");
   expect(response.status).toBe(200);
   const reply = (await response.json()) as TalkReply;

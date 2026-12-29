@@ -179,7 +179,7 @@ it.each([["after some sets", false], ["also when it is logged afterwards", true]
   expect(JSON.stringify(live.agent)).not.toMatch(/knee|injur|pain/i);
   const script = await person.answer({ mic: "granted", fallbackFrom: "voice_agent" });
   if (script.engine !== "scripted") throw new Error("not the script");
-  expect(script.script.steps[0]!.say[0]!.display).toBe("Hi Asha. You stopped early, and that was the right thing to do. How do you feel now?");
+  expect(script.script.steps[0]!.say.at(-1)!.display).toBe("Hi Asha. You stopped early, and that was the right thing to do. How do you feel now?");
 });
 
 it("the end of a call understands \"lower back\", and breathing is urgent", async () => {

@@ -1,5 +1,5 @@
 import type { VoiceTicket } from "@/contracts/calls";
-import { currentWorkout } from "@/domain/calls";
+import { currentWorkout, isResting } from "@/domain/calls";
 import type { Ctx } from "@/domain/ctx";
 import { DomainError } from "@/domain/errors";
 import { buildFacts, type FirstCallFacts } from "@/domain/facts";
@@ -50,6 +50,8 @@ export async function startLiveTalk(deps: LiveTalkDeps & { agent: { version: num
   const callId = deps.ids();
   const { workoutId, words } = await change(deps, actor, (doc, ctx) => {
     const { language } = needProfile(doc);
+    // An agent speaks freely, so nobody can promise that it offers no training. The chat says until when, in fixed words.
+    if (isResting(doc, ctx.now)) throw new DomainError("RESTING");
     if (!doc.consents.calls?.granted) throw new DomainError("CONSENT_NEEDED");
     if (doc.calls.some(({ state }) => state === "ringing" || state === "in_call")) throw new DomainError("CALL_BUSY");
     const workout = workoutFor(doc, ctx);

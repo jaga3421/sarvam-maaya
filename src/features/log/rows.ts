@@ -2,8 +2,7 @@ import type { WorkoutView } from "@/contracts/calls";
 import type { DraftEntry } from "@/contracts/logs";
 import type { KeptLog, LogRequest } from "@/contracts/workouts";
 import { EXERCISES } from "@/domain/library/exercises";
-import { spokenName } from "@/domain/library/names";
-import { capitalise } from "@/domain/text";
+import { moveName } from "@/domain/library/names";
 import type { Felt, PushUpVariant } from "@/domain/types";
 import type { DoneSet, DoneSets } from "../workout/progress";
 
@@ -45,12 +44,12 @@ export function rowsOf(workout: Pick<WorkoutView, "items" | "type">, done: DoneS
   const typed = (sets: DoneSet[], isHold: boolean): SetRow[] =>
     sets.map((set): SetRow => ({ amount: text(isHold ? set.holdSeconds : set.reps), weight: text(set.weightKg), isCounted: set.id !== undefined, from: "done" }));
 
-  const planned = workout.items.map(({ exerciseId, variant, name, holdSeconds, reps, eachSide, weightKg, sets }): MoveRow => {
+  const planned = workout.items.map(({ exerciseId, variant, name, holdSeconds, reps, eachSide, weightKg, hasWeight, sets }): MoveRow => {
     const isHold = holdSeconds !== undefined;
     const known = typed(done[exerciseId] ?? [], isHold);
-    const blank = Array.from({ length: Math.max(0, sets - known.length) }, (): SetRow => ({ amount: "", weight: text(weightKg), isCounted: false, from: "plan" }));
+    const blank = Array.from({ length: Math.max(0, sets - known.length) }, (): SetRow => ({ amount: "", weight: known.at(-1)?.weight || text(weightKg), isCounted: false, from: "plan" }));
     return {
-      exerciseId, ...(variant && { variant }), name, isHold, eachSide, hasWeight: weightKg !== undefined || workout.type === "resistance",
+      exerciseId, ...(variant && { variant }), name, isHold, eachSide, hasWeight: weightKg !== undefined || hasWeight === true,
       planned: holdSeconds ?? reps ?? null, sets: [...known, ...blank].slice(0, MOST_SETS),
     };
   });
@@ -60,8 +59,8 @@ export function rowsOf(workout: Pick<WorkoutView, "items" | "type">, done: DoneS
     const variant = sets.find((set) => set.variant)?.variant;
     const isHold = move.measure === "hold";
     return [{
-      exerciseId, ...(variant && { variant }), name: capitalise(spokenName(exerciseId, variant)), isHold, eachSide: move.eachSide,
-      hasWeight: sets.some((set) => set.weightKg !== undefined), planned: null, sets: typed(sets, isHold).slice(0, MOST_SETS),
+      exerciseId, ...(variant && { variant }), name: moveName(exerciseId, variant), isHold, eachSide: move.eachSide,
+      hasWeight: move.type === "resistance" || sets.some((set) => set.weightKg !== undefined), planned: null, sets: typed(sets, isHold).slice(0, MOST_SETS),
     }];
   });
   return [...planned, ...gone];

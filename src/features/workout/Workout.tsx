@@ -14,11 +14,14 @@ import { GoHome } from "../live/actions";
 import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { sendPain } from "../pain/send";
+import { TYPE_NAMES } from "../home/kind-words";
 import { useApi } from "../useApi";
+import { NothingLeft } from "./NothingLeft";
+import { ChooseWeight } from "./ChooseWeight";
 import { ChangeType } from "./ChangeType";
 import { HandsFree, HandsFreeWords } from "./HandsFree";
 import { Move } from "./Move";
-import { currentMove, type DoneSet, type DoneSets, hasBegun, holdAt, lastSet, leftText, setsOf } from "./progress";
+import { currentMove, type DoneSet, type DoneSets, hasBegun, holdAt, lastSet, leftText, setsOf, weightOf } from "./progress";
 import { Hold, Rest } from "./Timers";
 import { playTone } from "./tone";
 import { useHandsFree } from "./useHandsFree";
@@ -48,7 +51,7 @@ const amountOf = ({ reps, holdSeconds, eachSide }: MoveView): string =>
 export function Workout({ owner, workout: first, wantsHandsFree = false, onFinish }: Props) {
   const { workout, progress, dispatch, save, problem, isLater, isResting, isOpen, accept, refresh, close } = useWorkout(owner, first);
   const [holdStart, setHoldStart] = useState<number | null>(null);
-  const [asking, setAsking] = useState<"pain" | "type" | null>(null);
+  const [asking, setAsking] = useState<"pain" | "type" | "weight" | null>(null);
   /** What was reported, and the move that was on then. The server may have taken it out of the list since. */
   const [pain, setPain] = useState<(Pain & { exerciseId: string }) | null>(null);
   /** The moves that hurt. They leave at once, also before the server has answered. */
@@ -65,6 +68,8 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
   const items = workout.items.filter(({ exerciseId }) => !hurting.includes(exerciseId));
   const index = currentMove(items, progress);
   const move = items[index];
+  // A move that was begun or skipped and then taken out still counts, so that the number never goes back.
+  const gone = [...new Set([...Object.keys(progress.done), ...progress.skipped])].filter((id) => !items.some(({ exerciseId }) => exerciseId === id)).length;
   const count = move ? setsOf(progress, move.exerciseId).length : 0;
   // A rest belongs to the sets of one move, and goes with it when the move is taken out.
   const restUntil = count > 0 ? progress.restUntil : null;
@@ -72,7 +77,10 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
   const isSettled = useSettled(view);
   const finish = () => onFinish({ ...workout, items }, progress.done, pain !== null || hurting.length > 0);
 
-  const saveSet = (item: MoveView, amount: DoneSet) => save(item, { ...amount, ...(item.weightKg !== undefined && { weightKg: item.weightKg }) });
+  const saveSet = (item: MoveView, amount: DoneSet) => {
+    const weightKg = weightOf(progress, item);
+    save(item, { ...amount, ...(weightKg !== null && { weightKg }) });
+  };
   const held = (item: MoveView, seconds: number) => {
     setHoldStart(null);
     if (seconds < 1) return;
@@ -134,7 +142,11 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
     workoutId: workout.id, view, onCommand: obey, isBlocked: asking !== null || pain !== null || !isOpen || isStopped || !move,
   });
 
-  const isOver = isOpen && !move && !pain && !isStopped;
+  const hasSets = Object.values(progress.done).some((sets) => sets.length > 0);
+  /** Pain took out what was left, and there is nothing to log. */
+  const isNothingLeft = !move && !hasSets && !isStopped && !isLater && !isResting && (hurting.length > 0 || (isOpen && workout.items.length === 0));
+  // The report can close the workout before the last set got there. That set is still worth a log.
+  const isOver = (isOpen || (hasSets && hurting.length > 0)) && !move && !pain && !isStopped && !isNothingLeft;
   const endOnce = useEffectEvent(finish);
   useEffect(() => {
     if (isOver) endOnce();
@@ -147,12 +159,14 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
         onClose={() => setPain(null)}
         onStop={async () => {
           // What was done is worth a log. Without a set there is nothing to save, and the day closes the workout.
-          if (Object.values(progress.done).some((sets) => sets.length > 0)) finish();
+          if (hasSets) finish();
           else setStopped(true);
         }}
       />
     );
   }
+  if (isNothingLeft) return <NothingLeft workoutId={workout.id} isOpen={isOpen} />;
+  if (isOver) return <main className={styles.view} aria-busy="true" />;
   if (!isOpen || isStopped) return <Closed workout={workout} isLater={isLater} isResting={isResting} isStopped={isStopped} />;
   if (!move) return <main className={styles.view} aria-busy="true" />;
 
@@ -244,6 +258,8 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
         isEnglish={isEnglish}
         onEnglish={setEnglish}
         set={count + 1}
+        weightKg={weightOf(progress, move)}
+        onWeight={() => setAsking("weight")}
         isSettled={isSettled}
         isOtherSide={progress.firstSide !== null}
         tellsOff={index === 0}
@@ -259,7 +275,7 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
           <>
             {safety}
             <header className={styles.header}>
-              <p><b>{workout.type}</b><span>Move {index + 1} of {items.length}</span></p>
+              <p><b>{workout.name ?? TYPE_NAMES[workout.type]}</b><span>Move {gone + index + 1} of {gone + items.length}</span></p>
               <Button tone="quiet" busy={!isSettled} onClick={finish}>Finish</Button>
             </header>
             {problem && <ErrorNote error={problem} onRetry={() => void refresh()} />}
@@ -291,6 +307,17 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
               dispatch({ type: "restart" });
               accept(changed);
               if (isAsAsked) setAsking(null);
+            }}
+          />
+        )}
+      </Sheet>
+      <Sheet keepHistory open={asking === "weight"} title="Your weight" onClose={() => setAsking(null)}>
+        {asking === "weight" && (
+          <ChooseWeight
+            first={weightOf(progress, move)}
+            onChoose={(weightKg) => {
+              dispatch({ type: "weight", exerciseId, weightKg });
+              setAsking(null);
             }}
           />
         )}

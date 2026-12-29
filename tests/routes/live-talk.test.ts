@@ -177,3 +177,15 @@ it.each<Record<string, string>>([{ SARVAM_ANY_AGENT_ID: "" }, { SARVAM_ANY_AGENT
   expect(app.canTalkLive()).toBe(false);
   expect((await send(app.start, (await person()).cookie)).status).toBe(404);
 });
+
+it("does not begin while the person rests after an urgent report, and one that is on can go on", async () => {
+  const { call_token, ...who } = await talking();
+  await hook(app.pain, { call_token, area: "chest", urgent: "yes" });
+  expect(await docOf(who)).toHaveProperty("restUntil");
+  const used = await minutes();
+  const { status, body } = await send(app.start, who.cookie);
+  expect([status, body.error.code]).toEqual([409, "RESTING"]);
+  expect(await minutes()).toBe(used);
+  // Any time inside the rest is refused by the tool too.
+  expect((await hook(app.update, { call_token, action: "move", in_minutes: "60" })).body.ok).toBe(false);
+});

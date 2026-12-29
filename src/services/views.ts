@@ -8,6 +8,7 @@ import { EXERCISES } from "@/domain/library/exercises";
 import { FAULTS } from "@/domain/library/faults";
 import { howTo } from "@/domain/library/how-to";
 import { LANGUAGE_NAMES } from "@/domain/library/names";
+import { moveName } from "@/domain/library/names";
 import { hasOwn, isLive, OWN, ownFault, ownMove, type OwnTexts } from "@/domain/library/own-language";
 import { LIMITS } from "@/domain/limits";
 import { waitsForConfirm } from "@/domain/log";
@@ -28,10 +29,7 @@ export function needProfile(doc: UserDoc): Profile {
 
 const moveOf = (id: string) => EXERCISES.find((move) => move.id === id);
 
-function nameOf({ exerciseId, variant }: PlannedMove): string {
-  const name = moveOf(exerciseId)?.name ?? exerciseId;
-  return variant && variant !== "full" ? capitalise(`${variant} ${name.toLowerCase()}`) : name;
-}
+const nameOf = ({ exerciseId, variant }: PlannedMove): string => moveName(exerciseId, variant);
 
 const targetOf = ({ sets, reps, holdSeconds, eachSide }: PlannedMove): string =>
   `${sets} × ${reps ?? `${holdSeconds} s`}${eachSide ? " each side" : ""}`;
@@ -56,7 +54,7 @@ function moveView(item: PlannedMove, profile: Profile): MoveView {
   const own = words && texts && ownMove(words, texts);
   // The camera arrives in handoff 3. Until then nothing is "available".
   return {
-    ...item, name: nameOf(item), steps: words?.steps ?? [], cue: words?.cue ?? "", ...(own && { own }),
+    ...item, name: nameOf(item), ...(moveOf(item.exerciseId)?.type === "resistance" && { hasWeight: true as const }), steps: words?.steps ?? [], cue: words?.cue ?? "", ...(own && { own }),
     formCheck: profile.experience === "regular" ? "off" : "not_yet",
   };
 }

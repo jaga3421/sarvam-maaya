@@ -110,10 +110,10 @@ describe('a workout without the move that hurt', () => {
   const saved = doneLog([{ exerciseId: 'push_up', variant: 'knee', sets: [{ reps: 4 }] }, { exerciseId: 'curl', sets: [{ reps: 8 }] }]);
   const doc = docWith([workoutOn('hurt', '2026-12-25', { ...saved, items: [{ exerciseId: 'curl', sets: 1, reps: 8, eachSide: false }] }), today],
     { profile: profileOf({ injuries: [{ ...injury('wrist'), area: 'other', since: '2026-12-25', source: 'set', exerciseId: 'push_up' }] }) });
-  it('is told as finished in both calls, kindly, and without that move', () => {
+  it('is told as finished in both calls, kindly, with what was done before the pain', () => {
     const [before, after] = [facts(doc, 'pre_workout'), facts(doc, 'post_workout', NOW, 'hurt')];
-    expect(before).toMatchObject({ last_status: 'done', last_summary: `Yesterday: curls 1 set of 8. ${LEFT_OUT}` });
-    expect(after).toMatchObject({ workout_status: 'done', workout_summary: `Curls 1 set of 8. ${LEFT_OUT}`, form_point: 'none' });
+    expect(before).toMatchObject({ last_status: 'done', last_summary: `Yesterday: knee push-ups 1 set of 4, curls 1 set of 8. ${LEFT_OUT}` });
+    expect(after).toMatchObject({ workout_status: 'done', workout_summary: `Knee push-ups 1 set of 4, curls 1 set of 8. ${LEFT_OUT}`, form_point: 'none' });
     expect(JSON.stringify([before, after])).not.toMatch(/pain|hurt|wrist|injur|stopped/i);
     const said = (kind: CallKind, all: Record<string, string>) => buildScript({ kind }, all as FirstCallFacts, '').steps.map(({ say }) => say[0]!.speech);
     expect(said('pre_workout', before)[1]).toBe('Last time you finished your workout. You left out a move, and that was the right thing to do.');

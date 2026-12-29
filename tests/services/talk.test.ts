@@ -17,11 +17,16 @@ const GOOD = { understood: "", say: "Ready when you are.", action: "none", day: 
 const NOW = "2026-12-26T03:30:00.000Z";
 const audio = new Uint8Array([1, 2]);
 
+const speaksEnglish: typeof buildPersona = (id, ctx) => {
+  const doc = buildPersona(id, ctx);
+  return { ...doc, profile: doc.profile && { ...doc.profile, language: { code: "en", mix: false } } };
+};
+
 let actor: { kind: "user"; userId: string };
 let deps: ReturnType<typeof makeDeps>;
 function makeDeps() {
   return {
-    store: memoryUserStore(), rate: memoryRateStore(), clock: () => NOW, ids: () => randomUUID(), people: buildPersona,
+    store: memoryUserStore(), rate: memoryRateStore(), clock: () => NOW, ids: () => randomUUID(), people: speaksEnglish,
     appOrigin: "https://maaya.test", push: { send: async () => 201 },
     countForAddress: vi.fn(async (): Promise<unknown> => ({})), model: { ask: vi.fn() }, painSense: { signsIn: vi.fn(async () => QUIET) },
     lines: { sign: ({ lang, speech }: { lang: string; speech: string }) => `${lang}:${speech}`, isOurs: ({ lang, speech, sig }: { lang: string; speech: string; sig: string }) => sig === `${lang}:${speech}` },
@@ -37,6 +42,11 @@ const say = (words: string, more: Partial<TalkRequest> = {}) => talk(deps, actor
 const nextId = async () => (await getHome(deps, actor)).next!.id;
 
 describe("a turn", () => {
+  it("answers in Hindi when somebody writes Hindi, as text, because there is no voice for it", async () => {
+    deps.model.ask.mockRejectedValue(new DomainError("UPSTREAM"));
+    const { say: words, line } = await say("मुझे कुछ बताओ");
+    expect([words, line]).toEqual([expect.stringMatching(/\p{Script=Devanagari}/u), null]);
+  });
   it("gives the checked sentence with a signed line, and changes nothing", async () => {
     const before = await deps.store.read(actor);
     expect(await say("Hi")).toEqual({ say: GOOD.say, askPain: null, propose: null, line: { display: GOOD.say, speech: GOOD.say, lang: "en-IN", sig: `en-IN:${GOOD.say}` } });

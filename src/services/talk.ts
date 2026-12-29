@@ -6,6 +6,7 @@ import { isResting } from "@/domain/calls";
 import { painIn } from "@/domain/pain-denied";
 import { painWords } from "@/domain/pain-words";
 import { HURT_QUESTION, TALK_WORDS } from "@/domain/talk";
+import { inOwnWords } from "@/domain/own-words";
 import { isYes } from "@/domain/talk-heard";
 import { localDate } from "@/domain/time";
 import { aboutWorkout, askPain, canLog, checkAlone, checkRest, checkTalk, keepRest, type RawTalk, setsOf, SLOW, speakIn, TALK_RULES, talkFacts, talkInput, type TalkTurn, yesToPain } from "@/domain/talk-turn";
@@ -96,13 +97,14 @@ export async function talk(deps: TalkDeps, actor: User, request: TalkRequest): P
   if (yes === "pain") return { ...askPain(words), line: lineOf(deps, HURT_QUESTION, "en-IN") };
 
   const { doc, now, asked, lang } = await change(deps, actor, (current, ctx) => {
-    const { style, lang: own } = speakIn(needProfile(current), deps.voices);
+    const { style, code, lang: own } = speakIn(needProfile(current), words);
     const about = aboutWorkout(current, ctx.now, request.workoutId ?? request.log?.workoutId ?? null);
-    return { doc: current, result: { doc: current, now: ctx.now, lang: own, asked: { ...request, about, facts: talkFacts(current, ctx.now, about, style) } } };
+    return { doc: current, result: { doc: current, now: ctx.now, lang: own, asked: { ...request, about, code, facts: talkFacts(current, ctx.now, about, style) } } };
   });
   const reply = (made: TalkTurn): TalkReply => {
     const { isOwn, ...turn } = keepRest(made, doc, now, asked);
-    return { ...turn, line: lineOf(deps, turn.say, isOwn ? lang : "en-IN") };
+    const own = isOwn ? null : inOwnWords(turn.say, asked.code);
+    return { ...turn, ...(own && { say: own }), line: lineOf(deps, own ?? turn.say, isOwn || own ? lang : "en-IN") };
   };
 
   await count(deps, actor, ["talk", "talks"], TURNS_A_DAY);

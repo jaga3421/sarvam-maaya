@@ -6,7 +6,6 @@ main.view[class] { max-width: none; }
 .view > * { min-width: 0; }
 .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
 .header p { display: grid; line-height: 1.3; }
-.header b { text-transform: capitalize; }
 .header span { font-weight: 600; }
 .header button { margin-right: max(-0.75rem, -20px); }
 .small { align-self: start; margin-left: max(-0.75rem, -20px); }
@@ -17,9 +16,11 @@ main.view[class] { max-width: none; }
 /* What is scrolled to, such as by the focus, stops above the bar and not behind it. */
 .body :is(h1, p, li, button, input) { scroll-margin-bottom: 15.5rem; }
 .target { display: flex; flex-wrap: wrap; align-items: end; gap: 0.25rem 0.875rem; }
-.target b { font: 850 clamp(5.5rem, 34vw, 9rem)/0.8 var(--font-display), system-ui, sans-serif; font-stretch: 80%; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.target b { font: 850 clamp(3.5rem, 20vw, 9rem)/0.8 var(--font-display), system-ui, sans-serif; font-stretch: 80%; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .target span { display: grid; font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
 .target small { font-size: 1.25rem; font-weight: 600; }
+.weight { display: grid; justify-items: start; }
+.weight button { min-height: 48px; margin-left: max(-0.75rem, -20px); }
 .focus { padding: 1rem 20px; border-radius: 1.5rem; background: var(--sun); font-size: 1.25rem; line-height: 1.35; }
 .focus p:first-child { margin-bottom: 0.15rem; font-size: 1.0625rem; font-weight: 700; }
 .steps { display: grid; gap: 0.6rem; margin: 0; padding-left: 1.6rem; font-size: 1.25rem; line-height: 1.35; }
@@ -70,6 +71,13 @@ main.view[class] { max-width: none; }
 .rest { background: var(--sun); }
 .ready :is(.always, .safety) button, .hold :is(.always, .safety) button { color: inherit; }
 
+/* The steps are in sight on a small phone without a scroll, also in scripts that need more room. */
+@container (max-height: 50rem) {
+  .body { gap: 0.625rem; padding-top: 0.25rem; }
+  .steps { gap: 0.4rem; font-size: 1.1875rem; }
+  .steps[lang] { font-size: 1.0625rem; line-height: 1.4; }
+  .go { min-height: 4.5rem; }
+}
 /* Measured in rem, so that large text counts like a small screen. On its side the phone has little height, so the bar
    scrolls with the rest, and everything is a little closer. */
 @container (max-height: 30rem) {

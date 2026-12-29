@@ -9,7 +9,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { HomeView, WorkoutView } from "@/contracts/calls";
 import { TALK_TEXT } from "@/domain/notices";
-import { HURT_QUESTION } from "@/domain/talk";
+import { HURT_QUESTION, sayResting } from "@/domain/talk";
 import type { Id } from "@/domain/types";
 import { CallsConsent } from "../consent/CallsConsent";
 import { useHome } from "../home/useHome";
@@ -28,6 +28,7 @@ import { TalkMic } from "./TalkMic";
 import { greetingOf, isOpen, type Told, type Turn, type Wants } from "./turns";
 import { useLiveTalk } from "./useLiveTalk";
 import { useTalk } from "./useTalk";
+import { AnswerLink } from "../live/AnswerLink";
 import styles from "./talk.module.css";
 
 const [LOG, MOVE, ASK] = ["Log my workout", "Change my time", "What do I do today?"];
@@ -76,6 +77,10 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
   const callLive = () => {
     if (!home) return;
     stopSound();
+    if (home.restUntil) {
+      live.close();
+      return dispatch({ type: "maaya", text: sayResting(home.restUntil) });
+    }
     setRestBefore({ until: home.restUntil });
     live.start();
   };
@@ -270,13 +275,13 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
           <h1>Maaya</h1>
           <button type="button" className={styles.link} onClick={mute}>Sound {isMuted ? "off" : "on"}</button>
           {canCallLive && home && (
-            <button type="button" className={`${styles.link} ${styles.live}`} disabled={!isFree} onClick={() => (home.callsConsent ? callLive() : setAskingConsent(true))}>
+            <button type="button" className={`${styles.link} ${styles.live}`} disabled={!isFree} onClick={() => (home.callsConsent || home.restUntil ? callLive() : setAskingConsent(true))}>
               Call live
             </button>
           )}
         </div>
         <div role="alert" className={styles.alert}>
-          {ringing && <p className={styles.ringing}>Maaya is calling <a href={`/app/live?call=${ringing.id}`}>Answer</a></p>}
+          {ringing && <p className={styles.ringing}>Maaya is calling <AnswerLink callId={ringing.id}>Answer</AnswerLink></p>}
         </div>
         <ReportNote />
         {!home && (problem ? <ErrorNote error={problem} onRetry={isRetrying ? undefined : retry} /> : <Skeleton height="6rem" />)}

@@ -60,16 +60,17 @@ function firstCall(facts: FirstCallFacts, topic: string, lastLine: string, { foo
 }
 
 function secondCall(facts: SecondCallFacts, topic: string, { food, stretches }: ReadyTips): Script {
+  const ahead = known(facts.next_start) && LINES.nextIs(facts.next_start);
   const bye: Step = { id: 'bye', say: say(LINES.bye), choices: [], next: null };
   if (facts.workout_status === STOPPED || facts.workout_status === 'none') {
     // It is not asked why. Whoever wants to say it can. With "none" there is nothing to say about the workout.
     return { start: 'hello', steps: [
       { id: 'hello', say: say(facts.workout_status === STOPPED ? LINES.stopped(facts.user_name) : LINES.howAreYou(facts.user_name)), choices: [{ label: 'I feel okay', next: 'rest' }, HURTS] },
-      { id: 'rest', say: say(LINES.takeItEasy), choices: [], next: 'bye' },
+      { id: 'rest', say: say([LINES.takeItEasy, ahead].filter(Boolean).join(' ')), choices: [], next: 'bye' },
       bye,
     ] };
   }
-  if (facts.workout_status !== 'done') return notDone(facts, bye);
+  if (facts.workout_status !== 'done') return notDone(facts, ahead, bye);
 
   const form = {
     none: '', fixed: LINES.fixed(topic), improving: LINES.improving(topic),
@@ -92,16 +93,17 @@ function secondCall(facts: SecondCallFacts, topic: string, { food, stretches }: 
           HURTS,
         ],
       },
-      { id: 'next', say: say(LINES.next(known(facts.next_start), stretches[0], food[0])), choices: [], next: 'bye' },
+      { id: 'next', say: say(LINES.next(known(facts.next_start), stretches[0], food[0])), choices: [{ label: 'Okay, bye', next: 'bye' }, HURTS] },
       bye,
     ],
   };
 }
 
-function notDone(facts: SecondCallFacts, bye: Step): Script {
+function notDone(facts: SecondCallFacts, ahead: string, bye: Step): Script {
   // A skipped workout is closed: it cannot be logged, moved or skipped again, so the coach only asks.
   const isClosed = facts.workout_status === 'skipped';
-  const next = isClosed ? 'bye' : 'offer';
+  const after = ahead ? 'ahead' : 'bye';
+  const next = isClosed ? after : 'offer';
   const hello: Step = {
     id: 'hello', say: say(isClosed ? LINES.skipped(facts.user_name) : LINES.notLogged(facts.user_name)),
     choices: [
@@ -114,9 +116,10 @@ function notDone(facts: SecondCallFacts, bye: Step): Script {
   const offer: Step = {
     id: 'offer', say: say(LINES.offer),
     choices: [
-      { label: 'Yes, tomorrow', effect: { kind: 'decide', decision: { action: 'move', to: { day: 'tomorrow' } } }, next: 'bye' },
-      { label: 'No, skip it', effect: { kind: 'decide', decision: { action: 'skip' } }, next: 'bye' },
+      { label: 'Yes, tomorrow', effect: { kind: 'decide', decision: { action: 'move', to: { day: 'tomorrow' } } }, next: 'moved' },
+      { label: 'No, skip it', effect: { kind: 'decide', decision: { action: 'skip' } }, next: after },
     ],
   };
-  return { start: 'hello', steps: isClosed ? [hello, bye] : [hello, offer, bye] };
+  const moved: Step = { id: 'moved', say: say(LINES.ok()), choices: [], next: null };
+  return { start: 'hello', steps: [hello, ...(isClosed ? [] : [offer, moved]), ...(ahead ? [{ id: 'ahead', say: say(ahead), choices: [], next: 'bye' }] : []), bye] };
 }

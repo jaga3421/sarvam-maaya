@@ -30,6 +30,7 @@ import { opensInChat } from "./finish";
 import { Incoming } from "./Incoming";
 import styles from "./live.module.css";
 import { canTrain, type Wants } from "./state";
+import { isPickedUp } from "./picked-up";
 import { PickTime } from "./PickTime";
 import { useAdvice, useAnswered, useNoCall } from "./phone-call";
 import { decisionWord, useCall } from "./useCall";
@@ -58,6 +59,10 @@ export function Live({ owner, callId, wants, timeZone, wantsHandsFree = false }:
   useEffect(() => {
     if (isAnswered) answerAtOnce();
   }, [isAnswered]);
+  const ringingId = ringing?.id ?? null;
+  useEffect(() => {
+    if (ringingId && isPickedUp(ringingId)) answerAtOnce();
+  }, [ringingId]);
   // Another call can ring here than the one that the person answered. That one has to be tapped, on an unlocked phone.
   const mayBegin = ["loading", "connecting", "call"].includes(state.view) || (state.view === "incoming" && isAnswered !== false);
   useNoCall(callId, !mayBegin);
