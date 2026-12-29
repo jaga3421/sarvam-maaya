@@ -60,8 +60,6 @@ async function talking(page: Page) {
   const id = await ring(page);
   await page.goto("/app/home");
   await page.getByRole("link", { name: "Answer" }).click();
-  await expect(page.getByText("Uses your microphone.")).toBeVisible();
-  await button(page, "Answer").click();
   await expect(page.getByText("Hi Asha, ready?")).toBeVisible();
   return { sarvam, microphones, id };
 }
@@ -321,8 +319,6 @@ test("leaving while the voice file loads starts no call and leaves nothing on", 
   const scripts = await holdVoicePackage(page);
   await page.goto("/app/home");
   await page.getByRole("link", { name: "Answer" }).click();
-  await expect(button(page, "Answer")).toBeVisible();
-  await button(page, "Answer").click();
   await expect.poll(scripts.held).toBeGreaterThan(0);
   await expect.poll(microphones.on).toBe(1);
   await page.goBack();
@@ -422,8 +418,7 @@ test("going back while the microphone question is open leaves nothing on", async
   const answers: string[] = [];
   page.on("request", (request) => void (request.url().endsWith("/answer") && answers.push(request.url())));
   await page.goto("/app/home");
-  await page.getByRole("link", { name: "Answer" }).click();
-  await button(page, "Answer").dblclick();
+  await page.getByRole("link", { name: "Answer" }).dblclick();
   await expect(heading(page, "Connecting to Maaya…")).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as TestMic).testMic.asked)).toBe(1);
   // The router keeps the same page alive here, so nothing but our own clean-up can help.

@@ -114,8 +114,8 @@ test("after a refusal the coach rings in the open app only, and home says so", a
   await expect(page.getByRole("button", { name: "Turn on notifications" })).toHaveCount(0);
   await shot(page, "refused");
   await page.getByRole("button", { name: "Talk now" }).click();
-  await expect(page.getByRole("heading", { name: "Maaya is calling" })).toBeVisible({ timeout: 20_000 });
-  await shot(page, "ringing");
+  await expect(page.getByRole("button", { name: "End call" })).toBeVisible({ timeout: 20_000 });
+  await shot(page, "talk-now");
 });
 
 for (const way of ["Go on without notifications", "Close"]) {
