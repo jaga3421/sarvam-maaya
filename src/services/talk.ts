@@ -7,7 +7,7 @@ import { painIn } from "@/domain/pain-denied";
 import { painWords } from "@/domain/pain-words";
 import { isPlainQuestion } from "@/domain/plain-question";
 import { HURT_QUESTION, TALK_WORDS } from "@/domain/talk";
-import { inOwnWords } from "@/domain/own-words";
+import { inOwnWords, isIn } from "@/domain/own-words";
 import { isYes } from "@/domain/talk-heard";
 import { localDate } from "@/domain/time";
 import { aboutWorkout, askPain, canLog, checkAlone, checkRest, checkTalk, keepRest, type RawTalk, setsOf, SLOW, speakIn, TALK_RULES, talkFacts, talkInput, type TalkTurn, yesToPain } from "@/domain/talk-turn";
@@ -17,6 +17,7 @@ import type { LanguageModel } from "@/ports/language-model";
 import type { PainSense } from "@/ports/pain-sense";
 import type { RateStore } from "@/ports/rate";
 import type { Speech } from "@/ports/speech";
+import type { LanguageCode } from "@/domain/types";
 import type { Actor } from "@/ports/store";
 import { type LineSigner, SPEECH_A_DAY } from "./calls";
 import { countToday } from "./daily";
@@ -116,7 +117,7 @@ export async function talk(deps: TalkDeps, actor: User, request: TalkRequest): P
     // A bare yes sounds like anything, so it counts only after a question about how they are.
     painAsked || painWords(words) || (isYes(words) && !yes) ? false : soundsLikePain({ ...deps, countForAddress: async () => undefined }, actor, words, isPlainQuestion(words)).then(({ ask }) => ask),
     // The adapter has logged the reason, without the words.
-    alone ? null : askTwice(deps.model, talkInput(asked.facts, request)).then((told): RawTalk => ({ ...told, entries: told.entries.map(setsOf) })).catch(() => null),
+    alone ? null : askTwice(deps.model, talkInput(asked.facts, request), asked.code).then((told): RawTalk => ({ ...told, entries: told.entries.map(setsOf) })).catch(() => null),
   ]);
   if (hurts) return reply(askPain(words));
   if (alone) return reply(alone);
@@ -124,12 +125,15 @@ export async function talk(deps: TalkDeps, actor: User, request: TalkRequest): P
   return reply(checkTalk(raw, doc, now, asked));
 }
 
-/** Now and then the model fills in nothing at all, and does better at once when it is asked again. */
-async function askTwice(model: LanguageModel, input: string): Promise<z.infer<typeof Told>> {
+/** Now and then the model fills in nothing at all, or answers in English instead of the language of the person, and does better at once when it is asked again. */
+async function askTwice(model: LanguageModel, input: string, code: LanguageCode): Promise<z.infer<typeof Told>> {
   const ask = (waitMs: number) => model.ask({ job: "talk", rules: TALK_RULES, input, reply: Told, effort: "fast", freedom: TALK_FREEDOM, waitMs });
   const told = await ask(TALK_WAIT_MS);
   const isBlank = told.action === "none" && !told.say.trim() && told.entries.length === 0;
-  return isBlank ? ask(TALK_WAIT_MS / 2) : told;
+  if (isBlank) return ask(TALK_WAIT_MS / 2);
+  if (isIn(told.say, code)) return told;
+  // An answer in the wrong language is still better than none.
+  return ask(TALK_WAIT_MS / 2).then((again) => (isIn(again.say, code) ? again : told), () => told);
 }
 
 function lineOf({ lines, voices }: TalkDeps, speech: string, lang: string): Line | null {

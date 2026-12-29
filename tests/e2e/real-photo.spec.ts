@@ -69,6 +69,13 @@ test("somebody who chose Tamil gets Tamil in the chat, and can change it in Sett
   await page.getByRole("textbox").press("Enter");
   await expect(page.getByRole("log")).toContainText(/why is warming up/i);
   await expect(page.getByRole("log").locator("> div").last()).toContainText(/[\u0B80-\u0BFF]{3}/, LATE);
+  // Asked in English again and again, she keeps to Tamil.
+  for (const words of ["What should I wear in the gym?", "What can I eat after my workout?", "How do I sleep better?", "I am bored today", "Can I listen to music?"]) {
+    const reply = await context.request.post("/api/v1/talk", { data: { words, history: [], workoutId: null, log: null, painAsked: false }, headers: { origin: test.info().project.use.baseURL! } });
+    const { say } = (await reply.json()) as { say: string };
+    console.log(words, "→", say);
+    expect.soft(say, words).toMatch(/[\u0B80-\u0BFF]{3}/);
+  }
   await page.goto("/app/settings");
   await page.getByRole("button", { name: "Change: Language" }).click();
   await page.getByRole("combobox", { name: "Language" }).selectOption("hi");

@@ -146,5 +146,10 @@ export function languageOf(words: string, { code, mix }: LanguageChoice): Langua
   if (!used) return chosen;
   return SAME_SCRIPT[code] === used ? code : used;
 }
+/** Whether a sentence has words in the letters of this language. English is always fine. */
+export function isIn(say: string, code: LanguageCode): boolean {
+  const own = SCRIPTS.find(([one]) => one === (SAME_SCRIPT[code] ?? code))?.[1];
+  return !own || own.test(say);
+}
 /** The language that the short call is shown in. Its voice is English, so somebody who mixes reads English too. */
 export const shownIn = ({ code, mix }: LanguageChoice): LanguageCode => (mix ? 'en' : code);

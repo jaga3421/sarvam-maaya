@@ -3,6 +3,7 @@ import { currentWorkout, isResting, toTell } from './calls';
 import { DomainError } from './errors';
 import { languageStyle, lastBefore, nextAfter, plannedMoves, saidMoves, STOPPED } from './facts';
 import { EXERCISES } from './library/exercises';
+import { LANGUAGE_NAMES } from './library/names';
 import { assertCanLog } from './log';
 import { painIn } from './pain-denied';
 import { painWords } from './pain-words';
@@ -184,7 +185,10 @@ export type TalkFacts = ReturnType<typeof talkFacts>;
 export function speakIn({ language }: Pick<Profile, 'language'>, words: string): { style: string; code: LanguageCode; lang: string } {
   const code = languageOf(words, language);
   // Somebody who writes in another language than the chosen one mixes the two.
-  return { style: languageStyle(code === language.code ? language : { code, mix: true }), code, lang: `${code}-IN` };
+  const style = languageStyle(code === language.code ? language : { code, mix: true });
+  // An English question once got an English answer from somebody who had chosen Tamil.
+  const own = code === 'en' ? '' : ` Always ${LANGUAGE_NAMES[code]} in its own script, also when "words" is English.`;
+  return { style: style + own, code, lang: `${code}-IN` };
 }
 
 /** The open card without the moves that were taken out of it. */
