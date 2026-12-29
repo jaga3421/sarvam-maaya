@@ -1,43 +1,53 @@
-# Maaya
+# Sarvam Maaya
 
-**A gym buddy that calls you.** For beginners who train at home with little or no equipment.
+**A gym buddy that calls you.** Maaya rings you before your workout, talks with you after it, logs what you did, and helps you to keep going. She is made for beginners who train at home with little or no equipment.
 
-Most people don't quit the gym because they're lazy. They quit because nobody notices when they stop. Maaya notices: it rings you before the workout, and again after it.
+We built Maaya for the **Sarvam Year-End Hackathon**, track "Hit the Gym". Her voice, her ears and her words run on [Sarvam AI](https://www.sarvam.ai).
 
 - **Try it:** https://sarvam-maaya.vercel.app (tap "Try the demo", no account needed)
 - **Android app:** [latest release](https://github.com/jaga3421/sarvam-maaya/releases/latest)
 
-Powered by [Sarvam AI](https://www.sarvam.ai). Built for the Sarvam Year-End Hackathon, track "Hit the Gym".
-
 <img src="public/screenshots/today.png" alt="Home of the sample person Asha: today's workout and the call before it, buttons to talk to Maaya or log the workout, and five workouts in a row" width="280"> <img src="public/screenshots/chat.png" alt="The chat with Maaya: she has turned spoken words into a card, Your sets, with the reps of three exercises, to check and save" width="280">
 
-## What it does
+## The problem
 
-- **Calls you before a workout.** She asks if you are ready, says what is planned, and can move the time.
-- **Calls you after it.** Tell it your sets and how it felt. It saves them and says how to rest and what comes next.
-- **Really rings.** By web push in the browser, and like a phone call in the Android app.
-- **Talks with you any time.** Open the chat and speak. Maaya answers in words and aloud, and offers a card to save your sets, move or skip a workout, or start a call. Nothing changes until you tap it.
-- **Sets up by typing or by voice.** Say your answers and see the form fill in. Correct what is wrong, and go on.
-- **Plans your week** from your goal, your days and the equipment you have.
-- **Shows today at a glance.** Home has today's workout and its calls, your workouts in a row, and the plan for today and tomorrow. A short tour explains it the first time.
-- **Reads your papers.** Take a photo of a plan or of your body measurements, check what was read, and save it.
-- **Logs by voice.** Say "squats 10, 9, 8" and see the sets before they are saved.
-- **Goes hands-free.** With the phone on the floor, say "done" or "next" during a set, in English, Tamil or Hindi.
-- **Is careful with pain.** When you mention pain, fixed safety advice follows. No model writes those words.
-- **Knows Indian languages.** Live calls in English, Tamil and Hindi. Exercise steps in all 11 that you can choose.
+People don't quit the gym because they can't do it. They quit because nobody notices when they stop.
+
+The first weeks are the hardest, above all for beginners. A plan and a video tell you what to do, but they don't ask where you were yesterday. What is missing is:
+
+- **Accountability:** somebody who expects you.
+- **Motivation:** a push on the days when you don't feel like it.
+- **Company:** somebody to talk you through it, before and after.
+
+In short: a gym buddy. Not everybody has one.
+
+## How Maaya solves it
+
+Maaya is not a trainer. She is a friend who shows up.
+
+1. **Before the workout she calls you.** She asks if you are ready, tells you what is planned, and moves the time if you need it.
+2. **During the workout she keeps you moving,** with clear steps, rest times and hands-free voice commands.
+3. **After the workout she calls again.** You tell her your sets and how it felt. She logs them and says what comes next.
+4. **She shows how far you have come:** your streak, your weeks and your months.
+5. **She is always there.** Open the chat and talk to her about your training at any time.
+
+## Features
+
+- **Calls that really ring,** in the browser and like a phone call in the Android app
+- **Live talks** in English, Tamil and Hindi
+- **A chat with voice** that can log sets, and move or skip a workout. Nothing changes until you tap
+- **Voice logging:** say "squats 10, 9, 8", check it, save it
+- **Hands-free workouts:** say "done", "next" or "rest more"
+- **A weekly plan** from your goal, your days and your equipment
+- **Your own plan from a photo** of the paper
+- **Streak with week and month view.** Tap a day to see what you did
+- **Setup by voice** or by typing
+- **Steps of each move** in 11 Indian languages
+- **Care with pain:** fixed safety advice, never written by a model
 
 Maaya is not a doctor and gives no medical advice.
 
-**Form check with the camera: coming soon.** It is not built yet. The form notes of the sample people are made up.
-
-## Two people to try it with
-
-- **Asha** is about to work out: a workout later today, and a good streak.
-- **Ravi** missed yesterday, and starts again today.
-
-Both are made up. You can also tap "Set it up yourself" and go through the setup without an account.
-
-## How it uses Sarvam
+## Sarvam APIs that we use
 
 | Product | What it does here | Code |
 |---|---|---|
@@ -50,9 +60,35 @@ Both are made up. You can also tap "Set it up yourself" and go through the setup
 | **Document AI** | Turns a photo or PDF of your own plan into a week in the app, and fills in body measurements | [`documents.ts`](src/adapters/sarvam/documents.ts) |
 | **Translate** | Shows how to do a move in your language, during the workout | [`translate.ts`](src/adapters/sarvam/translate.ts), [`steps.ts`](src/services/steps.ts) |
 
-A wrong word can hurt somebody. So the app checks each translated step, and shows English when a number, a joint or the name of a move is not right. What you say in the chat, type or photograph is saved only after you have seen it. In a live call Maaya saves the sets that you tell it, and you see them in the app.
+The app checks what a model says before it is saved or spoken. Every text that we send to a model is in [`PROMPTS.md`](PROMPTS.md).
 
-Every text we send to a model is in [`PROMPTS.md`](PROMPTS.md).
+## Stack
+
+| Part | Built with |
+|---|---|
+| **App** | Next.js, React and TypeScript, also installable from the browser (PWA) |
+| **Android** | Capacitor, with Firebase Cloud Messaging for calls that ring |
+| **Voice and AI** | Sarvam AI |
+| **Data and sign-in** | Supabase (Postgres, Auth, timers) |
+| **Limits** | Upstash Redis |
+| **Hosting** | Vercel |
+| **Tests** | Vitest and Playwright |
+
+## Planned next
+
+We could not finish these in time:
+
+- **Spotter:** Maaya watches a few reps through your camera at home and tells you one thing to change. A first version works on our computers. It still has to be tried with real people. Until then, the form notes of the demo people are only examples.
+- **A new password by mail** when somebody forgets theirs
+- **Screens in Indian languages,** and Hindi and Tamil texts checked by native speakers
+- **Short calls in Tamil and Hindi.** Today only the live calls speak them
+
+## Two people to try it with
+
+- **Asha** is about to work out: a workout later today, and a good streak.
+- **Ravi** missed yesterday, and starts again today.
+
+Both are made up. You can also tap "Set it up yourself" and go through the setup without an account.
 
 ## Run it on your computer
 
