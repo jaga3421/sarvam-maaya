@@ -34,9 +34,9 @@ test("Asha: five in a row, and a tap on a day shows its sets", async ({ page }) 
   await expect(card(page)).toContainText("You are building a habit.");
   await expect(card(page)).not.toContainText("Best");
   await expect(tiles(page)).toHaveCount(7);
-  await expect(tiles(page).nth(5)).toHaveAccessibleName(/^\w+day \d+: done, Strength$/);
+  await expect(tiles(page).nth(5)).toHaveAccessibleName(/^\w+day \d+: done, Body strength$/);
   await expect(tiles(page).nth(2)).toHaveAccessibleName(/: rest day$/);
-  await expect(tiles(page).nth(6)).toHaveAccessibleName(/: today, planned, Strength$/);
+  await expect(tiles(page).nth(6)).toHaveAccessibleName(/: today, planned, Body strength$/);
   await expect(tiles(page).nth(6)).toHaveAttribute("aria-current", "date");
   await shot(page, "asha");
 

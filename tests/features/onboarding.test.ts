@@ -26,7 +26,7 @@ describe("each step", () => {
     [2, { waistCm: 39 }, ["waistCm"]], [2, { waistCm: 201 }, ["waistCm"]], [2, { waistCm: 80.5 }, []],
     [3, { experience: null }, ["experience"]],
     [4, { kit: [] }, ["kit"]], [4, { kit: ["nothing"] }, []], [4, { loadKg: 0.4 }, ["loadKg"]], [4, { loadKg: 31 }, ["loadKg"]],
-    [4, { kit: ["mat"], loadKg: 31 }, []],
+    [4, { kit: ["mat"], loadKg: 31 }, []], [4, { kit: ["gym", "dumbbells"], loadKg: 31 }, []],
     [5, { workoutTime: "" }, ["workoutTime"]], [5, { callTime: "" }, ["callTime"]],
     [5, { weeklyGoal: 7 }, ["weeklyGoal"]], [5, { weeklyGoal: 1.5 }, ["weeklyGoal"]], [5, { weeklyGoal: null }, ["weeklyGoal"]],
     [5, { restDays: [1, 2, 3, 4, 5, 6, 7], weeklyGoal: 1 }, ["restDays"]],

@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { InView } from "@/components/ui/InView";
+import { showFirstWrong } from "@/components/ui/show-wrong";
 import { useKeepSheetOpen } from "@/components/ui/Sheet";
 import type { ProfileSaved } from "@/contracts/profile";
 import type { Measurement, Profile } from "@/domain/types";
@@ -47,8 +48,7 @@ export function EditPart({ part, profile, onSaved }: Props) {
     const found = checkStep(STEP_OF[part], draft, now);
     if (Object.keys(found).length > 0) {
       flushSync(() => setProblems(found));
-      form.current?.querySelector<HTMLElement>("[aria-invalid], [data-invalid] input")?.focus();
-      return;
+      return showFirstWrong(form.current);
     }
     setBusy(true);
     setProblem(null);

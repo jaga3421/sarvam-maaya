@@ -19,6 +19,7 @@ export interface RawReading {
 const OTHER_WORDS: Record<string, string> = {
   push_up: 'dand', squat: 'baithak', glute_bridge: 'bridge, hip raise', leg_raise: 'leg lift', reverse_lunge: 'lunge', cat_cow: 'cat camel', warrior_2: 'warrior pose',
   curl: 'bicep curl', bent_over_row: 'row', downward_dog: 'down dog', childs_pose: 'balasana', shoulder_press: 'overhead press', floor_press: 'chest press',
+  seated_row: 'cable row, machine row', machine_chest_press: 'chest press machine', lat_pulldown: 'pulldown', leg_curl: 'hamstring curl',
 };
 const AREAS: readonly BodyArea[] = ['neck', 'shoulder', 'elbow', 'wrist', 'back', 'hip', 'knee', 'ankle', 'other'];
 

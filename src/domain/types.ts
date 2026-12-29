@@ -5,7 +5,7 @@ export type LocalTime = string;          // 07:00, 24-hour
 export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;   // ISO: Monday is 1
 
 export type WorkoutType = 'calisthenics' | 'yoga' | 'resistance';
-export type Equipment = 'mat' | 'chair' | 'dumbbells' | 'band' | 'bottles_backpack';
+export type Equipment = 'mat' | 'chair' | 'dumbbells' | 'band' | 'bottles_backpack' | 'gym';   // a gym has all the others too
 export type Goal = 'strength' | 'stamina' | 'mobility' | 'habit';
 export type Experience = 'new' | 'returning' | 'regular';     // new and returning are beginners
 export type FoodPreference = 'veg' | 'egg' | 'non_veg' | 'vegan' | 'none';
@@ -38,7 +38,7 @@ export interface Profile {
   language: LanguageChoice;
   experience: Experience;
   equipment: Equipment[];                // empty means none
-  loadKg?: number;                       // the weight they own, per hand
+  loadKg?: number;                       // the weight they own, per hand. Not asked with a gym
   workoutTime: LocalTime;                // clock times, so they survive a time-zone change
   callTime: LocalTime;
   restDays: Weekday[];

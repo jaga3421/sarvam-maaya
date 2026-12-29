@@ -1,6 +1,7 @@
 import { isBirthday } from './age';
 import type { FormFields, FormPage } from './form-fields';
 import { LANGUAGE_NAMES } from './library/names';
+import { hasOwnWeights } from './library/owned';
 import { numbersOf } from './numbers';
 import { painIn } from './pain-denied';
 import { painWords } from './pain-words';
@@ -13,7 +14,7 @@ import { CM_PER_INCH, cmOf, kgOf } from './units';
 
 const LANGUAGES = Object.keys(LANGUAGE_NAMES) as [LanguageCode, ...LanguageCode[]];
 const EXPERIENCE = ['new', 'returning', 'regular'] as const satisfies Experience[];
-const EQUIPMENT = ['mat', 'chair', 'dumbbells', 'band', 'bottles_backpack'] as const satisfies Equipment[];
+const EQUIPMENT = ['mat', 'chair', 'dumbbells', 'band', 'bottles_backpack', 'gym'] as const satisfies Equipment[];
 const GOALS = ['strength', 'stamina', 'mobility', 'habit'] as const satisfies Goal[];
 const FOOD = ['veg', 'egg', 'non_veg', 'vegan', 'none'] as const satisfies FoodPreference[];
 const AREAS = ['neck', 'shoulder', 'elbow', 'wrist', 'back', 'hip', 'knee', 'ankle', 'other'] as const satisfies BodyArea[];
@@ -61,7 +62,7 @@ const PARTS: Record<FormPage, string> = {
 - language: the language in which Maaya, the gym buddy, shall speak: ${LANGUAGES.map((code) => `${code} (${LANGUAGE_NAMES[code]})`).join(', ')}. The language they talk in is not an answer.
 - mixed: true when they want that language mixed with English, false when they want it pure.
 - experience: "new" to workouts, "returning" when they trained before and start again, "regular" when they train now.
-- equipment: what they have. "mat", "chair", "dumbbells", "band" (a resistance band), "bottles_backpack" (bottles or a backpack to fill). ["nothing"] when they say that they have nothing.
+- equipment: what they have. "mat", "chair", "dumbbells", "band" (a resistance band), "bottles_backpack" (bottles or a backpack to fill), "gym" (they go to a gym now, or will). ["nothing"] when they say that they have nothing.
 - weight_kg: the weight of one dumbbell, or for one hand.
 - goals: "strength" (stronger, muscles), "stamina" (more energy, weight loss, running), "mobility" (bend and move better), "habit" (train regularly). The most important one first.
 - food: "veg", "egg" (vegetarian with eggs), "non_veg", "vegan", or "none" when they say that they eat everything or do not want to tell.
@@ -82,7 +83,7 @@ export const formInput = (words: string, today: LocalDate): string => JSON.strin
 export const speechCode = (code: LanguageCode): string => (code === 'or' ? 'od-IN' : `${code}-IN`);
 /** Words to expect, whatever the page. */
 export const FORM_TERMS = [
-  'Maaya', 'date of birth', 'kilos', 'centimetres', 'feet', 'inches', 'waist', 'workout', 'yoga mat', 'chair', 'dumbbells', 'resistance band', 'backpack',
+  'Maaya', 'date of birth', 'kilos', 'centimetres', 'feet', 'inches', 'waist', 'workout', 'yoga mat', 'chair', 'dumbbells', 'resistance band', 'backpack', 'gym',
   'beginner', 'strength', 'stamina', 'vegetarian', 'vegan', 'rest day', 'half an hour before', 'Tamil', 'Hindi', 'English',
 ];
 
@@ -109,6 +110,7 @@ const THINGS: Record<(typeof EQUIPMENT)[number], RegExp> = {
   dumbbells: /d[au]mb? ?bel|weight|डंब|डम्ब|वेट|டம்ப|டம்பெல்|வெயிட்/,
   band: /(?<![a-z])bands?(?![a-z])|rubber|tube|बैंड|பேண்ட்|பேன்ட்|பாண்ட்/,
   bottles_backpack: /bottle|back ?pack|(?<![a-z])bags?(?![a-z])|jug|बोतल|बैग|பாட்டில்|(?<!\p{L})பை(?![\p{L}\p{M}])|பேக்/u,
+  gym: /(?<![a-z])(?:gyms?|gymnasium|jim)(?![a-z])|fitness (?:cent|club|studio)|health club|जिम|ஜிம்/,
 };
 const WISHES: Record<(typeof GOALS)[number], RegExp> = {
   strength: /strong|strength|muscle|bigger|build|bulk|tone|power|taa?kat|ma[jz]boot|balam|gethu|मजबूत|ताकत|ताक़त|मसल|பலம்|வலிமை|வலுவா|மசில்|ஸ்ட்ராங்/,
@@ -251,7 +253,7 @@ function readTraining(raw: Loose, words: string): FormFields {
   const clear = wished.filter((one) => isTold(WISHES[one]));
   const goals = clear.length > 0 || !isAbout(WANTS, words) ? clear : wished;
   const { weight_kg: load } = raw;
-  const canLoad = equipment.includes('dumbbells') || equipment.includes('bottles_backpack');
+  const canLoad = hasOwnWeights(equipment);
   return {
     language: code && { code, mix: code !== 'en' && raw.mixed === true },
     experience: isTold(ABOUT_EXPERIENCE) ? oneOf(EXPERIENCE, raw.experience) : undefined,

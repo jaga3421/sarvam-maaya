@@ -30,7 +30,7 @@ const fields = z.strictObject({
     code: z.enum(["en", "hi", "ta", "te", "bn", "mr", "gu", "kn", "ml", "pa", "or", "as"]), mix: z.boolean(),
   }).refine(({ code, mix }) => code !== "en" || !mix, { path: ["mix"] }),
   experience: z.enum(["new", "returning", "regular"]),
-  equipment: z.array(z.enum(["mat", "chair", "dumbbells", "band", "bottles_backpack"])).refine(hasNoRepeats),
+  equipment: z.array(z.enum(["mat", "chair", "dumbbells", "band", "bottles_backpack", "gym"])).refine(hasNoRepeats),
   loadKg: z.number().min(0.5).max(30).optional(),
   workoutTime: LocalTime,
   callTime: LocalTime,

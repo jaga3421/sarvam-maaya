@@ -5,7 +5,7 @@ import { sayDate, weekdayOf } from "./words";
 
 // What the cards with the streak and the plan say. Never a word of blame.
 
-export const TYPE_NAMES: Record<WorkoutType, string> = { calisthenics: "Strength", yoga: "Yoga", resistance: "Resistance" };
+export const TYPE_NAMES: Record<WorkoutType, string> = { calisthenics: "Body strength", yoga: "Yoga", resistance: "Weights" };
 
 export const REST_WELL = "Rest well. Your health comes first.";
 /** After pain ended a workout that had begun. The same on every page. */

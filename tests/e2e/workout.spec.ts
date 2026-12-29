@@ -251,9 +251,9 @@ test("resistance without anything to lift becomes strength, and the sheet says w
   await send(page, `/workouts/${workout.id}/type`, { type: "yoga" });
   await open(page, await read<WorkoutView>(page, `/workouts/${workout.id}`));
   await button(page, "Change type").click();
-  await button(page, "Resistance").click();
-  await expect(page.getByText("You told us you have none, so this is strength.")).toBeVisible();
-  await expect(button(page, "Strength (now)")).toBeDisabled();
+  await button(page, "Weights").click();
+  await expect(page.getByText("You told us you have none, so this is body strength.")).toBeVisible();
+  await expect(button(page, "Body strength (now)")).toBeDisabled();
 });
 
 test("pain takes out that move only, and the others stay", async ({ page }) => {

@@ -36,7 +36,7 @@ describe("what the card of today shows", () => {
 
   it("shows the workout ahead with its call", () => {
     expect(stateOf(base)).toBe("ahead");
-    expect(todayWords(base)).toEqual({ title: "Today’s workout: 7:00 PM", lines: ["Call with Maaya: 6:30 PM", "Strength · In 3 hours"] });
+    expect(todayWords(base)).toEqual({ title: "Today’s workout: 7:00 PM", lines: ["Call with Maaya: 6:30 PM", "Body strength · In 3 hours"] });
     const own = { ...base, next: { ...workout, name: "Push day", isOwn: true as const } };
     expect(todayWords(own).lines[1]).toBe("Push day · your own plan · In 3 hours");
   });
@@ -67,7 +67,7 @@ describe("what the card of today shows", () => {
   it("goes on with a workout that has begun", () => {
     const home = { ...base, next: { ...workout, state: "in_progress" as const } };
     expect(stateOf(home)).toBe("started");
-    expect(todayWords(home)).toEqual({ title: "You are in your workout", lines: ["Strength"] });
+    expect(todayWords(home)).toEqual({ title: "You are in your workout", lines: ["Body strength"] });
   });
 
   it("is glad about a day that is done, with the call after it", () => {

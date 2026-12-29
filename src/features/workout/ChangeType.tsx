@@ -8,16 +8,17 @@ import type { WorkoutView } from "@/contracts/calls";
 import type { WorkoutType } from "@/domain/types";
 import { ApiError } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
+import { TYPE_NAMES } from "../home/kind-words";
 import { hasBegun } from "./progress";
 import { readProgress } from "./storage";
 import { useApi } from "../useApi";
 
-const TYPES: { type: WorkoutType; label: string }[] = [
-  { type: "calisthenics", label: "Strength" }, { type: "yoga", label: "Yoga" }, { type: "resistance", label: "Resistance" },
-];
+const TYPES: WorkoutType[] = ["calisthenics", "yoga", "resistance"];
+
+export const NEEDS_WEIGHTS = "For weights you need dumbbells, a band, filled bottles or a gym.";
 
 interface Props {
-  workout: WorkoutView;
+  workout: Pick<WorkoutView, "id" | "type">;
   /** `isAsAsked` is false when the server chose another type, which this sheet then explains. */
   onChanged: (workout: WorkoutView, isAsAsked: boolean) => void;
   /** A set was saved elsewhere, or the workout was closed. Looks which one it was. */
@@ -57,12 +58,12 @@ export function ChangeType({ workout, onChanged, onStale }: Props) {
 
   return (
     <>
-      {TYPES.map(({ type, label }) => (
+      {TYPES.map((type) => (
         <Button key={type} tone="plain" busy={busy === type} busyText="Changing…" disabled={busy !== null || type === workout.type} onClick={() => void choose(type)}>
-          {type === workout.type ? `${label} (now)` : label}
+          {type === workout.type ? `${TYPE_NAMES[type]} (now)` : TYPE_NAMES[type]}
         </Button>
       ))}
-      <div role="status">{isRefused && <p>Resistance needs dumbbells, a band or filled bottles. You told us you have none, so this is {TYPES.find(({ type }) => type === workout.type)?.label.toLowerCase()}.</p>}</div>
+      <div role="status">{isRefused && <p>{NEEDS_WEIGHTS} You told us you have none, so this is {TYPE_NAMES[workout.type].toLowerCase()}.</p>}</div>
       {problem && <ErrorNote error={problem} />}
     </>
   );

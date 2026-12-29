@@ -15,8 +15,8 @@ const day = (mark: string, workout: WorkoutCard | null) => ({ date: "2026-12-28"
 it("shows seven days with their moves, and the rest day", () => {
   const today = card("2026-12-28", { type: "calisthenics" });
   const days = daysOf({ profile, home: home(day("planned", today), [today, card("2026-12-30", { name: "Abs day" })]) });
-  expect(days.map(({ about }) => about)).toEqual(["Strength", "No workout", "Abs day", "No workout", "No workout", "No workout", "Rest day"]);
-  expect(days[0]).toEqual({ date: "2026-12-28", name: "Today, 28 December", about: "Strength", clock: "7:00 PM", note: null, moves: today.moves });
+  expect(days.map(({ about }) => about)).toEqual(["Body strength", "No workout", "Abs day", "No workout", "No workout", "No workout", "Rest day"]);
+  expect(days[0]).toEqual({ date: "2026-12-28", name: "Today, 28 December", about: "Body strength", clock: "7:00 PM", note: null, moves: today.moves });
   expect(days[1]).toMatchObject({ name: "Tomorrow, 29 December", note: null, moves: [] });
 });
 
@@ -44,7 +44,7 @@ it("says where a moved workout went, and nothing about safety", () => {
 it("says that pain ended a workout only when it had begun", () => {
   const closed = card("2026-12-28", { state: "skipped", type: "calisthenics" });
   const later = [card("2026-12-29")];
-  expect(daysOf({ profile, home: home(day("stopped", closed), later) })[0]).toMatchObject({ about: "Strength", clock: null, note: "Stopped early", moves: [] });
+  expect(daysOf({ profile, home: home(day("stopped", closed), later) })[0]).toMatchObject({ about: "Body strength", clock: null, note: "Stopped early", moves: [] });
   expect(daysOf({ profile, home: home({ ...day("none", closed), isHurt: true }, later) })[0])
     .toMatchObject({ about: "No workout", note: "Rest well. Your health comes first.", moves: [] });
   expect(daysOf({ profile, home: home(day("rest", closed), later) })[0]).toMatchObject({ about: "Rest day", note: null });

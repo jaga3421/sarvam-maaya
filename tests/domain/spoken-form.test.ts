@@ -113,6 +113,8 @@ describe('training', () => {
     ['nothing, well, a chair', { equipment: ['nothing', 'chair'] }, { equipment: ['chair'] }], ['x', { equipment: [] }, {}],
     ['dumbbells of 5 kilos', { equipment: ['dumbbells'], weight_kg: 5 }, { equipment: ['dumbbells'], loadKg: 5 }],
     ['dumbbells', { equipment: ['dumbbells'], weight_kg: 5 }, { equipment: ['dumbbells'] }],
+    ['I go to a gym', { equipment: ['gym'] }, { equipment: ['gym'] }], ['main gym jaata hoon', { equipment: ['gym', 'dumbbells'] }, { equipment: ['gym'] }], ['நான் ஜிம்முக்கு போறேன்', { equipment: ['gym'] }, { equipment: ['gym'] }],
+    ['a gym, and dumbbells of 5 kilos', { equipment: ['gym', 'dumbbells'], weight_kg: 5 }, { equipment: ['gym', 'dumbbells'] }], ['I train at home', { equipment: ['gym'] }, {}],
     ['a mat, 5 kilos', { equipment: ['mat'], weight_kg: 5 }, { equipment: ['mat'] }], ['dumbbells of 50', { equipment: ['dumbbells'], weight_kg: 50 }, { equipment: ['dumbbells'] }],
     ['a habit, and get stronger', { goals: ['habit', 'strength', 'habit', 'fame'] }, { goals: ['habit', 'strength'] }], ['x', { goals: [] }, {}],
     ['veg', { food: 'veg' }, { food: 'veg' }], ['x', { food: 'paleo' }, {}],

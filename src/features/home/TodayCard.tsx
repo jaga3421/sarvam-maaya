@@ -4,16 +4,19 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
+import { announce } from "@/components/ui/Status";
 import type { HomeView, WorkoutCard } from "@/contracts/calls";
 import { CallsConsent } from "../consent/CallsConsent";
 import { CallIcon, SettingsIcon } from "../frame/icons";
 import { STILL_SAVING, STOPPED_TITLE, type Stopped } from "../stopped";
+import { ChangeType } from "../workout/ChangeType";
 import { ChangeTime } from "./ChangeTime";
 import styles from "./home.module.css";
 import { SkipSheet } from "./SkipSheet";
 import { TalkNow } from "./TalkNow";
 import { stateOf, todayWords, type TodayState } from "./today";
-import { dayParts } from "./words";
+import { TYPE_NAMES } from "./kind-words";
+import { dayParts, EASY_DAY } from "./words";
 
 interface Props {
   home: HomeView;
@@ -21,7 +24,7 @@ interface Props {
   stopped: Stopped;
   onSaved: (home: HomeView, news: string) => void;
   /** Something changed elsewhere, or the consent did, so the page loads again. */
-  onStale: () => void;
+  onStale: () => Promise<void>;
 }
 
 const HAS_TIMES: readonly TodayState[] = ["ahead", "started", "done", "free", "rest"];
@@ -31,6 +34,7 @@ export function TodayCard({ home, stopped, onSaved, onStale }: Props) {
   // The sheets keep the workout they were opened for, also when a refresh brings another one.
   const [changing, setChanging] = useState<WorkoutCard | null>(null);
   const [skipping, setSkipping] = useState<WorkoutCard | null>(null);
+  const [typing, setTyping] = useState<Pick<WorkoutCard, "id" | "type"> | null>(null);
   const [asking, setAsking] = useState(false);
 
   const isStopped = stopped !== "no";
@@ -40,6 +44,8 @@ export function TodayCard({ home, stopped, onSaved, onStale }: Props) {
   const did = state === "done" ? home.days.at(-1)?.did ?? [] : [];
   const talk = <Link href="/app/talk" className={styles.start}>Talk to Maaya</Link>;
   const reschedule = next && <Button tone="quiet" onClick={() => setChanging(next)}>Reschedule</Button>;
+
+  const changeType = next && <Button tone="quiet" onClick={() => setTyping(next)}>Change type</Button>;
 
   return (
     <section className={styles.today} data-tour="today" data-state={isStopped ? "stopped" : state}>
@@ -56,6 +62,7 @@ export function TodayCard({ home, stopped, onSaved, onStale }: Props) {
           {(lines.length > 0 || state === "ahead") && (
             <div className={styles.lines}>
               {lines.map((line) => <p key={line}>{line}</p>)}
+              {state === "ahead" && next?.isEasy && <p className={styles.easy}>{EASY_DAY}</p>}
               {state === "ahead" && !callsConsent && (
                 <p className={styles.off}>Calls are off. <Button tone="quiet" onClick={() => setAsking(true)}>Turn on</Button></p>
               )}
@@ -71,16 +78,21 @@ export function TodayCard({ home, stopped, onSaved, onStale }: Props) {
               </div>
               <div className={styles.small}>
                 <Link href="/app/live?start=1">Start workout</Link>
+                {changeType}
                 {reschedule}
                 <Button tone="quiet" onClick={() => setSkipping(next)}>Skip</Button>
               </div>
             </>
           )}
           {state === "started" && (
-            <div className={styles.pair}>
-              <Link href="/app/live?start=1" className={styles.start}>Go on</Link>
-              <Link href="/app/talk?log=today" className={styles.other} data-tour="workout-done">Workout done</Link>
-            </div>
+            <>
+              <div className={styles.pair}>
+                <Link href="/app/live?start=1" className={styles.start}>Go on</Link>
+                <Link href="/app/talk?log=today" className={styles.other} data-tour="workout-done">Workout done</Link>
+              </div>
+              {/* Only until the first set is saved. */}
+              {home.canTell && <div className={styles.small}>{changeType}</div>}
+            </>
           )}
           {state === "done" && (
             <>
@@ -114,6 +126,19 @@ export function TodayCard({ home, stopped, onSaved, onStale }: Props) {
             onSaved={(saved, news) => {
               setChanging(null);
               onSaved(saved, news);
+            }}
+          />
+        )}
+      </Sheet>
+      <Sheet open={typing !== null} title="Change type" onClose={() => setTyping(null)}>
+        {typing && (
+          <ChangeType
+            workout={typing}
+            onStale={onStale}
+            onChanged={(changed, isAsAsked) => {
+              setTyping(isAsAsked ? null : changed);
+              if (isAsAsked) announce(`Changed to ${TYPE_NAMES[changed.type].toLowerCase()}.`);
+              void onStale();
             }}
           />
         )}
