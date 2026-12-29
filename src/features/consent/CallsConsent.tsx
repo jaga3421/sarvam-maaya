@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Sheet } from "@/components/ui/Sheet";
 import { announce } from "@/components/ui/Status";
-import { CALL_IDEAS_TEXT, RETENTION_TEXT } from "@/domain/notices";
+import { CALL_IDEAS_TEXT, CALLS_TEXT } from "@/domain/notices";
 import type { Consents } from "@/domain/types";
 import { ApiError } from "../api";
 import { ONLY_WHILE_OPEN, turnOn } from "../push/Notifications";
@@ -60,7 +60,7 @@ export function CallsConsent({ open, onClose, onAnswer, onSaved }: Props) {
     <Sheet open={open} title="Let Maaya call you?" onClose={() => (asking ? finish(false) : !saving && onClose())}>
       <div className={styles.words}>
         <p>Maaya is an AI gym buddy, not a person. She rings you before and after a workout.</p>
-        <p>Sarvam AI runs the voice service. It records and transcribes each call. {RETENTION_TEXT}</p>
+        <p>{CALLS_TEXT}</p>
         <p>{CALL_IDEAS_TEXT}</p>
         <p>You can turn calls off in Settings at any time.</p>
       </div>

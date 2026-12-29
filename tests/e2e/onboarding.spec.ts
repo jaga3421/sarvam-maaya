@@ -67,7 +67,7 @@ test("the answers are saved, and a yes to calls too", async ({ page, context }) 
   await page.getByRole("button", { name: "Allow calls" }).click();
   const sheet = page.getByRole("dialog", { name: "Let Maaya call you?" });
   await expect(sheet).toContainText("Maaya is an AI gym buddy, not a person. She rings you before and after a workout.");
-  await expect(sheet).toContainText("Sarvam AI runs the voice service. It records and transcribes each call. Call recordings are kept until we delete them.");
+  await expect(sheet).toContainText("Sarvam AI, the company that runs Maaya’s voice. It gets your name and your workouts, records the call and writes it down. Sarvam keeps the recordings of live calls until we delete them.");
 
   // Closing it is no answer, and a failed save can be tried again.
   await page.keyboard.press("Escape");

@@ -50,7 +50,7 @@ test("home leads to settings and back, and a stranger goes to the sign-in page",
   await expect(page.getByText("Welcome Asha")).toBeVisible();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(heading(page, "Settings")).toBeVisible();
-  await expect(page.getByText("Powered by Sarvam AI.")).toBeVisible();
+  await expect(page.getByText("Powered by Sarvam AI, the company that runs Maaya’s voice.")).toBeVisible();
 });
 
 test("without dumbbells the next resistance day changes, and the page says why where the person looks", async ({ page }) => {

@@ -185,7 +185,7 @@ test("pain in other words asks once before anything is saved, and the answer cou
   const sent = countLogs(page);
   const asked = await senses(page, true);
   await didTrain(page);
-  await expect(box(page, "Note (optional)")).toHaveAccessibleDescription("When you save, your note goes to Sarvam to check for pain or feeling faint.");
+  await expect(box(page, "Note (optional)")).toHaveAccessibleDescription("When you save, your note goes to Sarvam AI, the company that runs Maaya’s voice, to check for pain or feeling faint.");
   await box(page, "Squat, set 1, reps").fill("8");
   await box(page, "Note (optional)").fill("Something pulled behind my leg");
   await button(page, "Confirm and save").click();
