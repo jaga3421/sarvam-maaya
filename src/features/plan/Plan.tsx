@@ -95,7 +95,7 @@ export function Plan() {
   );
 }
 
-function DayPart({ day: { name, about, clock, note, moves }, isToday }: { day: Day; isToday: boolean }) {
+function DayPart({ day: { name, about, clock, note, moves, said }, isToday }: { day: Day; isToday: boolean }) {
   const title = (
     <>
       <h2>{name}</h2>
@@ -108,7 +108,7 @@ function DayPart({ day: { name, about, clock, note, moves }, isToday }: { day: D
     </ul>
   );
   if (isToday || moves.length === 0) {
-    return <div className={isToday ? `${styles.day} ${styles.today}` : styles.day}>{title}{note && <p>{note}</p>}{moves.length > 0 && list}</div>;
+    return <div className={isToday ? `${styles.day} ${styles.today}` : styles.day}>{title}{note && <p>{note}</p>}{moves.length > 0 && list}{said && <p><b>Your note:</b> {said}</p>}</div>;
   }
   return <details className={styles.day}><summary><div>{title}</div></summary>{list}</details>;
 }

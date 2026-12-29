@@ -6,7 +6,7 @@ import styles from "./StreakCard.module.css";
 
 /** What is inside the sheet of one day. `canTell`: it can still be logged. */
 export function DaySheet({ day, today, canTell }: { day: DayTile; today: LocalDate; canTell: boolean }) {
-  const { type, name, did, felt } = day;
+  const { type, name, did, felt, note } = day;
   return (
     <div className={styles.day}>
       {type && <p className={styles.kind}>{name ?? TYPE_NAMES[type]}</p>}
@@ -22,6 +22,7 @@ export function DaySheet({ day, today, canTell }: { day: DayTile; today: LocalDa
         </ul>
       )}
       {felt && <p>{sayFelt(felt)}</p>}
+      {note && <p className={styles.note}><b>Your note</b> {note}</p>}
       {canTell && <Link href={LOG_YESTERDAY} className={styles.tell}>I did it. Tell Maaya</Link>}
     </div>
   );

@@ -66,12 +66,13 @@ export const sayFelt = (felt: Felt): string => FELT[felt];
 const MOST_MOVES = 5;
 
 /** One half of the plan card. */
-export function planOf({ mark, workout }: DayPlan): { title: string; note?: string; moves: { name: string; target: string }[]; more: number } {
+export function planOf({ mark, workout, did }: DayPlan): { title: string; note?: string; moves: { name: string; target: string }[]; more: number } {
   const without = (title: string) => ({ title, moves: [], more: 0 });
-  // After pain, nothing about the moves. First, because without a log its state is "skipped".
-  if (workout && mark === "stopped") return { ...without(workout.name ?? TYPE_NAMES[workout.type]), note: STOPPED_EARLY };
+  const some = (all: { name: string; target: string }[]) => ({ moves: all.slice(0, MOST_MOVES), more: Math.max(0, all.length - MOST_MOVES) });
+  const done = did?.map(({ name, amounts }) => ({ name, target: amounts }));
+  // After pain, only what was done and nothing about the rest. First, because without a log its state is "skipped".
+  if (workout && mark === "stopped") return { title: workout.name ?? TYPE_NAMES[workout.type], note: STOPPED_EARLY, ...some(done ?? []) };
   if (!workout || workout.state === "skipped") return without(mark === "rest" ? "Rest day" : "No workout");
   const title = workout.name ?? TYPE_NAMES[workout.type];
-  const moves = workout.moves.slice(0, MOST_MOVES);
-  return { title, ...(mark === "done" && { note: "Done" }), moves, more: workout.moves.length - moves.length };
+  return { title, ...(mark === "done" && { note: "Done" }), ...some((mark === "done" && done) || workout.moves) };
 }

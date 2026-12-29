@@ -11,7 +11,7 @@ import { endedForPain, leftOutForPain, stoppedEarly, withoutLeftOut } from './re
 import { capitalise } from './text';
 import { localDate, sayNow, sayPastDay, sayWhen } from './time';
 import type { ReadyTips } from './tips';
-import type { Call, LanguageChoice, LogEntry, Mistake, PlannedMove, UserDoc, Workout } from './types';
+import type { Call, LanguageChoice, LogEntry, Mistake, PlannedMove, UserDoc, Workout, WorkoutLog } from './types';
 
 type SharedFact = 'user_name' | 'local_now' | 'language_style' | 'form_point' | 'form_cue' | 'form_trend' | 'meal_tip';
 type FirstCallFact = SharedFact | 'last_status' | 'last_summary' | 'today_plan' | 'today_start' | 'stretch_tip';
@@ -174,14 +174,17 @@ export const plannedMoves = (items: readonly PlannedMove[]): { exerciseId: strin
   amounts: sayAmounts(Array.from({ length: item.sets }, () => item.reps ?? item.holdSeconds ?? 0), item.holdSeconds !== undefined, item.eachSide),
 }));
 
-/** What was logged for each move: its spoken name, and "3 sets: 10, 8 and 6 reps". */
-export function saidMoves(workout: Workout): { exerciseId: string; name: string; amounts: string }[] {
-  return (workout.log?.entries ?? []).flatMap((entry: LogEntry) => {
+/** What was logged for each move: its spoken name, "3 sets: 10, 8 and 6 reps", and the weight, "8 kg", when there was one. */
+export function saidMoves({ log }: { log?: Pick<WorkoutLog, 'entries'> }): { exerciseId: string; name: string; amounts: string; kg?: string }[] {
+  return (log?.entries ?? []).flatMap((entry: LogEntry) => {
     const isHold = entry.sets.some((set) => set.holdSeconds !== undefined);
-    const amounts = entry.sets.flatMap((set) => (isHold ? set.holdSeconds : set.reps) ?? []);
+    const sets = entry.sets.filter((set) => (isHold ? set.holdSeconds : set.reps) !== undefined);
+    const amounts = sets.map((set) => (isHold ? set.holdSeconds : set.reps)!);
     if (amounts.length === 0) return [];
+    const weights = sets.map(({ weightKg }) => weightKg ?? 0);
+    const kg = weights.every((weight) => weight === weights[0]) ? `${weights[0]}` : `${weights.slice(0, -1).join(', ')} and ${weights.at(-1)}`;
     const eachSide = EXERCISES.some((move) => move.id === entry.exerciseId && move.eachSide);
-    return [{ exerciseId: entry.exerciseId, name: spokenName(entry.exerciseId, entry.variant), amounts: sayAmounts(amounts, isHold, eachSide) }];
+    return [{ exerciseId: entry.exerciseId, name: spokenName(entry.exerciseId, entry.variant), amounts: sayAmounts(amounts, isHold, eachSide), ...(weights.some((weight) => weight > 0) && { kg: `${kg} kg` }) }];
   });
 }
 
