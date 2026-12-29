@@ -42,7 +42,7 @@ export interface Profile {
   workoutTime: LocalTime;                // clock times, so they survive a time-zone change
   callTime: LocalTime;
   restDays: Weekday[];
-  weeklyGoal: number;                    // as saved. What is shown follows the rest days
+  weeklyGoal: number;                    // from the setup 7 minus the rest days. An older number stays until the rest days change
   goals: Goal[];                         // the first one steers the plan
   injuries: Injury[];
   food: FoodPreference;

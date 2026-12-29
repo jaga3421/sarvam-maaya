@@ -8,7 +8,7 @@ const STEPS: Step[] = [
   { target: "workout-done", text: "When you are done, tap here and just say your sets." },
   { target: "streak", text: "Your workouts in a row. Tap a day to see what you did." },
   { target: "plan", text: "What you do today and tomorrow." },
-  { target: "call-maaya", text: "Ask or tell Maaya anything, any time." },
+  { target: "chat", text: "Write or say anything to Maaya, any time." },
 ];
 
 /** Without the parts that are not on the page, such as "Talk now" on a rest day. */

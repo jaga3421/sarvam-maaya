@@ -5,8 +5,7 @@ import { CheckField } from "@/components/ui/CheckField";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { Field, SelectField, TimeField } from "@/components/ui/Field";
 import { Stepper } from "@/components/ui/Stepper";
-import { LANGUAGE_NAMES } from "@/domain/library/names";
-import { CHECKED_LANGUAGES } from "@/domain/script/lines";
+import { sayLanguage } from "@/domain/library/names";
 import { localDate } from "@/domain/time";
 import type { BodyArea, Equipment, Experience, FoodPreference, Goal, LanguageCode, Weekday } from "@/domain/types";
 import { type Draft, hasWeights, pick, type Problems, withWorkoutTime, workoutsIn } from "./draft";
@@ -31,9 +30,7 @@ export function Language({ draft, problems, change, label = "Language" }: Props 
     <div className={styles.group} data-voice="language">
       <SelectField
         label={label}
-        hint={CHECKED_LANGUAGES.includes(draft.code)
-          ? "Maaya speaks this on calls. The screens stay in English."
-          : `Calls and screens are in English for now. A speaker still has to check what Maaya says in ${LANGUAGE_NAMES[draft.code]}. How to do each move is in it already, if we have it.`}
+        hint={sayLanguage(draft.code)}
         value={draft.code}
         error={problems.code}
         onChange={(event) => change({ code: event.target.value as LanguageCode })}
@@ -134,7 +131,7 @@ const DAYS: { value: Weekday; label: string }[] = [
   { value: 5, label: "Fri" }, { value: 6, label: "Sat" }, { value: 7, label: "Sun" },
 ];
 /** "6 workouts a week". */
-export const sayWeek = (rest: Pick<Draft, "restDays">): string => (workoutsIn(rest) === 1 ? "1 workout a week" : `${workoutsIn(rest)} workouts a week`);
+export const sayWeek = (rest: Pick<Draft, "restDays" | "saved">): string => (workoutsIn(rest) === 1 ? "1 workout a week" : `${workoutsIn(rest)} workouts a week`);
 const Week = ({ draft }: Pick<Props, "draft">) => <p className={styles.week} role="status">{draft.restDays.length < 7 && `${sayWeek(draft)}.`}</p>;
 const When = ({ draft, problems, change }: Props) => (
   <>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import styles from "./frame.module.css";
-import { CallIcon, HomeIcon, PlanIcon, SettingsIcon } from "./icons";
+import { ChatIcon, HomeIcon, PlanIcon, SettingsIcon } from "./icons";
 import { Menu } from "./Menu";
 
 export type Here = "home" | "plan" | "form-check" | "settings";
@@ -38,9 +38,9 @@ export function AppFrame({ here, name, isDemo, hasAccount, children }: Props) {
       {children}
       <nav aria-label="Main" className={styles.bar}>
         {LEFT.map(link)}
-        <Link href="/app/talk" className={styles.call} data-tour="call-maaya">
-          <span className={styles.round}><CallIcon /></span>
-          <span>Call Maaya</span>
+        <Link href="/app/talk" className={styles.call} data-tour="chat">
+          <span className={styles.round}><ChatIcon /></span>
+          <span>Chat</span>
         </Link>
         {RIGHT.map(link)}
       </nav>

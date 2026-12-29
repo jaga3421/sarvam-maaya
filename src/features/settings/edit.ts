@@ -29,6 +29,7 @@ export function draftOf(profile: Profile): Draft {
     bornOn: profile.bornOn ?? "", adult: profile.bornOn === undefined, units: profile.units ?? { height: "cm", weight: "kg" }, skipsBody: false,
     heightCm, weightKg, waistCm, ...NOT_READ, experience, kit: equipment.length > 0 ? equipment : ["nothing"], loadKg: loadKg ?? null,
     workoutTime: profile.workoutTime, callTime: profile.callTime, callChosen: true, restDays: profile.restDays,
+    saved: { restDays: profile.restDays, weeklyGoal: profile.weeklyGoal },
     callAfterMinutes: profile.callAfterMinutes ?? 60, handsFree: profile.handsFree ?? null, hasPlan: null,
     reminderMinutes: profile.reminderMinutes, goals, food, hurts: open.length > 0 ? open : ["nothing"], sent: [],
   };

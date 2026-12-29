@@ -55,7 +55,7 @@ export function sayPart(part: Part, profile: Profile): string[] {
       const rest = profile.restDays.toSorted().map((day) => SHORT[day]).join(", ") || "none";
       return [
         `Workout at ${sayTime(profile.workoutTime)}, call at ${sayTime(profile.callTime)}`, `Rest days: ${rest}`,
-        `${sayWeek(profile)}, reminder ${profile.reminderMinutes} minutes before`,
+        `${sayWeek({ restDays: profile.restDays, saved: profile })}, reminder ${profile.reminderMinutes} minutes before`,
         `Call after: ${labelOf(CALL_AFTER, profile.callAfterMinutes ?? 60)} from the start`,
         `Voice help: ${profile.handsFree === undefined ? NOT_GIVEN : profile.handsFree ? "yes" : "no"}`,
       ];
