@@ -71,6 +71,13 @@ export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEngli
   const mistake = focus?.exerciseId === move.exerciseId ? focus : null;
   const said = lang && mistake?.own ? mistake.own : mistake;
   const isHold = holdSeconds !== undefined;
+  // Above the steps only as long as it is needed for the first set.
+  const weightButton = (
+    <div className={styles.weight}>
+      {weightKg === null && <p>{FIRST_WEIGHT}</p>}
+      <Button tone="quiet" onClick={onWeight}>{weightKg === null ? "Set your weight" : "Change the weight"}</Button>
+    </div>
+  );
   return (
     <main className={styles.view}>
       {header}
@@ -84,12 +91,12 @@ export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEngli
             <small>Set {set} of {sets}{weightKg !== null && ` · ${weightKg} kg`}</small>
           </span>
         </p>
-        {hasWeight && (
-          <div className={styles.weight}>
-            {weightKg === null && <p>{FIRST_WEIGHT}</p>}
-            <Button tone="quiet" onClick={onWeight}>{weightKg === null ? "Set your weight" : "Change the weight"}</Button>
-          </div>
-        )}
+        {hasWeight && weightKg === null && weightButton}
+        <ol className={styles.steps} lang={lang}>
+          {steps.map((step) => <li key={step}>{step}</li>)}
+        </ol>
+        <p className={styles.cue} lang={lang}>{cue}</p>
+        {hasWeight && weightKg !== null && weightButton}
         {said && (
           <section className={styles.focus} aria-label="Last time">
             <p>Last time</p>
@@ -102,10 +109,6 @@ export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEngli
             <Button tone="quiet" onClick={() => onEnglish(!isEnglish)}>Show in {isEnglish ? ownLanguage.name : "English"}</Button>
           </div>
         )}
-        <ol className={styles.steps} lang={lang}>
-          {steps.map((step) => <li key={step}>{step}</li>)}
-        </ol>
-        <p className={styles.cue} lang={lang}>{cue}</p>
         {ownLanguage?.isLive && !own && <Translate name={ownLanguage.name} onTranslate={onTranslate} />}
         <FormCheck state={formCheck} tellsOff={tellsOff} />
         {handsFree}
