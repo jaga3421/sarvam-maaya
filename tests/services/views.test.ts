@@ -38,12 +38,12 @@ describe("the days on the home page", () => {
     const did = [{ name: "Knee push-ups", amounts: "2 sets: 10 and 8 reps" }];
     expect(days).toEqual([
       { date: "2026-12-20", mark: "none" },
-      { date: "2026-12-21", mark: "done", type: "calisthenics", did, felt: "hard" },
+      { date: "2026-12-21", mark: "done", type: "calisthenics", did, felt: "hard", partly: { done: 1, of: 2 } },
       { date: "2026-12-22", mark: "done", type: "calisthenics" },
       { date: "2026-12-23", mark: "stopped", type: "calisthenics", did, felt: "hard" },
       { date: "2026-12-24", mark: "none" },
       { date: "2026-12-25", mark: "skipped", type: "yoga" },
-      { date: TODAY, mark: "done", type: "calisthenics", did, felt: "hard" },
+      { date: TODAY, mark: "done", type: "calisthenics", did, felt: "hard", partly: { done: 1, of: 2 } },
     ]);
     expect(plan).toMatchObject({ today: { date: TODAY, mark: "done", workout: { id: "f", state: "done" } }, tomorrow: { date: "2026-12-27", mark: "rest", workout: null } });
   });
@@ -58,6 +58,25 @@ describe("the days on the home page", () => {
     expect(home.days[6]).toMatchObject({ mark: "stopped", did });
     expect(planOf(home.plan.today).moves).toEqual([{ name: "Curls", target: did[0]!.amounts }]);
     expect(daysOf({ profile: profileOf(), home })[0]).toMatchObject({ note: "Stopped early", moves: [{ name: "Curls" }] });
+  });
+  it("say how much was done when it was not all, and show only that", () => {
+    const items = ["squat", "push_up", "plank", "glute_bridge"].map((exerciseId) => ({ exerciseId, sets: 2, eachSide: false, reps: 10 }));
+    const [squats, ...others] = items.map(({ exerciseId }) => ({ exerciseId, sets: [{ reps: 10 }, { reps: 10 }] }));
+    const homeOf = (entries: NonNullable<Workout["log"]>["entries"], changes: Partial<Workout> = {}, injuries = profileOf().injuries) => homeView(docOf(profileOf({ injuries }), { workouts: [
+      workoutOn("a", TODAY, { state: "done", items, log: { ...log, entries }, ...changes }),
+    ] }), NOW);
+    const home = homeOf([squats!]);
+    expect(home.plan.today).toMatchObject({ mark: "done", partly: { done: 1, of: 4 } });
+    expect(home.days[6]).toMatchObject({ mark: "done", partly: { done: 1, of: 4 } });
+    expect(home.streak.current).toBe(1);
+    expect(todayWords(home).title).toBe("You did 1 of 4 moves. That counts.");
+    expect(planOf(home.plan.today).moves).toEqual([{ name: "Squats", target: "2 sets of 10" }]);
+    expect(daysOf({ profile: profileOf(), home })[0]!.moves).toHaveLength(1);
+    // All of it, and a workout that pain ended, have words of their own.
+    expect(homeOf([squats!, ...others]).plan.today.partly).toBeUndefined();
+    const hurt = homeOf([squats!], {}, [{ ...injury("wrist"), source: "log", since: TODAY }]);
+    expect(hurt.plan.today).toMatchObject({ mark: "stopped" });
+    expect(hurt.plan.today.partly).toBeUndefined();
   });
   it("use the names of the person's own plan", () => {
     const doc = docOf(profileOf(), {

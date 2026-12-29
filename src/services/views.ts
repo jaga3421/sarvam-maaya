@@ -133,7 +133,7 @@ const unconfirmed = (doc: UserDoc, now: Instant): Workout | undefined => doc.wor
 const didOf = (workout: Pick<Workout, "log">) => saidMoves(workout).map(({ name, amounts, kg }) => ({ name: capitalise(name), amounts: kg ? `${amounts} with ${kg}` : amounts }));
 
 /** What was done in a workout that is over, and the note. Without a log, from the sets that had arrived. */
-function whatWasDone(doc: UserDoc, workout: Workout): Pick<DayTile, "did" | "note"> {
+function whatWasDone(doc: UserDoc, workout: Workout): Pick<DayTile, "did" | "note" | "partly"> {
   const { id, state, log } = workout;
   if (state !== "done" && state !== "skipped") return {};
   const sets = log ? [] : doc.sets.filter((set) => set.workoutId === id);
@@ -142,7 +142,10 @@ function whatWasDone(doc: UserDoc, workout: Workout): Pick<DayTile, "did" | "not
     return { exerciseId, variant: own[0]!.variant, sets: own };
   });
   const did = didOf({ log: { entries, source: "sets", confirmedAt: "" } });
-  return { ...(did.length > 0 && { did }), ...(log?.note && { note: log.note }) };
+  const done = workout.items.filter((item) => log?.entries.some((entry) => entry.exerciseId === item.exerciseId && entry.sets.length > 0)).length;
+  // A workout that pain ended or changed has words of its own.
+  const isPart = state === "done" && done > 0 && done < workout.items.length && !stoppedEarly(doc, workout) && !leftOutForPain(doc, workout);
+  return { ...(did.length > 0 && { did }), ...(isPart && { partly: { done, of: workout.items.length } }), ...(log?.note && { note: log.note }) };
 }
 
 /** The one workout that stands for a day: the done one, else the open one, else the last that did not move away. */

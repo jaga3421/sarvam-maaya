@@ -55,9 +55,12 @@ export interface DayTile {
   isHurt?: true;
   /** It is done, without the move that hurt. */
   leftOut?: true;
+  /** It is done, but not every planned move was. */
+  partly?: Partly;
 }
-/** The workout can also be one that is over. `movedTo`: the person moved it away, such as to "tomorrow". `isHurt`, `leftOut`, `did` and `note` as above. */
-export interface DayPlan { date: LocalDate; mark: DayMark; workout: WorkoutCard | null; movedTo?: string; isHurt?: true; leftOut?: true; did?: DayTile["did"]; note?: string }
+export interface Partly { done: number; of: number }
+/** The workout can also be one that is over. `movedTo`: the person moved it away, such as to "tomorrow". `isHurt`, `leftOut`, `partly`, `did` and `note` as above. */
+export interface DayPlan { date: LocalDate; mark: DayMark; workout: WorkoutCard | null; movedTo?: string; isHurt?: true; leftOut?: true; partly?: Partly; did?: DayTile["did"]; note?: string }
 /** `clock` is such as "6:30 PM". */
 export interface CallTime { at: Instant; clock: string; state: "planned" | "over" | "done" }
 export interface HomeView {

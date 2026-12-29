@@ -1,4 +1,4 @@
-import type { DayPlan, DayTile, HomeView } from "@/contracts/calls";
+import type { DayPlan, DayTile, HomeView, Partly } from "@/contracts/calls";
 import type { DayMark } from "@/domain/progress";
 import type { Felt, LocalDate, WorkoutType } from "@/domain/types";
 import { sayDate, weekdayOf } from "./words";
@@ -13,6 +13,9 @@ export const STOPPED_EARLY = "Stopped early";
 
 /** After a workout that was finished without the move that hurt. */
 export const LEFT_OUT = "Leaving out the move that hurt was the right thing to do.";
+
+/** After a workout that was not done in full. */
+export const sayPartly = ({ done, of }: Partly): string => `You did ${done} of ${of} moves. That counts.`;
 
 /** The words beside the streak. Of the days only the latest three count, today with them. */
 export function kindWords(current: number, days: readonly Pick<DayTile, "mark" | "isHurt">[]): string {
@@ -49,9 +52,9 @@ export const dayNumber = (date: LocalDate): number => Number(date.slice(-2));
 export const dayTitle = (date: LocalDate): string => `${weekdayOf(date)} ${sayDate(date).replace(/ \d{4}$/, "")}`;
 
 /** The first line about one day, once it is open. */
-export function aboutDay({ date, mark, did, leftOut }: DayTile, today: LocalDate): string {
+export function aboutDay({ date, mark, did, leftOut, partly }: DayTile, today: LocalDate): string {
   switch (mark) {
-    case "done": return `Done. Nice work.${leftOut ? ` ${LEFT_OUT}` : did ? "" : " No sets are saved for this day."}`;
+    case "done": return partly ? sayPartly(partly) : `Done. Nice work.${leftOut ? ` ${LEFT_OUT}` : did ? "" : " No sets are saved for this day."}`;
     case "stopped": return "You stopped early, and that was the right thing to do.";
     case "skipped": return date === today ? "No workout today. That is okay." : "You missed this one. That happens.";
     case "planned": return date === today ? "This one is still to come." : "Not logged yet.";

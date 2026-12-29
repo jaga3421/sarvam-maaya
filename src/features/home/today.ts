@@ -1,5 +1,5 @@
 import type { HomeView } from "@/contracts/calls";
-import { LEFT_OUT, TYPE_NAMES } from "./kind-words";
+import { LEFT_OUT, sayPartly, TYPE_NAMES } from "./kind-words";
 import { aboutNothing, dayOf, untilStart } from "./words";
 
 /** What the first card shows. Of all that is true, the first in this order. */
@@ -40,7 +40,7 @@ export function todayWords(home: HomeView): { title: string; lines: string[] } {
       return words(`Today’s workout: ${next!.when.split(" at ")[1]}`, home.callsConsent ? sayBefore(before) : null, what, missed);
     }
     case "started": return words("You are in your workout", next!.name ?? TYPE_NAMES[next!.type]);
-    case "done": return words("Done for today. Nice work.", home.plan.today.leftOut ? LEFT_OUT : null, missed, home.callsConsent ? sayAfter(after, serverNow) : null, later);
+    case "done": return words(home.plan.today.partly ? sayPartly(home.plan.today.partly) : "Done for today. Nice work.", home.plan.today.leftOut ? LEFT_OUT : null, missed, home.callsConsent ? sayAfter(after, serverNow) : null, later);
     case "early": return words("You stopped early today", "That was the right thing to do.", later);
     case "free": return words("No workout today", missed, later);
     case "rest": return words("Rest day", missed, later);
