@@ -23,6 +23,7 @@ const WHEN = `(${IS_WHEN.source.slice(1, -1)})`;
 const LIST: [english: string, hi: Say, ta: Say][] = [
   // The chat.
   ['I am a bit slow right now\\.', 'मैं अभी थोड़ी slow हूँ।', 'நான் இப்போ கொஞ்சம் slow-ஆ இருக்கேன்.'],
+  ['I am not sure which move you mean\\. Tap a move on home to see its steps\\.', 'मुझे समझ नहीं आया कि तुम कौन सा move पूछ रहे हो। Home पर किसी move पर tap करो, वहाँ उसके steps हैं।', 'நீங்க எந்த move கேக்குறீங்கன்னு எனக்கு புரியல. Home-ல ஒரு move-ஐ தட்டுங்க, அதோட steps அங்க இருக்கு.'],
   ['Then tap Save\\.', 'तो Save दबाओ।', 'அப்போ Save-ஐ தட்டுங்க.'],
   ['Tell me the move and the numbers, like: squats 10, 10, 8\\.', 'मुझे exercise और numbers बताओ, जैसे: squats 10, 10, 8।', 'Exercise-ஐயும் numbers-ஐயும் சொல்லுங்க, இப்படி: squats 10, 10, 8.'],
   ['I changed it\\. Is it right now\\?', 'मैंने इसे बदल दिया। क्या अब सही है?', 'நான் மாத்திட்டேன். இப்போ சரியா?'],
@@ -55,10 +56,11 @@ const LIST: [english: string, hi: Say, ta: Say][] = [
   ['Rest is fine too\\. Shall I skip it\\?', 'आराम भी ठीक है। क्या मैं इसे skip कर दूँ?', 'Rest எடுக்கிறதும் நல்லதுதான். இதை skip பண்ணட்டுமா?'],
   ['There is no workout to skip today\\.', 'आज skip करने के लिए कोई workout नहीं है।', 'இன்னைக்கு skip பண்ண workout எதுவும் இல்ல.'],
   // What comes today and next.
-  [`Your next workout is ${WHEN}: ([^.]+)\\.`, (at, list) => `अगला workout ${at} है: ${moves(list!)}।`, (at, list) => `அடுத்த workout ${at}: ${moves(list!)}.`],
-  [`Your workout is ${WHEN}: ([^.]+)\\.`, (at, list) => `तुम्हारा workout ${at} है: ${moves(list!)}।`, (at, list) => `உங்க workout ${at}: ${moves(list!)}.`],
-  ['Your workout is on now: ([^.]+)\\.', (list) => `तुम्हारा workout अभी चल रहा है: ${moves(list!)}।`, (list) => `உங்க workout இப்போ நடக்குது: ${moves(list!)}.`],
-  ['You did ([^.]+)\\. That counts\\.', (list) => `तुमने यह किया: ${moves(list!)}। यह गिना जाता है।`, (list) => `நீங்க பண்ணது: ${moves(list!)}. இது கணக்குல வரும்.`],
+  [`Your next workout is ${WHEN}: ((?:[^.]|\\.\\d)+)\\.`, (at, list) => `अगला workout ${at} है: ${moves(list!)}।`, (at, list) => `அடுத்த workout ${at}: ${moves(list!)}.`],
+  [`Your workout is ${WHEN}: ((?:[^.]|\\.\\d)+)\\.`, (at, list) => `तुम्हारा workout ${at} है: ${moves(list!)}।`, (at, list) => `உங்க workout ${at}: ${moves(list!)}.`],
+  ['Your workout is on now: ((?:[^.]|\\.\\d)+)\\.', (list) => `तुम्हारा workout अभी चल रहा है: ${moves(list!)}।`, (list) => `உங்க workout இப்போ நடக்குது: ${moves(list!)}.`],
+  ['You did ((?:[^.]|\\.\\d)+)\\. That counts\\.', (list) => `तुमने यह किया: ${moves(list!)}। यह गिना जाता है।`, (list) => `நீங்க பண்ணது: ${moves(list!)}. இது கணக்குல வரும்.`],
+  ['You stopped early today, and that was the right thing to do\\. What you did counts\\.', 'आज तुम जल्दी रुक गए, और यह सही था। जो किया, वह गिना जाता है।', 'இன்னைக்கு சீக்கிரம் நிறுத்திட்டீங்க, அது சரிதான். பண்ணது கணக்குல வரும்.'],
   ['There is no workout today\\.', 'आज कोई workout नहीं है।', 'இன்னைக்கு workout இல்ல.'],
   ['There is no workout tomorrow\\.', 'कल कोई workout नहीं है।', 'நாளைக்கு workout இல்ல.'],
   // The short call.

@@ -3,7 +3,6 @@ import { currentWorkout, isResting, toTell } from './calls';
 import { DomainError } from './errors';
 import { languageStyle, lastBefore, nextAfter, plannedMoves, saidMoves, STOPPED } from './facts';
 import { EXERCISES } from './library/exercises';
-import { howTo } from './library/how-to';
 import { assertCanLog } from './log';
 import { painIn } from './pain-denied';
 import { painWords } from './pain-words';
@@ -15,7 +14,7 @@ import { languageOf } from './own-words';
 import { HURT_QUESTION, type OpenLog, type Proposal, sayResting } from './talk';
 import { amountsAlone, asksNumber, correctSets, dayTold, dayWanted, hasTime, inOrderOf, isOnlyCount, isOnlyEffort, isOnlyPlanned, isQuestion, isSkip, isTomorrowSaid, isYes, saysToday, movesIn, movesOut, saysAmount, saysTime, setsAlone, withoutZeros, wordsAbout, yesTo } from './talk-heard';
 import { tellDay } from './talk-day';
-import { tellHow } from './talk-how';
+import { asksHow, givesSteps, tellHow, WHICH_MOVE } from './talk-how';
 import { checkSay, clocksIn } from './talk-say';
 import { addDays, localDate, localTime, sayClock, sayNow, sayPastDay, sayWhen } from './time';
 import type { BodyArea, Felt, Id, Instant, LanguageCode, LocalDate, LocalTime, Profile, UserDoc, Workout } from './types';
@@ -53,8 +52,8 @@ How you talk in "say":
 - Use only facts from the input. Never invent a number, a day, a time or a workout. You do not know it: say so.
 - Something that has nothing to do with the workout: say kindly that you only know about their workouts.
 - No advice about pain, injuries, illness, medicine, weight or diet.
-- How to do a move: only what "cue" says.
-- Offer nothing but the actions above. Never use the words "card", "cue" or "input".
+- You never explain how to do a move, and name no steps for it. When they ask, say that a tap on the move on home shows its steps.
+- Offer nothing but the actions above. Never use the words "card" or "input".
 - You cannot save or change anything yourself. Never say that something is saved, moved, skipped or booked. The person confirms it in the app.
 ${MOVES_LINE}
 Entries, where the note is "words":
@@ -154,7 +153,7 @@ export function talkFacts(doc: UserDoc, now: Instant, about: Workout | undefined
   const moves = !about || isHurt(about) ? [] : withoutLeftOut(doc, about).items.map((item) => {
     const [planned] = plannedMoves([item]);
     const target = did ? did.find(({ exerciseId }) => exerciseId === item.exerciseId)?.amounts ?? 'not done' : planned!.amounts;
-    return { move: item.exerciseId, name: planned!.name, target, cue: howTo(item, profile.equipment)?.cue ?? '' };
+    return { move: item.exerciseId, name: planned!.name, target };
   });
   return {
     now: sayNow(now, timeZone).replace(/ .*,/, ''), name: nameForVoice(profile.displayName), speak,
@@ -584,5 +583,7 @@ export function checkTalk(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked
   // They said no to the question, but the words are still about pain: nothing that the model says about it.
   if (asked.painAsked && painIn(asked.words) !== 'none') return only(afterNo(asked.words));
   const say = checkSay(raw.say, asked.facts, asked);
+  // The steps of a move are ours. Nobody checks those of a model.
+  if (say !== null && asksHow(asked.words) && givesSteps(say)) return only(WHICH_MOVE);
   return say === null ? only(HERE_FOR_YOU) : { ...only(say), isOwn: true };
 }

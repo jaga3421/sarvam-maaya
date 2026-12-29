@@ -116,9 +116,11 @@ export type CallTicket = {
     userIdentifier: Id;                              // the call's ID, never the user's
     languageName: string; greeting: string; variables: Record<string, string>; callToken: string;
   };
-} | { engine: "scripted"; /** The one the person has chosen. The script itself is in English. */ language: LanguageCode; script: Script });
+} | { engine: "scripted"; /** The one the person has chosen. The script itself is in English. */ language: LanguageCode; script: Script; /** The ideas for food and stretches are still being written: ask for them. */ ideasLater?: true });
 export type VoiceTicket = Extract<CallTicket, { engine: "voice_agent" }>;
 
+/** The steps of the short call that tell ideas, or none when there are none. */
+export interface LaterIdeas { steps: Script["steps"] }
 export interface CallStatus { call: CallCard; workout: WorkoutView; home: HomeView }
 /**
  * `moved` is set after "tomorrow". `when` is null when no new call was planned. `ringsAt` is the clock time at which the

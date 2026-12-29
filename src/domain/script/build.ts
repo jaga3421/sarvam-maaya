@@ -51,7 +51,7 @@ function firstCall(facts: FirstCallFacts, topic: string, lastLine: string, { foo
           HURTS,
         ],
       },
-      { id: 'ok', say: say(LINES.ok(food[0], stretches[0])), choices: [], next: null },
+      { id: 'ok', say: say(LINES.ok(food[0], stretches[0])), choices: [], next: null, hasIdeas: true },
       // The ideas were for the time before.
       { id: 'moved', say: say(LINES.ok()), choices: [], next: null },
       { id: 'skip', say: say(LINES.skip), choices: [], next: null },
@@ -93,7 +93,7 @@ function secondCall(facts: SecondCallFacts, topic: string, { food, stretches }: 
           HURTS,
         ],
       },
-      { id: 'next', say: say(LINES.next(known(facts.next_start), stretches[0], food[0])), choices: [{ label: 'Okay, bye', next: 'bye' }, HURTS] },
+      { id: 'next', say: say(LINES.next(known(facts.next_start), stretches[0], food[0])), choices: [{ label: 'Okay, bye', next: 'bye' }, HURTS], hasIdeas: true },
       bye,
     ],
   };

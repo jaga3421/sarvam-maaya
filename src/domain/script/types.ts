@@ -12,5 +12,5 @@ export type Effect =
   | { kind: 'open_log' };
 export interface Choice { label: string; effect?: Effect; next: string | null }     // null ends the call
 /** Without choices the call goes on to `next`, or ends when there is none. */
-export interface StepOf<Line> { id: string; say: Line[]; choices: Choice[]; next?: string | null }
+export interface StepOf<Line> { id: string; say: Line[]; choices: Choice[]; next?: string | null; /** It tells ideas for food or stretches, which can still be on their way. */ hasIdeas?: true }
 export interface ScriptOf<Line> { start: string; steps: StepOf<Line>[] }

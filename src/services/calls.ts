@@ -1,5 +1,5 @@
 import type {
-  AnswerRequest, CallCard, CallStatus, CallTicket, ConnectedRequest, FinishRequest, FinishSaved, Line, RespondRequest, RespondSaved,
+  AnswerRequest, CallCard, CallStatus, CallTicket, ConnectedRequest, FinishRequest, FinishSaved, LaterIdeas, Line, RespondRequest, RespondSaved,
   SpeechRequest,
 } from "@/contracts/calls";
 import type { Script } from "@/contracts/script";
@@ -12,7 +12,8 @@ import { hasOwnWords, inOwnWords, shownIn, withNote } from "@/domain/own-words";
 import { mistakeTopic } from "@/domain/progress";
 import { buildScript } from "@/domain/script/build";
 import type { PlainLine } from "@/domain/script/types";
-import { readyTips } from "@/domain/tips";
+import type { Ctx } from "@/domain/ctx";
+import { areTipsReady, readyTips, tipFacts } from "@/domain/tips";
 import { addMinutes, sayClock, sayWhen } from "@/domain/time";
 import { greetingTurn, voiceWords } from "@/domain/voice-ticket";
 import type { Call, Id, Instant, UserDoc } from "@/domain/types";
@@ -57,6 +58,44 @@ export const respond = (deps: Deps, actor: Actor, { callId, choice }: { callId: 
     return { doc: next, result: { when, ringsAt: deps.hasTimer && laterAt ? sayClock(laterAt, timeZone) : null, moved, home: homeView(next, ctx.now) } };
   });
 
+/** The short call in full, with every line signed. */
+function scriptFor(deps: { lines: LineSigner }, doc: UserDoc, ctx: Ctx, call: Call): Script {
+  const [line, tips, shown] = [readyLine(doc, ctx, call), readyTips(doc, ctx, call), shownIn(needProfile(doc).language)];
+  const facts = buildFacts(doc, ctx, call, line.own, tips);
+  const workout = doc.workouts.find((item) => item.id === call.workoutId);
+  const mistake = workout && raisedMistake(doc, workout);
+  const script = buildScript(call, facts, mistake ? mistakeTopic(mistake) : "", line.english, tips);
+  // Shown in the language of the person, and spoken in English, because she has no other voice yet. Words about pain and
+  // the ideas for food and stretches are shown in English.
+  const own = (text: string) => (hasOwnWords(shown) && text === line.english && line.own) || (inOwnWords(text, shown) ?? text);
+  const signed = ({ lang, display, speech }: PlainLine): Line => ({ lang, display: own(display), speech, sig: deps.lines.sign({ lang, speech }) });
+  return { ...script, steps: script.steps.map((step) => ({ ...step, say: (step.id === script.start ? withNote(step.say, shown, step.choices.length > 0) : step.say).map(signed), choices: step.choices.map((choice) => ({ ...choice, label: own(choice.label) })) })) };
+}
+
+/** Whether ideas can still come for this call. */
+const isWaiting = (doc: UserDoc, ctx: Ctx, call: Call): boolean => tipFacts(doc, ctx, call) !== null && !areTipsReady(doc, ctx, call);
+const IDEAS = { looks: 16, everySeconds: 0.7 };
+const sleep = (seconds: number) => new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));
+
+/**
+ * The steps with the ideas that were not ready when a call was answered at once. They are written beside the ring, which
+ * such a call does not have. No steps when none came in time.
+ */
+export async function laterIdeas(deps: Deps & { lines: LineSigner }, actor: Actor, { callId }: { callId: Id }, wait = sleep): Promise<LaterIdeas> {
+  for (let look = 0; look < IDEAS.looks; look++) {
+    if (look > 0) await wait(IDEAS.everySeconds);
+    const { steps, isOver } = await change(deps, actor, (doc, ctx) => {
+      const call = doc.calls.find((item) => item.id === callId);
+      if (!call) throw new DomainError("NOT_FOUND");
+      const isOn = call.state === "in_call" && call.engine === "scripted";
+      const isReady = isOn && !isWaiting(doc, ctx, call);
+      return { doc, result: { steps: isReady ? scriptFor(deps, doc, ctx, call).steps.filter(({ hasIdeas }) => hasIdeas) : [], isOver: !isOn || isReady } };
+    });
+    if (isOver) return { steps };
+  }
+  return { steps: [] };
+}
+
 /**
  * Answers a ring with a live call if one is possible, else with the script, which always is. So voice can never be a
  * reason for a refusal. The minutes are reserved before the call is saved, and given back when it does not go live.
@@ -98,15 +137,9 @@ export async function answer(
         };
         return { doc: next, result: { ...shared, engine: "voice_agent" as const, agent } };
       }
-      const workout = doc.workouts.find((item) => item.id === call.workoutId);
-      const mistake = workout && raisedMistake(doc, workout);
-      const script = buildScript(call, facts, mistake ? mistakeTopic(mistake) : "", line.english, tips);
-      // Shown in the language of the person, and spoken in English, because she has no other voice yet. Words about pain and
-      // the ideas for food and stretches are shown in English.
-      const own = (text: string) => (hasOwnWords(shown) && text === line.english && line.own) || (inOwnWords(text, shown) ?? text);
-      const signed = ({ lang, display, speech }: PlainLine): Line => ({ lang, display: own(display), speech, sig: deps.lines.sign({ lang, speech }) });
-      const ready: Script = { ...script, steps: script.steps.map((step) => ({ ...step, say: (step.id === script.start ? withNote(step.say, shown, step.choices.length > 0) : step.say).map(signed), choices: step.choices.map((choice) => ({ ...choice, label: own(choice.label) })) })) };
-      return { doc: next, result: { ...shared, ...(reason && { fallbackReason: reason }), engine: "scripted" as const, language: shown, script: ready } };
+      const script = scriptFor(deps, doc, ctx, call);
+      const ideasLater = isWaiting(doc, ctx, call);
+      return { doc: next, result: { ...shared, ...(reason && { fallbackReason: reason }), engine: "scripted" as const, language: shown, script, ...(ideasLater && { ideasLater }) } };
     });
     // Without `fallbackFrom` another window may be talking on that line, so all its minutes stay counted.
     if (ticket.engine === "scripted" && isUsed) await (fallbackFrom ? deps.usage.settle(callId, MINUTES_WITHOUT_COACH) : deps.usage.release(callId));

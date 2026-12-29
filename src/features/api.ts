@@ -1,6 +1,6 @@
 import type {
   ActiveCall, AnswerRequest, CallCreated, CallStatus, CallTicket, ConnectedRequest, CreateCall, FinishRequest,
-  FinishSaved, HomeView, Line, LiveView, RespondRequest, RespondSaved, VoiceTicket, WorkoutView,
+  FinishSaved, LaterIdeas, HomeView, Line, LiveView, RespondRequest, RespondSaved, VoiceTicket, WorkoutView,
 } from "@/contracts/calls";
 import type { CommandHeard } from "@/contracts/commands";
 import type { StepsReply } from "@/contracts/steps";
@@ -112,6 +112,7 @@ export function apiFor(owner: string | null) {
     connected: (id: Id, body: ConnectedRequest) => request<void>("POST", call(id, "/connected"), body),
     finish: (id: Id, body: FinishRequest) =>
       request<FinishSaved>("POST", call(id, "/finish"), body, { keepalive: true, staysHere: true }),
+    ideas: (id: Id) => request<LaterIdeas>("POST", call(id, "/ideas")),
     speak: (id: Id, line: Line) => sound(call(id, "/speech"), line),
     /** One piece of speech while a form is open. */
     hearForm: (lang: LanguageCode, piece: Blob, signal: AbortSignal) =>
