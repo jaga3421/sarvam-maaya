@@ -135,3 +135,12 @@ it("the same sets told again are not added, and only get their weight", () => {
   expect(again[0]!.sets).toHaveLength(done[0]!.sets.length);
   expect(again[0]!.sets.slice(0, 2).map(({ amount, weight, said }) => [amount, weight, said])).toEqual([["8", "10", undefined], ["8", "10", undefined]]);
 });
+
+it("asks for the weight of every move with one, also after pain took it out", () => {
+  const goblet = move("goblet_squat", { hasWeight: true });
+  const [planned, gone] = rowsOf(plan(goblet), { curl: [{ reps: 8 }] });
+  expect([planned!.hasWeight, gone!.hasWeight]).toEqual([true, true]);
+  expect(rowsOf(plan(PUSH), {})[0]!.hasWeight).toBe(false);
+  // A set that is still to come starts with the weight of the last one.
+  expect(rowsOf(plan(goblet), { goblet_squat: [{ reps: 8, weightKg: 6 }] })[0]!.sets.map(({ weight }) => weight)).toEqual(["6", "6"]);
+});

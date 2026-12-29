@@ -20,6 +20,8 @@ main.view[class] { max-width: none; }
 .target b { font: 850 clamp(5.5rem, 34vw, 9rem)/0.8 var(--font-display), system-ui, sans-serif; font-stretch: 80%; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .target span { display: grid; font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
 .target small { font-size: 1.25rem; font-weight: 600; }
+.weight { display: grid; justify-items: start; }
+.weight button { min-height: 48px; margin-left: max(-0.75rem, -20px); }
 .focus { padding: 1rem 20px; border-radius: 1.5rem; background: var(--sun); font-size: 1.25rem; line-height: 1.35; }
 .focus p:first-child { margin-bottom: 0.15rem; font-size: 1.0625rem; font-weight: 700; }
 .steps { display: grid; gap: 0.6rem; margin: 0; padding-left: 1.6rem; font-size: 1.25rem; line-height: 1.35; }

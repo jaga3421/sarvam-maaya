@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import { Stepper, type StepperValue } from "@/components/ui/Stepper";
 import type { MoveView, WorkoutView } from "@/contracts/calls";
+import { FIRST_WEIGHT } from "./ChooseWeight";
 import styles from "./workout.module.css";
 
 const MOST_REPS = 200;
@@ -20,6 +21,9 @@ interface Props {
   onEnglish: (isEnglish: boolean) => void;
   /** From 1. */
   set: number;
+  /** The weight for this set, or null when nobody has told one. */
+  weightKg: number | null;
+  onWeight: () => void;
   /** False for a moment after the view changed, when a second tap must do nothing. */
   isSettled: boolean;
   /** The first side is done, and the other one is next. */
@@ -59,8 +63,8 @@ function Translate({ name, onTranslate }: { name: string; onTranslate: () => Pro
 }
 
 /** One move: what to do, how, and the button for the set that is on. */
-export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEnglish, set, isSettled, isOtherSide, tellsOff, header, handsFreeFirst, handsFree, footer, doneRef, onReps, onHold }: Props) {
-  const { name, sets, reps, holdSeconds, eachSide, weightKg, formCheck } = move;
+export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEnglish, set, weightKg, onWeight, isSettled, isOtherSide, tellsOff, header, handsFreeFirst, handsFree, footer, doneRef, onReps, onHold }: Props) {
+  const { name, sets, reps, holdSeconds, eachSide, hasWeight = move.weightKg !== undefined, formCheck } = move;
   const own = ownLanguage && move.own;
   const { steps, cue } = own && !isEnglish ? own : move;
   const lang = own && !isEnglish ? ownLanguage.code : undefined;
@@ -77,9 +81,15 @@ export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEngli
           <b>{isHold ? holdSeconds : reps}</b>
           <span>
             {isHold ? "seconds" : "reps"}{eachSide && " each side"}
-            <small>Set {set} of {sets}{weightKg !== undefined && ` · ${weightKg} kg`}</small>
+            <small>Set {set} of {sets}{weightKg !== null && ` · ${weightKg} kg`}</small>
           </span>
         </p>
+        {hasWeight && (
+          <div className={styles.weight}>
+            {weightKg === null && <p>{FIRST_WEIGHT}</p>}
+            <Button tone="quiet" onClick={onWeight}>{weightKg === null ? "Set your weight" : "Change the weight"}</Button>
+          </div>
+        )}
         {said && (
           <section className={styles.focus} aria-label="Last time">
             <p>Last time</p>

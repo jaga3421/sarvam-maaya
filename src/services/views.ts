@@ -56,7 +56,7 @@ function moveView(item: PlannedMove, profile: Profile): MoveView {
   const own = words && texts && ownMove(words, texts);
   // The camera arrives in handoff 3. Until then nothing is "available".
   return {
-    ...item, name: nameOf(item), steps: words?.steps ?? [], cue: words?.cue ?? "", ...(own && { own }),
+    ...item, name: nameOf(item), ...(moveOf(item.exerciseId)?.type === "resistance" && { hasWeight: true as const }), steps: words?.steps ?? [], cue: words?.cue ?? "", ...(own && { own }),
     formCheck: profile.experience === "regular" ? "off" : "not_yet",
   };
 }

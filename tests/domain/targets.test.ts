@@ -91,3 +91,14 @@ it('new plans start from the last log, or from the base for a variant never logg
   const [full] = pickMoves(profileOf({ experience: 'regular' }), 'calisthenics', logs);
   expect(full).toMatchObject({ variant: 'full', sets: 3, reps: 10 });
 });
+
+it('the weight that was used last is there next time, in planned workouts and in new ones', () => {
+  const profile = profileOf({ equipment: ['dumbbells'], loadKg: 5 });
+  const curl = (weightKg?: number) => ({ exerciseId: 'curl', sets: 2, reps: 10, eachSide: false, ...(weightKg !== undefined && { weightKg }) });
+  const old: Workout = { ...done('2026-12-25', []), type: 'resistance', items: [curl(5)], log: {
+    entries: [{ exerciseId: 'curl', sets: [{ reps: 10, weightKg: 6 }, { reps: 10, weightKg: 7.5 }] }], source: 'typed', confirmedAt: '2026-12-25T14:00:00.000Z' } };
+  const later: Workout = { ...old, id: 'later', date: '2026-12-28', startAt: '2026-12-28T13:30:00.000Z', state: 'planned', items: [curl(5)], log: undefined };
+  expect(applyNextTargets({ ...docOf(profile), workouts: [old, later] }, old.id).workouts[1]!.items[0]).toMatchObject({ weightKg: 7.5 });
+  const weights = (logs: Workout[]) => pickMoves(profile, 'resistance', logs).find(({ exerciseId }) => exerciseId === 'curl')?.weightKg;
+  expect([weights([]), weights([old])]).toEqual([5, 7.5]);
+});

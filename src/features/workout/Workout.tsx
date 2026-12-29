@@ -15,10 +15,11 @@ import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { sendPain } from "../pain/send";
 import { useApi } from "../useApi";
+import { ChooseWeight } from "./ChooseWeight";
 import { ChangeType } from "./ChangeType";
 import { HandsFree, HandsFreeWords } from "./HandsFree";
 import { Move } from "./Move";
-import { currentMove, type DoneSet, type DoneSets, hasBegun, holdAt, lastSet, leftText, setsOf } from "./progress";
+import { currentMove, type DoneSet, type DoneSets, hasBegun, holdAt, lastSet, leftText, setsOf, weightOf } from "./progress";
 import { Hold, Rest } from "./Timers";
 import { playTone } from "./tone";
 import { useHandsFree } from "./useHandsFree";
@@ -48,7 +49,7 @@ const amountOf = ({ reps, holdSeconds, eachSide }: MoveView): string =>
 export function Workout({ owner, workout: first, wantsHandsFree = false, onFinish }: Props) {
   const { workout, progress, dispatch, save, problem, isLater, isResting, isOpen, accept, refresh, close } = useWorkout(owner, first);
   const [holdStart, setHoldStart] = useState<number | null>(null);
-  const [asking, setAsking] = useState<"pain" | "type" | null>(null);
+  const [asking, setAsking] = useState<"pain" | "type" | "weight" | null>(null);
   /** What was reported, and the move that was on then. The server may have taken it out of the list since. */
   const [pain, setPain] = useState<(Pain & { exerciseId: string }) | null>(null);
   /** The moves that hurt. They leave at once, also before the server has answered. */
@@ -72,7 +73,10 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
   const isSettled = useSettled(view);
   const finish = () => onFinish({ ...workout, items }, progress.done, pain !== null || hurting.length > 0);
 
-  const saveSet = (item: MoveView, amount: DoneSet) => save(item, { ...amount, ...(item.weightKg !== undefined && { weightKg: item.weightKg }) });
+  const saveSet = (item: MoveView, amount: DoneSet) => {
+    const weightKg = weightOf(progress, item);
+    save(item, { ...amount, ...(weightKg !== null && { weightKg }) });
+  };
   const held = (item: MoveView, seconds: number) => {
     setHoldStart(null);
     if (seconds < 1) return;
@@ -244,6 +248,8 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
         isEnglish={isEnglish}
         onEnglish={setEnglish}
         set={count + 1}
+        weightKg={weightOf(progress, move)}
+        onWeight={() => setAsking("weight")}
         isSettled={isSettled}
         isOtherSide={progress.firstSide !== null}
         tellsOff={index === 0}
@@ -291,6 +297,17 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
               dispatch({ type: "restart" });
               accept(changed);
               if (isAsAsked) setAsking(null);
+            }}
+          />
+        )}
+      </Sheet>
+      <Sheet keepHistory open={asking === "weight"} title="Your weight" onClose={() => setAsking(null)}>
+        {asking === "weight" && (
+          <ChooseWeight
+            first={weightOf(progress, move)}
+            onChoose={(weightKg) => {
+              dispatch({ type: "weight", exerciseId, weightKg });
+              setAsking(null);
             }}
           />
         )}

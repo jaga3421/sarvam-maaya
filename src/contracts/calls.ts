@@ -10,7 +10,7 @@ import type { Script } from "./script";
 
 export interface MoveView {
   exerciseId: string; name: string; variant?: PushUpVariant; sets: number; reps?: number; holdSeconds?: number;
-  eachSide: boolean; weightKg?: number; steps: string[]; cue: string;
+  eachSide: boolean; weightKg?: number; /** It is done with a weight, also when nobody has told which one. */ hasWeight?: true; steps: string[]; cue: string;
   /** The same in the language of the person. Missing when a part of it has no translation. */
   own?: { steps: string[]; cue: string };
   formCheck: "available" | "not_yet" | "off";     // off: not a beginner

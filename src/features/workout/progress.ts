@@ -19,9 +19,15 @@ export interface Progress {
   skipped: string[];
   /** The rest between two sets ends then, in milliseconds. */
   restUntil: number | null;
+  /** The weights that were chosen here, in kg. 0 is none. */
+  weights?: Record<string, number>;
   /** The first side was held this long, and the other one is next. */
   firstSide: number | null;
 }
+
+/** The weight for the next set: what the person chose, else what they took last in this workout, else the one of the plan. */
+export const weightOf = (progress: Progress, { exerciseId, weightKg }: MoveView): number | null =>
+  (progress.weights?.[exerciseId] ?? setsOf(progress, exerciseId).findLast((set) => set.weightKg !== undefined)?.weightKg ?? weightKg) || null;
 
 export type ProgressEvent =
   | { type: "set"; move: MoveView; set: DoneSet; now: number; restSeconds: number }
@@ -30,6 +36,7 @@ export type ProgressEvent =
   /** Rests until then, also when the last rest is over already. */
   | { type: "rest"; until: number }
   | { type: "skip" | "unskip"; exerciseId: string }
+  | { type: "weight"; exerciseId: string; weightKg: number }
   /** Takes back the set that was done last, or the first side that was held after it. */
   | { type: "undo" }
   /** The server's view of the workout, which can hold sets this page does not know. */
@@ -93,6 +100,8 @@ export function advance(progress: Progress, event: ProgressEvent): Progress {
     }
     case "side":
       return { ...progress, firstSide: event.seconds };
+    case "weight":
+      return { ...progress, weights: { ...progress.weights, [event.exerciseId]: event.weightKg } };
     case "rested":
       return { ...progress, restUntil: null };
     case "rest":

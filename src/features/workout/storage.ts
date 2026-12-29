@@ -50,8 +50,9 @@ export const readProgress = (workoutId: Id): Progress => attempt(() => {
   // Without a full order, such as from an older version of this page, the moves count one after the other.
   const plain = Object.entries(sets).flatMap(([exerciseId, all]) => all.filter(({ id }) => id === undefined).map(() => exerciseId));
   const order = Array.isArray(saved.order) ? saved.order.filter((id) => typeof id === "string") : [];
+  const weights = isRecord(saved.weights) ? Object.fromEntries(Object.entries(saved.weights).filter((one): one is [string, number] => typeof one[1] === "number")) : {};
   return {
-    done: sets, order: order.toSorted().join() === plain.toSorted().join() ? order : plain,
+    ...(Object.keys(weights).length > 0 && { weights }), done: sets, order: order.toSorted().join() === plain.toSorted().join() ? order : plain,
     undone: Array.isArray(saved.undone) ? saved.undone.filter((id) => typeof id === "string") : [],
     skipped: saved.skipped.filter((id) => typeof id === "string"),
     restUntil: orNull(saved.restUntil), firstSide: orNull(saved.firstSide),

@@ -794,3 +794,31 @@ test("while taps are ignored the main button is paler, and \"Something hurts\" w
   await button(page, "Something hurts").click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });
+
+test("the weight can be set, stays for the next set, and is in the log", async ({ page }) => {
+  await today(page);
+  const { profile } = await read<ProfileView>(page, "/profile");
+  const reply = await page.context().request.put("/api/v1/profile", { data: { ...profile, equipment: ["dumbbells"], loadKg: undefined }, headers: origin() });
+  expect(reply.ok(), await reply.text()).toBe(true);
+  const { next } = await read<HomeView>(page, "/home");
+  const workout = await send<WorkoutView>(page, `/workouts/${next!.id}/type`, { type: "resistance" });
+  await open(page, workout);
+  await page.waitForTimeout(500);
+  while (!(await button(page, "Set your weight").isVisible())) await button(page, "Skip this move").click();
+  await expect(page.getByText("Pick a weight that you could lift about five more times when the set is over.")).toBeVisible();
+  await shot(page, "no-weight");
+  await button(page, "Set your weight").click();
+  await page.getByLabel("Weight, in kg").fill("201");
+  await button(page, "Use this weight").click();
+  await expect(page.getByText("Enter 0 to 200 kg, or leave it empty.")).toBeVisible();
+  await page.getByLabel("Weight, in kg").fill("7.5");
+  await shot(page, "weight");
+  await button(page, "Use this weight").click();
+  await expect(page.getByText(/Set 1 of \d · 7\.5 kg/)).toBeVisible();
+  const [name] = await page.getByRole("heading", { level: 1 }).allInnerTexts();
+  const { exerciseId } = workout.items.find((item) => item.name === name)!;
+  await button(page, "Set 1 done").click();
+  await button(page, "Skip rest").click();
+  await expect(page.getByText(/Set 2 of \d · 7\.5 kg/)).toBeVisible();
+  await expect.poll(async () => (await read<WorkoutView>(page, `/workouts/${workout.id}`)).sets.find((set) => set.exerciseId === exerciseId)).toMatchObject({ weightKg: 7.5 });
+});

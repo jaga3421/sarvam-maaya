@@ -107,14 +107,14 @@ function planned(
   weightKg = profile.equipment.includes('gym') ? undefined : profile.loadKg,
 ): PlannedMove {
   const variant = move.id === 'push_up' ? pushUpVariant(profile) : undefined;
-  const { sets, amount } = targetFromLogs(workouts, move, variant) ?? first;
+  const { sets, amount, weightKg: used = weightKg } = { weightKg: undefined, ...(targetFromLogs(workouts, move, variant) ?? first) };
   return {
     exerciseId: move.id,
     ...(variant && { variant }),
     sets,
     ...(move.measure === 'hold' ? { holdSeconds: amount } : { reps: amount }),
     eachSide: move.eachSide,
-    ...(move.type === 'resistance' && weightKg !== undefined && { weightKg }),
+    ...(move.type === 'resistance' && used !== undefined && { weightKg: used }),
   };
 }
 
