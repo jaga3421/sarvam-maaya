@@ -34,6 +34,14 @@ export function ChipGroup<T extends string | number>(props: Props<T>) {
           {hint}
         </p>
       )}
+      {/* Above the options, so that it is in sight together with the question. */}
+      <div role="alert">
+        {error && (
+          <p id={`${id}-error`} className={styles.error}>
+            {error}
+          </p>
+        )}
+      </div>
       <div className={stacked ? `${styles.chips} ${styles.stacked}` : styles.chips}>
         {options.map((option) => (
           <label key={option.value} className={styles.chip}>
@@ -53,13 +61,6 @@ export function ChipGroup<T extends string | number>(props: Props<T>) {
             </span>
           </label>
         ))}
-      </div>
-      <div role="alert">
-        {error && (
-          <p id={`${id}-error`} className={styles.error}>
-            {error}
-          </p>
-        )}
       </div>
     </fieldset>
   );

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { InView } from "@/components/ui/InView";
 import { FocusHeading } from "@/components/ui/FocusHeading";
+import { showFirstWrong } from "@/components/ui/show-wrong";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorNote } from "@/components/ui/ErrorNote";
@@ -225,7 +226,7 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
   /** Shows what is wrong and moves the focus to the first field that needs a change. */
   const showProblems = (found: Problems) => {
     flushSync(() => setProblems(found));
-    form.current?.querySelector<HTMLElement>("[aria-invalid], [data-invalid] input")?.focus();
+    showFirstWrong(form.current);
   };
 
   const change = (changes: Partial<Draft>) => {

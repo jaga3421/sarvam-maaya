@@ -393,6 +393,46 @@ test("feet and pounds are kept as cm and kg, and Settings shows them as they wer
   await expect(page.getByText("150 lb, 5 ft 6 in")).toBeVisible();
 });
 
+test("a page that is not complete moves to the first missing answer, also when its field still has the focus", async ({ page }) => {
+  /** The message can be read: inside the window, and not under the button at the bottom. */
+  const expectSeen = async (text: string) => {
+    const message = page.getByText(text, { exact: true });
+    await expect(message).toBeInViewport({ ratio: 1 });
+    expect(await message.evaluate((element) => {
+      const { left, bottom } = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(left + 4, bottom - 4));
+    })).toBe(true);
+  };
+  const bottom = () => page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.getByLabel("Name", { exact: true }).focus();
+  await bottom();
+  await page.getByLabel("Name", { exact: true }).press("Enter");
+  await expectSeen("Enter your name, up to 40 characters.");
+  await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
+  await aboutYou(page);
+  await next(page);
+  await next(page);
+  await expectSeen("Enter 120 to 230 cm, with one decimal at most.");
+  await fillBody(page);
+  await next(page);
+  await seeCards(page);
+  await expect(heading(page)).toHaveText("About your training");
+  await bottom();
+  await next(page);
+  await expectSeen("Choose the closest one.");
+  await tap(page, "I am new to this");
+  await next(page);
+  await expectSeen("Choose what you have, or “Nothing”.");
+  await having(page).getByLabel("Mat", { exact: true }).click();
+  await next(page);
+  await expectSeen("Choose at least one.");
+  await tap(page, "Get stronger");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await next(page);
+  await expectSeen("Choose an area, or “Nothing”.");
+  await expect(hurting(page).getByLabel("Nothing")).toBeFocused();
+});
+
 test("a double tap does not press the button of the next page", async ({ page }) => {
   await aboutYou(page);
   await page.getByRole("button", { name: "All good, next" }).dblclick();
