@@ -403,3 +403,14 @@ test("while resting, the chat says so and offers no training", async ({ page }) 
   await expect(button(page, "When can I train again?")).toBeVisible();
   await shot(page, "resting");
 });
+
+test("on a day without a workout only what is possible is offered", async ({ page }) => {
+  const home = await open(page);
+  await send(page, `/workouts/${home.next!.id}/decision`, { action: "skip" });
+  await page.reload();
+  await expect(button(page, "Change my time")).toBeVisible();
+  await expect(button(page, "Log my workout")).toHaveCount(0);
+  await button(page, "Change my time").click();
+  await expect(bubbles(page).last()).toContainText("Your next workout is");
+  await shot(page, "no-workout");
+});

@@ -12,7 +12,7 @@ import { assertRested, endedForPain, stoppedEarly, withoutLeftOut } from './rest
 import { resolveStart } from './schedule';
 import { checkReading, MOVES_LINE, type RawReading, SETS_RULES } from './second-reading';
 import { HURT_QUESTION, type OpenLog, type Proposal, sayResting } from './talk';
-import { amountsAlone, asksNumber, correctSets, dayTold, dayWanted, hasTime, inOrderOf, isOnlyCount, isOnlyEffort, isOnlyPlanned, isQuestion, isSkip, isTomorrowSaid, isYes, movesIn, movesOut, saysAmount, saysTime, setsAlone, withoutZeros, wordsAbout, yesTo } from './talk-heard';
+import { amountsAlone, asksNumber, correctSets, dayTold, dayWanted, hasTime, inOrderOf, isOnlyCount, isOnlyEffort, isOnlyPlanned, isQuestion, isSkip, isTomorrowSaid, isYes, saysToday, movesIn, movesOut, saysAmount, saysTime, setsAlone, withoutZeros, wordsAbout, yesTo } from './talk-heard';
 import { checkSay, clocksIn } from './talk-say';
 import { addDays, localDate, localTime, sayClock, sayNow, sayPastDay, sayWhen } from './time';
 import type { BodyArea, Felt, Id, Instant, LocalDate, LocalTime, Profile, UserDoc, Workout } from './types';
@@ -33,7 +33,7 @@ Fill in the reply in this order.
 1. understood: first note in simple English what the person said, with every number as digits, and set by set: "three sets of ten" is 10, 10, 10. With "open_log", write how each changed move looks afterwards, with all its sets. Say also how hard it felt, if they told it.
 2. action: one of these.
 - "log": the person tells sets that they did, or corrects or adds to "open_log". Fill in entries. While "open_log" is there, a move with a number is always "log".
-- "move": they want today's workout at another time. Fill in day and time as HH:MM, 24 hours. "In one hour" counts from "now". They did not say a time themselves: action "none", and ask for it. Never choose one.
+- "move": they want their workout at another time: today's, or "next" when there is none today. Fill in day and time as HH:MM, 24 hours. "In one hour" counts from "now". They did not say a time themselves: action "none", and ask for it. Never choose one.
 - "skip": they say that they want no workout today, such as "skip it", "not today", "leave it". Tired or not sure is not enough: then action "none".
 - "call_before": they want to talk on the phone before the workout, or now. "call_after": they want to talk about a workout that is done.
 - "pain": something hurts, or they feel faint. Tired or burning muscles are not pain.
@@ -312,7 +312,8 @@ function checkLog(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked, questi
   const about = isYesterday ? workoutOf(doc, addDays(today, -1)) : named;
   if (!about || !canLog(doc, about, now)) {
     if (about?.state === 'done') return only(isYesterday ? 'The workout of yesterday is saved already.' : 'This workout is saved already.');
-    return only(isYesterday ? 'There is no workout of yesterday to log.' : 'There is no workout to log today.');
+    const next = isYesterday ? null : asked.facts.next;
+    return only(isYesterday ? 'There is no workout of yesterday to log.' : `There is no workout to log today.${next ? ` Your next one is ${next.start}.` : ''}`);
   }
   const open = openOf(log, about);
   const { all, entries } = read(heard, about, open);
@@ -355,6 +356,21 @@ function readClock(time: string | null): LocalTime | null {
 const MORNING = /(?<![a-z])(?:a\.?m|morning|subah|kaalai|kaalaila|kalaila)(?![a-z])|सुबह|காலை/;
 const canMove = (workout: Workout | undefined): workout is Workout => workout?.state === 'planned' || workout?.state === 'confirmed';
 
+/** The workout that another time is for: today's while it is still to come, else the next one, as on the home page. One that has begun stays. */
+function movable(doc: UserDoc, now: Instant): Workout | undefined {
+  const today = localDate(now, profileOf(doc).timeZone);
+  const own = workoutOf(doc, today);
+  if (own?.state === 'in_progress') return undefined;
+  if (canMove(own)) return own;
+  return doc.workouts.filter((workout) => canMove(workout) && workout.date > today).toSorted((a, b) => a.startAt.localeCompare(b.startAt))[0];
+}
+const NONE_TO_MOVE = 'There is no workout to move.';
+/** The first answer to a wish for another time. It names a workout that is not today's. */
+function askTime(workout: Workout, now: Instant, timeZone: string): string {
+  return workout.date === localDate(now, timeZone) ? 'Sure. Which time is good?'
+    : `Sure. Your next workout is ${sayWhen(workout.startAt, now, timeZone)}. I can move it to today or tomorrow. Which day and time are good?`;
+}
+
 /** The words that a time comes from: these, her question that they say yes to, or what was said just before. */
 function sourceOf(time: LocalTime, { words, history }: Said): string | null {
   if (saysTime(words, time)) return words;
@@ -366,8 +382,8 @@ function sourceOf(time: LocalTime, { words, history }: Said): string | null {
 
 function checkMove({ day: dayRead, time }: RawTalk, doc: UserDoc, now: Instant, said: Said): TalkTurn {
   const profile = profileOf(doc);
-  const workout = workoutOf(doc, localDate(now, profile.timeZone));
-  if (!canMove(workout)) return only('There is no workout to move today.');
+  const workout = movable(doc, now);
+  if (!workout) return only(workoutOf(doc, localDate(now, profile.timeZone))?.state === 'in_progress' ? 'Your workout has begun already, so it stays today.' : NONE_TO_MOVE);
   const { words } = said;
   const clock = readClock(time);
   const today = localDate(now, profile.timeZone);
@@ -376,11 +392,15 @@ function checkMove({ day: dayRead, time }: RawTalk, doc: UserDoc, now: Instant, 
   if (wanted === 'far') return only('I can only move it to today or tomorrow. Which time is good?');
   // The model sometimes says tomorrow by itself. Today counts then, unless that time is over.
   const isGuess = wanted === null && dayRead === 'tomorrow' && !isTomorrowSaid(words, said.history.map(({ text }) => text), today);
-  const day = wanted ?? (isGuess ? 'today' : dayRead);
+  // Without a day it stays on its own one, and the model cannot choose another.
+  const own = workout.date === today ? 'today' : workout.date === addDays(today, 1) ? 'tomorrow' : null;
+  const isToday = own === 'today';
+  const day = wanted ?? (isToday ? (isGuess ? 'today' : dayRead) : saysToday(source ?? words) || saysToday(words) ? 'today' : own);
   // The model likes to choose a time by itself. "Tomorrow, same time" is the one that nobody has to say.
   const isSame = clock === localTime(workout.startAt, profile.timeZone) && day === 'tomorrow' && !hasTime(words);
   if (clock === null && hasTime(words)) return only('Which time is good?');
-  if (clock === null || (source === null && !isSame)) return only('Sure. Which time is good?');
+  if (clock === null || (source === null && !isSame)) return only(askTime(workout, now, profile.timeZone));
+  if (day === null && !isToday) return only('I can move it to today or tomorrow. Which day is good?');
   const startOf = (at: LocalTime, on = day ?? 'today') => {
     const to = { day: on, time: at };
     return { to, startAt: resolveStart(to, now, profile) };
@@ -402,7 +422,7 @@ function checkMove({ day: dayRead, time }: RawTalk, doc: UserDoc, now: Instant, 
     const { to, startAt } = find();
     if (startAt === workout.startAt) return only(`It is ${sayWhen(startAt, now, profile.timeZone)} already. Which time is good?`);
     assertRested(doc, now, startAt);
-    return only('Shall I move it?', { kind: 'move', workoutId: workout.id, to, when: sayWhen(startAt, now, profile.timeZone) });
+    return only(isToday ? 'Shall I move it?' : `Shall I move your next workout? It is ${sayWhen(workout.startAt, now, profile.timeZone)} now.`, { kind: 'move', workoutId: workout.id, to, when: sayWhen(startAt, now, profile.timeZone) });
   } catch (error) {
     if (!(error instanceof DomainError)) throw error;
     if (error.code === 'TIME_PAST') return only('That time is over. Which time is good?');
@@ -432,6 +452,8 @@ function actionOf({ action, entries }: RawTalk, { words, painAsked }: Asked): Ra
   return isTold ? 'log' : action;
 }
 
+const WANTS_TIME = /^\W*(?:(?:please|can (?:you|we|i)) )*(?:change|move) (?:my|the) (?:time|(?:next )?workout)(?: time)?(?: please)?\W*$/i;
+const WANTS_LOG = /^\W*(?:(?:please|can (?:you|we|i)) )*log (?:my|the) (?:workout|sets)(?: please)?\W*$/i;
 const BLANK: RawTalk = { say: '', action: 'none', day: null, time: null, felt: null, entries: [] };
 /** Her question about another thing than a new time for the workout. */
 const OTHER_TIME = /(?<![a-z])(?:call|calls|ring|phone|did|was|were|yesterday|bed|sleep|dinner)(?![a-z])/;
@@ -444,6 +466,9 @@ const ASKS_TIME = /(?<![a-z])(?:when|time|later|o'clock|am|pm|baje|mani)(?![a-z]
 export function checkAlone(doc: UserDoc, now: Instant, asked: Asked): TalkTurn | null {
   const { words, history, log, about } = asked;
   if (isSkip(words)) return checkTalk({ ...BLANK, action: 'skip' }, doc, now, asked);
+  // Said at once, so that nobody tells a time or sets first and hears a no afterwards.
+  if (WANTS_TIME.test(words)) return checkMove({ ...BLANK, action: 'move' }, doc, now, asked);
+  if (WANTS_LOG.test(words)) return checkLog({ ...BLANK, action: 'log' }, doc, now, asked);
   const open = openOf(log, about);
   const felt = open && isOnlyEffort(words) ? feltIn(words) : null;
   if (felt) return felt === open!.felt ? only(TAP_SAVE) : checkLog({ ...BLANK, action: 'log', felt }, doc, now, asked);
@@ -484,11 +509,11 @@ export function checkAlone(doc: UserDoc, now: Instant, asked: Asked): TalkTurn |
   const lower = question.toLowerCase();
   if (!isYes(words) || !isQuestion(question) || OTHER_TIME.test(lower)) return null;
   const { timeZone } = profileOf(doc);
-  const workout = workoutOf(doc, localDate(now, timeZone));
+  const workout = movable(doc, now);
   const day = dayWanted(question, localDate(now, timeZone)) === 'tomorrow' ? 'tomorrow' : 'today';
   const found = clocksIn(question, true).filter(({ isSure, isAt }) => isSure || isAt);
   const [minutes, another] = new Set(found.map((one) => one.minutes));
-  if (minutes === undefined || another !== undefined || !canMove(workout)) return null;
+  if (minutes === undefined || another !== undefined || !workout) return null;
   const time = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
   // "You start at 7 PM, right?" is no wish for another time.
   if (day === 'today' && time === localTime(workout.startAt, timeZone)) return null;

@@ -72,8 +72,8 @@ describe('sets that were told', () => {
     expect(turn({ action: 'log', entries }, 'I trained')).toMatchObject({ say: 'Tell me the move and the numbers, like: squats 10, 10, 8.', propose: null });
   });
   it.each<[string, Partial<Workout> | null, string]>([
-    ['done', { state: 'done' }, 'This workout is saved already.'], ['skipped', { state: 'skipped', reason: 'user_skipped' }, 'There is no workout to log today.'],
-    ['missing', null, 'There is no workout to log today.'],
+    ['done', { state: 'done' }, 'This workout is saved already.'], ['skipped', { state: 'skipped', reason: 'user_skipped' }, 'There is no workout to log today. Your next one is tomorrow at 7:00 PM.'],
+    ['missing', null, 'There is no workout to log today. Your next one is tomorrow at 7:00 PM.'],
   ])('are not offered when the workout is %s', (_, today, say) => {
     expect(turn(told, 'push-ups 10 and 8', { doc: week(today) })).toMatchObject({ say, propose: null });
   });
@@ -180,10 +180,32 @@ describe('another time', () => {
     ['is over', { day: 'today', time: '16:00' }, 'That time is over. Which time is good?'],
     ['is missing', { day: 'today' }, 'Which time is good?'], ['is no time', { time: '25:00' }, 'Which time is good?'],
     ['is in the rest', { day: 'today', time: '21:00' }, 'You are resting now. Choose a time after the rest.', week({}, { restUntil: '2026-12-29T06:00:00.000Z' })],
-    ['is for a workout that is done', { day: 'today', time: '21:00' }, 'There is no workout to move today.', week({ state: 'done' })],
-    ['is for a workout that has begun', { day: 'today', time: '21:00' }, 'There is no workout to move today.', week({ state: 'in_progress' })],
-    ['is for a day without a workout', { day: 'today', time: '21:00' }, 'There is no workout to move today.', week(null)],
+    ['is for a workout that has begun', { day: 'today', time: '21:00' }, 'Your workout has begun already, so it stays today.', week({ state: 'in_progress' })],
+    ['is for a day without a workout', { day: 'today', time: '21:00' }, 'There is no workout to move.', docOf()],
   ])('is asked for again when it %s', (_, answer, say, doc) => expect(turn({ action: 'move', ...answer }, 'at 9 or at 4', doc ? { doc } : {})).toEqual({ say, askPain: null, propose: null }));
+  it('is for the next workout when today has none to move, as on the home page', () => {
+    for (const today of [null, { state: 'done' }, { state: 'skipped' }] as const) {
+      const doc = week(today);
+      const at = (words: string, day: 'today' | 'tomorrow' | null, time: string) => turn({ action: 'move', day, time }, words, { doc });
+      expect(at('Move my workout to 9 in the evening tomorrow', 'tomorrow', '21:00')).toEqual({
+        say: 'Shall I move your next workout? It is tomorrow at 7:00 PM now.', askPain: null, propose: { kind: 'move', workoutId: 'tue', to: { day: 'tomorrow', time: '21:00' }, when: 'tomorrow at 9:00 PM' },
+      });
+      expect(at('do it today at 9 PM', 'today', '21:00').propose).toMatchObject({ workoutId: 'tue', to: { day: 'today', time: '21:00' } });
+      // Without a day it stays on its own one, whatever the model says.
+      expect(at('at 9 PM', 'today', '21:00').propose).toMatchObject({ to: { day: 'tomorrow', time: '21:00' } });
+    }
+    const far = docOf(profileOf(), { workouts: [workoutOn('fri', '2027-01-01')] });
+    expect(turn({ action: 'move', time: '21:00' }, 'at 9 PM', { doc: far })).toMatchObject({ say: 'I can move it to today or tomorrow. Which day is good?', propose: null });
+  });
+  it('and a log are answered at once, before anybody tells a time or sets', () => {
+    const alone = (words: string, doc: UserDoc) => checkAlone(doc, EVENING, askedOf(doc, words))?.say;
+    expect(alone('Change my time', week())).toBe('Sure. Which time is good?');
+    expect(alone('Change my time', week(null))).toBe('Sure. Your next workout is tomorrow at 7:00 PM. I can move it to today or tomorrow. Which day and time are good?');
+    expect(alone('Change my time', docOf())).toBe('There is no workout to move.');
+    expect(alone('Log my workout', week())).toBe('Tell me the move and the numbers, like: squats 10, 10, 8.');
+    expect(alone('Log my workout', week(null))).toBe('There is no workout to log today. Your next one is tomorrow at 7:00 PM.');
+    expect(alone('Log my workout', week({ state: 'done' }))).toBe('This workout is saved already.');
+  });
   it('is read in every form of the clock', () => {
     for (const time of ['20:00', '8:00 PM', '8 pm', '20:00:00', '8:00 p.m.']) expect(turn({ action: 'move', time }, 'at 8 tonight').propose).toMatchObject({ to: { day: 'today', time: '20:00' } });
     for (const time of ['24:00', '13:00 PM', '0 am', '20:75', 'eight', '']) expect(turn({ action: 'move', time }, 'at 8 tonight').propose).toBeNull();

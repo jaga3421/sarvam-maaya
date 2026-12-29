@@ -1401,7 +1401,7 @@ Fill in the reply in this order.
 1. understood: first note in simple English what the person said, with every number as digits, and set by set: "three sets of ten" is 10, 10, 10. With "open_log", write how each changed move looks afterwards, with all its sets. Say also how hard it felt, if they told it.
 2. action: one of these.
 - "log": the person tells sets that they did, or corrects or adds to "open_log". Fill in entries. While "open_log" is there, a move with a number is always "log".
-- "move": they want today's workout at another time. Fill in day and time as HH:MM, 24 hours. "In one hour" counts from "now". They did not say a time themselves: action "none", and ask for it. Never choose one.
+- "move": they want their workout at another time: today's, or "next" when there is none today. Fill in day and time as HH:MM, 24 hours. "In one hour" counts from "now". They did not say a time themselves: action "none", and ask for it. Never choose one.
 - "skip": they say that they want no workout today, such as "skip it", "not today", "leave it". Tired or not sure is not enough: then action "none".
 - "call_before": they want to talk on the phone before the workout, or now. "call_after": they want to talk about a workout that is done.
 - "pain": something hurts, or they feel faint. Tired or burning muscles are not pain.

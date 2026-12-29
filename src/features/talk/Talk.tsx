@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton } from "@/components/ui/Skeleton";
-import type { WorkoutView } from "@/contracts/calls";
+import type { HomeView, WorkoutView } from "@/contracts/calls";
 import { TALK_TEXT } from "@/domain/notices";
 import { HURT_QUESTION } from "@/domain/talk";
 import type { Id } from "@/domain/types";
@@ -30,9 +30,17 @@ import { useLiveTalk } from "./useLiveTalk";
 import { useTalk } from "./useTalk";
 import styles from "./talk.module.css";
 
-const CHIPS = ["Log my workout", "Change my time", "What do I do today?"];
+const [LOG, MOVE, ASK] = ["Log my workout", "Change my time", "What do I do today?"];
 /** After an urgent report nothing about training is offered. */
 const REST_CHIPS = ["When can I train again?"];
+/** Only what can be done now, so that nobody is asked something first and refused afterwards. */
+function chipsFor(home: HomeView | null): string[] {
+  if (!home) return [];
+  if (home.restUntil) return REST_CHIPS;
+  const { plan: { today: { workout } }, next } = home;
+  const canMove = next !== null && next.state !== "in_progress";
+  return [...(workout && isOpen(workout.state) ? [LOG!] : []), ...(canMove ? [MOVE!] : []), ASK!];
+}
 /** The call after the workout rings about 10 seconds after a save. Later than this it is another one. */
 const RING_MS = 60_000;
 const ENDS = { log: "Saved ✓", move: "Moved ✓", skip: "Skipped ✓", call: "Calling ✓" };
@@ -300,7 +308,7 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
         </div>
         {hasSuggestions && (
           <div className={styles.chips}>
-            {(home?.restUntil ? REST_CHIPS : CHIPS).map((words) => <Button key={words} tone="plain" disabled={!isFree || off === "today"} onClick={() => choose(words)}>{words}</Button>)}
+            {chipsFor(home).map((words) => <Button key={words} tone="plain" disabled={!isFree || off === "today"} onClick={() => choose(words)}>{words}</Button>)}
           </div>
         )}
         {turns.length <= 1 && <p className={styles.soft}>{TALK_TEXT}</p>}
