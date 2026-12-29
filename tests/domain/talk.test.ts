@@ -416,10 +416,10 @@ describe('questions about a day, without the model', () => {
     expect(inOwnWords(say, code)).toMatch(code === 'hi' ? /\p{Script=Devanagari}/u : /\p{Script=Tamil}/u);
   });
   it.each(['आज क्या है?', 'aaj kya karna hai?', 'இன்னைக்கு என்ன பண்ணணும்?'])('says what today is: %s', (words) => {
-    expect(ask(words, languageOf(words, 'en'))).toMatch(/^Your workout is today at /);
+    expect(ask(words, languageOf(words, { code: 'en', mix: false }))).toMatch(/^Your workout is today at /);
   });
   it.each(['कल क्या खाना है?', 'aaj kya time change kar sakte hai?', 'kal kya kiya maine?', 'What do I do tomorrow?'])('leaves "%s" to the model', (words) => {
-    expect(ask(words, languageOf(words, 'en')) ?? '').not.toMatch(/^(?:Your|There is no) /);
+    expect(ask(words, languageOf(words, { code: 'en', mix: false })) ?? '').not.toMatch(/^(?:Your|There is no) /);
   });
   it.each(['Did I finish my workout today?', 'How did I do today?', 'Does today count?', 'आज मैंने पूरा किया क्या?', 'aaj ka workout count hua kya?', 'இன்னைக்கு workout முடிச்சேனா?'])('a workout that was stopped early counts: %s', (words) => {
     const log = { entries: [{ exerciseId: 'push_up' as const, variant: 'knee' as const, sets: [{ reps: 8 }] }], source: 'typed' as const, loggedAt: EVENING, felt: null };

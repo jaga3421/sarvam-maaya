@@ -8,7 +8,7 @@ import { readyLine } from "@/domain/coach-line";
 import { DomainError } from "@/domain/errors";
 import { buildFacts, raisedMistake } from "@/domain/facts";
 import { LIMITS } from "@/domain/limits";
-import { hasOwnWords, inOwnWords, withNote } from "@/domain/own-words";
+import { hasOwnWords, inOwnWords, shownIn, withNote } from "@/domain/own-words";
 import { mistakeTopic } from "@/domain/progress";
 import { buildScript } from "@/domain/script/build";
 import type { PlainLine } from "@/domain/script/types";
@@ -91,6 +91,7 @@ export async function answer(
       const facts = buildFacts(doc, ctx, call, line.own, tips);
       const shared = { callId, kind: call.kind, maxSeconds: mostMinutes(call.kind) * 60 };
       const language = needProfile(doc).language.code;
+      const shown = shownIn(needProfile(doc).language);
       if (token && version !== undefined && call.engine === "voice_agent") {
         const agent = {
           slot: call.kind === "post_workout" ? "post" as const : "pre" as const, version, userIdentifier: callId, callToken: token.value, ...voiceWords(facts, language, greetingTurn(doc, ctx.now, call)),
@@ -102,10 +103,10 @@ export async function answer(
       const script = buildScript(call, facts, mistake ? mistakeTopic(mistake) : "", line.english, tips);
       // Shown in the language of the person, and spoken in English, because she has no other voice yet. Words about pain and
       // the ideas for food and stretches are shown in English.
-      const own = (text: string) => (hasOwnWords(language) && text === line.english && line.own) || (inOwnWords(text, language) ?? text);
+      const own = (text: string) => (hasOwnWords(shown) && text === line.english && line.own) || (inOwnWords(text, shown) ?? text);
       const signed = ({ lang, display, speech }: PlainLine): Line => ({ lang, display: own(display), speech, sig: deps.lines.sign({ lang, speech }) });
-      const ready: Script = { ...script, steps: script.steps.map((step) => ({ ...step, say: (step.id === script.start ? withNote(step.say, language, step.choices.length > 0) : step.say).map(signed), choices: step.choices.map((choice) => ({ ...choice, label: own(choice.label) })) })) };
-      return { doc: next, result: { ...shared, ...(reason && { fallbackReason: reason }), engine: "scripted" as const, language, script: ready } };
+      const ready: Script = { ...script, steps: script.steps.map((step) => ({ ...step, say: (step.id === script.start ? withNote(step.say, shown, step.choices.length > 0) : step.say).map(signed), choices: step.choices.map((choice) => ({ ...choice, label: own(choice.label) })) })) };
+      return { doc: next, result: { ...shared, ...(reason && { fallbackReason: reason }), engine: "scripted" as const, language: shown, script: ready } };
     });
     // Without `fallbackFrom` another window may be talking on that line, so all its minutes stay counted.
     if (ticket.engine === "scripted" && isUsed) await (fallbackFrom ? deps.usage.settle(callId, MINUTES_WITHOUT_COACH) : deps.usage.release(callId));

@@ -174,7 +174,7 @@ export type TalkFacts = ReturnType<typeof talkFacts>;
 
 /** The language that the person uses now, or else the one that they chose. It is shown as text where there is no voice for it. */
 export function speakIn({ language }: Pick<Profile, 'language'>, words: string): { style: string; code: LanguageCode; lang: string } {
-  const code = languageOf(words, language.code);
+  const code = languageOf(words, language);
   // Somebody who writes in another language than the chosen one mixes the two.
   return { style: languageStyle(code === language.code ? language : { code, mix: true }), code, lang: `${code}-IN` };
 }

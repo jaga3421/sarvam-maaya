@@ -1,5 +1,5 @@
 import type { PlainLine } from './script/types';
-import type { LanguageCode } from './types';
+import type { LanguageChoice, LanguageCode } from './types';
 
 // The fixed sentences of the chat and of the short call in Hindi and Tamil. The English sentence is the key, so the rules
 // go on with English words, and a sentence that is not here is shown in English. [SPEAKER] No speaker has checked these yet.
@@ -132,9 +132,16 @@ const LATIN: [LanguageCode, RegExp][] = [
 /** Languages that share a script with the one in the list above. */
 const SAME_SCRIPT: Partial<Record<LanguageCode, LanguageCode>> = { mr: 'hi', as: 'bn' };
 
-/** The language to answer in: the one of the words when that is clear, else the chosen one. */
-export function languageOf(words: string, chosen: LanguageCode): LanguageCode {
+/**
+ * The language to answer in: the one of the words when that is clear, else the chosen one. Somebody who mixes it with
+ * English gets English for English words: only English has a voice.
+ */
+export function languageOf(words: string, { code, mix }: LanguageChoice): LanguageCode {
   const text = words.normalize('NFC').toLowerCase();
+  const chosen = mix ? 'en' : code;
   const used = SCRIPTS.find(([, script]) => script.test(text))?.[0] ?? (chosen === 'en' ? LATIN.find(([, list]) => list.test(text))?.[0] : undefined);
-  return !used || SAME_SCRIPT[chosen] === used ? chosen : used;
+  if (!used) return chosen;
+  return SAME_SCRIPT[code] === used ? code : used;
 }
+/** The language that the short call is shown in. Its voice is English, so somebody who mixes reads English too. */
+export const shownIn = ({ code, mix }: LanguageChoice): LanguageCode => (mix ? 'en' : code);
