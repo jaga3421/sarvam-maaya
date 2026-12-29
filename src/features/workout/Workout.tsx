@@ -16,6 +16,7 @@ import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { sendPain } from "../pain/send";
 import { TYPE_NAMES } from "../home/kind-words";
 import { useApi } from "../useApi";
+import { NothingLeft } from "./NothingLeft";
 import { ChooseWeight } from "./ChooseWeight";
 import { ChangeType } from "./ChangeType";
 import { HandsFree, HandsFreeWords } from "./HandsFree";
@@ -141,7 +142,11 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
     workoutId: workout.id, view, onCommand: obey, isBlocked: asking !== null || pain !== null || !isOpen || isStopped || !move,
   });
 
-  const isOver = isOpen && !move && !pain && !isStopped;
+  const hasSets = Object.values(progress.done).some((sets) => sets.length > 0);
+  /** Pain took out what was left, and there is nothing to log. */
+  const isNothingLeft = !move && !hasSets && !isStopped && !isLater && !isResting && (hurting.length > 0 || (isOpen && workout.items.length === 0));
+  // The report can close the workout before the last set got there. That set is still worth a log.
+  const isOver = (isOpen || (hasSets && hurting.length > 0)) && !move && !pain && !isStopped && !isNothingLeft;
   const endOnce = useEffectEvent(finish);
   useEffect(() => {
     if (isOver) endOnce();
@@ -154,12 +159,14 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
         onClose={() => setPain(null)}
         onStop={async () => {
           // What was done is worth a log. Without a set there is nothing to save, and the day closes the workout.
-          if (Object.values(progress.done).some((sets) => sets.length > 0)) finish();
+          if (hasSets) finish();
           else setStopped(true);
         }}
       />
     );
   }
+  if (isNothingLeft) return <NothingLeft workoutId={workout.id} isOpen={isOpen} />;
+  if (isOver) return <main className={styles.view} aria-busy="true" />;
   if (!isOpen || isStopped) return <Closed workout={workout} isLater={isLater} isResting={isResting} isStopped={isStopped} />;
   if (!move) return <main className={styles.view} aria-busy="true" />;
 

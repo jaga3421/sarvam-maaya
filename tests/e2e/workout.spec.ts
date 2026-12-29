@@ -822,3 +822,25 @@ test("the weight can be set, stays for the next set, and is in the log", async (
   await expect(page.getByText(/Set 2 of \d · 7\.5 kg/)).toBeVisible();
   await expect.poll(async () => (await read<WorkoutView>(page, `/workouts/${workout.id}`)).sets.find((set) => set.exerciseId === exerciseId)).toMatchObject({ weightKg: 7.5 });
 });
+
+test("when pain takes out every move that is left, one tap makes the day a rest", async ({ page }) => {
+  const workout = await today(page);
+  await open(page, workout);
+  await expect.poll(() => stateOf(page, workout)).toBe("in_progress");
+  for (let left = workout.items.length; left > 0 && !(await heading(page, "That is all for today").isVisible()); left--) {
+    await button(page, "Something hurts").click();
+    // The shoulder first, then the knee: together they load every move of a beginner.
+    await page.getByLabel(left === workout.items.length ? "Shoulder" : left === workout.items.length - 1 ? "Knee" : "Back", { exact: true }).click();
+    await page.getByLabel("No", { exact: true }).click();
+    await button(page, "Continue").click();
+    await button(page, "Continue without that move").click();
+    await page.waitForTimeout(1_000);
+  }
+  await expect(heading(page, "That is all for today")).toBeVisible();
+  await expect(page.getByText("No sets yet.")).toHaveCount(0);
+  await shot(page, "nothing-left");
+  await button(page, "Rest today").click();
+  await expect(page).toHaveURL(/\/app\/home$/);
+  await expect(heading(page, "You stopped early today")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go on" })).toHaveCount(0);
+});

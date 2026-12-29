@@ -15,6 +15,8 @@ const MOST_FAILURES = 3;
 
 const TROUBLE = {
   refused: "Microphone is off. Use the buttons.",
+  /** After another try, so that somebody can see that it did try. */
+  still: "Still blocked. Allow the microphone in the settings of your browser or phone, then try again.",
   broken: "Hands-free stopped working. Use the buttons.",
   service: "Hands-free does not work now. Use the buttons.",
   today: "That was all for hands-free today. Use the buttons.",
@@ -61,14 +63,16 @@ export function useHandsFree({ workoutId, isBlocked, view, onCommand }: Options)
   /** One more piece, for when two are on their way. It may be the "stop". */
   const waiting = useRef<Piece | null>(null);
 
+  const hasTried = useRef(false);
   const turnOff = (why: keyof typeof TROUBLE) => {
     setOn(false);
-    setText(TROUBLE[why]);
+    setText(TROUBLE[why === "refused" && hasTried.current ? "still" : why]);
     setTrouble(why === "today" ? "over" : "again");
   };
   const turn = (next: boolean) => {
     unlockSound();   // inside the tap
     failures.current = 0;
+    hasTried.current = next && trouble !== null;
     setText("");
     setTrouble(null);
     setOn(next);

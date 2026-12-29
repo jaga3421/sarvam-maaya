@@ -95,12 +95,16 @@ export function leftOutForPain(doc: UserDoc, { state, reason, date, items, log }
     && left.every((item) => log?.entries.some((entry) => entry.exerciseId === item.exerciseId && entry.sets.length >= item.sets));
 }
 
-/** The workout without the sets of a move that was left out for pain, so that nobody who speaks brings it up. */
+/**
+ * The workout without a move that was left out for pain, so that nobody who speaks brings it up. A move with sets stays: it was
+ * done before that, and the person wants to hear of it.
+ */
 export function withoutLeftOut(doc: UserDoc, workout: Workout): Workout {
   if (!workout.log || !leftOutForPain(doc, workout)) return workout;
   const reports = reportsOn(doc, workout.date);
   const isLeft = (move: Pick<PlannedMove, 'exerciseId' | 'variant'>) => !reports.some((report) => report.source === 'set' && isTakenOut(move, report));
-  return { ...workout, items: workout.items.filter(isLeft), log: { ...workout.log, entries: workout.log.entries.filter(isLeft) } };
+  const entries = workout.log.entries.filter(({ sets }) => sets.length > 0);
+  return { ...workout, items: workout.items.filter((item) => isLeft(item) || entries.some(({ exerciseId }) => exerciseId === item.exerciseId)), log: { ...workout.log, entries } };
 }
 
 /**
