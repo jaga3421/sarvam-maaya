@@ -20,6 +20,20 @@ it("the page of a workout explains the push-up of this person", () => {
   expect(pushUp({ injuries: [injury("knee")] })).toMatchObject({ name: "Wall push-up", steps: [expect.stringMatching(/^Face a wall/), expect.any(String), expect.any(String)] });
 });
 
+it("home knows how to do every move it names, also in the language of the person", () => {
+  for (const code of ["en", "ta", "bn"] as const) {
+    const home = homeView(fillPlan(docOf(profileOf({ language: { code, mix: false } })), ctxAt()), NOW);
+    const cards = [home.next!, ...home.upcoming];
+    for (const { name } of cards.flatMap(({ moves }) => moves)) {
+      const move = home.howTo.moves[name]!;
+      expect(move.steps.length, name).toBeGreaterThan(1);
+      expect(move.cue, name).not.toBe("");
+      expect(!!move.own, `${name} in ${code}`).toBe(code === "ta");
+    }
+    expect(home.howTo.ownLanguage?.code).toBe(code === "ta" ? "ta" : undefined);
+  }
+});
+
 const TODAY = "2026-12-26";
 const at = (time: string, date = TODAY) => toInstant(date, time, "Asia/Kolkata");
 const log: Workout["log"] = {

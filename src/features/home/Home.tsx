@@ -128,7 +128,7 @@ export function Home({ owner }: { owner: string }) {
         <TodayCard home={isRingStopped ? { ...home, activeCall: null } : home} stopped={isRinging ? "no" : stopped} onSaved={saved} onStale={onStale} />
         <div className={styles.side}>
           <StreakCard home={home} canLog={stopped === "no"} />
-          <PlanCard plan={home.plan} />
+          <PlanCard plan={home.plan} howTo={home.howTo} />
         </div>
         <div className={styles.rest}>
           {home.callsConsent && stopped === "no" && (isReadyHere(home.pushReady) ? <PhoneSteps /> : <Notifications onReady={() => void refresh()} />)}

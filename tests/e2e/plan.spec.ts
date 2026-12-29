@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { HomeView } from "@/contracts/calls";
-import { expectReachable, largeText, settled, SMALL } from "./layout";
+import { expectReachable, expectSheetFits, largeText, settled, SMALL } from "./layout";
 import { expect, type Page, test } from "./test";
 
 test.describe.configure({ timeout: 60_000 });
@@ -63,6 +63,31 @@ for (const persona of ["sample_beginner", "after_abs_day"]) test(`seven days wit
   await expect(same).toHaveCount(Math.min(5, listed.length));
   const seen = (texts: string[]) => texts.map((text) => text.replace(/\s+/g, " ").trim());
   expect(seen(listed).slice(0, await same.count())).toEqual(seen(await same.allInnerTexts()));
+});
+
+test("a tap on a move shows its steps and its cue, here and on home", async ({ page }) => {
+  const { howTo, plan } = await enter(page);
+  const { name } = plan.today.workout!.moves[0]!;
+  const { steps, cue } = howTo.moves[name]!;
+  const sheet = page.getByRole("dialog", { name });
+  for (const place of ["plan", "home"]) {
+    await page.goto(`/app/${place}`);
+    const move = page.getByRole("button", { name: new RegExp(`^${name}, .*How to do it$`) }).first();
+    await move.click();
+    // Asha speaks Tamil, and can read it in English.
+    await expect(sheet.locator("ol[lang=ta]")).toBeVisible();
+    for (const size of SMALL) {
+      await page.setViewportSize(size);
+      await expectSheetFits(page, `${place} at ${size.width}`);
+    }
+    await button(page, "Show in English").click();
+    await expect(sheet.getByRole("listitem")).toHaveText(steps);
+    await expect(sheet.getByText(cue, { exact: true })).toBeVisible();
+    await shot(page, `how-${place}`);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(move).toBeFocused();
+  }
 });
 
 test("a plan from paper takes its place, and Maaya’s plan comes back", async ({ page }) => {

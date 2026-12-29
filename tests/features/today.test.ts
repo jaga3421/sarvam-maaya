@@ -10,7 +10,7 @@ const workout: WorkoutCard = {
 const tomorrow: WorkoutCard = { ...workout, id: "x", date: "2026-12-27", when: "tomorrow at 7:00 PM", type: "yoga" };
 const time = (clock: string, state: CallTime["state"], at = "2026-12-26T13:00:00.000Z"): CallTime => ({ at, clock, state });
 const base: HomeView = {
-  serverNow: NOW, timeZone: "Asia/Kolkata", displayName: "Asha", demo: true, next: workout, upcoming: [],
+  serverNow: NOW, timeZone: "Asia/Kolkata", displayName: "Asha", demo: true, next: workout, upcoming: [], howTo: { moves: {} },
   streak: { current: 0, best: 0 }, week: { done: 0, goal: 4, days: [] }, days: [],
   callTimes: { before: time("6:30 PM", "planned"), after: time("8:00 PM", "planned", "2026-12-26T14:30:00.000Z") }, tourSeen: false,
   plan: { today: { date: "2026-12-26", mark: "planned", workout }, tomorrow: { date: "2026-12-27", mark: "planned", workout: tomorrow } },
