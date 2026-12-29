@@ -12,23 +12,23 @@ export type Part = "name" | "body" | "food" | "experience" | "equipment" | "time
 export const STEP_OF: Record<Part, number> = { name: 1, body: 2, experience: 3, equipment: 4, times: 5, goals: 6, food: 6 };
 
 const FIELDS: Record<Part, (keyof ProfileInput)[]> = {
-  name: ["displayName", "bornOn", "place", "language", "timeZone"], body: ["measurements", "units"], food: ["food"], experience: ["experience"],
+  name: ["displayName", "bornOn", "language", "timeZone"], body: ["measurements", "units"], food: ["food"], experience: ["experience"],
   equipment: ["equipment", "loadKg"], times: ["workoutTime", "callTime", "restDays", "weeklyGoal", "reminderMinutes", "callAfterMinutes", "handsFree"], goals: ["goals"],
 };
 
 /** What an old profile does not have. The form shows a usual value, which is not an answer. */
-const NEWER = ["place", "units", "callAfterMinutes"] as const satisfies (keyof ProfileInput)[];
+const NEWER = ["units", "callAfterMinutes"] as const satisfies (keyof ProfileInput)[];
 
 /** The profile as the forms of the setup show it. */
 export function draftOf(profile: Profile): Draft {
-  const { language, equipment, loadKg, measurements, injuries, weeklyGoal, experience, food, goals } = profile;
+  const { language, equipment, loadKg, measurements, injuries, experience, food, goals } = profile;
   const { heightCm = null, weightKg = null, waistCm = null } = measurements.at(-1) ?? {};
   const open = injuries.filter(({ cleared }) => !cleared).map(({ area }) => area);
   return {
     displayName: profile.displayName, code: language.code, mix: language.mix, timeZone: profile.timeZone,
-    bornOn: profile.bornOn ?? "", place: profile.place ?? "", adult: profile.bornOn === undefined, units: profile.units ?? { height: "cm", weight: "kg" }, skipsBody: false,
+    bornOn: profile.bornOn ?? "", adult: profile.bornOn === undefined, units: profile.units ?? { height: "cm", weight: "kg" }, skipsBody: false,
     heightCm, weightKg, waistCm, ...NOT_READ, experience, kit: equipment.length > 0 ? equipment : ["nothing"], loadKg: loadKg ?? null,
-    workoutTime: profile.workoutTime, callTime: profile.callTime, callChosen: true, restDays: profile.restDays, weeklyGoal, goalChosen: true,
+    workoutTime: profile.workoutTime, callTime: profile.callTime, callChosen: true, restDays: profile.restDays,
     callAfterMinutes: profile.callAfterMinutes ?? 60, handsFree: profile.handsFree ?? null, hasPlan: null,
     reminderMinutes: profile.reminderMinutes, goals, food, hurts: open.length > 0 ? open : ["nothing"], sent: [],
   };
@@ -80,7 +80,7 @@ export function withPart(profile: Profile, part: Part, draft: Draft, now: Instan
 /** What is only right together, so it is sent together. */
 const TOGETHER: (keyof ProfileInput)[][] = [
   ["bornOn", "adultConfirmed"], ["equipment", "loadKg"], ["workoutTime", "callTime"], ["restDays", "weeklyGoal"],
-  ...(["displayName", "place", "units", "timeZone", "language", "experience", "goals", "food", "reminderMinutes", "callAfterMinutes", "handsFree"] as const).map((field) => [field]),
+  ...(["displayName", "units", "timeZone", "language", "experience", "goals", "food", "reminderMinutes", "callAfterMinutes", "handsFree"] as const).map((field) => [field]),
 ];
 
 /**

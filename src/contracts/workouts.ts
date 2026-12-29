@@ -18,7 +18,11 @@ export const DecisionRequest: z.ZodType<Decision | Stop> = z.discriminatedUnion(
     ]),
   }),
 ]);
-export type DecisionSaved = DecisionResult & { home: HomeView };
+export type DecisionSaved = DecisionResult & {
+  home: HomeView;
+  /** After a new time, for somebody who wants calls: when the call before it rings now, or null when none is planned. */
+  callsAt?: string | null;
+};
 
 export const TypeRequest = z.strictObject({ type: Type });
 export type TypeRequest = z.infer<typeof TypeRequest>;

@@ -5,7 +5,7 @@ import { expectReachable, expectSheetFits, largeText, settled, SMALL } from "./l
 test.describe.configure({ timeout: 60_000 });
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
 
-const PAGES = [["home", "Home"], ["plan", "Workout plan"], ["form-check", "Form check"], ["settings", "Settings"]] as const;
+const PAGES = [["home", "Home"], ["plan", "Workout plan"], ["settings", "Settings"]] as const;
 const LONG = "m".repeat(40);
 const bar = (page: Page) => page.getByRole("navigation", { name: "Main" });
 const menu = (page: Page) => page.getByRole("dialog", { name: "Menu" });
@@ -38,11 +38,11 @@ async function shot(page: Page, name: string, fullPage = false) {
   await page.screenshot({ path: `${process.env.SHOTS}/frame-${name}-${page.viewportSize()!.width}.png`, fullPage });
 }
 
-test("five places in the bar, the active one is marked, and Call Maaya opens the chat", async ({ page }) => {
+test("four places in the bar, the active one is marked, and Call Maaya opens the chat", async ({ page }) => {
   await enter(page);
   for (const [place, name] of PAGES) {
     await open(page, place);
-    await expect(bar(page).getByRole("link")).toHaveCount(5);
+    await expect(bar(page).getByRole("link")).toHaveCount(4);
     await expect(bar(page).locator("[aria-current=page]")).toHaveCount(1);
     await expect(bar(page).getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByText("Welcome Asha")).toBeVisible();
@@ -51,7 +51,8 @@ test("five places in the bar, the active one is marked, and Call Maaya opens the
   }
   await bar(page).getByRole("link", { name: "Workout plan" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "My workout plan" })).toBeFocused();
-  await bar(page).getByRole("link", { name: "Form check" }).click();
+  await button(page, "Menu").click();
+  await menu(page).getByRole("link", { name: "Form check (coming soon)" }).click();
   await expect(page.getByText("Coming soon")).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "Talk to Maaya" })).toHaveAttribute("href", "/app/talk");
   await bar(page).getByRole("link", { name: "Call Maaya" }).click();
@@ -63,7 +64,7 @@ test("nothing hides under the bar, on small windows, sideways and with large tex
   for (const isLarge of [false, true]) {
     for (const size of [...SMALL, { width: 360, height: 640 }, { width: 740, height: 360 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(size);
-      for (const [place] of PAGES) {
+      for (const place of [...PAGES.map(([one]) => one), "form-check"]) {
         await open(page, place);
         if (isLarge) await largeText(page);
         await settled(page);

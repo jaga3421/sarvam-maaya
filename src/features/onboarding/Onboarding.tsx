@@ -78,9 +78,8 @@ const Waiting = () => (
 );
 
 /** The way back for someone who tapped the wrong card, or logged in to the wrong account. */
-function OtherPerson({ onDelete }: { onDelete: () => void }) {
+function useLeaving() {
   const api = useApi();
-  const hasAccount = useContext(HasAccount);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
   const goBack = async () => {
@@ -94,12 +93,39 @@ function OtherPerson({ onDelete }: { onDelete: () => void }) {
       setLeaving(false);
     }
   };
+  return { leaving, error, goBack };
+}
+
+/** For a guest. */
+function OtherPerson() {
+  const { leaving, error, goBack } = useLeaving();
   return (
-    <div className={styles.other}>
+    <>
       {error && <ErrorNote error={error} />}
-      <Button tone="quiet" busy={leaving} busyText="Leaving…" onClick={goBack}>{hasAccount ? "Log out" : "Choose another person"}</Button>
-      {hasAccount && <Button tone="quiet" disabled={leaving} onClick={onDelete}>Delete my account</Button>}
-    </div>
+      <Button tone="quiet" busy={leaving} busyText="Leaving…" onClick={goBack}>Choose another person</Button>
+    </>
+  );
+}
+
+/** For somebody with an account. It must not stand inside the form of the setup, because it has a form of its own. */
+function LeaveSetup({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const api = useApi();
+  const { leaving, error, goBack } = useLeaving();
+  const [isDeleting, setDeleting] = useState(false);
+  const close = () => {
+    setDeleting(false);
+    onClose();
+  };
+  return (
+    <Sheet open={open} title={isDeleting ? "Delete everything?" : "Leave the setup?"} onClose={close}>
+      {open && (isDeleting ? api.owner && <DeleteEverything owner={api.owner} onKeep={close} /> : (
+        <>
+          {error && <ErrorNote error={error} />}
+          <Button busy={leaving} busyText="Leaving…" onClick={goBack}>Log out</Button>
+          <Button tone="quiet" disabled={leaving} onClick={() => setDeleting(true)}>Delete my account</Button>
+        </>
+      ))}
+    </Sheet>
   );
 }
 
@@ -162,7 +188,8 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
   const [page, setPage] = useState(initial.page);
   const [settledPage, setSettledPage] = useState(initial.page);
   const [problems, setProblems] = useState<Problems>({});
-  const [isDeleting, setDeleting] = useState(false);
+  const [isLeavingOpen, setLeavingOpen] = useState(false);
+  const hasAccount = useContext(HasAccount);
   const [isUrgent, setUrgent] = useState(false);
   const [isSaving, setSaving] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -323,7 +350,9 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
             return seen;
           }} />
         <View draft={draft} problems={problems} change={change} />
-        {page === PAGE.about && !isAgain && <OtherPerson onDelete={() => setDeleting(true)} />}
+        {page === PAGE.about && !isAgain && (
+          <div className={styles.other}>{hasAccount ? <Button tone="quiet" onClick={() => setLeavingOpen(true)}>Leave the setup</Button> : <OtherPerson />}</div>
+        )}
         {problem && page === PAGE.times && <InView on={problem}><ErrorNote error={problem} onRetry={() => void save(draft)} /></InView>}
         <div className={`${styles.actions} ${styles.choices}`}>
           {page === PAGE.body && (
@@ -335,9 +364,7 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
           <Button type="submit" busy={isSaving && page === PAGE.times} busyText="Making your plan…">All good, next</Button>
         </div>
       </form>
-      <Sheet open={isDeleting} title="Delete everything?" onClose={() => setDeleting(false)}>
-        {isDeleting && api.owner && <DeleteEverything owner={api.owner} onKeep={() => setDeleting(false)} />}
-      </Sheet>
+      <LeaveSetup open={isLeavingOpen} onClose={() => setLeavingOpen(false)} />
     </main>
   );
 }

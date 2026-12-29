@@ -63,6 +63,10 @@ function Places({ here, isDemo, hasAccount, onClose }: Props & { onClose: () => 
         </li>
         <li><button type="button" onClick={showTour}>Show the tour again</button></li>
         <li><Link href="/app/onboarding?again=1" replace>See the introduction again</Link></li>
+        <li>
+          {here === "form-check" ? <button type="button" className={styles.quiet} onClick={onClose}>Form check (coming soon)</button>
+            : <Link href="/app/form-check" replace className={styles.quiet}>Form check (coming soon)</Link>}
+        </li>
       </ul>
       {!hasAccount && !isDemo && <p>You are a guest. After you leave, nobody can open this plan again.</p>}
       {problem && <ErrorNote error={problem} />}

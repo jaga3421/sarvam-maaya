@@ -1,5 +1,6 @@
 import type { HomeView } from "@/contracts/calls";
-import type { Decision, DecisionResult } from "@/domain/schedule";
+import type { DecisionSaved } from "@/contracts/workouts";
+import type { Decision } from "@/domain/schedule";
 import type { Instant, LocalDate } from "@/domain/types";
 
 // Plain functions that turn what the server sent into words for the page.
@@ -40,8 +41,9 @@ export const aboutNothing = ({ restUntil, hasInjury }: HomeView): string =>
   restUntil ? `You are resting until ${restUntil}.` : hasInjury ? "Rest until your injury is cleared." : "Nothing planned for the next days.";
 
 /** The answer to a changed time, with the workout that had to make room. */
-export function sayMoved({ startAt, when, shifted, dropped }: DecisionResult, timeZone: string): string {
-  const moved = `Your workout is now ${when}.`;
+export function sayMoved({ startAt, when, shifted, dropped, callsAt }: Omit<DecisionSaved, "home">, timeZone: string): string {
+  const call = callsAt === undefined ? "" : callsAt === null ? " No call is planned before it." : ` Maaya calls you ${callsAt}.`;
+  const moved = `Your workout is now ${when}.${call}`;
   if (dropped) return `${moved} No other day was free for ${weekdayOf(dayOf(startAt, timeZone))}’s workout, so that one is skipped.`;
   if (!shifted) return moved;
   const [day] = shifted.when.split(" at ");

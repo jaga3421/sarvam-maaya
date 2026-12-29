@@ -130,7 +130,7 @@ What a model or a person says is only data. The code checks it before it is save
 
 Please use made-up details when you try it.
 
-- **What Maaya keeps:** your answers from the setup, such as your name, date of birth, place, measurements and injuries, and your workouts, notes and calls. After a live call that includes short notes, such as how you felt. The date of birth is only for the check that you are 18 or older, and the place is only shown back to you.
+- **What Maaya keeps:** your answers from the setup, such as your name, date of birth, measurements and injuries, and your workouts, notes and calls. After a live call that includes short notes, such as how you felt. The date of birth is only for the check that you are 18 or older.
 - **What goes to Sarvam:** what you say, your notes, the photos you choose to send, and what Maaya needs to talk with you, such as your name and your workouts. Maaya does not keep the sound or the photos, and does not keep a transcript of a live call, the setup or the chat.
 - **Live calls** are recorded by the voice service. Maaya asks before the first one.
 - **You can delete your data** in Settings. That does not delete what the voice service has recorded.

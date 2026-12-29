@@ -27,7 +27,7 @@ export const FORM_CHOICES = { languages: LANGUAGES, experience: EXPERIENCE, equi
 type Maybe<T> = T | null;
 /** What the model gives back for each page. The names are the ones in the rules below. */
 export interface RawForms {
-  about: { name: Maybe<string>; born_day: Maybe<number>; born_month: Maybe<number>; born_year: Maybe<number>; place: Maybe<string> };
+  about: { name: Maybe<string>; born_day: Maybe<number>; born_month: Maybe<number>; born_year: Maybe<number> };
   body: Record<'height_cm' | 'feet' | 'inches' | 'weight_kg' | 'weight_lb' | 'waist_cm', Maybe<number>>;
   training: {
     language: Maybe<LanguageCode>; mixed: Maybe<boolean>; experience: Maybe<Experience>; equipment: Maybe<(Equipment | 'nothing')[]>;
@@ -52,8 +52,7 @@ const PARTS: Record<FormPage, string> = {
   about: `This page:
 - understood: first translate what the person said into simple English, with numbers as digits. "Paanch foot saat inch, wazan sattar kilo" is "5 feet 7 inches, 70 kilos". "என் பேரு லதா" is "My name is Latha". Then fill in the rest from it.
 - name: only the name, in Latin letters, without "my name is".
-- born_day, born_month, born_year: the date of birth. A year with two digits is 19.. or 20.. so that the person is between 10 and 100 years old.
-- place: the town or area where they live, in Latin letters.`,
+- born_day, born_month, born_year: the date of birth. A year with two digits is 19.. or 20.. so that the person is between 10 and 100 years old.`,
   body: `This page:
 - understood: first write in simple English, in Latin letters only, what the person said for this page, with numbers as digits. "Paanch foot saat inch" is 5 feet 7 inches. Then fill in the rest from it.
 - Height and weight as they were said, with their units. "5 foot 4" is feet 5, inches 4. "1 metre 62" is height_cm 162. "Five eleven" is feet 5, inches 11. "Height 170" and "weight 60" without a unit are centimetres and kilos. Never convert feet to centimetres or pounds to kilos.
@@ -134,17 +133,11 @@ const known = <T>(all: readonly T[], values: unknown): T[] => [...new Set(itemsO
 const oneOf = <T>(all: readonly T[], value: unknown): T | undefined => all.find((one) => one === value);
 
 const NAME = /^[\p{L}\p{M}\p{Join_Control}'\u2019.\- ]*\p{L}[\p{L}\p{M}\p{Join_Control}'\u2019.\- ]*$/u;
-const PLACE = /^[\p{L}\p{M}\p{N}\p{Join_Control}'\u2019.,()/&\- ]*\p{L}[\p{L}\p{M}\p{N}\p{Join_Control}'\u2019.,()/&\- ]*$/u;
 const plain = (value: unknown): string => (typeof value === 'string' ? value.normalize('NFC').replace(/ +/g, ' ').trim() : '');
 
 function readName(value: unknown): string | undefined {
   const name = plain(value);
   return NAME.test(name) && name.length <= 40 && name.split(' ').length <= 5 && !/^maaya$/i.test(name) ? name : undefined;
-}
-
-function readPlace(value: unknown): string | undefined {
-  const place = plain(value);
-  return PLACE.test(place) && place.length <= 60 ? place : undefined;
 }
 
 const MONTHS = /(?<![a-z])(?:jan|feb|mar|apr|may|mai|jun|jul|aug|sep|oct|nov|dec)/;
@@ -164,7 +157,7 @@ function readBirthday({ born_day: day, born_month: month, born_year: year }: Loo
 }
 
 function readAbout(raw: Loose, words: string, today: LocalDate): FormFields {
-  return { displayName: readName(raw.name), bornOn: readBirthday(raw, words, today), place: readPlace(raw.place) };
+  return { displayName: readName(raw.name), bornOn: readBirthday(raw, words, today) };
 }
 
 /** [SPEAKER] Units, and the words around a weight, a waist and an age. */

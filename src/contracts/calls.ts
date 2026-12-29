@@ -68,6 +68,8 @@ export interface CallTime { at: Instant; clock: string; state: "planned" | "over
 export interface HomeView {
   serverNow: Instant; timeZone: string; displayName: string; demo: boolean;
   next: WorkoutCard | null; upcoming: WorkoutCard[];
+  /** How to do each move of the workouts here, by its name. The steps are for what the person has at home. */
+  howTo: { moves: Record<string, Pick<MoveView, "steps" | "cue" | "own">>; /** Of every `own` in it. */ ownLanguage?: WorkoutView["ownLanguage"] };
   /** For the sample person whose call after the workout is short: the day that is done, and what its log holds. */
   /** The workout of today has begun or is due, and nothing of it is saved: the coach can ring and save it. */
   canTell?: true;

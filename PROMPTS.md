@@ -1836,7 +1836,6 @@ This page:
 - understood: first translate what the person said into simple English, with numbers as digits. "Paanch foot saat inch, wazan sattar kilo" is "5 feet 7 inches, 70 kilos". "என் பேரு லதா" is "My name is Latha". Then fill in the rest from it.
 - name: only the name, in Latin letters, without "my name is".
 - born_day, born_month, born_year: the date of birth. A year with two digits is 19.. or 20.. so that the person is between 10 and 100 years old.
-- place: the town or area where they live, in Latin letters.
 ```
 
 What they are applied to, an example (`user`):
@@ -1882,12 +1881,6 @@ What they are applied to, an example (`user`):
             "number",
             "null"
           ]
-        },
-        "place": {
-          "type": [
-            "string",
-            "null"
-          ]
         }
       },
       "required": [
@@ -1895,8 +1888,7 @@ What they are applied to, an example (`user`):
         "name",
         "born_day",
         "born_month",
-        "born_year",
-        "place"
+        "born_year"
       ],
       "additionalProperties": false
     }

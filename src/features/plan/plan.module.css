@@ -8,10 +8,6 @@
 .about span { min-width: 0; }
 .why { margin-top: 0.5rem; }
 .clock { font-size: 1rem; font-variant-numeric: tabular-nums; }
-.day ul { margin: 0.75rem 0 0; padding: 0; list-style: none; }
-.day li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding-block: 0.5rem; border-top: 1px solid var(--line); line-height: 1.35; }
-.day li span { min-width: 0; }
-.day li b { font-variant-numeric: tabular-nums; }
 .day summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; margin: -1rem -20px; padding: 1rem 20px; border-radius: 1.5rem; list-style: none; cursor: pointer; }
 .day summary::-webkit-details-marker { display: none; }
 .day summary::after { width: 0.625rem; height: 0.625rem; margin-right: 0.25rem; border: solid currentColor; border-width: 0 2.5px 2.5px 0; content: ""; transform: translateY(-25%) rotate(45deg); }

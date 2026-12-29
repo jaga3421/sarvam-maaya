@@ -1,7 +1,7 @@
 import type { Measurement, Profile, Weekday } from "@/domain/types";
 import { sayDate } from "../home/words";
 import { sayHeight, sayWeight } from "../onboarding/body";
-import { CALL_AFTER, EXPERIENCE, FOOD, GOALS, KIT, LANGUAGES } from "../onboarding/steps";
+import { CALL_AFTER, EXPERIENCE, FOOD, GOALS, KIT, LANGUAGES, sayWeek } from "../onboarding/steps";
 import type { Part } from "./edit";
 
 const SHORT: Record<Weekday, string> = { 1: "Mon", 2: "Tue", 3: "Wed", 4: "Thu", 5: "Fri", 6: "Sat", 7: "Sun" };
@@ -37,7 +37,7 @@ export function sayPart(part: Part, profile: Profile): string[] {
     case "name": {
       const language = LANGUAGES.find(([code]) => code === profile.language.code)?.[1] ?? "";
       return [
-        profile.displayName, `Date of birth: ${profile.bornOn ? sayDate(profile.bornOn) : NOT_GIVEN}`, `Place: ${profile.place || NOT_GIVEN}`,
+        profile.displayName, `Date of birth: ${profile.bornOn ? sayDate(profile.bornOn) : NOT_GIVEN}`,
         profile.language.mix ? `${language}, mixed with English` : language, `Time zone: ${profile.timeZone.replaceAll("_", " ")}`,
       ];
     }
@@ -55,7 +55,7 @@ export function sayPart(part: Part, profile: Profile): string[] {
       const rest = profile.restDays.toSorted().map((day) => SHORT[day]).join(", ") || "none";
       return [
         `Workout at ${sayTime(profile.workoutTime)}, call at ${sayTime(profile.callTime)}`, `Rest days: ${rest}`,
-        `${profile.weeklyGoal} ${profile.weeklyGoal === 1 ? "workout" : "workouts"} a week, reminder ${profile.reminderMinutes} minutes before`,
+        `${sayWeek(profile)}, reminder ${profile.reminderMinutes} minutes before`,
         `Call after: ${labelOf(CALL_AFTER, profile.callAfterMinutes ?? 60)} from the start`,
         `Voice help: ${profile.handsFree === undefined ? NOT_GIVEN : profile.handsFree ? "yes" : "no"}`,
       ];

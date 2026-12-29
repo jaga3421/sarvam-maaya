@@ -22,9 +22,9 @@ const ask = (cookie: string, changes: Record<string, unknown> = {}) =>
 it("hears and reads for a new person, and logs none of it", async () => {
   const cookie = await signIn("fresh_start");
   vi.spyOn(fakeHearing, "hear").mockResolvedValueOnce("I am Asha from Zanzibar");
-  vi.spyOn(fakeLanguageModel, "ask").mockResolvedValueOnce({ name: "Asha", born_day: null, born_month: null, born_year: null, place: "Zanzibar" });
+  vi.spyOn(fakeLanguageModel, "ask").mockResolvedValueOnce({ name: "Asha", born_day: null, born_month: null, born_year: null });
   expect(await (await say(cookie)).json()).toEqual({ words: "I am Asha from Zanzibar" });
-  expect(await (await ask(cookie)).json()).toEqual({ fields: { displayName: "Asha", place: "Zanzibar" }, isUrgent: false });
+  expect(await (await ask(cookie)).json()).toEqual({ fields: { displayName: "Asha" }, isUrgent: false });
   expect(JSON.stringify(lines())).not.toMatch(/asha|zanzibar/i);
 });
 
@@ -40,7 +40,7 @@ it("refuses strangers, unknown languages, long sound and requests of another sha
 
 it("stops one person after 120 pages a day, but never the advice", async () => {
   const cookie = await signIn();
-  vi.spyOn(fakeLanguageModel, "ask").mockResolvedValue({ name: null, born_day: null, born_month: null, born_year: null, place: null });
+  vi.spyOn(fakeLanguageModel, "ask").mockResolvedValue({ name: null, born_day: null, born_month: null, born_year: null });
   for (let i = 0; i < 120; i++) expect((await ask(cookie)).status).toBe(200);
   expect((await ask(cookie)).status).toBe(429);
   expect(await (await ask(cookie, { words: "my chest hurts" })).json()).toEqual({ fields: {}, isUrgent: true });

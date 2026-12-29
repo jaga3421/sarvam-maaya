@@ -162,9 +162,19 @@ describe("a workout", () => {
     const workoutId = await nextId(actor);
     const moved = await decide(deps, actor, { workoutId, decision: { action: "move", to: { day: "today", time: "16:00" } } });
     expect(moved).toMatchObject({ workoutId, when: "today at 4:00 PM", state: "confirmed", home: { next: { when: "today at 4:00 PM" } } });
+    expect(moved).not.toHaveProperty("callsAt");
     const move = (to: { inMinutes: number } | { day: "today"; time: string }) => code(decide(deps, actor, { workoutId, decision: { action: "move", to } }));
     expect(await move({ inMinutes: 2 })).toBe("TIME_RANGE");
     expect(await move({ day: "today", time: "04:00" })).toBe("TIME_PAST");
+  });
+  it("says when the call rings after a new time, only to somebody who wants calls", async () => {
+    const actor = await enter();
+    const workoutId = await nextId(actor);
+    await setConsent(deps, actor, { kind: "calls", granted: true });
+    const { callsAt, home } = await decide(deps, actor, { workoutId, decision: { action: "move", to: { day: "tomorrow", time: "18:00" } } });
+    expect(callsAt).toMatch(/^tomorrow at /);
+    const call = (await read(actor)).calls.find((one) => one.workoutId === home.next!.id && one.kind === "pre_workout" && one.state === "scheduled");
+    expect(call!.dueAt < home.next!.startAt).toBe(true);
   });
   it("takes a set once", async () => {
     const actor = await enter();
@@ -233,7 +243,7 @@ describe("profile", () => {
     expect(home.upcoming.map((item) => item.date)).not.toContain("2026-12-28");
   });
   const FACTS = {
-    bornOn: "1999-05-04", place: "Madurai", units: { height: "ft", weight: "lb" }, callAfterMinutes: 90, handsFree: true, tourSeen: true,
+    bornOn: "1999-05-04", units: { height: "ft", weight: "lb" }, callAfterMinutes: 90, handsFree: true, tourSeen: true,
   } as const;
   it("keeps the newer facts when an older page saves without them, and takes changed ones", async () => {
     const actor = await enter("fresh_start");
@@ -241,9 +251,16 @@ describe("profile", () => {
     expect((await saveProfile(deps, actor, { ...older, ...FACTS })).profile).toMatchObject(FACTS);
     expect((await saveProfile(deps, actor, older)).profile).toMatchObject(FACTS);
     expect((await getProfile(deps, actor)).profile).toMatchObject(FACTS);
-    expect((await saveProfile(deps, actor, { ...older, place: "", handsFree: false })).profile).toMatchObject({ ...FACTS, place: "", handsFree: false });
+    expect((await saveProfile(deps, actor, { ...older, handsFree: false })).profile).toMatchObject({ ...FACTS, handsFree: false });
     const doc = await read(actor);
     expect(makeRoom({ ...doc }, doc, now, true, 1).profile).toEqual(doc.profile);
+  });
+  it("reads where somebody lives from an older profile, and does not keep it with the next save", async () => {
+    const actor = await enter();
+    await edit(actor, (doc) => ({ ...doc, profile: { ...doc.profile!, place: "Madurai" } }));
+    const { profile } = await getProfile(deps, actor);
+    expect((await saveProfile(deps, actor, input(profile))).profile).not.toHaveProperty("place");
+    expect((await read(actor)).profile).not.toHaveProperty("place");
   });
   it("adds none of the newer facts to an older profile", async () => {
     const actor = await enter();

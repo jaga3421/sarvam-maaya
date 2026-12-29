@@ -9,7 +9,7 @@ const workout: WorkoutCard = {
 };
 function home(serverNow: string, next: Partial<WorkoutCard> | null = {}, mark: DayMark = "planned"): HomeView {
   return {
-    serverNow, timeZone: TZ, displayName: "Asha", demo: true, next: next && { ...workout, ...next }, upcoming: [],
+    serverNow, timeZone: TZ, displayName: "Asha", demo: true, next: next && { ...workout, ...next }, upcoming: [], howTo: { moves: {} },
     streak: { current: 0, best: 0 }, week: { done: 0, goal: 4, days: [{ date: "2026-12-26", mark }] },
     days: [], callTimes: { before: null, after: null }, tourSeen: false,
     plan: { today: { date: "2026-12-26", mark, workout: null }, tomorrow: { date: "2026-12-27", mark: "none", workout: null } },
@@ -44,6 +44,8 @@ it("says why nothing is planned, and rest after an urgent report first", () => {
 it("says which workout made room, by the day it was on", () => {
   const result = { workoutId: "w", state: "planned" as const, startAt: "2026-12-29T13:30:00.000Z", when: "tomorrow at 7:00 PM" };
   expect(sayMoved(result, TZ)).toBe("Your workout is now tomorrow at 7:00 PM.");
+  expect(sayMoved({ ...result, callsAt: "tomorrow at 6:30 PM" }, TZ)).toBe("Your workout is now tomorrow at 7:00 PM. Maaya calls you tomorrow at 6:30 PM.");
+  expect(sayMoved({ ...result, callsAt: null }, TZ)).toBe("Your workout is now tomorrow at 7:00 PM. No call is planned before it.");
   expect(sayMoved({ ...result, shifted: { workoutId: "x", when: "Monday 4 January at 7:00 PM" } }, TZ)).toBe(
     "Your workout is now tomorrow at 7:00 PM. Tuesday’s workout moved to Monday 4 January.",
   );
