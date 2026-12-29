@@ -57,7 +57,7 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
   const meter = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null);
   const newest = useRef<HTMLDivElement>(null);
-  const { state, dispatch, isFree, isMuted, tap, choose, mute, stopSound, retry: sendAgain, answerPain, readReported, dropCards } =
+  const { state, dispatch, isFree, isMuted, tap, choose, type, mute, stopSound, retry: sendAgain, answerPain, readReported, dropCards } =
     useTalk({ workoutId: about, yesterday: home?.toConfirm?.id ?? null }, (level) => meter.current?.style.setProperty("--level", level.toFixed(2)), () => setClosedAsk(null));
   /** Whether the person was resting when the live talk began. */
   const [restBefore, setRestBefore] = useState<{ until: string | null } | null>(null);
@@ -239,6 +239,8 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
     if (isLogged) setSavedAt(Date.now());
     dispatch({ type: "maaya", text: news.text, ...(isLogged && !news.home.callsConsent && { proposal: { kind: "call", call: "post_workout" } }) });
   };
+  // After her first words only when nothing was asked. Later always when there is nothing to answer or to tap.
+  const hasSuggestions = isGreeted && isFree && (turns.length > 1 || hasChips) && ask === null && !turns.some(({ card }) => card?.state === "open");
   const hasUnsaved = sets !== undefined && (state.unknown.length > 0 || log?.entries.some(({ sets }) => sets.length > 0) === true);
 
   return (
@@ -294,7 +296,7 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
           ))}
           {isWaiting && <Bubble who="maaya" isWaiting>{null}</Bubble>}
         </div>
-        {hasChips && isGreeted && turns.length === 1 && (
+        {hasSuggestions && (
           <div className={styles.chips}>
             {CHIPS.map((words) => <Button key={words} tone="plain" disabled={!isFree || off === "today"} onClick={() => choose(words)}>{words}</Button>)}
           </div>
@@ -303,7 +305,7 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
 
         <TalkMic
           step={step} off={off} trouble={trouble} meter={meter} offersTyping={wants !== null && turns.length <= 1} typing={about ? "/app/live?log=yesterday" : "/app/live?log=1"}
-          onTap={tap} onQuiet={stopSound} onRetry={sendAgain} isWaiting={wants === "yesterday" && !isGreeted}
+          onSend={type} onTap={tap} onQuiet={stopSound} onRetry={sendAgain} isWaiting={wants === "yesterday" && !isGreeted}
           onQuestion={hasQuestion ? () => setClosedAsk(null) : null}
         />
 
