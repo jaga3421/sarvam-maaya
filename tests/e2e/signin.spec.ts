@@ -212,7 +212,7 @@ test("a refusal does not say whether an address has an account", async ({ page }
   await expect(page.getByText("We could not make an account with this email address.")).toBeVisible();
   await choose(page, "Log in");
   await page.getByText("Forgot your password?").click();
-  await expect(page.getByText("We cannot give you a new password yet")).toBeVisible();
+  await expect(page.getByText("A password cannot be reset here.")).toBeVisible();
 });
 
 test("trouble is explained, what was typed stays, and nobody signs up twice", async ({ page, context }) => {
