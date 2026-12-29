@@ -11,7 +11,7 @@ export const TWO_KINDS_TEXT = `Live calls are recorded. ${RETENTION_TEXT} What y
 
 /** What the coach's ideas are made from. Shown where calls are agreed to, and in Settings. */
 export const CALL_IDEAS_TEXT =
-  'Before a call, Sarvam also gets your workout, how it felt, the time of day and how you eat, for ideas about food and stretching. Your injuries and your name are left out of that.';
+  'Before a call, Sarvam also gets your workout, how it felt, the time of day and how you eat, for ideas about food and stretching. For these ideas it does not get your name or your injuries.';
 
 /** Beside the switch for the hands-free workout. */
 export const HANDS_FREE_TEXT =

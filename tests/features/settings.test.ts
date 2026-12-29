@@ -3,7 +3,7 @@ import type { MeasurementsDraft } from "@/contracts/documents";
 import { ProfileInput } from "@/contracts/profile";
 import type { Profile } from "@/domain/types";
 import { fillIn } from "@/features/onboarding/body";
-import { checkStep } from "@/features/onboarding/draft";
+import { checkStep, type Draft } from "@/features/onboarding/draft";
 import { draftOf, hasLostResistance, type Part, replacedBy, STEP_OF, withAgain, withCleared, withPart } from "@/features/settings/edit";
 import { sayBodySaved, sayPart, sayTime } from "@/features/settings/words";
 import { injury, NOW, profileOf } from "../domain/build";
@@ -14,8 +14,18 @@ const withoutIds = ({ injuries, ...rest }: Profile) => ({ ...rest, injuries: inj
 
 it.each(PARTS.filter((part) => part !== "body"))("%s: an untouched form changes nothing and passes", (part) => {
   expect(checkStep(STEP_OF[part], draftOf(profile), NOW)).toEqual({});
-  // An older number of workouts a week gives way to the one of the rest days.
-  expect(withPart(profile, part, draftOf(profile), NOW)).toEqual({ ...withoutIds(profile), ...(part === "times" && { weeklyGoal: 6 }) });
+  expect(withPart(profile, part, draftOf(profile), NOW)).toEqual(withoutIds(profile));
+});
+
+it("keeps a saved number of workouts a week until the rest days change", () => {
+  const times = (changes: Partial<Draft>) => withPart(profile, "times", { ...draftOf(profile), ...changes }, NOW).weeklyGoal;
+  expect(profile).toMatchObject({ weeklyGoal: 4, restDays: [7] });
+  expect(times({ workoutTime: "20:00", callTime: "19:00" })).toBe(4);
+  expect(times({ restDays: [6, 7] })).toBe(5);
+  expect(withAgain(profile, [draftOf(profile)], { ...draftOf(profile), food: "vegan" }, NOW).weeklyGoal).toBe(4);
+  expect(withAgain(profile, [draftOf(profile)], { ...draftOf(profile), restDays: [6, 7] }, NOW).weeklyGoal).toBe(5);
+  // Saved before the check for it.
+  expect(sayPart("times", { ...profile, weeklyGoal: 7 })[2]).toContain("6 workouts a week");
 });
 
 it("saves only its own part, on top of what changed elsewhere meanwhile", () => {
@@ -92,7 +102,7 @@ it("says in words what is saved", () => {
   expect(["00:05", "08:00", "12:30", "19:00"].map(sayTime)).toEqual(["12:05 AM", "8:00 AM", "12:30 PM", "7:00 PM"]);
   expect(sayPart("equipment", profile)).toEqual(["Mat, Dumbbells", "3 kg in each hand"]);
   expect(sayPart("equipment", { ...profile, equipment: [], loadKg: undefined })).toEqual(["Nothing"]);
-  expect(sayPart("times", profile)).toEqual(["Workout at 7:00 PM, call at 8:00 AM", "Rest days: Sun", "6 workouts a week, reminder 30 minutes before", "Call after: 1 hour from the start", "Voice help: Not given"]);
+  expect(sayPart("times", profile)).toEqual(["Workout at 7:00 PM, call at 8:00 AM", "Rest days: Sun", "4 workouts a week, reminder 30 minutes before", "Call after: 1 hour from the start", "Voice help: Not given"]);
   expect(sayPart("body", profile)).toEqual(["64 kg, 162 cm"]);
 });
 

@@ -3,6 +3,7 @@ import { ProfileInput } from "@/contracts/profile";
 import { isAdult, isBirthday } from "@/domain/age";
 import type { FormFields } from "@/domain/form-fields";
 import { hasOwnWeights } from "@/domain/library/owned";
+import { goalOf } from "@/domain/progress";
 import { localDate } from "@/domain/time";
 import type {
   BodyArea, Equipment, Experience, FoodPreference, Goal, Instant, LanguageCode, LocalDate, LocalTime, Profile, Weekday,
@@ -24,6 +25,8 @@ export interface Draft extends Body {
   kit: (Equipment | "nothing")[];
   loadKg: StepperValue;
   workoutTime: LocalTime; callTime: LocalTime; restDays: Weekday[];
+  /** What the profile had, so that its number of workouts a week stays until the rest days change. Missing in the first setup. */
+  saved?: Pick<Profile, "restDays" | "weeklyGoal">;
   /** Whether the person set the time of the call. If not, it follows the workout time. */
   callChosen: boolean;
   callAfterMinutes: NonNullable<Profile["callAfterMinutes"]>;
@@ -69,8 +72,9 @@ export const emptyDraft = (timeZone: string): Draft => ({
 });
 
 export const hasWeights = ({ kit }: Pick<Draft, "kit">): boolean => hasOwnWeights(kit);
-/** Workouts in a week: one on every day that is no rest day. */
-export const workoutsIn = ({ restDays }: Pick<Draft, "restDays">): number => Math.max(1, 7 - restDays.length);
+/** Workouts in a week: the saved number while the rest days are the saved ones, else one on every day that is no rest day. */
+export const workoutsIn = ({ restDays, saved }: Pick<Draft, "restDays" | "saved">): number =>
+  (saved && restDays.length === saved.restDays.length && restDays.every((day) => saved.restDays.includes(day)) ? goalOf(saved) : Math.max(1, 7 - restDays.length));
 
 const minutesIn = (time: LocalTime): number | null => (/^\d{2}:\d{2}$/.test(time) ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) : null);
 

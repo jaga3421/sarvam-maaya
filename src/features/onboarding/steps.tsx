@@ -131,7 +131,7 @@ const DAYS: { value: Weekday; label: string }[] = [
   { value: 5, label: "Fri" }, { value: 6, label: "Sat" }, { value: 7, label: "Sun" },
 ];
 /** "6 workouts a week". */
-export const sayWeek = (rest: Pick<Draft, "restDays">): string => (workoutsIn(rest) === 1 ? "1 workout a week" : `${workoutsIn(rest)} workouts a week`);
+export const sayWeek = (rest: Pick<Draft, "restDays" | "saved">): string => (workoutsIn(rest) === 1 ? "1 workout a week" : `${workoutsIn(rest)} workouts a week`);
 const Week = ({ draft }: Pick<Props, "draft">) => <p className={styles.week} role="status">{draft.restDays.length < 7 && `${sayWeek(draft)}.`}</p>;
 const When = ({ draft, problems, change }: Props) => (
   <>

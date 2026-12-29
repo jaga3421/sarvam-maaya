@@ -25,6 +25,9 @@ export function streak(workouts: readonly Workout[]): { current: number; best: n
   return { current, best };
 }
 
+/** Workouts a week, as saved. Never more than the days that are no rest days. */
+export const goalOf = ({ weeklyGoal, restDays }: Pick<Profile, 'weeklyGoal' | 'restDays'>): number => Math.min(weeklyGoal, Math.max(1, 7 - restDays.length));
+
 /** This week, Monday to Sunday, in the user's zone. */
 export function weekOf(
   workouts: readonly Workout[], profile: Profile, now: Instant, isStopped: (workout: Workout) => boolean = () => false,
@@ -33,7 +36,7 @@ export function weekOf(
   const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index));
   return {
     done: workouts.filter((workout) => workout.state === 'done' && days.includes(workout.date)).length,
-    goal: 7 - profile.restDays.length,   // every other day has a workout, whatever number was saved once
+    goal: goalOf(profile),
     days: days.map((date) => ({ date, mark: markOn(workouts, profile, date, isStopped) })),
   };
 }

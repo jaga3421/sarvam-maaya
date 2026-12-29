@@ -29,7 +29,7 @@
 .tile[data-mark="planned"] .sign { color: var(--warn); font-size: min(1.125rem, 6cqw); }
 .tile[data-mark="none"] .sign { color: var(--ink-soft); }
 .tile[aria-current] .number { border: 3px solid var(--ink); }
-.type { max-width: 100%; font: 700 min(0.75rem, 3.7cqw)/1.2 var(--font-display), system-ui, sans-serif; font-stretch: 75%; white-space: nowrap; }
+.type { max-width: 100%; font: 700 max(11px, min(0.75rem, 4cqw))/1.2 var(--font-display), system-ui, sans-serif; font-stretch: 75%; white-space: nowrap; }
 
 .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; }
 .foot p { flex: 1 1 9rem; min-width: 0; color: var(--ink-soft); }
