@@ -820,10 +820,10 @@ test("the weight can be set, stays for the next set, and is in the log", async (
   await expect(page.getByText("Pick a weight that you could lift about five more times when the set is over.")).toBeVisible();
   await shot(page, "no-weight");
   await button(page, "Set your weight").click();
-  await page.getByLabel("Weight, in kg").fill("201");
+  await page.getByLabel("Weight, in kg", { exact: true }).fill("201");
   await button(page, "Use this weight").click();
   await expect(page.getByText("Enter 0 to 200 kg, or leave it empty.")).toBeVisible();
-  await page.getByLabel("Weight, in kg").fill("7.5");
+  await page.getByLabel("Weight, in kg", { exact: true }).fill("7.5");
   await shot(page, "weight");
   await button(page, "Use this weight").click();
   await expect(page.getByText(/Set 1 of \d · 7\.5 kg/)).toBeVisible();
