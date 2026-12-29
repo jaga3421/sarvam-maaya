@@ -63,7 +63,7 @@ test("without dumbbells the next resistance day changes, and the page says why w
   await sheet(page).getByLabel("Dumbbells", { exact: true }).uncheck();
   await save(page);
   await expect(sheet(page)).toBeHidden();
-  const news = page.getByRole("status").filter({ hasText: /^Your plan is updated\. Next workout: calisthenics, .* Resistance needs dumbbells, a band or filled bottles/ });
+  const news = page.getByRole("status").filter({ hasText: /^Your plan is updated\. Next workout: body strength, .* For weights you need dumbbells, a band, filled bottles or a gym\./ });
   await expect(news).toBeInViewport({ ratio: 1 });
   // It is still there after the browser has put the page back where it was before the sheet.
   await page.waitForTimeout(600);

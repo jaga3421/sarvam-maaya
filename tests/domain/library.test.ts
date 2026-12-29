@@ -7,9 +7,9 @@ import type { Equipment, PushUpVariant } from '@/domain/types';
 const ids = EXERCISES.map((move) => move.id);
 
 describe('exercises', () => {
-  it('has 18 moves with unique IDs', () => {
-    expect(ids).toHaveLength(18);
-    expect(new Set(ids).size).toBe(18);
+  it('has 23 moves with unique IDs', () => {
+    expect(ids).toHaveLength(23);
+    expect(new Set(ids).size).toBe(23);
   });
   it.each(EXERCISES)('$id: base amounts are inside min and max, and the texts are short', (move) => {
     for (const [, amount] of Object.values(move.base)) {
@@ -44,6 +44,7 @@ describe('howTo', () => {
       expect(words(move.id, ['band'])).not.toMatch(/weight/i);
       expect(words(move.id, ['band', 'dumbbells'])).not.toMatch(/band/);
       expect(words(move.id, ['bottles_backpack'])).not.toMatch(/band/);
+      expect(words(move.id, ['gym', 'band'])).not.toMatch(/band/);
     }
   });
 });

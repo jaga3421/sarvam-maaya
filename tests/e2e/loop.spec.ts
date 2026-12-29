@@ -97,7 +97,7 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     await sheet(page).getByLabel("Nothing", { exact: true }).check();
     await expect(sheet(page).getByLabel("Dumbbells", { exact: true })).not.toBeChecked();
     await sheet(page).getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText(/Resistance needs dumbbells, a band or filled bottles/)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(/For weights you need dumbbells, a band, filled bottles or a gym/)).toBeInViewport({ ratio: 1 });
     await shot(page, "2-settings");
     const after = await typesOf(page);
     expect(after.filter(({ date }) => days.includes(date)).map(({ type }) => type)).toEqual(days.map(() => "calisthenics"));

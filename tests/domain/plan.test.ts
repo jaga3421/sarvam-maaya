@@ -53,17 +53,17 @@ describe('the worked people', () => {
 
 /** Written out by hand, and not read from the library: what nobody should do when this hurts. */
 const UNSAFE: Record<Exclude<BodyArea, 'other'>, string[]> = {
-  neck: ['cat_cow', 'shoulder_press'],
-  shoulder: ['push_up', 'plank', 'warrior_2', 'downward_dog', 'shoulder_press', 'bent_over_row', 'floor_press'],
-  elbow: ['push_up', 'plank', 'curl', 'shoulder_press', 'floor_press'],
-  wrist: ['push_up', 'downward_dog', 'cat_cow', 'curl', 'shoulder_press', 'floor_press'],
-  back: ['glute_bridge', 'plank', 'bent_over_row', 'goblet_squat'],
-  hip: ['squat', 'glute_bridge', 'reverse_lunge', 'warrior_2', 'goblet_squat'],
-  knee: ['squat', 'reverse_lunge', 'warrior_2', 'tree_pose', 'cat_cow', 'childs_pose', 'goblet_squat', 'push_up knee'],
-  ankle: ['squat', 'reverse_lunge', 'warrior_2', 'tree_pose', 'goblet_squat'],
+  neck: ['cat_cow', 'shoulder_press', 'lat_pulldown'],
+  shoulder: ['push_up', 'plank', 'warrior_2', 'downward_dog', 'shoulder_press', 'bent_over_row', 'floor_press', 'seated_row', 'machine_chest_press', 'lat_pulldown'],
+  elbow: ['push_up', 'plank', 'curl', 'shoulder_press', 'floor_press', 'seated_row', 'machine_chest_press', 'lat_pulldown'],
+  wrist: ['push_up', 'downward_dog', 'cat_cow', 'curl', 'shoulder_press', 'floor_press', 'machine_chest_press', 'lat_pulldown'],
+  back: ['glute_bridge', 'plank', 'bent_over_row', 'goblet_squat', 'leg_press', 'seated_row'],
+  hip: ['squat', 'glute_bridge', 'reverse_lunge', 'warrior_2', 'goblet_squat', 'leg_press', 'leg_curl'],
+  knee: ['squat', 'reverse_lunge', 'warrior_2', 'tree_pose', 'cat_cow', 'childs_pose', 'goblet_squat', 'push_up knee', 'leg_press', 'leg_curl'],
+  ankle: ['squat', 'reverse_lunge', 'warrior_2', 'tree_pose', 'goblet_squat', 'leg_press', 'leg_curl'],
 };
 describe.each(Object.keys(UNSAFE) as (keyof typeof UNSAFE)[])('with a painful %s', (area) => {
-  const kits: Equipment[][] = [[], ['mat', 'dumbbells'], ['band'], ['bottles_backpack', 'chair']];
+  const kits: Equipment[][] = [[], ['mat', 'dumbbells'], ['band'], ['bottles_backpack', 'chair'], ['gym'], ['gym', 'dumbbells']];
   it.each(['new', 'returning', 'regular'] as const)('someone %s gets no move that loads it, whatever the type and the equipment', (experience) => {
     for (const type of ['calisthenics', 'yoga', 'resistance'] as const) for (const equipment of kits) for (const weightKg of [64, 95]) {
       const items = pickMoves(profileOf({ experience, equipment, injuries: [injury(area)], ...weighing(weightKg) }), type);
@@ -71,7 +71,28 @@ describe.each(Object.keys(UNSAFE) as (keyof typeof UNSAFE)[])('with a painful %s
       const names = items.flatMap(({ exerciseId, variant }) => [exerciseId, `${exerciseId} ${variant}`]);
       expect(names.filter((name) => UNSAFE[area].includes(name)), `${type} ${equipment}`).toEqual([]);
       expect(names).not.toEqual(expect.arrayContaining(['squat', 'goblet_squat']));
+      expect(names).not.toEqual(expect.arrayContaining(['squat', 'leg_press']));
     }
+  });
+});
+
+describe('in a gym', () => {
+  const gym = (changes: Partial<Profile> = {}) => profileOf({ equipment: ['gym'], ...changes });
+  it('has the machines on a day with weights, and the other days as before', () => {
+    expect(pickMoves(gym(), 'resistance').map(say)).toEqual(['leg_press 2x8', 'seated_row 2x8', 'machine_chest_press 2x8', 'lat_pulldown 2x8']);
+    expect(pickMoves(gym({ experience: 'regular' }), 'resistance').map(say).at(-1)).toBe('leg_curl 3x10');
+    for (const type of ['calisthenics', 'yoga'] as const) expect(pickMoves(gym(), type)).toEqual(pickMoves(profileOf(), type));
+    expect(typeFor(gym(), '2026-12-30')).toBe('resistance');
+  });
+  it('knows no weight, also when somebody told one before', () => {
+    for (const { weightKg } of pickMoves(gym({ equipment: ['gym', 'dumbbells'], loadKg: 5, injuries: [injury('knee')] }), 'resistance')) expect(weightKg).toBeUndefined();
+  });
+  it('falls back to what does not hurt', () => {
+    expect(pickMoves(gym({ injuries: [injury('shoulder')] }), 'resistance').map(({ exerciseId }) => exerciseId)).toEqual(['leg_press', 'curl', 'glute_bridge', 'cat_cow']);
+  });
+  it('is not missed by somebody without one', () => {
+    expect(leftOut(profileOf({ equipment: [] })).filter(({ why }) => /gym/.test(why))).toEqual([]);
+    expect(leftOut(gym({ injuries: [injury('knee')] }), 'resistance').map(({ name }) => name)).toEqual(expect.arrayContaining(['Leg press', 'Leg curl']));
   });
 });
 

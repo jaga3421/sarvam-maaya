@@ -157,7 +157,7 @@ const HEALTH = new RegExp([
   '(?<![a-z])(?:energ|fuel|digest|stomach|tummy|stamina|recover|repair|rebuild|heal|cure|treatment|therap|prevent|protect|avoid|reduc|reliev|relief|boost|burn|circulat|lactic|safe(?![a-z])|safely)',
 ].join('|'));
 const AMOUNTS = words('grams?|kilos?|kg|ml|litres?|liters?|cups?|bowls?|bowlfuls?|glass(?:es)?|spoons?|spoonfuls?|teaspoons?|tablespoons?|handfuls?|plates?|portions?|servings?|half|double|twice|thrice|dozen|hours?|minutes?|seconds?|reps?|sets?|times');
-const EXERCISE = words('push ups?|pushups?|squats?|squatting|lunges?|lunging|planks?|burpees?|jump|jumps|jumping|jacks?|hop|hops|hopping|skipping|crunch(?:es)?|sit ups?|leg raises?|pull ups?|(?:floor|shoulder|bench|chest|overhead|leg) press(?:es)?|curls?|rows?|run|running|jog|jogging|sprints?|headstands?|handstands?|bounce|bouncing|dumbbells?|bands?|bottles?|weights');
+const EXERCISE = words('push ups?|pushups?|squats?|squatting|lunges?|lunging|planks?|burpees?|jump|jumps|jumping|jacks?|hop|hops|hopping|skipping|crunch(?:es)?|sit ups?|leg raises?|pull ups?|(?:floor|shoulder|bench|chest|overhead|leg) press(?:es)?|curls?|rows?|(?:lat )?pull ?downs?|run|running|jog|jogging|sprints?|headstands?|handstands?|bounce|bouncing|dumbbells?|bands?|bottles?|weights');
 
 /** The neck is not for circles, and nothing here is fast. */
 const RISKY = words('(?:neck|head) (?:rolls?|circles?|rotations?)|(?:roll|circle|rotate|spin) (?:your |the )?(?:head|neck)|roll it|as far as|force|forcefully|hard|fast|quickly');

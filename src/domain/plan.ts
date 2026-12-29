@@ -2,6 +2,7 @@ import { callsFor, cancelCalls, retimeCalls } from './calls';
 import type { Ctx } from './ctx';
 import { DomainError } from './errors';
 import { EXERCISES } from './library/exercises';
+import { hasAny, TO_LIFT } from './library/owned';
 import type { Exercise } from './library/types';
 import { LIMITS } from './limits';
 import { assertRested } from './rest';
@@ -22,8 +23,8 @@ export const SLOTS: Record<WorkoutType, string[][]> = {
     ['tree_pose', 'childs_pose', 'plank'], ['childs_pose', 'glute_bridge'],
   ],
   resistance: [
-    ['goblet_squat', 'squat'], ['bent_over_row', 'curl'], ['floor_press', 'push_up'],
-    ['curl', 'glute_bridge'], ['shoulder_press', 'plank'],
+    ['leg_press', 'goblet_squat', 'squat'], ['seated_row', 'bent_over_row', 'curl'], ['machine_chest_press', 'floor_press', 'push_up'],
+    ['lat_pulldown', 'curl', 'glute_bridge'], ['leg_curl', 'shoulder_press', 'plank'],
   ],
 };
 export const FILL = ['glute_bridge', 'cat_cow', 'squat', 'tree_pose', 'childs_pose', 'plank', 'downward_dog'];
@@ -34,10 +35,11 @@ const SEQUENCES: Record<Goal, WorkoutType[]> = {
   mobility: ['yoga', 'calisthenics', 'yoga', 'resistance'],
   habit: ['calisthenics', 'yoga', 'resistance'],
 };
-const RESISTANCE_EQUIPMENT: Equipment[] = ['dumbbells', 'band', 'bottles_backpack'];
 const EQUIPMENT_NAMES: Record<Equipment, string> = {
-  mat: 'a mat', chair: 'a chair', dumbbells: 'dumbbells', band: 'a band', bottles_backpack: 'bottles and a backpack',
+  mat: 'a mat', chair: 'a chair', dumbbells: 'dumbbells', band: 'a band', bottles_backpack: 'bottles and a backpack', gym: 'a gym',
 };
+
+const isMachine = ({ equipment }: Exercise): boolean => equipment.length === 1 && equipment[0] === 'gym';
 
 /** Without a weight we choose the gentle moves. */
 const isHeavy = (profile: Profile): boolean =>
@@ -51,7 +53,7 @@ export function blockedBy(move: Exercise, profile: Profile): string | undefined 
   if (injury) return `You told us your ${injury.area} hurts`;
   if (move.level > (profile.experience === 'new' ? 1 : 2)) return 'For later: a harder move';
   if (move.id === 'reverse_lunge' && isHeavy(profile)) return 'For later: a harder move';
-  if (move.equipment.length > 0 && !move.equipment.some((item) => profile.equipment.includes(item))) {
+  if (move.equipment.length > 0 && !hasAny(profile.equipment, move.equipment)) {
     return `Needs ${EQUIPMENT_NAMES[move.equipment[0]]}`;
   }
   return undefined;
@@ -60,6 +62,8 @@ export function blockedBy(move: Exercise, profile: Profile): string | undefined 
 /** Moves this person does not get, with the reason. With a type, only the moves that type would use. */
 export function leftOut(profile: Profile, type?: WorkoutType): { name: string; why: string }[] {
   return EXERCISES.flatMap((move) => {
+    // Somebody who trains at home does not miss machines.
+    if (isMachine(move) && !profile.equipment.includes('gym')) return [];
     if (type && !SLOTS[type].flat().includes(move.id)) return [];
     const why = blockedBy(move, profile);
     return why ? [{ name: move.name, why }] : [];
@@ -81,7 +85,7 @@ export function pickMoves(profile: Profile, type: WorkoutType, workouts: readonl
     for (const id of ids) {
       const move = EXERCISES.find((exercise) => exercise.id === id);
       // One kind of squat is enough for a day.
-      const isSecondSquat = id === 'squat' && picked.some((other) => other.id === 'goblet_squat');
+      const isSecondSquat = id === 'squat' && picked.some((other) => other.id === 'goblet_squat' || other.id === 'leg_press');
       if (move && !picked.includes(move) && !isSecondSquat && !blockedBy(move, profile)) {
         picked.push(move);
         return;
@@ -99,7 +103,8 @@ export function pickMoves(profile: Profile, type: WorkoutType, workouts: readonl
 
 /** One move for this person. `first` counts until there is a log to go by. */
 function planned(
-  move: Exercise, profile: Profile, workouts: readonly Workout[], first: { sets: number; amount: number }, weightKg = profile.loadKg,
+  move: Exercise, profile: Profile, workouts: readonly Workout[], first: { sets: number; amount: number },
+  weightKg = profile.equipment.includes('gym') ? undefined : profile.loadKg,
 ): PlannedMove {
   const variant = move.id === 'push_up' ? pushUpVariant(profile) : undefined;
   const { sets, amount } = targetFromLogs(workouts, move, variant) ?? first;
@@ -258,8 +263,7 @@ export function leftOutOfOwn({ ownPlan }: UserDoc, profile: Profile, workout: Wo
 }
 
 function usableType(type: WorkoutType, profile: Profile): WorkoutType {
-  const equipped = RESISTANCE_EQUIPMENT.some((item) => profile.equipment.includes(item));
-  return type === 'resistance' && !equipped ? 'calisthenics' : type;
+  return type === 'resistance' && !hasAny(profile.equipment, TO_LIFT) ? 'calisthenics' : type;
 }
 
 /**
