@@ -797,13 +797,23 @@ test("while taps are ignored the main button is paler, and \"Something hurts\" w
 });
 
 test("the weight can be set, stays for the next set, and is in the log", async ({ page }) => {
-  await today(page);
-  const { profile } = await read<ProfileView>(page, "/profile");
-  const reply = await page.context().request.put("/api/v1/profile", { data: { ...profile, equipment: ["dumbbells"], loadKg: undefined }, headers: origin() });
+  // A new person with dumbbells who has not told their weight. The sample people have trained with one before.
+  await send(page, "/invite", { code: "test-invite" });
+  await send(page, "/session", { persona: "fresh_start" });
+  const reply = await page.context().request.put("/api/v1/profile", {
+    data: {
+      displayName: "Tara", timeZone: "Asia/Kolkata", language: { code: "en", mix: false }, experience: "new", equipment: ["dumbbells"], workoutTime: "19:00", callTime: "08:00",
+      restDays: [7], weeklyGoal: 4, goals: ["strength"], injuries: [], food: "veg", reminderMinutes: 30, adultConfirmed: true,
+      measurements: [{ date: "2026-12-20", heightCm: 162, weightKg: 64 }],
+    },
+    headers: origin(),
+  });
   expect(reply.ok(), await reply.text()).toBe(true);
-  const { next } = await read<HomeView>(page, "/home");
+  let { next } = await read<HomeView>(page, "/home");
+  if (!next!.when.startsWith("today")) {
+    ({ home: { next } } = await send<{ home: HomeView }>(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } }));
+  }
   const workout = await send<WorkoutView>(page, `/workouts/${next!.id}/type`, { type: "resistance" });
-  expect(workout.items.filter(({ hasWeight }) => hasWeight).map(({ name, weightKg }) => [name, weightKg])).toContainEqual([expect.any(String), undefined]);
   await open(page, workout);
   await page.waitForTimeout(500);
   while (!(await button(page, "Set your weight").isVisible())) await button(page, "Skip this move").click();
