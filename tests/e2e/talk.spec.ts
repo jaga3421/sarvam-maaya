@@ -116,7 +116,7 @@ test("two turns in a row, with her voice, and a reload forgets them", async ({ p
   await say(page);
   expect(await playing(page)).toBe(0);
   await expect(bubbles(page)).toHaveCount(5);
-  await expect(line(page, "Tap and talk")).toBeVisible();
+  await expect(line(page, "Tap and talk, or type")).toBeVisible();
   expect(asked[0]).toMatchObject({ words: "Is today hard?", painAsked: false, log: null, workoutId: null });
   expect(asked[1]!.history.map(({ who }) => who)).toEqual(["maaya", "you", "maaya"]);
 
@@ -133,12 +133,12 @@ test("her sound stops with its button and stays off with the switch", async ({ p
   await expect.poll(() => playing(page)).toBe(1);
   await button(page, "Stop the sound").click();
   expect(await playing(page)).toBe(0);
-  await expect(line(page, "Tap and talk")).toBeVisible();
+  await expect(line(page, "Tap and talk, or type")).toBeVisible();
   await expect(mic(page)).toBeFocused();
   await button(page, "Sound on").click();
   await say(page);
   await expect(bubbles(page).last()).toContainText("Hi again.");
-  await expect(line(page, "Tap and talk")).toBeVisible();
+  await expect(line(page, "Tap and talk, or type")).toBeVisible();
   expect(await playing(page)).toBe(0);
 });
 
@@ -147,8 +147,43 @@ test("a chip acts like spoken words", async ({ page }) => {
   await open(page);
   await button(page, "What do I do today?").click();
   await expect(bubbles(page).last()).toContainText("Squats today.");
-  await expect(button(page, "Log my workout")).toHaveCount(0);
   expect(asked[0]!.words).toBe("What do I do today?");
+  // They are there again for the next question.
+  await expect(button(page, "Log my workout")).toBeVisible();
+});
+
+test("a typed line goes the same way as a spoken one, also about pain", async ({ page }) => {
+  const asked = await play(page, [], [{ say: "Which time is good for you?" }, { say: "Did something hurt?", askPain: "knee" }, { say: "Good that nothing hurts." }]);
+  await open(page);
+  const field = page.getByRole("textbox", { name: "Type to Maaya" });
+  await expect(button(page, "Send")).toBeDisabled();
+  await button(page, "Change my time").click();
+  await expect(bubbles(page).last()).toContainText("Which time is good for you?");
+  await field.fill("  At 7 my knee hurts ");
+  await field.press("Enter");
+  await expect(field).toHaveValue("");
+  await expect(page.getByRole("dialog", { name: "Did something hurt?" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Log my workout")).toHaveCount(0);
+  await field.fill("No, nothing hurts");
+  await button(page, "Send").click();
+  await expect(bubbles(page).last()).toContainText("Good that nothing hurts.");
+  expect(asked.map(({ words, painAsked }) => [words, painAsked])).toEqual([["Change my time", false], ["At 7 my knee hurts", false], ["At 7 my knee hurts", true]]);
+  expect(asked[1]!.history).toHaveLength(3);
+  expect(await microphonesOn(page)).toBe(0);
+});
+
+test("the line to type in stays in view above an open keyboard", async ({ page }) => {
+  await open(page, "/app/talk?log=today");
+  const field = page.getByRole("textbox", { name: "Type to Maaya" });
+  await field.click();
+  // What a keyboard leaves of a small phone.
+  await page.setViewportSize({ width: 360, height: 400 });
+  await field.scrollIntoViewIfNeeded();
+  await field.fill("squats 10, 10, 8");
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await expect(button(page, "Send")).toBeInViewport({ ratio: 1 });
+  await shot(page, "keyboard");
 });
 
 test("nothing heard, no connection, and the limit of the day", async ({ page }) => {
@@ -188,12 +223,12 @@ test("without a microphone it says so, and a hidden page turns it off", async ({
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await expect.poll(() => microphonesOn(page)).toBe(0);
-  await expect(line(page, "Tap and talk")).toBeVisible();
+  await expect(line(page, "Tap and talk, or type")).toBeVisible();
   expect(sent).toBe(0);
   await page.evaluate(() => sessionStorage.setItem("refuse", "NotAllowedError"));
   await page.waitForTimeout(650);
   await mic(page).click();
-  await expect(line(page, "Microphone is off. Turn it on in your browser.")).toBeVisible();
+  await expect(line(page, "Microphone is off. You can type, or turn it on in your browser.")).toBeVisible();
   // Another reason has other words, and the button works again without a reload.
   await page.evaluate(() => sessionStorage.setItem("refuse", "NotFoundError"));
   await page.waitForTimeout(650);
@@ -350,4 +385,32 @@ test("fits small phones and large text", async ({ page }) => {
       await expect(mic(page)).toBeInViewport({ ratio: 1 });
     }
   }
+});
+
+test("while resting, the chat says so and offers no training", async ({ page }) => {
+  await open(page);
+  await send(page, "/pain", { area: "other", urgent: true, source: "log" });
+  const { restUntil } = (await (await page.context().request.get("/api/v1/home")).json()) as HomeView;
+  const words = `You are resting until ${restUntil}, so there is no workout before that. Ask a doctor before you train again.`;
+  await page.reload();
+  await expect(bubbles(page).first()).toContainText(words);
+  await expect(button(page, "Log my workout")).toHaveCount(0);
+  await expect(button(page, "Change my time")).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Type to Maaya" }).fill("Can I train again today?");
+  await button(page, "Send").click();
+  await expect(bubbles(page)).toHaveCount(3);
+  await expect(bubbles(page).last()).toContainText(words);
+  await expect(button(page, "When can I train again?")).toBeVisible();
+  await shot(page, "resting");
+});
+
+test("on a day without a workout only what is possible is offered", async ({ page }) => {
+  const home = await open(page);
+  await send(page, `/workouts/${home.next!.id}/decision`, { action: "skip" });
+  await page.reload();
+  await expect(button(page, "Change my time")).toBeVisible();
+  await expect(button(page, "Log my workout")).toHaveCount(0);
+  await button(page, "Change my time").click();
+  await expect(bubbles(page).last()).toContainText("Your next workout is");
+  await shot(page, "no-workout");
 });

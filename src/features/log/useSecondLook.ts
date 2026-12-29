@@ -16,10 +16,10 @@ export function useSecondLook(workoutId: Id) {
   };
   useEffect(() => stop, []);
   /** Null when no answer came, undefined after `stop`. */
-  const look = async (note: string): Promise<SecondReading | null | undefined> => {
+  const look = async (note: string, isTyped = false): Promise<SecondReading | null | undefined> => {
     const mine = new AbortController();
     running.current.add(mine);
-    const reading = await api.rereadNote({ workoutId, note: note.slice(0, 1_000) }, mine.signal).catch(() => null);
+    const reading = await api.rereadNote({ workoutId, note: note.slice(0, 1_000), ...(isTyped && { isTyped: true as const }) }, mine.signal).catch(() => null);
     running.current.delete(mine);
     return mine.signal.aborted ? undefined : reading;
   };

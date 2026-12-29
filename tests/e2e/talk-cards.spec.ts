@@ -46,7 +46,8 @@ async function offer(page: Page, propose: Proposal): Promise<TalkRequest[]> {
     return route.fulfill({ json: { say: "Is this right?", line: null, askPain: null, propose } satisfies TalkReply });
   });
   await page.goto("/app/talk");
-  await button(page, "Log my workout").click();
+  // This one is there on every day.
+  await button(page, "What do I do today?").click();
   return asked;
 }
 const countLogs = (page: Page) => {

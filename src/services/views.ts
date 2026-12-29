@@ -14,7 +14,7 @@ import { waitsForConfirm } from "@/domain/log";
 import { seenLastTime, sessionOf } from "@/domain/mistakes";
 import { leftOut, leftOutOfOwn } from "@/domain/plan";
 import { insight, lastDays, markOn, streak, weekOf } from "@/domain/progress";
-import { stoppedEarly } from "@/domain/rest";
+import { leftOutForPain, stoppedEarly } from "@/domain/rest";
 import { capitalise } from "@/domain/text";
 import { addDays, addSeconds, localDate, sayClock, sayWhen } from "@/domain/time";
 import type { Call, Id, Instant, LocalDate, Mistake, PlannedMove, Profile, UserDoc, Workout } from "@/domain/types";
@@ -131,7 +131,23 @@ const restOf = (doc: UserDoc, { timeZone }: Profile, now: Instant): string | nul
 /** The workout of yesterday that home asks about. */
 const unconfirmed = (doc: UserDoc, now: Instant): Workout | undefined => doc.workouts.findLast((workout) => waitsForConfirm(doc, workout, now));
 
-const didOf = (workout: Workout) => saidMoves(workout).map(({ name, amounts }) => ({ name: capitalise(name), amounts }));
+const didOf = (workout: Pick<Workout, "log">) => saidMoves(workout).map(({ name, amounts, kg }) => ({ name: capitalise(name), amounts: kg ? `${amounts} with ${kg}` : amounts }));
+
+/** What was done in a workout that is over, and the note. Without a log, from the sets that had arrived. */
+function whatWasDone(doc: UserDoc, workout: Workout): Pick<DayTile, "did" | "note" | "partly"> {
+  const { id, state, log } = workout;
+  if (state !== "done" && state !== "skipped") return {};
+  const sets = log ? [] : doc.sets.filter((set) => set.workoutId === id);
+  const entries = log?.entries ?? [...new Set(sets.map(({ exerciseId }) => exerciseId))].map((exerciseId) => {
+    const own = sets.filter((set) => set.exerciseId === exerciseId);
+    return { exerciseId, variant: own[0]!.variant, sets: own };
+  });
+  const did = didOf({ log: { entries, source: "sets", confirmedAt: "" } });
+  const done = workout.items.filter((item) => log?.entries.some((entry) => entry.exerciseId === item.exerciseId && entry.sets.length > 0)).length;
+  // A workout that pain ended or changed has words of its own.
+  const isPart = state === "done" && done > 0 && done < workout.items.length && !stoppedEarly(doc, workout) && !leftOutForPain(doc, workout);
+  return { ...(did.length > 0 && { did }), ...(isPart && { partly: { done, of: workout.items.length } }), ...(log?.note && { note: log.note }) };
+}
 
 /** The one workout that stands for a day: the done one, else the open one, else the last that did not move away. */
 function workoutOn({ workouts }: UserDoc, date: LocalDate): Workout | undefined {
@@ -153,10 +169,11 @@ function dayTile(doc: UserDoc, { date, mark }: Pick<DayTile, "date" | "mark">): 
   const workout = workoutOn(doc, date);
   if (!workout) return { date, mark };
   const name = dayName(doc, workout);
-  // After pain, nothing about the moves.
-  const did = mark === "done" ? didOf(workout) : [];
   const felt = workout.log?.felt;
-  return { date, mark, type: workout.type, ...(name && { name }), ...(did.length > 0 && { did }), ...(felt && { felt }), ...(isHurt(doc, workout) && { isHurt: true as const }) };
+  return {
+    date, mark, type: workout.type, ...(name && { name }), ...whatWasDone(doc, workout), ...(felt && { felt }), ...(isHurt(doc, workout) && { isHurt: true as const }),
+    ...(leftOutForPain(doc, workout) && { leftOut: true as const }),
+  };
 }
 
 const LIVE: Call["state"][] = ["in_call", "ringing", "scheduled"];
@@ -208,6 +225,7 @@ export function homeView(doc: UserDoc, now: Instant): HomeView {
     return {
       date, mark: markOn(doc.workouts, profile, date, isStopped), workout: workout ? workoutCard(doc, workout, profile, now) : null,
       ...(movedTo && { movedTo }), ...(isHurt(doc, workout) && { isHurt: true as const }),
+      ...(workout && leftOutForPain(doc, workout) && { leftOut: true as const }), ...(workout && whatWasDone(doc, workout)),
     };
   };
   const upcoming = later.slice(0, UPCOMING);

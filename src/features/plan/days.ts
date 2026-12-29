@@ -14,6 +14,8 @@ export interface Day {
   /** "7:00 PM", while the workout is still to come. */
   clock: string | null;
   note: string | null;
+  /** What the person wrote about it, once it is over. */
+  said?: string;
   moves: WorkoutCard["moves"];
 }
 
@@ -21,11 +23,12 @@ export interface Day {
 export function daysOf({ profile, home }: ProfileSaved): Day[] {
   return planDays({ profile, home }).map(({ date, name, workout, note }, ahead) => {
     const { mark, workout: ofToday } = ahead === 0 ? home.plan.today : { mark: null, workout: null };
-    const { movedTo = null, isHurt = false } = ahead === 0 ? home.plan.today : {};
+    const { movedTo = null, isHurt = false, did, note: said } = ahead === 0 ? home.plan.today : {};
     const card = ofToday ?? workout;
     const without = { date, name, clock: null, moves: [] };
-    // After pain, nothing about the moves. First, because without a log its state is "skipped".
-    if (card && mark === "stopped") return { ...without, about: card.name ?? TYPE_NAMES[card.type], note: STOPPED_EARLY };
+    const done = did?.map((move) => ({ name: move.name, target: move.amounts }));
+    // After pain, only what was done and nothing about the rest. First, because without a log its state is "skipped".
+    if (card && mark === "stopped") return { ...without, about: card.name ?? TYPE_NAMES[card.type], note: STOPPED_EARLY, moves: done ?? [], ...(said && { said }) };
     if (ofToday?.state === "skipped") {
       if (mark === "skipped") return { ...without, about: "No workout", note: "No workout today. That is okay." };
       // Closed by a pain report before it began, or for a new rest day.
@@ -39,7 +42,8 @@ export function daysOf({ profile, home }: ProfileSaved): Day[] {
     }
     const about = card.name ?? TYPE_NAMES[card.type];
     const isOver = card.state === "done";
-    return { date, name, about, clock: isOver ? null : card.when.split(" at ").at(-1)!, note: isOver ? "Done" : card.isEasy ? EASY_DAY : null, moves: card.moves };
+    const isEasy = !isOver && card.isEasy;
+    return { date, name, about, clock: isOver ? null : card.when.split(" at ").at(-1)!, note: isOver ? "Done" : isEasy ? EASY_DAY : null, moves: (isOver && done) || card.moves, ...(said && { said }) };
   });
 }
 

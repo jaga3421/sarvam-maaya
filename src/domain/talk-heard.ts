@@ -84,6 +84,8 @@ export function dayWanted(words: string, today: LocalDate): 'today' | 'tomorrow'
   return TOMORROW.test(text) || (named.includes(near[1]!) && !named.includes(near[0]!)) ? 'tomorrow' : null;
 }
 
+export const saysToday = (words: string): boolean => TODAY.test(plain(words));
+
 /** Whether tomorrow was said now or in the turns before. "Today" in the words of now counts more than an old "tomorrow". */
 export function isTomorrowSaid(words: string, before: readonly string[], today: LocalDate): boolean {
   const says = (text: string) => dayWanted(text, today) === 'tomorrow' || (TOMORROW.test(plain(text)) && !/(?<![a-z])not (?:tomorrow|naalai)/.test(plain(text)));

@@ -2,11 +2,13 @@ import { z } from "zod";
 import type { Line, SpeechRequest } from "@/contracts/calls";
 import type { TalkHeard, TalkReply, TalkRequest } from "@/contracts/talk";
 import { DomainError } from "@/domain/errors";
+import { isResting } from "@/domain/calls";
 import { painIn } from "@/domain/pain-denied";
 import { painWords } from "@/domain/pain-words";
 import { HURT_QUESTION, TALK_WORDS } from "@/domain/talk";
 import { isYes } from "@/domain/talk-heard";
-import { aboutWorkout, askPain, canLog, checkAlone, checkTalk, type RawTalk, setsOf, SLOW, speakIn, TALK_RULES, talkFacts, talkInput, type TalkTurn, yesToPain } from "@/domain/talk-turn";
+import { localDate } from "@/domain/time";
+import { aboutWorkout, askPain, canLog, checkAlone, checkRest, checkTalk, keepRest, type RawTalk, setsOf, SLOW, speakIn, TALK_RULES, talkFacts, talkInput, type TalkTurn, yesToPain } from "@/domain/talk-turn";
 import { noteLanguage, type NoteType, OUTPUT_RULES, readNote, vocabularyOf } from "@/domain/voice-note";
 import type { Dictate } from "@/ports/dictate";
 import type { LanguageModel } from "@/ports/language-model";
@@ -68,7 +70,9 @@ export async function hearTalk(deps: HearDeps, actor: User, { workoutId, audio, 
   const { workout, language } = await change(deps, actor, (doc, { now }) => {
     const profile = needProfile(doc);
     const about = aboutWorkout(doc, now, workoutId);
-    return { doc, result: { workout: about && canLog(doc, about, now) ? about : null, language: noteLanguage(profile.language) } };
+    // While somebody rests, no card may come from a recording either, unless it is about an earlier day.
+    const mayLog = !isResting(doc, now) || (about !== undefined && about.date < localDate(now, profile.timeZone));
+    return { doc, result: { workout: about && mayLog && canLog(doc, about, now) ? about : null, language: noteLanguage(profile.language) } };
   });
   if (audio.length === 0) throw new DomainError("UNSUPPORTED_MEDIA");
   await count(deps, actor, ["talk-hear", "talk-hears"], RECORDINGS_A_DAY);
@@ -96,11 +100,14 @@ export async function talk(deps: TalkDeps, actor: User, request: TalkRequest): P
     const about = aboutWorkout(current, ctx.now, request.workoutId ?? request.log?.workoutId ?? null);
     return { doc: current, result: { doc: current, now: ctx.now, lang: own, asked: { ...request, about, facts: talkFacts(current, ctx.now, about, style) } } };
   });
-  const reply = ({ isOwn, ...turn }: TalkTurn): TalkReply => ({ ...turn, line: lineOf(deps, turn.say, isOwn ? lang : "en-IN") });
+  const reply = (made: TalkTurn): TalkReply => {
+    const { isOwn, ...turn } = keepRest(made, doc, now, asked);
+    return { ...turn, line: lineOf(deps, turn.say, isOwn ? lang : "en-IN") };
+  };
 
   await count(deps, actor, ["talk", "talks"], TURNS_A_DAY);
 
-  const alone = checkAlone(doc, now, asked);
+  const alone = checkRest(doc, now, asked) ?? checkAlone(doc, now, asked);
   const [hurts, raw] = await Promise.all([
     // "Nothing hurts" has a word for pain, and is no question. The turn is counted for this address already.
     // A bare yes sounds like anything, so it counts only after a question about how they are.
