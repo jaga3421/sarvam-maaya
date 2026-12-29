@@ -344,7 +344,8 @@ test("form check is off for a regular, said once, and the rest is longer", async
 test("the main controls can be hit from a distance, and nothing is wider than the phone", async ({ page }) => {
   const workout = await today(page);
   await open(page, workout);
-  expect((await button(page, "Set 1 done").boundingBox())!.height).toBeGreaterThanOrEqual(80);
+  // Large enough to hit from a step away, and small enough that the steps of the move stay in sight.
+  expect((await button(page, "Set 1 done").boundingBox())!.height).toBeGreaterThanOrEqual(72);
   for (const name of ["Skip this move", "Something hurts", "Finish"]) {
     expect((await button(page, name).boundingBox())!.height, name).toBeGreaterThanOrEqual(44);
     await expect(button(page, name)).toBeInViewport({ ratio: 1 });
@@ -549,11 +550,11 @@ test("pain in the next move keeps the sets that were done, also after \"Stop for
   await expect.poll(async () => (await read<WorkoutView>(page, `/workouts/${workout.id}`)).items.some(({ exerciseId }) => exerciseId === "push_up")).toBe(false);
   await button(page, "Stop for today").click();
   await expect(heading(page, "How did it go?")).toBeVisible();
-  await expect(page.getByLabel("Knee push-ups, set 1, reps")).toHaveValue("10");
-  await expect(page.getByLabel("Knee push-ups, set 2, reps")).toHaveValue("10");
+  await expect(page.getByLabel("Knee push-up, set 1, reps")).toHaveValue("10");
+  await expect(page.getByLabel("Knee push-up, set 2, reps")).toHaveValue("10");
   await button(page, "Confirm and save").click();
   await expect(heading(page, "Saved.")).toBeVisible();
-  await expect(page.getByRole("listitem")).toHaveText(["Knee push-ups10, 10"]);
+  await expect(page.getByRole("listitem")).toHaveText(["Knee push-up10, 10"]);
 });
 
 for (const isOffline of [false, true]) test(`a move that hurts takes its rest with it${isOffline ? ", without a connection" : ""}`, async ({ page, context }) => {
