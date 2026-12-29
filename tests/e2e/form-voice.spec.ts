@@ -47,8 +47,8 @@ test("the first two pages can be told", async ({ page }) => {
   }
   await largeText(page);
   await page.setViewportSize(SMALL[1]!);
-  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeInViewport({ ratio: 0.98 });
-  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Done", exact: true })).toBeInViewport({ ratio: 0.98 });
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect.poll(() => microphones.on()).toBe(0);
   expect(new Set(pages)).toEqual(new Set(["about"]));
   await next(page);
@@ -66,6 +66,29 @@ test("the first two pages can be told", async ({ page }) => {
   await expect(mic(page)).toHaveCount(0);
 });
 
+test("the panel says what is missing, and leads on only when it has everything", async ({ page }) => {
+  const panel = page.getByRole("region", { name: "Voice input" });
+  const onward = page.getByRole("button", { name: "All good, next" });
+  const need = (name: string, how: string) => expect(panel.getByRole("listitem").filter({ hasText: name })).toHaveText(`${name}: ${how}`, { timeout: 20_000 });
+  const shot = async (name: string) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/voice-${name}.png` });
+  await shot("before");
+  await hears(page, { displayName: "Asha" });
+  await mic(page).click();
+  await need("Name", "done");
+  await need("Date of birth", "still to say");
+  await expect(panel.getByText("Now tell me when you were born: day, month and year.").last()).toBeVisible();
+  await expect(onward).toHaveCount(0);
+  await shot("half");
+  await hears(page, { displayName: "Asha", bornOn: "1998-05-05" });
+  await need("Date of birth", "done");
+  await expect(onward).toHaveCount(1);
+  await shot("full");
+  await onward.click();
+  await expect(heading(page)).toHaveText("Measurements");
+  await expect.poll(() => microphones.on()).toBe(0);
+  await expect(panel.getByRole("listitem")).toHaveText(["Height: still to say", "Weight: still to say"]);
+});
+
 test("the training and the times can be told", async ({ page }) => {
   await page.getByLabel("Name", { exact: true }).fill("Asha");
   await page.getByLabel("Date of birth").fill("1998-05-05");
@@ -75,7 +98,7 @@ test("the training and the times can be told", async ({ page }) => {
   await expect(heading(page)).toHaveText("What Maaya does");
   for (let card = 1; card < 4; card++) {
     await expect(page.getByRole("status").filter({ hasText: "Card" })).toHaveText(`Card ${card} of 4`);
-    await page.getByRole("button", { name: "Next card" }).click();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
   }
   await page.getByRole("button", { name: "Let’s start" }).click();
 

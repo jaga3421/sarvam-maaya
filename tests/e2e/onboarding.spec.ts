@@ -30,7 +30,7 @@ async function seeCards(page: Page) {
   await expect(heading(page)).toHaveText("What Maaya does");
   for (let card = 1; card < 4; card++) {
     await expect(page.getByRole("status").filter({ hasText: "Card" })).toHaveText(`Card ${card} of 4`);
-    await page.getByRole("button", { name: "Next card" }).click();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
   }
   await page.getByRole("button", { name: "Let’s start" }).click();
 }
@@ -510,7 +510,7 @@ test("works with the keyboard alone", async ({ page }) => {
   await page.keyboard.type("64");
   await press("Enter");
   await expect(heading(page)).toHaveText("What Maaya does");
-  await reach("Next card");
+  await reach("Next");
   const card = page.getByRole("status").filter({ hasText: "Card" });
   for (const at of [2, 3, 4]) {
     await press("Enter");

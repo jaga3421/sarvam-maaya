@@ -182,5 +182,14 @@ export function useFormVoice(options: Options) {
     };
   }, []);
 
-  return { step, isWriting, news, tap };
+  /** Turns the microphone off, waits until the last words are in the form, and then goes on. */
+  const finish = async (then: () => void) => {
+    const mine = session.current;
+    if (!mine) return then();
+    void end(mine);
+    await mine.idle();
+    if (!mine.drop.signal.aborted && mine.why === undefined) then();
+  };
+
+  return { step, isWriting, news, tap, finish };
 }

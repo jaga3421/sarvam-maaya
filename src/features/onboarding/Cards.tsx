@@ -49,9 +49,10 @@ export function Cards({ onDone }: { onDone: () => void }) {
         <p role="status" className={styles.unseen}>Card {at + 1} of {CARDS.length}</p>
       </div>
       <div className={styles.actions}>
+        {!isLast && <Button tone="quiet" onClick={onDone}>Skip</Button>}
         <Button onClick={() => (isLast ? onDone() : show(at + 1))}>
           {isLast ? "Let’s start" : (
-            <span className={styles.arrow}>Next card <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
+            <span className={styles.arrow}>Next <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
           )}
         </Button>
       </div>

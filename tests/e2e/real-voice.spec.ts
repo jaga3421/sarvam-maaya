@@ -35,7 +35,7 @@ test("somebody new tells Maaya everything", async ({ page, context, baseURL }) =
 
   for (let card = 1; card < 4; card++) {
     await expect(page.getByRole("status").filter({ hasText: "Card" })).toHaveText(`Card ${card} of 4`);
-    await page.getByRole("button", { name: "Next card" }).click();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
   }
   await page.getByRole("button", { name: "Let’s start" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("About your training");

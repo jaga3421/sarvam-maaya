@@ -23,7 +23,7 @@ import { HasAccount, useApi } from "../useApi";
 import { FormVoice } from "../voice/FormVoice";
 import { PainAdvice } from "../pain/PainAdvice";
 import { Cards } from "./Cards";
-import { applyFields, checkPage, type Draft, emptyDraft, firstWrong, PAGE, pageOf, type Problems, problemsOf, seenFields, skipBody, toProfile, withSent } from "./draft";
+import { applyFields, checkPage, type Draft, emptyDraft, firstWrong, needsOf, PAGE, pageOf, type Problems, problemsOf, seenFields, skipBody, toProfile, withSent } from "./draft";
 import { glow } from "./glow";
 import { LastStep } from "./LastStep";
 import { AboutYou, Times, Training } from "./steps";
@@ -186,6 +186,8 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
   const form = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState(initial.draft);
   const [page, setPage] = useState(initial.page);
+  /** Only for the hints of the voice panel. Going on checks again with the time of then. */
+  const [openedAt] = useState(() => new Date().toISOString());
   const [settledPage, setSettledPage] = useState(initial.page);
   const [problems, setProblems] = useState<Problems>({});
   const [isLeavingOpen, setLeavingOpen] = useState(false);
@@ -343,6 +345,7 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
       <form ref={form} className={styles.step} method="post" onSubmit={submit} noValidate>
         {top}
         <FormVoice page={voice} language={draft.code} timeZone={draft.timeZone} example={example} onUrgent={() => setUrgent(true)}
+          {...needsOf(page, draft, openedAt, saved)} onNext={() => form.current?.requestSubmit()}
           onFields={(fields) => {
             const seen = seenFields(draft, fields);
             flushSync(() => change(applyFields(draft, fields)));   // so that a field that opens can glow too

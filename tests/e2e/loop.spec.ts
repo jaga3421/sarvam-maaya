@@ -56,7 +56,7 @@ async function setUpFresh(page: Page) {
   await next();
   for (let card = 1; card < 4; card++) {
     await expect(page.getByText(`Card ${card} of 4`)).toBeAttached();
-    await button(page, "Next card").click();
+    await button(page, "Next").click();
   }
   await button(page, "Let’s start").click();
   await tap("I am new to this");

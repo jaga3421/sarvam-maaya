@@ -13,6 +13,11 @@ interface Props {
   page: FormPage;
   language: LanguageCode;
   timeZone: string;
+  /** What the page cannot do without, in the order to say it. */
+  needs: { name: string; ask: string; isDone: boolean }[];
+  /** Nothing on the page is missing or wrong. */
+  canGoOn: boolean;
+  onNext: () => void;
   /** Something that one can say on this page. */
   example: string;
   /**
@@ -27,18 +32,34 @@ interface Props {
 const TITLES: Record<VoiceStep, string> = {
   ready: "",
   asking: "Opening the microphone…",
-  listening: "Listening. Just talk, we fill it in.",
+  listening: "Listening. Just talk.",
   finishing: "The microphone is off.",
 };
 
 /** The microphone of a form, and its panel at the lower edge. Another page of the form starts anew. */
 export const FormVoice = (props: Props) => <Voice key={props.page} {...props} />;
 
-function Voice({ example, ...rest }: Props) {
+function Needs({ needs }: Pick<Props, "needs">) {
+  if (needs.length === 0) return null;
+  return (
+    <ul className={styles.needs} aria-label="What Maaya needs">
+      {needs.map(({ name, isDone }) => (
+        <li key={name} data-done={isDone || undefined}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">{isDone ? <path d="M5 12.5l4.5 4.5L19 7" /> : <circle cx="12" cy="12" r="8" />}</svg>
+          {name}<span className={styles.unseen}>{isDone ? ": done" : ": still to say"}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Voice({ example, needs, canGoOn, onNext, ...rest }: Props) {
   const panel = useRef<HTMLDivElement>(null);
   const mic = useRef<HTMLButtonElement>(null);
-  const { step, isWriting, news, tap } = useFormVoice({ ...rest, onLevel: (level) => panel.current?.style.setProperty("--level", level.toFixed(2)) });
+  const { step, isWriting, news, tap, finish } = useFormVoice({ ...rest, onLevel: (level) => panel.current?.style.setProperty("--level", level.toFixed(2)) });
   const isOpen = step !== "ready";
+  const missing = needs.find(({ isDone }) => !isDone);
+  const title = step !== "listening" ? TITLES[step] : canGoOn ? "I have all I need. Say more, or go on." : missing?.ask ?? TITLES[step];
 
   // The panel lies over the page, so the page gets as much more room, and the field with the focus moves above it.
   useEffect(() => {
@@ -72,22 +93,27 @@ function Voice({ example, ...rest }: Props) {
   return (
     <section className={styles.voice} aria-label="Voice input">
       {/* The words are a part of the button, for a finger. */}
-      <label className={styles.top}>
+      <label className={styles.top} data-ready={!isOpen || undefined}>
         <MicButton ref={mic} isOn={step === "asking" || step === "listening"} isBusy={step === "finishing"} label="Use your voice" onClick={tap} />
-        <span aria-hidden="true">Use your voice</span>
+        <span aria-hidden="true">Tap and talk<small>Use your voice to fill this in</small></span>
       </label>
       <p>Say: “{example}”</p>
-      <div role="status" className={styles.unseen}>{TITLES[step]}</div>
+      {!isOpen && <Needs needs={needs} />}
+      <div role="status" className={styles.unseen}>{title}</div>
       <div role="status" className={isOpen ? styles.unseen : styles.news}>{news}</div>
       <p className={styles.soft}>{FORM_VOICE_TEXT}</p>
       {isOpen && (
         <div ref={panel} className={styles.panel}>
           <div className={styles.level} aria-hidden="true"><span /></div>
           <div className={styles.text} aria-hidden="true">
-            <p className={styles.title}>{TITLES[step]}</p>
+            <p className={styles.title}>{title}</p>
             <p>{isWriting ? "Writing it down…" : news}</p>
           </div>
-          <Button tone="plain" busy={step === "finishing"} onClick={stop}>Stop</Button>
+          <Needs needs={needs} />
+          <div className={styles.ways}>
+            <Button tone="plain" busy={step === "finishing"} onClick={stop}>Done</Button>
+            {canGoOn && <Button busy={step === "finishing"} onClick={() => void finish(onNext)}>All good, next</Button>}
+          </div>
         </div>
       )}
     </section>

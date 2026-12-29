@@ -238,6 +238,29 @@ export const checkPage = (page: number, draft: Draft, now: Instant, saved?: Draf
   ...check(PAGES[page - 1] ?? [], draft, now),
 });
 
+/** What a page cannot do without, and how to say it. The times are filled in from the start. */
+const NEEDS: Partial<Record<number, { field: keyof Draft; name: string; ask: string }[]>> = {
+  [PAGE.about]: [
+    { field: "displayName", name: "Name", ask: "Tell me your name." },
+    { field: "bornOn", name: "Date of birth", ask: "Now tell me when you were born: day, month and year." },
+  ],
+  [PAGE.body]: [
+    { field: "heightCm", name: "Height", ask: "Tell me how tall you are." },
+    { field: "weightKg", name: "Weight", ask: "Now tell me how much you weigh." },
+  ],
+  [PAGE.training]: [
+    { field: "experience", name: "Experience", ask: "Say “I am new to this”, or how much you have trained." },
+    { field: "kit", name: "Equipment", ask: "Say what you have, such as “a mat and dumbbells”." },
+    { field: "goals", name: "Goal", ask: "Say what you want, such as “I want to get stronger”." },
+    { field: "hurts", name: "Pain", ask: "Say “nothing hurts”, or what hurts." },
+  ],
+};
+/** What the page needs, and whether nothing on it is wrong, so that one can go on. */
+export function needsOf(page: number, draft: Draft, now: Instant, saved?: Draft): { needs: { name: string; ask: string; isDone: boolean }[]; canGoOn: boolean } {
+  const problems = checkPage(page, { ...draft, skipsBody: false }, now, saved);
+  return { needs: (NEEDS[page] ?? []).map(({ field, name, ask }) => ({ name, ask, isDone: !problems[field] })), canGoOn: Object.keys(problems).length === 0 };
+}
+
 /** The first page with something wrong, or null. */
 export function firstWrong(draft: Draft, now: Instant, saved?: Draft): { page: number; problems: Problems } | null {
   for (let page = 1; page <= PAGES.length; page++) {

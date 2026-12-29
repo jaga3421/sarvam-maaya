@@ -170,7 +170,7 @@ test("sign-in and setup", async ({ page }) => {
   await expectAccessible(page, "setup: cards");
   for (let card = 1; card < 4; card++) {
     await expect(page.getByText(`Card ${card} of 4`)).toBeAttached();
-    await button(page, "Next card").click();
+    await button(page, "Next").click();
   }
   await button(page, "Let’s start").click();
   await expect(heading(page, "About your training")).toBeVisible();
