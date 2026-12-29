@@ -40,7 +40,7 @@ export function Language({ draft, problems, change, label = "Language" }: Props 
         ))}
       </SelectField>
       {draft.code !== "en" && (
-        <CheckField label="Mix with English" checked={draft.mix} onChange={(mix) => change({ mix })} />
+        <CheckField label="Mix with English: the chat answers in the language that you write" checked={draft.mix} onChange={(mix) => change({ mix })} />
       )}
     </div>
   );
