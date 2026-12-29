@@ -32,6 +32,7 @@ const CALLS: { [Name in Exclude<keyof Api, "owner">]: () => unknown } = {
   getGuestToken: () => api.getGuestToken(),
   keepGuest: () => api.keepGuest(),
   deleteMe: () => api.deleteMe(),
+  ideas: () => api.ideas("a"),
   getHome: () => api.getHome(),
   getLive: () => api.getLive(),
   getProfile: () => api.getProfile(),

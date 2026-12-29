@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CallTicket, FinishSaved, Line } from "@/contracts/calls";
 import type { Choice, Effect, Script, Step } from "@/contracts/script";
 import type { CallOutcome } from "@/domain/types";
@@ -23,7 +23,7 @@ const script: Script = {
 const TICKET: CallTicket = { callId: "c", kind: "pre_workout", maxSeconds: 180, engine: "scripted", language: "en", script };
 const CLIP = { duration: 1 } as AudioBuffer;
 
-function setUp(options: { clip?: AudioBuffer | null; load?: ScriptHost["load"]; hasPlayer?: boolean } = {}) {
+function setUp(options: { clip?: AudioBuffer | null; load?: ScriptHost["load"]; hasPlayer?: boolean; later?: ScriptHost["later"]; ticket?: CallTicket } = {}) {
   const { clip = CLIP, hasPlayer = true } = options;
   let stopClip = () => {};
   const player = {
@@ -37,11 +37,11 @@ function setUp(options: { clip?: AudioBuffer | null; load?: ScriptHost["load"]; 
     effect.kind === "felt" ? { felt: effect.felt } : effect.kind === "decide" ? { decision: "confirmed" } : { pain: { area: "knee", urgent: false } });
   const steps: string[] = [];
   const load = vi.fn(options.load ?? (async () => clip));
-  const engine = scriptedEngine({ player: hasPlayer ? player : null, load, act, show: (step: Step) => void steps.push(step.id) });
+  const engine = scriptedEngine({ player: hasPlayer ? player : null, load, act, ...(options.later && { later: options.later }), show: (step: Step) => void steps.push(step.id) });
   const said: string[] = [];
   const ended = vi.fn();
   const on: EngineEvents = { state: () => {}, connected: vi.fn(), line: ({ who, text }) => void said.push(`${who}: ${text}`), level: vi.fn(), changed: () => {}, ended };
-  return { engine, player, act, steps, said, ended, on, load, start: (signal = new AbortController().signal) => engine.start(TICKET, on, signal) };
+  return { engine, player, act, steps, said, ended, on, load, start: (signal = new AbortController().signal) => engine.start(options.ticket ?? TICKET, on, signal) };
 }
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
@@ -344,4 +344,47 @@ it("sends the words of a live call with its end, and none of a call that went on
     expect(host.finish).toHaveBeenCalledTimes(1);
     expect((host.finish.mock.calls[0]![0] as { transcript?: unknown }).transcript).toEqual(fails ? undefined : [{ who: "you", text: "It was hard." }]);
   }
+});
+
+describe("ideas that are still being written", () => {
+  const withIdeas = (text: string): Step => ({ id: "bye", say: [line(text)], choices: [], next: null, hasIdeas: true });
+  const ticket: CallTicket = { ...TICKET, engine: "scripted", ideasLater: true, script: { ...script, steps: [...script.steps.slice(0, 2), withIdeas("Bye")] } };
+  const after = (ms: number, steps: Step[]) => () => new Promise<Step[]>((resolve) => setTimeout(() => resolve(steps), ms));
+  const toTheEnd = async (ms: number) => {
+    const all = setUp({ ticket, later: after(ms, [withIdeas("Have a banana. Bye")]) });
+    await all.start();
+    await pass(5_000);
+    void all.engine.choose(YES);
+    return all;
+  };
+  it("are told when they came during the call", async () => {
+    const { said } = await toTheEnd(3_000);
+    await pass(500);
+    expect(said.at(-1)).toBe("coach: Have a banana. Bye");
+  });
+  it("are waited for at the step that needs them, and no other tap counts then", async () => {
+    const { said, engine, act } = await toTheEnd(6_000);
+    await pass(500);
+    void engine.choose(YES);
+    expect(said.at(-1)).toBe("you: Yes");
+    await pass(1_000);
+    expect(said.at(-1)).toBe("coach: Have a banana. Bye");
+    expect(act).toHaveBeenCalledTimes(1);
+  });
+  it("are left out after two and a half seconds", async () => {
+    const { said, ended } = await toTheEnd(60_000);
+    await pass(2_400);
+    expect(said.at(-1)).toBe("you: Yes");
+    await pass(200);
+    expect(said.at(-1)).toBe("coach: Bye");
+    await pass(5_000);
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+  it("never hold up something that hurts", async () => {
+    const { ended, engine } = await toTheEnd(60_000);
+    await pass(500);
+    void engine.choose(HURTS);
+    await pass(100);
+    expect(ended).toHaveBeenCalledWith({ by: "coach", outcome: expect.objectContaining({ pain: { area: "knee", urgent: false } }) });
+  });
 });

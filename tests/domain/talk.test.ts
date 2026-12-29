@@ -428,6 +428,16 @@ describe('questions about a day, without the model', () => {
   });
 });
 
+it('says in Hindi that today counts, also with weights and after an early stop', () => {
+  const asks = 'क्या आज का वर्कआउट गिना गया?';
+  const log = { entries: [{ exerciseId: 'goblet_squat', sets: [{ reps: 8, weightKg: 2.5 }] }], source: 'typed' as const, confirmedAt: EVENING };
+  const doc = week({ state: 'done', doneAt: EVENING, log });
+  const { say } = checkAlone(doc, EVENING, { ...askedOf(doc, asks), code: languageOf(asks, { code: 'en', mix: false }) })!;
+  expect(say).toMatch(/That counts\.$/);
+  expect(inOwnWords(say, 'hi')).toMatch(/\p{Script=Devanagari}/u);
+  expect(inOwnWords('You stopped early today, and that was the right thing to do. What you did counts.', 'hi')).toMatch(/\p{Script=Devanagari}/u);
+});
+
 describe('how to do a move', () => {
   const ask = (words: string, code: Asked['code'] = 'en', doc = week()) => checkAlone(doc, EVENING, { ...askedOf(doc, words), code });
   it('comes word for word from our own steps', () => {

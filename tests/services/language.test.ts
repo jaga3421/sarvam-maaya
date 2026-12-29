@@ -8,6 +8,7 @@ import type { LanguageModel, Question } from "@/ports/language-model";
 import type { Actor } from "@/ports/store";
 import { setConsent } from "@/services/profile";
 import { type LanguageDeps, prepareLine, prepareTips, rereadNote } from "@/services/language";
+import { laterIdeas } from "@/services/calls";
 import { createCall } from "@/services/ring";
 import { startSession } from "@/services/session";
 import { decide } from "@/services/workouts";
@@ -126,6 +127,21 @@ describe("the ideas for a call", () => {
       expect(asked).toEqual([]);
       await edit((doc) => ({ ...doc, calls: doc.calls.map((call) => ({ ...call, state: "cancelled" as const })) }));
     }
+  });
+  it("come into a short call that was answered at once, and into no other", async () => {
+    const id = await newCall();
+    const withLines = { ...deps, lines: { sign: ({ speech }: { speech: string }) => speech, isOurs: () => true } };
+    const answered = (engine: "scripted" | "voice_agent") => edit((doc) => ({ ...doc, calls: doc.calls.map((call) => (call.id === id ? { ...call, state: "in_call" as const, engine } : call)) }));
+    await answered("voice_agent");
+    expect(await laterIdeas(withLines, actor, { callId: id })).toEqual({ steps: [] });
+    await answered("scripted");
+    let looks = 0;
+    const { steps } = await laterIdeas(withLines, actor, { callId: id }, async () => { if (++looks === 2) await prepareTips(deps, actor.userId, id); });
+    expect(looks).toBe(2);
+    expect(steps.map((step) => step.id)).toEqual(["ok"]);
+    expect(steps[0]!.say[0]!.speech).toContain(TIPS.food[0]!.say);
+    await edit((doc) => ({ ...doc, calls: doc.calls.map((call) => ({ ...call, coachLine: undefined })) }));
+    expect(await laterIdeas(withLines, actor, { callId: id }, async () => {})).toEqual({ steps: [] });
   });
   it("are left out when the service fails, says what is not allowed, or a limit is reached", async () => {
     const id = await newCall();

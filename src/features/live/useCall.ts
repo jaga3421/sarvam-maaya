@@ -219,6 +219,7 @@ export function useCall({ owner, call, dispatch, reload, meter }: Options) {
             const file = await api.speak(id, line);
             return file && sound ? sound.decodeAudioData(file) : null;
           },
+          ...(ticket.ideasLater && { later: async () => (await api.ideas(id)).steps }),
           show: (step) => update({ step }),
           act: async (effect) => {
             update({ isActing: true, problem: "" });

@@ -294,10 +294,11 @@ export function sparesInjuries({ name, say, loads }: Stretch, injuries: readonly
   return !open.includes('other') && !open.some((area) => areas.has(area));
 }
 
-/** Keeps the ideas with a call that nobody has answered yet, if they are still about the same. */
+/** Keeps the ideas with a call, if they are still about the same. A short call that is on already can still take them. */
 export function keepTips(doc: UserDoc, ctx: Ctx, callId: Id, tips: CoachTips): { doc: UserDoc; result: boolean } {
   const call = doc.calls.find((item) => item.id === callId);
-  if (!call || (call.state !== 'scheduled' && call.state !== 'ringing') || tipFacts(doc, ctx, call)?.key !== tips.madeFrom) return { doc, result: false };
+  const mayUse = call && (call.state === 'scheduled' || call.state === 'ringing' || (call.state === 'in_call' && call.engine === 'scripted'));
+  if (!mayUse || tipFacts(doc, ctx, call)?.key !== tips.madeFrom) return { doc, result: false };
   const coachLine: CoachLine = { ...(call.coachLine ?? { madeFrom: '', own: '', english: '' }), tips };
   return { doc: { ...doc, calls: doc.calls.map((item) => (item === call ? { ...call, coachLine } : item)) }, result: true };
 }

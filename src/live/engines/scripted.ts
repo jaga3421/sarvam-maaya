@@ -5,6 +5,8 @@ import type { ClipPlayer } from "../clip-player";
 import type { CallEngine, EngineEvents } from "./types";
 
 const AUDIO_WAIT_MS = 4_000;
+/** Nobody waits longer than this for an idea. */
+const IDEAS_WAIT_MS = 2_500;
 const LEVEL_EVERY_MS = 80;
 const readingTime = (text: string): number => Math.max(2_000, 60 * text.length);
 
@@ -15,6 +17,8 @@ export interface ScriptHost {
   /** Gets the sound of a line. Null when there is none. */
   load(line: Line): Promise<AudioBuffer | null>;
   player: Pick<ClipPlayer, "play" | "stop" | "level"> | null;
+  /** The steps with ideas that were not ready yet when the call began. */
+  later?(): Promise<Step[]>;
   /** The step that is on now. */
   show(step: Step): void;
   /** Does what a choice asks for and says what came of it. Null when nothing was saved: the choices stay open. */
@@ -35,6 +39,9 @@ export function scriptedEngine(host: ScriptHost): ScriptedEngine {
   let outcome: CallOutcome = { source: "taps" };
   let isOver = false;
   let isActing = false;
+  // Ideas that are on their way, and the step that waits for them.
+  let ideas: Promise<unknown> | null = null;
+  let waitsFor: string | null = null;
   // Cutting a turn short stops the sound and every wait that belongs to it.
   let cut = () => {};
 
@@ -56,10 +63,32 @@ export function scriptedEngine(host: ScriptHost): ScriptedEngine {
     });
   };
 
+  const askLater = (later: () => Promise<Step[]>) => {
+    ideas = later().then((fresh) => {
+      if (isOver) return;
+      steps = steps.map((old) => (old === step ? old : fresh.find(({ id }) => id === old.id) ?? old));
+      if (host.player) loadAll(fresh.flatMap((item) => item.say).filter(({ sig }) => !clips.has(sig)));
+    }).catch(() => {}).finally(() => (ideas = null));
+  };
+
   const go = (id: string | null | undefined): void => {
     if (isOver) return;
     const next = steps.find((item) => item.id === id);
     if (!next) return end("coach");
+    if (next.hasIdeas && ideas && waitsFor !== next.id) {
+      waitsFor = next.id;
+      const goOn = () => {
+        // Something that hurts goes first, and then nobody waits any more.
+        if (waitsFor !== next.id || isOver) return;
+        clearTimeout(timer);
+        ideas = null;
+        go(next.id);
+      };
+      const timer = setTimeout(goOn, IDEAS_WAIT_MS);
+      void ideas.then(goOn);
+      return;
+    }
+    waitsFor = null;
     step = next;
     host.show(next);
     void speak(next);
@@ -122,14 +151,17 @@ export function scriptedEngine(host: ScriptHost): ScriptedEngine {
       signal.addEventListener("abort", () => end("user"), { once: true });
       steps = ticket.script.steps;
       if (host.player) loadAll(steps.flatMap((item) => item.say));
+      if (host.later) askLater(host.later);
       on.connected();
       go(ticket.script.start);
     },
 
     async choose(choice) {
       const from = step;
-      if (isOver || isActing || !from || (choice !== HURTS && !from.choices.includes(choice))) return;
+      const paused = waitsFor;
+      if (isOver || isActing || (paused && choice !== HURTS) || !from || (choice !== HURTS && !from.choices.includes(choice))) return;
       isActing = true;
+      waitsFor = null;
       cut();
       if (choice !== HURTS) on?.line({ who: "you", text: choice.label });
       on?.state("listening");
@@ -138,6 +170,7 @@ export function scriptedEngine(host: ScriptHost): ScriptedEngine {
       if (result) outcome = { ...outcome, ...result };
       if (isOver) return;
       if (result) go(choice.next);
+      else if (paused) go(paused);
       // Nothing was saved. A step without a question would now wait for ever, so it goes on.
       else if (from.choices.length === 0) go(from.next);
     },
