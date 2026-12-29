@@ -386,3 +386,20 @@ test("fits small phones and large text", async ({ page }) => {
     }
   }
 });
+
+test("while resting, the chat says so and offers no training", async ({ page }) => {
+  await open(page);
+  await send(page, "/pain", { area: "other", urgent: true, source: "log" });
+  const { restUntil } = (await (await page.context().request.get("/api/v1/home")).json()) as HomeView;
+  const words = `You are resting until ${restUntil}, so there is no workout before that. Ask a doctor before you train again.`;
+  await page.reload();
+  await expect(bubbles(page).first()).toContainText(words);
+  await expect(button(page, "Log my workout")).toHaveCount(0);
+  await expect(button(page, "Change my time")).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Type to Maaya" }).fill("Can I train again today?");
+  await button(page, "Send").click();
+  await expect(bubbles(page)).toHaveCount(3);
+  await expect(bubbles(page).last()).toContainText(words);
+  await expect(button(page, "When can I train again?")).toBeVisible();
+  await shot(page, "resting");
+});

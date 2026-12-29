@@ -31,6 +31,8 @@ import { useTalk } from "./useTalk";
 import styles from "./talk.module.css";
 
 const CHIPS = ["Log my workout", "Change my time", "What do I do today?"];
+/** After an urgent report nothing about training is offered. */
+const REST_CHIPS = ["When can I train again?"];
 /** The call after the workout rings about 10 seconds after a save. Later than this it is another one. */
 const RING_MS = 60_000;
 const ENDS = { log: "Saved ✓", move: "Moved ✓", skip: "Skipped ✓", call: "Calling ✓" };
@@ -298,7 +300,7 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
         </div>
         {hasSuggestions && (
           <div className={styles.chips}>
-            {CHIPS.map((words) => <Button key={words} tone="plain" disabled={!isFree || off === "today"} onClick={() => choose(words)}>{words}</Button>)}
+            {(home?.restUntil ? REST_CHIPS : CHIPS).map((words) => <Button key={words} tone="plain" disabled={!isFree || off === "today"} onClick={() => choose(words)}>{words}</Button>)}
           </div>
         )}
         {turns.length <= 1 && <p className={styles.soft}>{TALK_TEXT}</p>}

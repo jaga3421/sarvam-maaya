@@ -1,5 +1,5 @@
 import { feltSaid, isCountSaid } from './advice';
-import { currentWorkout, toTell } from './calls';
+import { currentWorkout, isResting, toTell } from './calls';
 import { DomainError } from './errors';
 import { languageStyle, lastBefore, nextAfter, plannedMoves, saidMoves, STOPPED } from './facts';
 import { EXERCISES } from './library/exercises';
@@ -11,7 +11,7 @@ import { streak } from './progress';
 import { assertRested, endedForPain, stoppedEarly, withoutLeftOut } from './rest';
 import { resolveStart } from './schedule';
 import { checkReading, MOVES_LINE, type RawReading, SETS_RULES } from './second-reading';
-import { HURT_QUESTION, type OpenLog, type Proposal } from './talk';
+import { HURT_QUESTION, type OpenLog, type Proposal, sayResting } from './talk';
 import { amountsAlone, asksNumber, correctSets, dayTold, dayWanted, hasTime, inOrderOf, isOnlyCount, isOnlyEffort, isOnlyPlanned, isQuestion, isSkip, isTomorrowSaid, isYes, movesIn, movesOut, saysAmount, saysTime, setsAlone, withoutZeros, wordsAbout, yesTo } from './talk-heard';
 import { checkSay, clocksIn } from './talk-say';
 import { addDays, localDate, localTime, sayClock, sayNow, sayPastDay, sayWhen } from './time';
@@ -498,6 +498,27 @@ export function checkAlone(doc: UserDoc, now: Instant, asked: Asked): TalkTurn |
 /** Whether a bare yes answers her question about pain, or about how the person is. */
 export function yesToPain({ words, history }: Pick<Said, 'words' | 'history'>): ReturnType<typeof yesTo> {
   return isYes(words) ? yesTo(history.findLast(({ who }) => who === 'maaya')?.text ?? '') : null;
+}
+
+const isBefore = (workout: Workout | undefined, doc: UserDoc, now: Instant): boolean =>
+  workout !== undefined && workout.date < localDate(now, profileOf(doc).timeZone);
+
+/**
+ * The answer to all words while the person rests after an urgent report. No model is asked then, because it does not know what is
+ * safe, and nobody can tell in every language which words are about training. Only sets of yesterday can still be told. Null without a rest.
+ */
+export function checkRest(doc: UserDoc, now: Instant, { about, words }: Pick<Asked, 'about' | 'words'>): TalkTurn | null {
+  if (!isResting(doc, now) || isBefore(about, doc, now) || dayTold(words) === 'yesterday') return null;
+  return only(sayResting(sayWhen(doc.restUntil!, now, profileOf(doc).timeZone)));
+}
+
+/** The last word on every turn: while the person rests, nothing gets through but the sets of an earlier day. */
+export function keepRest(turn: TalkTurn, doc: UserDoc, now: Instant, { about }: Pick<Asked, 'about'>): TalkTurn {
+  if (!isResting(doc, now) || turn.askPain) return turn;
+  const { propose, say } = turn;
+  const isEarlier = propose?.kind === 'log' ? isBefore(doc.workouts.find(({ id }) => id === propose.workoutId), doc, now)
+    : propose === null && isBefore(about, doc, now) && [TAP_SAVE, TELL_SETS].includes(say);
+  return isEarlier ? turn : only(sayResting(sayWhen(doc.restUntil!, now, profileOf(doc).timeZone)));
 }
 
 const ASKS_NEXT = /^\W*(?:(?:and|so|okay|ok) )*what(?:'s|s)?\b[^.?!]*\btomorrow\b/i;

@@ -8,6 +8,8 @@ export const TALK_TURNS = 8;
 export const TALK_KEPT = 40;
 /** The one question about pain. */
 export const HURT_QUESTION = 'Did something hurt?';
+/** The one answer about training while somebody rests after an urgent report. No model writes it. `until` is such as "tomorrow at 7:00 PM". */
+export const sayResting = (until: string): string => `You are resting until ${until}, so there is no workout before that. Ask a doctor before you train again.`;
 
 /**
  * The open card with the sets, sent back so that "no, the last one was 7" can be understood. A set without its number was

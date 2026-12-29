@@ -75,7 +75,9 @@ describe('a workout that pain ended', () => {
     ['closed by a second report about the same place', { state: 'skipped', reason: 'pain', doneAt: '2026-12-25T14:00:00.000Z' }, { restUntil: '2026-12-26T14:00:00.000Z' }],
     ['ended by pain that was not urgent', inPart, told('2026-12-25')],
   ])('%s is told as stopped early', (_, changes, more) => {
-    expect(said(docWith([before, on(changes), today], more))).toEqual(STOPPED);
+    // While the rest lasts, that comes first.
+    const [status, summary] = said(docWith([before, on(changes), today], more));
+    expect([status, summary!.replace(/^They are resting until [^.]+\. No workout before that\. /, '')]).toEqual(STOPPED);
     expect(said(docWith([before, on(changes)], more), 'post_workout', 'hurt')).toEqual(['stopped early', 'none']);
   });
   it.each<[string, Partial<Workout>, Partial<UserDoc>, string]>([
@@ -217,4 +219,11 @@ describe('limits', () => {
     for (const { id } of EXERCISES) expect(spokenName(id)).not.toContain('_');
     expect(spokenName('push_up', 'wall')).toBe('wall push-ups');
   });
+});
+
+it('tells every call before a workout that the person rests, and until when', () => {
+  const doc = docWith([yesterday, next], { restUntil: '2026-12-27T02:35:00.000Z' });
+  expect(facts(doc, 'pre_workout', NOW, 'next').last_summary).toMatch(/^They are resting until tomorrow at 8:05 AM\. No workout before that\. Yesterday: knee push-ups/);
+  expect(facts(docWith([next], { restUntil: '2026-12-27T02:35:00.000Z' }), 'pre_workout', NOW, 'next').last_summary).toBe('They are resting until tomorrow at 8:05 AM. No workout before that.');
+  expect(facts({ ...doc, restUntil: NOW }, 'pre_workout', NOW, 'next').last_summary).toMatch(/^Yesterday/);
 });

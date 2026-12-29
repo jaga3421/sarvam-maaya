@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { OpenLog } from '@/domain/talk';
+import { type OpenLog, sayResting } from '@/domain/talk';
 import { checkSay } from '@/domain/talk-say';
-import { aboutWorkout, type Asked, checkTalk, HERE_FOR_YOU, type RawTalk, type Said, setsOf, speakIn, talkFacts, talkInput } from '@/domain/talk-turn';
+import { aboutWorkout, type Asked, checkAlone, checkRest, checkTalk, HERE_FOR_YOU, keepRest, type RawTalk, type Said, setsOf, speakIn, talkFacts, talkInput } from '@/domain/talk-turn';
 import type { LogEntry, UserDoc, Workout } from '@/domain/types';
 import { docOf, injury, profileOf, workoutOn } from './build';
 
@@ -332,4 +332,48 @@ it('speaks the language of the person only when it has a voice', () => {
   const profile = profileOf({ language: { code: 'ta', mix: false } });
   expect(speakIn(profile, ['en-IN'])).toEqual({ style: 'Simple Indian English.', lang: 'en-IN' });
   expect(speakIn(profile, ['en-IN', 'ta-IN'])).toMatchObject({ style: expect.stringContaining('Tamil'), lang: 'ta-IN' });
+});
+
+describe('while somebody rests after an urgent report', () => {
+  const REST = { restUntil: '2026-12-29T12:30:00.000Z' };
+  const fixed = { say: sayResting('tomorrow at 6:00 PM'), askPain: null, propose: null };
+  const ASKED = ['Can I train again today?', 'What do I do today?', 'Hi', 'Log my workout', 'Change my time', 'squats 10, 10, 8', 'call me now',
+    'क्या मैं आज ट्रेनिंग कर सकता हूँ?', 'aaj kya karna hai', 'இன்னைக்கு workout பண்ணலாமா?', 'innaikku enna panrathu', 'ఈ రోజు వ్యాయామం చేయవచ్చా?', ''];
+  it.each(ASKED)('answers in fixed words and asks no model: %s', (words) => {
+    const doc = week({ state: 'skipped', reason: 'pain' }, REST);
+    expect(checkRest(doc, EVENING, askedOf(doc, words))).toEqual(fixed);
+  });
+  it('lets nothing for today through, whatever a model or the words made of it', () => {
+    // Also when the workout is open, which a report would have closed.
+    for (const state of ['planned', 'in_progress', 'done', 'skipped'] as const) {
+      const doc = week({ state }, REST);
+      const answers: [Partial<RawTalk>, string][] = [
+        [{ say: 'We can do a lighter session now. What time works for you?' }, 'Can I train again today?'],
+        [{ action: 'move', day: 'today', time: '20:00' }, 'at 8 tonight'], [{ action: 'move', day: 'tomorrow', time: '19:30' }, 'tomorrow at 7:30 PM'],
+        [{ action: 'log', entries: [move('push_up', 'push-ups', set(10))] }, 'push-ups 10'], [{ action: 'skip' }, 'skip it'],
+        [{ action: 'call_before' }, 'call me'], [{ action: 'call_after' }, 'call me'],
+      ];
+      for (const [answer, words] of answers) {
+        const asked = askedOf(doc, words);
+        expect(keepRest(checkTalk(raw(answer), doc, EVENING, asked), doc, EVENING, asked)).toEqual(fixed);
+        const alone = checkAlone(doc, EVENING, asked);
+        if (alone) expect(keepRest(alone, doc, EVENING, asked)).toEqual(fixed);
+      }
+    }
+  });
+  it('still asks about pain, and still takes the sets of yesterday', () => {
+    const doc = docOf(profileOf(), { workouts: [workoutOn('sun', SUNDAY), workoutOn('mon', MONDAY, { state: 'skipped', reason: 'pain' })], ...REST });
+    const asked = askedOf(doc, 'yesterday I did push-ups 10 and 8');
+    expect(checkRest(doc, EVENING, asked)).toBeNull();
+    const told = keepRest(checkTalk(raw({ action: 'log', entries: [move('push_up', 'push-ups', set(10), set(8))] }), doc, EVENING, asked), doc, EVENING, asked);
+    expect(told.propose).toMatchObject({ kind: 'log', workoutId: 'sun' });
+    expect(keepRest(checkTalk(raw({ say: 'Shall we train now?' }), doc, EVENING, asked), doc, EVENING, asked)).toEqual(fixed);
+    expect(keepRest({ say: 'Did something hurt?', askPain: 'knee', propose: null }, doc, EVENING, asked).askPain).toBe('knee');
+  });
+  it('is over with the rest', () => {
+    const doc = week({}, { restUntil: '2026-12-28T12:00:00.000Z' });
+    const asked = askedOf(doc, 'Can I train?');
+    expect(checkRest(doc, EVENING, asked)).toBeNull();
+    expect(keepRest({ say: 'Yes.', askPain: null, propose: null }, doc, EVENING, asked).say).toBe('Yes.');
+  });
 });

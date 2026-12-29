@@ -1,3 +1,4 @@
+import { isResting } from './calls';
 import type { Ctx } from './ctx';
 import { callStyle } from './call-style';
 import { dayName, shortAnswer } from './demo';
@@ -73,12 +74,14 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', t
   const last = lastBefore(doc, workout);
   const isStopped = last !== undefined && stoppedEarly(doc, last);
   const isLeftOut = last !== undefined && leftOutForPain(doc, last);
+  // First, so that it is never cut off.
+  const rest = isResting(doc, ctx.now) ? `They are resting until ${sayWhen(doc.restUntil!, ctx.now, tz)}. No workout before that. ` : '';
   const ready = isLeftOut ? ` ${LEFT_OUT}` : last && !isStopped && readyLine ? ` Say: ${readyLine}` : '';
   return tidy<FirstCallFact>({
     ...shared,
     last_status: !last ? NONE : isStopped ? STOPPED : last.state,
-    last_summary: isStopped ? `${sayPastDay(last.date, today)}: they stopped early, and that was the right thing to do`
-      : last ? `${sayLast(withoutLeftOut(doc, last), today, MAX_LENGTH - (ready ? ready.length + 1 : 0))}${ready && `.${ready}`}` : NONE,
+    last_summary: rest + (isStopped ? `${sayPastDay(last.date, today)}: they stopped early, and that was the right thing to do`
+      : last ? `${sayLast(withoutLeftOut(doc, last), today, MAX_LENGTH - rest.length - (ready ? ready.length + 1 : 0))}${ready && `.${ready}`}` : rest ? '' : NONE),
     today_plan: capitalise(sayPlan(workout.items)),
     today_start: sayWhen(workout.startAt, ctx.now, tz),
     stretch_tip: tips?.stretches.join(' ') ?? NONE,

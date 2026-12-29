@@ -7,6 +7,7 @@ import { DomainError } from "@/domain/errors";
 import { buildPersona } from "@/dummy/personas";
 import type { Signs } from "@/ports/pain-sense";
 import { getHome } from "@/services/home";
+import { report } from "@/services/pain";
 import { startSession } from "@/services/session";
 import { hearTalk, speakTalk, talk } from "@/services/talk";
 import { decide } from "@/services/workouts";
@@ -128,6 +129,28 @@ describe("a turn", () => {
     counted.length = 0;
     await expect(say("Hi")).rejects.toMatchObject({ code: "RATE_LIMITED" });
     expect(counted).toEqual(["talk"]);
+  });
+});
+
+describe("while the person rests after an urgent report", () => {
+  beforeEach(async () => {
+    await report(deps, actor, { area: "other", urgent: true, source: "log" });
+    deps.model.ask.mockResolvedValue({ ...GOOD, say: "We can do a lighter session now. What time works for you?", action: "move", day: "today", time: "20:00" });
+  });
+  it.each(["Can I train again today?", "What do I do today?", "Change my time to 8 tonight", "aaj workout karna hai", "இன்னைக்கு workout பண்ணலாமா?", "I did squats 10, 10"])("says so in fixed words, without the model: %s", async (words) => {
+    const { restUntil } = await getHome(deps, actor);
+    const answer = await say(words);
+    expect(answer).toMatchObject({ say: `You are resting until ${restUntil}, so there is no workout before that. Ask a doctor before you train again.`, propose: null, askPain: null });
+    expect(answer.line).toMatchObject({ lang: "en-IN" });
+    expect(deps.model.ask).not.toHaveBeenCalled();
+  });
+  it("still asks about pain", async () => {
+    expect(await say("my chest hurts")).toMatchObject({ askPain: "somewhere" });
+    deps.painSense.signsIn.mockResolvedValue({ pain: 0, faint: 1 });
+    expect(await say("Everything is spinning")).toMatchObject({ askPain: "somewhere" });
+  });
+  it("makes no card from a recording", async () => {
+    expect((await hearTalk(deps, actor, { workoutId: null, audio, type: "audio/wav" })).draft).toBeNull();
   });
 });
 
