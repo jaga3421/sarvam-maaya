@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import * as notices from '@/domain/notices';
 
 /** These always stand below another one. */
-const BELOW = ['CALL_IDEAS_TEXT', 'DOCUMENT_DEMO_TEXT', 'DOCUMENT_TEXT', 'RETENTION_TEXT', 'TWO_KINDS_TEXT'];
+const BELOW = ['CALL_IDEAS_TEXT', 'DOCUMENT_DEMO_TEXT', 'DOCUMENT_TEXT', 'FORM_KEEPS_TEXT', 'RETENTION_TEXT', 'TWO_KINDS_TEXT'];
 
 it('every text that can be the first one says who Sarvam is', () => {
   for (const [name, text] of Object.entries(notices).filter(([one]) => !BELOW.includes(one))) expect(text, name).toContain('Sarvam AI, the company that runs Maaya’s voice');

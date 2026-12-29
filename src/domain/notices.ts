@@ -5,7 +5,7 @@ const SARVAM = 'Sarvam AI, the company that runs Maaya’s voice';
 /** How long the voice service keeps a call. Change it only after the owner has changed the setting there. */
 export const RETENTION_TEXT = 'Sarvam keeps the recordings of live calls until we delete them.';
 /** Before the first call. */
-export const CALLS_TEXT = `A live call goes through ${SARVAM}. It gets your name and your workouts, records the call and writes it down. ${RETENTION_TEXT} We keep short notes, such as how you felt, and no recording.`;
+export const CALLS_TEXT = `A live call goes through ${SARVAM}. It gets your name and your workouts, records the call and writes it down. ${RETENTION_TEXT} We keep only short notes.`;
 /** In Settings: the two side by side, because they are not the same. */
 export const TWO_KINDS_TEXT = `Live calls are recorded. ${RETENTION_TEXT} What you say in the app outside a live call goes to Sarvam too. We do not keep those recordings, and we do not know how long Sarvam keeps them.`;
 
@@ -36,7 +36,9 @@ export const DOCUMENT_DEMO_TEXT = 'This is a demo. Please use a made-up page, no
 
 /** Beside the microphone of a form. */
 export const FORM_VOICE_TEXT =
-  `This is not a call. What you say here goes to ${SARVAM}, to be written down and read. We do not keep this recording. We do not know how long Sarvam keeps it.`;
+  `What you say here goes to ${SARVAM}, to be written down and read.`;
+/** The paragraph after it. In one piece they are taller than a small window with large text. */
+export const FORM_KEEPS_TEXT = 'We do not keep the recording. We do not know how long Sarvam keeps it.';
 
 /** Before everything is deleted. */
 export const NOT_DELETED_TEXT = `${SARVAM}, can still have recordings of your live calls, and copies of what you said in the app and of your photos. This does not delete them there.`;

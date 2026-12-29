@@ -62,7 +62,7 @@ export function CallsConsent({ open, onClose, onAnswer, onSaved }: Props) {
         <p>Maaya is an AI gym buddy, not a person. She rings you before and after a workout.</p>
         <p>{CALLS_TEXT}</p>
         <p>{CALL_IDEAS_TEXT}</p>
-        <p>You can turn calls off in Settings at any time.</p>
+        <p>You can turn calls off in Settings.</p>
       </div>
       {error && <ErrorNote error={error} />}
       <div className={styles.answers}>

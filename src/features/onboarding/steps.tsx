@@ -135,7 +135,7 @@ const DAYS: { value: Weekday; label: string }[] = [
 ];
 /** "6 workouts a week". */
 export const sayWeek = (rest: Pick<Draft, "restDays">): string => (workoutsIn(rest) === 1 ? "1 workout a week" : `${workoutsIn(rest)} workouts a week`);
-const Week = ({ draft }: Pick<Props, "draft">) => <p className={styles.soft} role="status">{draft.restDays.length < 7 && `${sayWeek(draft)}.`}</p>;
+const Week = ({ draft }: Pick<Props, "draft">) => <p className={styles.week} role="status">{draft.restDays.length < 7 && `${sayWeek(draft)}.`}</p>;
 const When = ({ draft, problems, change }: Props) => (
   <>
     <TimeField label="Workout time" value={draft.workoutTime} error={problems.workoutTime} onChange={(workoutTime) => change({ workoutTime })} />

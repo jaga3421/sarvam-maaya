@@ -11,9 +11,10 @@ import styles from "./PlanCard.module.css";
 export function PlanCard({ plan: { today, tomorrow }, howTo }: Pick<HomeView, "plan" | "howTo">) {
   const [shown, setShown] = useState<string | null>(null);
   return (
-    <section className={styles.card} data-tour="plan">
+    <section className={styles.card} aria-label="My workout plan">
       <h2 className={styles.title}>My workout plan</h2>
-      <div className={styles.days}>
+      {/* The tour points at the days alone, so that its words have room beside them on a small phone. */}
+      <div className={styles.days} data-tour="plan">
         <Day title="Today" day={today} howTo={howTo} onShow={setShown} />
         <Day title="Tomorrow" day={tomorrow} howTo={howTo} onShow={setShown} />
       </div>

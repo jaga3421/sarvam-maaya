@@ -54,6 +54,7 @@
 
 .waiting { display: grid; gap: 1rem; padding-top: 1rem; }
 .soft { color: var(--ink-soft); }
+.week { margin-top: 0.5rem; color: var(--ink-soft); }
 .numbers { display: grid; gap: 1.5rem; }
 .numbers:focus { outline: none; }
 .numbers > * { min-width: 0; }
