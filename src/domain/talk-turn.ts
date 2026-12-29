@@ -11,8 +11,10 @@ import { streak } from './progress';
 import { assertRested, endedForPain, stoppedEarly, withoutLeftOut } from './rest';
 import { resolveStart } from './schedule';
 import { checkReading, MOVES_LINE, type RawReading, SETS_RULES } from './second-reading';
+import { languageOf } from './own-words';
 import { HURT_QUESTION, type OpenLog, type Proposal, sayResting } from './talk';
 import { amountsAlone, asksNumber, correctSets, dayTold, dayWanted, hasTime, inOrderOf, isOnlyCount, isOnlyEffort, isOnlyPlanned, isQuestion, isSkip, isTomorrowSaid, isYes, saysToday, movesIn, movesOut, saysAmount, saysTime, setsAlone, withoutZeros, wordsAbout, yesTo } from './talk-heard';
+import { tellDay } from './talk-day';
 import { tellHow } from './talk-how';
 import { checkSay, clocksIn } from './talk-say';
 import { addDays, localDate, localTime, sayClock, sayNow, sayPastDay, sayWhen } from './time';
@@ -43,7 +45,7 @@ Fill in the reply in this order.
 4. say: your answer.
 How you talk in "say":
 - 1 or 2 short sentences, at most 35 words, in the style of "speak". Plain spoken words. No lists, no emoji.
-- Answer what they said. A question gets its answer from the input: "today" is today's workout, "next" the one after it, "last" the one before. "streak" counts workouts in a row, not days.
+- Answer what they said. A question gets its answer from the input: "today" is today's workout, "next" the one after it, "last" the one before. "streak" counts workouts in a row, not days. With "counts" true, today counts, also when it was stopped early.
 - Like a friend beside them: suggest, never order or grade. "We" is only for what is still to come, as in "we have squats today". What was done, they did alone: "you did 10 push-ups", never "we did".
 - Only when they ask who you are: their AI gym buddy. Only when they ask whether you trained with them: no, you are an AI, and you cheer for them. Otherwise do not speak about yourself.
 - You cannot see them move. Only when they ask whether their form is right: say so, and never judge it.
@@ -157,6 +159,8 @@ export function talkFacts(doc: UserDoc, now: Instant, about: Workout | undefined
     today: {
       status: about ? statusOf(about) : 'rest', start: about && !isClosed(about) ? sayClock(about.startAt, timeZone) : null, moves,
       sets: about && !isHurt(about) ? joined(saidMoves(withoutLeftOut(doc, about))) : '',
+      // Also after a workout that pain ended: the day stays in the streak.
+      counts: about?.state === 'done',
     },
     about_day: about && about.date < today ? 'yesterday' : 'today',
     last: last ? { day: sayPastDay(last.date, today), status: statusOf(last), sets: isHurt(last) ? '' : joined(saidMoves(withoutLeftOut(doc, last))) } : null,
@@ -166,10 +170,11 @@ export function talkFacts(doc: UserDoc, now: Instant, about: Workout | undefined
 }
 export type TalkFacts = ReturnType<typeof talkFacts>;
 
-/** Her own language where there is a voice for it, so that everything she says can be heard. */
-export function speakIn({ language }: Pick<Profile, 'language'>, voices: readonly string[]): { style: string; lang: string } {
-  const lang = `${language.code}-IN`;
-  return voices.includes(lang) ? { style: languageStyle(language), lang } : { style: 'Simple Indian English.', lang: 'en-IN' };
+/** The language that the person uses now, or else the one that they chose. It is shown as text where there is no voice for it. */
+export function speakIn({ language }: Pick<Profile, 'language'>, words: string): { style: string; code: LanguageCode; lang: string } {
+  const code = languageOf(words, language.code);
+  // Somebody who writes in another language than the chosen one mixes the two.
+  return { style: languageStyle(code === language.code ? language : { code, mix: true }), code, lang: `${code}-IN` };
 }
 
 /** The open card without the moves that were taken out of it. */
@@ -185,7 +190,7 @@ export const talkInput = (facts: TalkFacts, { words, history, log }: Said): stri
 
 export interface TalkTurn {
   say: string; askPain: BodyArea | 'somewhere' | null; propose: Proposal | null;
-  /** The sentence is the model's, in the language of the person. All others are fixed and in English. */
+  /** The sentence is in the language of the person already. All others are fixed and in English: see `inOwnWords`. */
   isOwn?: true;
 }
 const only = (say: string, propose: Proposal | null = null): TalkTurn => ({ say, askPain: null, propose });
@@ -470,6 +475,8 @@ export function checkAlone(doc: UserDoc, now: Instant, asked: Asked): TalkTurn |
   // Said at once, so that nobody tells a time or sets first and hears a no afterwards.
   if (WANTS_TIME.test(words)) return checkMove({ ...BLANK, action: 'move' }, doc, now, asked);
   if (WANTS_LOG.test(words)) return checkLog({ ...BLANK, action: 'log' }, doc, now, asked);
+  const told = tellDay(words, asked.facts, (asked.code ?? 'en') === 'en');
+  if (told) return only(told);
   const how = tellHow(words, about?.items ?? [], profileOf(doc), asked.code ?? 'en');
   if (how) return { ...only(how.say), ...(how.isOwn && { isOwn: true as const }) };
   const open = openOf(log, about);

@@ -59,7 +59,7 @@ const pushUps = (workoutId: string, shallow: number) => ({
   perRep: Array.from({ length: 10 }, (_, index) => ({ index, angles: {}, faults: index < shallow ? ["pushup.shallow"] : [] })),
 });
 const LOG = { entries: [{ exerciseId: "push_up", variant: "knee", sets: [{ reps: 10 }, { reps: 10 }] }], source: "typed" };
-const words = (steps: Step[], id: string) => steps.find((step) => step.id === id)?.say.map((line) => line.display).join(" ");
+const words = (steps: Step[], id: string) => steps.find((step) => step.id === id)?.say.map((line) => line.speech).filter((text) => !text.startsWith("I speak English here")).join(" ");
 interface Saved { home: HomeView; postCallId: string | null }
 
 it("after 3 shallow of 10 the call names push-up depth and one cue", async () => {

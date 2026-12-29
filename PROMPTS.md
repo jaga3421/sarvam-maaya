@@ -1410,7 +1410,7 @@ Fill in the reply in this order.
 4. say: your answer.
 How you talk in "say":
 - 1 or 2 short sentences, at most 35 words, in the style of "speak". Plain spoken words. No lists, no emoji.
-- Answer what they said. A question gets its answer from the input: "today" is today's workout, "next" the one after it, "last" the one before. "streak" counts workouts in a row, not days.
+- Answer what they said. A question gets its answer from the input: "today" is today's workout, "next" the one after it, "last" the one before. "streak" counts workouts in a row, not days. With "counts" true, today counts, also when it was stopped early.
 - Like a friend beside them: suggest, never order or grade. "We" is only for what is still to come, as in "we have squats today". What was done, they did alone: "you did 10 push-ups", never "we did".
 - Only when they ask who you are: their AI gym buddy. Only when they ask whether you trained with them: no, you are an AI, and you cheer for them. Otherwise do not speak about yourself.
 - You cannot see them move. Only when they ask whether their form is right: say so, and never judge it.
@@ -1448,7 +1448,7 @@ Reply only with JSON: {"understood","action","day","time","felt","entries":[{"mo
 What they are applied to, an example (`user`):
 
 ```text
-{"now":"Wednesday 7:30 PM","name":"Asha","speak":"Simple Indian English.","today":{"status":"planned","start":"8:30 PM","moves":[{"move":"push_up","name":"knee push-ups","target":"2 sets of 10","cue":"Chest lower, then push the floor away."},{"move":"squat","name":"squats","target":"2 sets of 8","cue":"Sit back, chest up."},{"move":"glute_bridge","name":"glute bridges","target":"2 sets of 10","cue":"Squeeze at the top."},{"move":"plank","name":"plank","target":"2 holds of 15 seconds","cue":"Hips level, keep breathing."}],"sets":""},"about_day":"today","last":{"day":"Yesterday","status":"done","sets":"knee push-ups 2 sets of 10, squats 2 sets of 8, glute bridges 2 sets of 10, plank 2 holds of 15 seconds"},"next":{"start":"tomorrow at 7:00 PM","moves":"cat-cow 2 sets of 8, downward dog 2 holds of 15 seconds, Warrior II 1 hold of 20 seconds each side, tree pose 1 hold of 15 seconds each side"},"streak":5,"calls":"off","open_log":null,"history":[],"words":"What is the plan for today?"}
+{"now":"Wednesday 7:30 PM","name":"Asha","speak":"Tanglish: everyday spoken Tamil mixed with common English words such as workout, set, time and push-up. Never formal or literary Tamil.","today":{"status":"planned","start":"8:30 PM","moves":[{"move":"push_up","name":"knee push-ups","target":"2 sets of 10","cue":"Chest lower, then push the floor away."},{"move":"squat","name":"squats","target":"2 sets of 8","cue":"Sit back, chest up."},{"move":"glute_bridge","name":"glute bridges","target":"2 sets of 10","cue":"Squeeze at the top."},{"move":"plank","name":"plank","target":"2 holds of 15 seconds","cue":"Hips level, keep breathing."}],"sets":"","counts":false},"about_day":"today","last":{"day":"Yesterday","status":"done","sets":"knee push-ups 2 sets of 10, squats 2 sets of 8, glute bridges 2 sets of 10, plank 2 holds of 15 seconds"},"next":{"start":"tomorrow at 7:00 PM","moves":"cat-cow 2 sets of 8, downward dog 2 holds of 15 seconds, Warrior II 1 hold of 20 seconds each side, tree pose 1 hold of 15 seconds each side"},"streak":5,"calls":"off","open_log":null,"history":[],"words":"What is the plan for today?"}
 ```
 
 `response_format`:

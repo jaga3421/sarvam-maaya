@@ -20,6 +20,8 @@ const HEALTH = [
   word('push(?:ing)? through (?:it|this|that|the)|nothing (?:serious|to worry about)'),
   word(`(?:${PARTS})s? (?:will|should|is going to|are going to) (?:be|get|feel) (?:fine|ok|okay|good|better|alright|all right)`),
 ];
+/** What was done always counts. [SPEAKER] */
+const NO_COUNT = /(?:(?<![a-z])not|n't)(?: really| fully)? count(?![a-z])|(?<![a-z])count (?:nahi|nahin|illa|aagaa?dhu|aagaa?thu)(?![a-z])|count नह|नहीं गिन|गिना नह|count ஆகா|கணக்குல வரா|கணக்கில் வரா/;
 /** What only the rules speak about. */
 const INSIDE = word('cards?|cue|input|json');
 
@@ -142,6 +144,7 @@ export function checkSay(say: string, facts: TalkFacts, { words, history }: Pick
   const text = say.normalize('NFC').replace(/[\u2018\u2019]/g, '\'').replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim();
   const lower = text.toLowerCase();
   if (text.length === 0 || text.length > MOST_LETTERS) return null;
+  if (NO_COUNT.test(lower)) return null;
   if (painWords(text) || HEALTH.some((one) => one.test(lower)) || INSIDE.test(lower) || isClaim(lower, facts)) return null;
   const told = [words, ...history.filter(({ who }) => who === 'you').map((one) => one.text)];
   const known = numbersKnown(facts, told);

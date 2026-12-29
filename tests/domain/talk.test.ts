@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type OpenLog, sayResting } from '@/domain/talk';
+import { inOwnWords, languageOf } from '@/domain/own-words';
 import { checkSay } from '@/domain/talk-say';
 import { aboutWorkout, type Asked, checkAlone, checkRest, checkTalk, HERE_FOR_YOU, keepRest, type RawTalk, type Said, setsOf, speakIn, talkFacts, talkInput } from '@/domain/talk-turn';
 import type { LogEntry, UserDoc, Workout } from '@/domain/types';
@@ -338,7 +339,7 @@ describe('what the model gets', () => {
   it('says "stopped early" only for a workout that had begun', () => {
     const closed = (changes: Partial<Workout>) => JSON.parse(input(week({ state: 'skipped', reason: 'pain', ...changes }, { restUntil: '2026-12-29T12:30:00.000Z' }))).today;
     expect(closed({ doneAt: EVENING })).toMatchObject({ status: 'stopped early', moves: [], sets: '' });
-    expect(closed({})).toEqual({ status: 'none', start: null, moves: [], sets: '' });
+    expect(closed({})).toEqual({ status: 'none', start: null, moves: [], sets: '', counts: false });
   });
 });
 
@@ -350,10 +351,13 @@ it('talks about the named workout of yesterday, and about today for one that has
   expect(() => aboutWorkout(docOf(null), EVENING, null)).toThrow('PROFILE_NEEDED');
 });
 
-it('speaks the language of the person only when it has a voice', () => {
+it('speaks the language of the person, or the one that they use now', () => {
   const profile = profileOf({ language: { code: 'ta', mix: false } });
-  expect(speakIn(profile, ['en-IN'])).toEqual({ style: 'Simple Indian English.', lang: 'en-IN' });
-  expect(speakIn(profile, ['en-IN', 'ta-IN'])).toMatchObject({ style: expect.stringContaining('Tamil'), lang: 'ta-IN' });
+  expect(speakIn(profileOf(), 'What do I do today?')).toEqual({ style: 'Simple Indian English.', code: 'en', lang: 'en-IN' });
+  expect(speakIn(profile, 'What do I do today?')).toMatchObject({ style: expect.stringContaining('Tamil'), code: 'ta', lang: 'ta-IN' });
+  expect(speakIn(profileOf(), 'कल क्या है?')).toMatchObject({ style: expect.stringContaining('Hindi'), code: 'hi' });
+  expect(speakIn(profileOf(), 'naalaikku enna workout?').code).toBe('ta');
+  expect(speakIn(profileOf({ language: { code: 'mr', mix: false } }), 'उद्या काय आहे?').code).toBe('mr');
 });
 
 describe('while somebody rests after an urgent report', () => {
@@ -397,6 +401,26 @@ describe('while somebody rests after an urgent report', () => {
     const asked = askedOf(doc, 'Can I train?');
     expect(checkRest(doc, EVENING, asked)).toBeNull();
     expect(keepRest({ say: 'Yes.', askPain: null, propose: null }, doc, EVENING, asked).say).toBe('Yes.');
+  });
+});
+
+describe('questions about a day, without the model', () => {
+  const ask = (words: string, code: Asked['code'] = 'en', doc = week()) => checkAlone(doc, EVENING, { ...askedOf(doc, words), code })?.say ?? null;
+  it.each([['कल क्या है?', 'hi'], ['kal kya workout hai?', 'hi'], ['நாளைக்கு என்ன workout?', 'ta'], ['naalaikku enna?', 'ta']] as const)('says what comes tomorrow: %s', (words, code) => {
+    const say = ask(words, code)!;
+    expect(say).toMatch(/^(?:There is no workout tomorrow\. )?Your next workout is /);
+    expect(inOwnWords(say, code)).toMatch(code === 'hi' ? /\p{Script=Devanagari}/u : /\p{Script=Tamil}/u);
+  });
+  it.each(['आज क्या है?', 'aaj kya karna hai?', 'இன்னைக்கு என்ன பண்ணணும்?'])('says what today is: %s', (words) => {
+    expect(ask(words, languageOf(words, 'en'))).toMatch(/^Your workout is today at /);
+  });
+  it.each(['कल क्या खाना है?', 'aaj kya time change kar sakte hai?', 'kal kya kiya maine?', 'What do I do tomorrow?'])('leaves "%s" to the model', (words) => {
+    expect(ask(words, languageOf(words, 'en')) ?? '').not.toMatch(/^(?:Your|There is no) /);
+  });
+  it.each(['Did I finish my workout today?', 'How did I do today?', 'Does today count?'])('a workout that was stopped early counts: %s', (words) => {
+    const log = { entries: [{ exerciseId: 'push_up' as const, variant: 'knee' as const, sets: [{ reps: 8 }] }], source: 'typed' as const, loggedAt: EVENING, felt: null };
+    const say = ask(words, 'en', week({ state: 'done', doneAt: EVENING, log } as unknown as Partial<Workout>));
+    expect(say).toMatch(/That counts\.$/);
   });
 });
 

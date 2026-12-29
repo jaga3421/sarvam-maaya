@@ -653,14 +653,14 @@ describe("the line of the coach about the last workout", () => {
     await withLine(person);
     expect(((await answerIt(person)) as Voice).agent.variables.last_summary).toContain(`Say: ${LINES.own}`);
     const script = await answerIt(person, { mic: "granted", fallbackFrom: "voice_agent" });
-    expect(saidIn(script)).toEqual([{ display: LINES.english, speech: LINES.english, lang: "en-IN", sig: expect.any(String) }]);
+    expect(saidIn(script)).toEqual([{ display: LINES.own, speech: LINES.english, lang: "en-IN", sig: expect.any(String) }]);
   });
   it("is not said when it is missing or made from other facts", async () => {
     const [none, old] = [await ringing(), await ringing()];
     await withLine(old, (key) => `${key} `);
     for (const person of [none, old]) {
       expect(((await answerIt(person)) as Voice).agent.variables.last_summary).not.toContain("Say:");
-      expect(saidIn(await answerIt(person, { mic: "granted", fallbackFrom: "voice_agent" }))[0]!.display).toMatch(/^Last time you finished|^The last workout/);
+      expect(saidIn(await answerIt(person, { mic: "granted", fallbackFrom: "voice_agent" }))[0]!.speech).toMatch(/^Last time you finished|^The last workout/);
     }
   });
 });
