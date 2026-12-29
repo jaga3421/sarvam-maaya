@@ -90,7 +90,7 @@ test("the plan shows today and tomorrow, five moves at most", async ({ page }) =
   await expect(plan(page)).toContainText("Push day");
   await expect(plan(page)).toContainText("and 2 more");
   await expect(plan(page)).not.toContainText("Move 6");
-  await expect(plan(page).getByRole("link", { name: "See my whole plan" })).toHaveAttribute("href", "/app/plan");
+  await expect(page.getByRole("link", { name: "See my whole plan" })).toHaveAttribute("href", "/app/plan");
 });
 
 for (const [width, size] of [[320, 100], [320, 200], [360, 100], [390, 100], [430, 130], [1280, 100]] as const) {

@@ -27,7 +27,7 @@ test("a link to it has a title, a text and a picture, and search may show it", a
   await page.goto("/");
   await expect(page).toHaveTitle("Maaya: the gym buddy who notices");
   const meta = (name: string) => page.locator(`meta[property="${name}"], meta[name="${name}"]`);
-  await expect(meta("description")).toHaveAttribute("content", /workout coach/);
+  await expect(meta("description")).toHaveAttribute("content", /gym buddy/);
   await expect(meta("robots")).toHaveAttribute("content", "index, follow");
   for (const name of ["og:image", "twitter:image"]) {
     await expect(meta(name)).toHaveCount(1);
