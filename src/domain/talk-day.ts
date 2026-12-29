@@ -16,6 +16,9 @@ const MOST_WORDS = 9;
 /** "Did I finish my workout today?", "How did I do?", "Does it count?" */
 const FINISHED = /^(?:(?:so|and|hey|maaya|ok|okay) )*(?:how did i do|how was (?:my|the|today's) workout|did i (?:finish|complete|do)(?: all of)? (?:my |the |today's )?workout|did (?:my |the |today's )?workout count|does (?:it|today|that|my workout|the workout|this|this workout)(?: still)? count|what did i do)(?: today)?$/;
 
+/** [SPEAKER] The same in Hindi and Tamil: "Aaj ka workout count hua kya?", "இன்னைக்கு முடிச்சேனா?" */
+const OWN_FINISHED = /(?<![a-z])(?:kya|क्या)(?![a-z]).*(?:count|poora|pura|khatam|पूरा|गिना|ख़?त्म)|(?:count|poora|pura|khatam|पूरा|गिना|ख़?त्म).*(?:kya|क्या)|count ?(?:aaguma|aacha|ஆகுமா|ஆச்சா|ஆயிடுச்சா)|முடிச்சேனா|முடிச்சிட்டேனா|கணக்குல வருமா/;
+
 const andNext = (first: string, { next }: TalkFacts): string => (next ? `${first} Your next workout is ${next.start}: ${next.moves}.` : first);
 const planned = ({ today }: TalkFacts): string => today.moves.map(({ name, target }) => `${name} ${target}`).join(', ');
 
@@ -26,7 +29,7 @@ export function tellDay(words: string, facts: TalkFacts, isEnglish: boolean): st
   if (facts.about_day !== 'today') return null;
   // Without sets in the facts, pain ended it. Nobody hears then that it was too little.
   const done = !today.counts ? null : today.sets ? `You did ${today.sets}. That counts.` : 'You stopped early today, and that was the right thing to do. What you did counts.';
-  if (FINISHED.test(text)) return done;
+  if (FINISHED.test(text) || (OWN_FINISHED.test(text) && text.split(' ').length <= MOST_WORDS)) return done;
   if (isEnglish || !WHAT.test(text) || ELSE.test(text) || text.split(' ').length > MOST_WORDS) return null;
   if (TOMORROW.test(text)) return next?.start.startsWith('tomorrow') ? `Your next workout is ${next.start}: ${next.moves}.` : andNext('There is no workout tomorrow.', facts);
   if (!TODAY.test(text)) return null;

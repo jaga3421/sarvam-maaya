@@ -404,6 +404,10 @@ describe('while somebody rests after an urgent report', () => {
   });
 });
 
+it.each(['...', 'Today does not count.', "It doesn't count, sorry.", 'आज count नहीं होगा।'])('never says "%s"', (say) => {
+  expect(turn({ say }, 'Was that enough?').say).toBe(HERE_FOR_YOU);
+});
+
 describe('questions about a day, without the model', () => {
   const ask = (words: string, code: Asked['code'] = 'en', doc = week()) => checkAlone(doc, EVENING, { ...askedOf(doc, words), code })?.say ?? null;
   it.each([['कल क्या है?', 'hi'], ['kal kya workout hai?', 'hi'], ['நாளைக்கு என்ன workout?', 'ta'], ['naalaikku enna?', 'ta']] as const)('says what comes tomorrow: %s', (words, code) => {
@@ -417,7 +421,7 @@ describe('questions about a day, without the model', () => {
   it.each(['कल क्या खाना है?', 'aaj kya time change kar sakte hai?', 'kal kya kiya maine?', 'What do I do tomorrow?'])('leaves "%s" to the model', (words) => {
     expect(ask(words, languageOf(words, 'en')) ?? '').not.toMatch(/^(?:Your|There is no) /);
   });
-  it.each(['Did I finish my workout today?', 'How did I do today?', 'Does today count?'])('a workout that was stopped early counts: %s', (words) => {
+  it.each(['Did I finish my workout today?', 'How did I do today?', 'Does today count?', 'आज मैंने पूरा किया क्या?', 'aaj ka workout count hua kya?', 'இன்னைக்கு workout முடிச்சேனா?'])('a workout that was stopped early counts: %s', (words) => {
     const log = { entries: [{ exerciseId: 'push_up' as const, variant: 'knee' as const, sets: [{ reps: 8 }] }], source: 'typed' as const, loggedAt: EVENING, felt: null };
     const say = ask(words, 'en', week({ state: 'done', doneAt: EVENING, log } as unknown as Partial<Workout>));
     expect(say).toMatch(/That counts\.$/);

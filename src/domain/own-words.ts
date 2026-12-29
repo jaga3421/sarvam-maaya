@@ -16,7 +16,7 @@ const IS_WHEN = /^(?:today|tomorrow|[A-Z][a-z]+ \d+ [A-Z][a-z]+) at \d+:\d\d [AP
 const partIn = (code: OwnWords, part: string): string =>
   (IS_WHEN.test(part) ? part.replace(/^(?:today|tomorrow)/, (day) => DAYS[code][day]!).replace(' at ', ' ') : part);
 /** "2 sets of 10" as "2 × 10", with the names of the moves in English. */
-const moves = (text: string): string => text.replace(/(\d+) sets? of /g, '$1 × ').replace(/ seconds?/g, ' s').replace(/ each side/g, ' (L + R)');
+const moves = (text: string): string => text.replace(/(\d+) (?:sets?|holds?) of /g, '$1 × ').replace(/ seconds?/g, ' s').replace(/ each side/g, ' (L + R)');
 
 const WHEN = `(${IS_WHEN.source.slice(1, -1)})`;
 /** In a pattern, `(…)` is a part that the sentence takes over. */

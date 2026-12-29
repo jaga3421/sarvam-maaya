@@ -144,7 +144,7 @@ export function checkSay(say: string, facts: TalkFacts, { words, history }: Pick
   const text = say.normalize('NFC').replace(/[\u2018\u2019]/g, '\'').replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim();
   const lower = text.toLowerCase();
   if (text.length === 0 || text.length > MOST_LETTERS) return null;
-  if (NO_COUNT.test(lower)) return null;
+  if (NO_COUNT.test(lower) || !/\p{L}/u.test(text)) return null;
   if (painWords(text) || HEALTH.some((one) => one.test(lower)) || INSIDE.test(lower) || isClaim(lower, facts)) return null;
   const told = [words, ...history.filter(({ who }) => who === 'you').map((one) => one.text)];
   const known = numbersKnown(facts, told);
