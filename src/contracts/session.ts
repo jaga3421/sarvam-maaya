@@ -18,8 +18,8 @@ export interface SessionStarted { next: "/app/onboarding" | "/app/home" }
 
 /** The people to try the app with, on the sign-in page. */
 export const PERSON_CARDS: { id: PersonaId; title: string; text: string }[] = [
-  { id: "sample_beginner", title: "Asha, about to work out", text: "A workout later today, and a good streak. Maaya speaks Tamil and English with her." },
-  { id: "skipped_yesterday", title: "Ravi, missed yesterday", text: "Missed a day. Today is a new one. Maaya speaks English with him." },
+  { id: "sample_beginner", title: "Asha, about to work out", text: "A good streak. Speaks Tamil and English." },
+  { id: "skipped_yesterday", title: "Ravi, missed yesterday", text: "Today is a new day. Speaks English." },
 ];
 /** Starts the set-up without an account. */
 export const SET_UP_YOURSELF: PersonaId = "fresh_start";

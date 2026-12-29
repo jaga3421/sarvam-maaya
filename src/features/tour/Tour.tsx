@@ -42,7 +42,7 @@ const POINTER = 14;
 
 interface Place { hole: { top: number; left: number; width: number; height: number } | null; top: number; pointer: { side: "top" | "bottom"; left: number } | null }
 
-/** With what reaches over its edge, such as the round button of "Call Maaya". */
+/** With what reaches over its edge, such as the round button of the chat. */
 function around(part: Element): DOMRect {
   const all = [part, ...part.children].map((element) => element.getBoundingClientRect()).filter(({ width }) => width > 0);
   if (all.length === 0) return new DOMRect();

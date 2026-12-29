@@ -1,8 +1,9 @@
 import { expect, it } from "vitest";
+import { LANGUAGE_NAMES, sayLanguage } from "@/domain/library/names";
 import { greetingTurn, nameForVoice, voiceWords } from "@/domain/voice-ticket";
 import { clean, readPain, readUpdate } from "@/domain/voice-tools";
 import type { FirstCallFacts, SecondCallFacts } from "@/domain/facts";
-import type { Call } from "@/domain/types";
+import type { Call, LanguageCode } from "@/domain/types";
 import { docOf, profileOf } from "./build";
 
 const NOT_CLEAR = "I did not get the time. Ask for the day and the time.";
@@ -73,6 +74,13 @@ it("greets in a tested language, else in English", () => {
   expect(voiceWords(facts, "ta").languageName).toBe("Tamil");
   expect(voiceWords(facts, "hi").greeting).toContain("मैं Maaya");
   expect(voiceWords(facts, "bn")).toMatchObject({ languageName: "English", greeting: expect.stringContaining("Got a minute?") });
+});
+
+it("what the setup says about live calls is what they speak", () => {
+  for (const code of Object.keys(LANGUAGE_NAMES) as LanguageCode[]) {
+    const { languageName } = voiceWords({ user_name: "Asha", today_start: "today" } as FirstCallFacts, code);
+    expect(/^(Live calls|Calls),/.test(sayLanguage(code)), code).toBe(languageName === LANGUAGE_NAMES[code]);
+  }
 });
 
 it("asks how they are after a done workout, in every language of the agent", () => {

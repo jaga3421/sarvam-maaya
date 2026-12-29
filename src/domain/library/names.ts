@@ -18,3 +18,12 @@ export const LANGUAGE_NAMES: Record<LanguageCode, string> = {
   en: 'English', hi: 'Hindi', ta: 'Tamil', te: 'Telugu', bn: 'Bengali', mr: 'Marathi', gu: 'Gujarati',
   kn: 'Kannada', ml: 'Malayalam', pa: 'Punjabi', or: 'Odia', as: 'Assamese',
 };
+
+/** What works in which language, for the setup and Settings. A test compares it with what a live call speaks. */
+export function sayLanguage(code: LanguageCode): string {
+  const name = LANGUAGE_NAMES[code];
+  if (code === 'en') return 'Calls, the chat and the screens are in English.';
+  const unchecked = `No speaker has checked the ${name} yet.`;
+  if (code === 'ta' || code === 'hi') return `Live calls, the chat and how to do a move are in ${name}. Short calls speak English. The screens, and what the chat says about pain, are in English. ${unchecked}`;
+  return `The chat and how to do a move are in ${name}, but some answers are in English. Calls and screens are in English. ${unchecked}`;
+}

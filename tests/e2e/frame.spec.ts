@@ -38,7 +38,7 @@ async function shot(page: Page, name: string, fullPage = false) {
   await page.screenshot({ path: `${process.env.SHOTS}/frame-${name}-${page.viewportSize()!.width}.png`, fullPage });
 }
 
-test("four places in the bar, the active one is marked, and Call Maaya opens the chat", async ({ page }) => {
+test("four places in the bar, the active one is marked, and the round button opens the chat", async ({ page }) => {
   await enter(page);
   for (const [place, name] of PAGES) {
     await open(page, place);
@@ -55,7 +55,7 @@ test("four places in the bar, the active one is marked, and Call Maaya opens the
   await menu(page).getByRole("link", { name: "Form check (coming soon)" }).click();
   await expect(page.getByText("Coming soon")).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "Talk to Maaya" })).toHaveAttribute("href", "/app/talk");
-  await bar(page).getByRole("link", { name: "Call Maaya" }).click();
+  await bar(page).getByRole("link", { name: "Chat", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/talk$/);
 });
 

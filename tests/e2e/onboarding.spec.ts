@@ -318,7 +318,7 @@ test("Next explains what is wrong and goes to the first field", async ({ page })
   await expect(page.getByLabel("I am new to this")).toBeFocused();
   await page.getByLabel("Which language do you want?").selectOption("ta");
   await expect(page.getByLabel("Which language do you want?")).toHaveAccessibleDescription(
-    "Calls and screens are in English for now. A speaker still has to check what Maaya says in Tamil. How to do each move is in it already, if we have it.");
+    "Live calls, the chat and how to do a move are in Tamil. Short calls speak English. The screens, and what the chat says about pain, are in English. No speaker has checked the Tamil yet.");
   await tap(page, "Mix with English");
 });
 

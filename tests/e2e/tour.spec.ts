@@ -42,8 +42,8 @@ async function expectAround(page: Page, target: string) {
   await expect.poll(async () => {
     const [part, bright, box] = [await page.locator(`[data-tour="${target}"]`).boundingBox(), await hole(page).boundingBox(), await tour(page).getByRole("status").boundingBox()];
     if (!part || !bright || !box) return "missing";
-    // The round button of "Call Maaya" reaches over the top of its link.
-    const over = target === "call-maaya" ? 20 : 0;
+    // The round button of the chat reaches over the top of its link.
+    const over = target === "chat" ? 20 : 0;
     if (Math.abs(part.x - 6 - bright.x) > 1 || Math.abs(part.y - over - 6 - bright.y) > 1) return "beside";
     return box.y >= bright.y + bright.height || box.y + box.height <= bright.y ? "good" : "over";
   }, { message: target }).toBe("good");
@@ -54,7 +54,7 @@ test("a demo person sees six steps after each choice, and a tap on a bright part
   await chooseAsha(page);
   const sent: string[] = [];
   page.on("request", (request) => void (request.method() === "POST" && sent.push(request.url())));
-  for (const [index, target] of ["today", "talk-now", "workout-done", "streak", "plan", "call-maaya"].entries()) {
+  for (const [index, target] of ["today", "talk-now", "workout-done", "streak", "plan", "chat"].entries()) {
     await expect(tour(page)).toContainText(`${index + 1} of 6`);
     await expectAround(page, target);
     await shot(page, target);

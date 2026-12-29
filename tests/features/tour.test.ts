@@ -2,8 +2,8 @@ import { expect, it } from "vitest";
 import { startsTour, stepsOn } from "@/features/tour/steps";
 
 it("shows only what is on the page, in its order", () => {
-  expect(stepsOn(() => true).map(({ target }) => target)).toEqual(["today", "talk-now", "workout-done", "streak", "plan", "call-maaya"]);
-  expect(stepsOn((target) => !["talk-now", "workout-done"].includes(target)).map(({ target }) => target)).toEqual(["today", "streak", "plan", "call-maaya"]);
+  expect(stepsOn(() => true).map(({ target }) => target)).toEqual(["today", "talk-now", "workout-done", "streak", "plan", "chat"]);
+  expect(stepsOn((target) => !["talk-now", "workout-done"].includes(target)).map(({ target }) => target)).toEqual(["today", "streak", "plan", "chat"]);
   expect(stepsOn(() => false)).toEqual([]);
 });
 
