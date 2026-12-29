@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillPlan, leftOut, pickMoves, rebuildPlan, typeFor } from '@/domain/plan';
+import { fillPlan, leftOut, pickMoves, rebuildPlan, setOwnPlan, typeFor } from '@/domain/plan';
 import { addDays, localDate, weekday } from '@/domain/time';
 import type { BodyArea, Equipment, Goal, PlannedMove, Profile, UserDoc, Weekday } from '@/domain/types';
 import { ctxAt, docOf, injury, NOW, profileOf, weighing } from './build';
@@ -113,9 +113,36 @@ describe('fillPlan', () => {
   it('plans seven days without the rest day', () => {
     expect(doc.workouts.map((workout) => workout.date)).toEqual(
       ['2026-12-26', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01']);
-    expect(doc.workouts[0]).toMatchObject({ startAt: '2026-12-26T13:30:00.000Z', state: 'planned', type: 'yoga', virtualPt: false });
-    expect(doc.workouts.map(({ type }) => type[0]).join('')).toBe('ycyryc');
+    expect(doc.workouts[0]).toMatchObject({ startAt: '2026-12-26T13:30:00.000Z', state: 'planned', type: 'calisthenics', virtualPt: true });
+    expect(doc.workouts.map(({ type }) => type[0]).join('')).toBe('ccyryc');
     expect(doc.workouts[1].virtualPt).toBe(true);
+  });
+  it('begins with the main type of the goal on any day, and never has two strength days beside each other', () => {
+    const goals: [Goal, string][] = [['strength', 'calisthenics'], ['stamina', 'calisthenics'], ['mobility', 'yoga'], ['habit', 'calisthenics']];
+    for (const [goal, main] of goals) for (let ahead = 0; ahead < 7; ahead++) for (const restDays of [[], [7], [1], [3, 6]] as Weekday[][]) {
+      for (const hour of ['03', '16']) {   // before the start of today, and after it
+        const now = `${addDays(MONDAY, ahead)}T${hour}:00:00.000Z`;
+        const profile = profileOf({ goals: [goal], restDays });
+        let plan = fillPlan(docOf(profile), ctxAt(now));
+        expect(plan.workouts[0]!.type, `${goal}, day ${ahead}, rest on ${restDays}`).toBe(main);
+        for (let day = 1; day < 9; day++) plan = fillPlan(plan, ctxAt(`${addDays(MONDAY, ahead + day)}T03:00:00.000Z`));
+        const strength = plan.workouts.filter(({ type }) => type !== 'yoga').map(({ date }) => date);
+        expect(strength.filter((date) => strength.includes(addDays(date, 1))), `${goal}, day ${ahead}, rest on ${restDays}`).toEqual([]);
+        // A day that gets free before the first workout is no second strength day either.
+        const early = rebuildPlan({ ...fillPlan(docOf(profile), ctxAt(now)), profile: { ...profile, workoutTime: '23:00' } }, ctxAt(now), profile);
+        const days = early.workouts.filter(({ type }) => type !== 'yoga').map(({ date }) => date);
+        expect(days.filter((date) => days.includes(addDays(date, 1)))).toEqual([]);
+      }
+    }
+  });
+  it('gives the first workout its type also when other rest days come, and when the own plan goes again', () => {
+    const [was, now] = [profileOf(), '2026-12-30T16:00:00.000Z'];   // Wednesday evening, so Thursday is the first day
+    const start = fillPlan(docOf(was), ctxAt(now));
+    expect(start.workouts.map(({ type }) => type[0]).join('')).toBe('cyrcy');
+    const next = rebuildPlan({ ...start, profile: profileOf({ restDays: [6] }) }, ctxAt(now), was);
+    expect(next.workouts.find(({ date }) => date === '2026-12-31')!.type).toBe('calisthenics');
+    const own = setOwnPlan(start, ctxAt(now), [{ items: [{ exerciseId: 'squat', sets: 3, reps: 12 }] }]);
+    expect(setOwnPlan(own, ctxAt(now), null).workouts.map(({ type }) => type)).toEqual(start.workouts.map(({ type }) => type));
   });
   it('adds the calls whose time is still ahead', () => {
     const due = (index: number) => doc.calls.filter((call) => call.workoutId === doc.workouts[index].id).map((call) => [call.kind, call.dueAt]);

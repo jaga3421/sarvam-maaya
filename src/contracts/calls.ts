@@ -21,6 +21,8 @@ export interface WorkoutCard {
   name?: string;
   /** From the person's own plan, not Maaya's. */
   isOwn?: true;
+  /** A yoga day between the others, for somebody whose main goal is not to move more freely. */
+  isEasy?: true;
   moves: { name: string; target: string }[];      // target: "2 × 10", "2 × 15 s each side"
 }
 export interface WorkoutView extends WorkoutCard {

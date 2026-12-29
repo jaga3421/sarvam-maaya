@@ -110,5 +110,5 @@ function DayPart({ day: { name, about, clock, note, moves }, isToday }: { day: D
   if (isToday || moves.length === 0) {
     return <div className={isToday ? `${styles.day} ${styles.today}` : styles.day}>{title}{note && <p>{note}</p>}{moves.length > 0 && list}</div>;
   }
-  return <details className={styles.day}><summary><div>{title}</div></summary>{list}</details>;
+  return <details className={styles.day}><summary><div>{title}</div></summary>{note && <p className={styles.why}>{note}</p>}{list}</details>;
 }

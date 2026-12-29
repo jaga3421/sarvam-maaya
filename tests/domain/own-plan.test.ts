@@ -159,7 +159,7 @@ describe('a day that an injury empties', () => {
 
   it('is yoga beside a strength day of the own plan, also when that one is added later', () => {
     expect(turns(hurt).map(([, day]) => day)).toEqual([undefined, 1, undefined, 1, undefined, 1, undefined]);
-    expect(start.workouts.map(({ type }) => type)).toEqual(['yoga', 'yoga', 'calisthenics', 'yoga', 'resistance', 'yoga', 'calisthenics']);
+    expect(start.workouts.map(({ type }) => type)).toEqual(['calisthenics', 'yoga', 'calisthenics', 'yoga', 'resistance', 'yoga', 'calisthenics']);
     expect(emptied.map((index) => hurt.workouts[index]!.type)).toEqual(['yoga', 'yoga', 'yoga', 'yoga']);
     let later = hurt;
     for (let day = 27; day <= 31; day++) later = fillPlan(later, ctxAt(`2026-12-${day}T03:30:00.000Z`));

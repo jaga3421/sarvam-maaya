@@ -32,6 +32,9 @@ export function untilStart({ next, serverNow, timeZone }: HomeView): string | nu
   return `In ${parts.filter(Boolean).join(" ")}`;
 }
 
+/** Why a light day is in the plan. */
+export const EASY_DAY = "An easy day, so your muscles can rest.";
+
 /** Why there is no workout at all. */
 export const aboutNothing = ({ restUntil, hasInjury }: HomeView): string =>
   restUntil ? `You are resting until ${restUntil}.` : hasInjury ? "Rest until your injury is cleared." : "Nothing planned for the next days.";

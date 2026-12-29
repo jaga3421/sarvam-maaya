@@ -6,6 +6,7 @@
 .day h2 { font: 600 1rem/1.4 var(--font-body), system-ui, sans-serif; color: var(--ink-soft); }
 .about { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; font-size: 1.1875rem; font-weight: 700; line-height: 1.35; }
 .about span { min-width: 0; }
+.why { margin-top: 0.5rem; }
 .clock { font-size: 1rem; font-variant-numeric: tabular-nums; }
 .day ul { margin: 0.75rem 0 0; padding: 0; list-style: none; }
 .day li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding-block: 0.5rem; border-top: 1px solid var(--line); line-height: 1.35; }

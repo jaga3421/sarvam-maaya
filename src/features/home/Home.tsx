@@ -86,7 +86,7 @@ export function Home({ owner }: { owner: string }) {
   const isRinging = home.activeCall?.state === "ringing" && !isRingStopped;
   const onStale = () => {
     wasUsed.current = true;
-    void refresh();
+    return refresh();
   };
 
   return (

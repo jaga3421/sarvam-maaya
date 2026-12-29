@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { DayPlan, HomeView } from "@/contracts/calls";
 import { planOf } from "./kind-words";
+import { EASY_DAY } from "./words";
 import styles from "./PlanCard.module.css";
 
 export function PlanCard({ plan: { today, tomorrow } }: Pick<HomeView, "plan">) {
@@ -22,6 +23,7 @@ function Day({ title, day }: { title: string; day: DayPlan }) {
     <div className={styles.day}>
       <h3>{title}</h3>
       <p className={styles.about}>{about}</p>
+      {moves.length > 0 && !note && day.workout?.isEasy && <p className={styles.easy}>{EASY_DAY}</p>}
       {note && <p className={styles.note}>{note}</p>}
       {moves.length > 0 && (
         <ul>

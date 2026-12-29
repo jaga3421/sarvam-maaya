@@ -142,14 +142,14 @@ function turnOf({ days, since }: OwnPlan, profile: Profile, date: LocalDate): nu
 type Content = Pick<Workout, 'type' | 'items' | 'ownDay'> & { standsFor?: number };
 
 /** What to train on a date. The own plan comes first. A day of it without any allowed move is Maaya's. */
-function contentFor(doc: UserDoc, profile: Profile, date: LocalDate, today: LocalDate, turn?: number): Content {
+function contentFor(doc: UserDoc, profile: Profile, date: LocalDate, today: LocalDate, first: LocalDate | undefined, turn?: number): Content {
   const { ownPlan, workouts } = doc;
   const ownDay = ownPlan && (turn ?? turnOf(ownPlan, profile, date));
   if (ownPlan && ownDay !== undefined) {
     const items = ownMoves(ownPlan.days[ownDay] ?? { items: [] }, profile, ofOwnPlan(doc));
     if (items.length > 0) return { type: ownType(items), items, ownDay };
   }
-  const type = typeBeside(profile, date, workouts, today);
+  const type = typeBeside(profile, date, workouts, today, first);
   return { type, items: pickMoves(profile, type, workouts), ...(ownDay !== undefined && { standsFor: ownDay }) };
 }
 
@@ -230,10 +230,11 @@ export function setOwnPlan(doc: UserDoc, ctx: Ctx, days: PlanDay[] | null): User
     .map((workout): Workout => (workout.state === 'planned' ? { ...workout, state: 'confirmed' } : workout)) };
 
   let { calls } = doc;
+  const first = firstDay(doc.workouts);
   const standIns: Record<Id, number> = {};
   const workouts = doc.workouts.map((workout): Workout => {
     if (!changes(workout)) return workout;
-    const content = contentFor(kept, profile, workout.date, today);
+    const content = contentFor(kept, profile, workout.date, today, first);
     if (content.standsFor !== undefined) standIns[workout.id] = content.standsFor;
     const next = withContent(workout, profile, content);
     if (next.items.length > 0) return next;
@@ -264,21 +265,24 @@ function usableType(type: WorkoutType, profile: Profile): WorkoutType {
 /**
  * The type for a day. Walks through the training days of the week from Monday, with the next type of the goal for each.
  * Two strength days are never neighbours: the second one becomes yoga, and its type waits for the next training day.
+ * The very first workout has the main type of the goal, whatever day it is, so in its week the walk begins there.
  */
-export function typeFor(profile: Profile, date: LocalDate): WorkoutType {
+export function typeFor(profile: Profile, date: LocalDate, first?: LocalDate): WorkoutType {
   const isRest = (day: number) => profile.restDays.some((rest) => rest === day);
   const sequence = SEQUENCES[profile.goals[0]];
   let used = 0;
-  let isAfterStrength = false;
+  const monday = addDays(date, 1 - weekday(date));
+  const start = first !== undefined && first > monday && first <= date ? weekday(first) : 1;
+  let isAfterStrength = first === addDays(monday, -1) && sequence[0] !== 'yoga';
   let type: WorkoutType = 'yoga';
-  for (let day = 1; day <= weekday(date); day++) {
+  for (let day = start; day <= weekday(date); day++) {
     if (isRest(day)) {
       isAfterStrength = false;
       continue;
     }
     const wanted = sequence[used % sequence.length];
     // Each week starts afresh, so a Sunday also looks at the Monday after it.
-    const isBeforeMonday = day === 7 && !isRest(1);
+    const isBeforeMonday = day === 7 && date !== first && !isRest(1);
     type = wanted !== 'yoga' && (isAfterStrength || isBeforeMonday) ? 'yoga' : wanted;
     if (type === wanted) used++;
     isAfterStrength = type !== 'yoga';
@@ -295,11 +299,17 @@ function isOnItsDay({ state }: Workout): boolean {
   return state !== 'skipped' && state !== 'moved';
 }
 
+/** The day of the very first workout. One that a new rest day has closed never was one. */
+const firstDay = (workouts: readonly Workout[]): LocalDate | undefined =>
+  workouts.filter(({ reason }) => reason !== 'no_slot').map(({ date }) => date).sort()[0];
+
 /** The type for a day beside the workouts that keep theirs. Next to a strength day of those it is yoga. */
-function typeBeside(profile: Profile, date: LocalDate, workouts: readonly Workout[], today: LocalDate): WorkoutType {
-  const isAfterOrBefore = workouts.some((other) => other.type !== 'yoga' && keepsType(other, today)
+function typeBeside(profile: Profile, date: LocalDate, workouts: readonly Workout[], today: LocalDate, first?: LocalDate): WorkoutType {
+  // A day can get free before the first workout. That one keeps its type too.
+  const isKept = (other: Workout) => keepsType(other, today) || (other.date === first && date < first && isOnItsDay(other));
+  const isAfterOrBefore = workouts.some((other) => other.type !== 'yoga' && isKept(other)
     && (other.date === addDays(date, 1) || other.date === addDays(date, -1)));
-  return isAfterOrBefore ? 'yoga' : typeFor(profile, date);
+  return isAfterOrBefore ? 'yoga' : typeFor(profile, date, first);
 }
 
 const startsWithPt = (profile: Profile, items: PlannedMove[]): boolean =>
@@ -355,6 +365,7 @@ export function fillPlan(doc: UserDoc, ctx: Ctx): UserDoc {
   const workouts: Workout[] = [];
   const calls: Call[] = [];
   const standIns = { ...doc.ownPlan?.standIns };
+  let first = firstDay(doc.workouts);
 
   for (let ahead = 0; ahead < LIMITS.planDays; ahead++) {
     const date = addDays(today, ahead);
@@ -362,8 +373,9 @@ export function fillPlan(doc: UserDoc, ctx: Ctx): UserDoc {
     if (doc.workouts.some((workout) => workout.date === date && takesDay(workout, today))) continue;
     const startAt = toInstant(date, profile.workoutTime, profile.timeZone);
     if (startAt <= ctx.now || (doc.restUntil && startAt < doc.restUntil)) continue;
-    const { standsFor, ...content } = contentFor(doc, profile, date, today);
+    const { standsFor, ...content } = contentFor(doc, profile, date, today, first ?? date);
     if (content.items.length === 0) continue;
+    first ??= date;
     const workout: Workout = {
       id: ctx.newId(), date, startAt, state: 'planned', ...content,
       virtualPt: startsWithPt(profile, content.items), createdAt: ctx.now,
@@ -404,6 +416,7 @@ export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): Use
   const isOnNewRestDay = (workout: Workout) => isLeft(workout) && newRestDays.includes(weekday(workout.date));
   // What a new rest day closes is no neighbour to go by.
   const kept: UserDoc = { ...doc, workouts: doc.workouts.filter((workout) => !isOnNewRestDay(workout)) };
+  const first = firstDay(kept.workouts);
   const standIns: Record<Id, number> = {};
 
   const workouts = doc.workouts.map((workout): Workout => {
@@ -416,7 +429,7 @@ export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): Use
     const keepsTurn = workout.state === 'planned' && turn !== undefined && !!doc.ownPlan;
     // Only other rest days move the days of the own plan. A goal is for Maaya's plan, and undoes no choice here.
     const content = isOpen || keepsTurn
-      ? contentFor(kept, profile, workout.date, today, isOpen && hasNewWeek ? undefined : turn) : agreedContent(doc, profile, workout);
+      ? contentFor(kept, profile, workout.date, today, first, isOpen && hasNewWeek ? undefined : turn) : agreedContent(doc, profile, workout);
     if (content.standsFor !== undefined) standIns[workout.id] = content.standsFor;
     if (content.items.length === 0) return close(workout, 'pain');   // only injuries can block every move
 
