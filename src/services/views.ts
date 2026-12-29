@@ -197,6 +197,18 @@ function callTimesOf(doc: UserDoc, workout: Workout | undefined, profile: Profil
   return { before: timeOf("pre_workout"), after: timeOf("post_workout") };
 }
 
+/** How to do the moves of these workouts. */
+function howToOf(doc: UserDoc, ids: (Id | undefined)[], profile: Profile): HomeView["howTo"] {
+  const texts = ownOf(profile);
+  const { code } = profile.language;
+  const items = doc.workouts.filter(({ id }) => ids.includes(id)).flatMap((workout) => workout.items);
+  return {
+    moves: Object.fromEntries(items.map((item) => moveView(item, profile)).filter(({ steps }) => steps.length > 0)
+      .map(({ name, steps, cue, own }) => [name, { steps, cue, ...(own && { own }) }])),
+    ...(texts && { ownLanguage: { code, name: LANGUAGE_NAMES[code], isChecked: texts.isChecked } }),
+  };
+}
+
 export function homeView(doc: UserDoc, now: Instant): HomeView {
   const profile = needProfile(doc);
   const [next, ...later] = activeWorkouts(doc).map((workout) => workoutCard(doc, workout, profile, now));
@@ -214,14 +226,16 @@ export function homeView(doc: UserDoc, now: Instant): HomeView {
       ...(workout && leftOutForPain(doc, workout) && { leftOut: true as const }), ...(workout && whatWasDone(doc, workout)),
     };
   };
+  const upcoming = later.slice(0, UPCOMING);
+  const plan = { today: dayPlan(today), tomorrow: dayPlan(addDays(today, 1)) };
   return {
     serverNow: now, timeZone: profile.timeZone, displayName: profile.displayName, demo: doc.kind === "sample",
-    next: next ?? null, upcoming: later.slice(0, UPCOMING),
+    next: next ?? null, upcoming, howTo: howToOf(doc, [next, ...upcoming, plan.today.workout, plan.tomorrow.workout].map((card) => card?.id), profile),
     ...(short && { shortCall: { name: dayName(doc, short) ?? "Your workout", logged: didOf(short) } }),
     ...(toTell(doc, now) && !isResting(doc, now) && { canTell: true as const }),
     streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now, isStopped), insight: insight(doc),
     days: lastDays(doc.workouts, profile, now, isStopped).map((day) => dayTile(doc, day)),
-    plan: { today: dayPlan(today), tomorrow: dayPlan(addDays(today, 1)) },
+    plan,
     callTimes: callTimesOf(doc, workoutOn(doc, today), profile, now),
     tourSeen: profile.tourSeen ?? false,
     toConfirm: past ? { id: past.id, hasSets: past.state === "done" } : null,

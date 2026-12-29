@@ -10,7 +10,7 @@ import type { HomeView } from "@/contracts/calls";
 import type { PlanDraft } from "@/contracts/documents";
 import type { ProfileView } from "@/contracts/profile";
 import type { AccountView } from "@/contracts/session";
-import { CALL_IDEAS_TEXT } from "@/domain/notices";
+import { CALL_IDEAS_TEXT, TWO_KINDS_TEXT } from "@/domain/notices";
 import type { Id, Profile } from "@/domain/types";
 import { ApiError } from "../api";
 import { CallsConsent } from "../consent/CallsConsent";
@@ -305,7 +305,8 @@ export function Settings({ owner, account }: { owner: string; /** Null when ther
       </Section>}
 
       <Section title="About">
-        <p>Powered by Sarvam AI.</p>
+        <p>Powered by Sarvam AI, the company that runs Maaya’s voice.</p>
+        <p>{TWO_KINDS_TEXT}</p>
         <p>{CALL_IDEAS_TEXT}</p>
         <p>Exercise and food tips are general. They are not medical advice.</p>
       </Section>

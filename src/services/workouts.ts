@@ -5,7 +5,7 @@ import { confirmLog as applyLog } from "@/domain/log";
 import { currentMistake, recordSet as applySet, removeSet as applyRemoval } from "@/domain/mistakes";
 import { changeType as applyType, startWorkout } from "@/domain/plan";
 import { applyDecision, type Decision, type Stop } from "@/domain/schedule";
-import { addMinutes } from "@/domain/time";
+import { addMinutes, sayWhen } from "@/domain/time";
 import type { Id, SetResult } from "@/domain/types";
 import type { Actor } from "@/ports/store";
 import { change, type Deps } from "./deps";
@@ -16,7 +16,10 @@ const DAY_MINUTES = 24 * 60;
 export const decide = (deps: Deps, actor: Actor, input: { workoutId: Id; decision: Decision | Stop }): Promise<DecisionSaved> =>
   change(deps, actor, (doc, ctx) => {
     const { doc: next, result } = applyDecision(doc, ctx, input);
-    return { doc: next, result: { ...result, home: homeView(next, ctx.now) } };
+    const isMoved = input.decision.action === "move" && next.consents.calls?.granted;
+    const call = next.calls.find(({ workoutId, kind, state }) => workoutId === result.workoutId && kind === "pre_workout" && state === "scheduled");
+    const callsAt = call ? sayWhen(call.dueAt, ctx.now, needProfile(next).timeZone) : null;
+    return { doc: next, result: { ...result, ...(isMoved && { callsAt }), home: homeView(next, ctx.now) } };
   }, { mustSave: input.decision.action === "stop" });
 
 export const changeType = (deps: Deps, actor: Actor, input: { workoutId: Id } & TypeRequest): Promise<WorkoutView> =>

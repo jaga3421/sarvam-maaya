@@ -8,7 +8,7 @@ export type FormPage = (typeof FORM_PAGES)[number];
 /** What was heard for a page of the setup. A missing field means: nothing heard, leave the form as it is. */
 export interface FormFields {
   // about
-  displayName?: string; bornOn?: LocalDate; place?: string;
+  displayName?: string; bornOn?: LocalDate;
   // body: always cm and kg. `units` says how it was told
   heightCm?: number; weightKg?: number; waistCm?: number; units?: Partial<NonNullable<Profile['units']>>;
   // training

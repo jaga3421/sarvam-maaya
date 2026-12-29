@@ -10,6 +10,7 @@ import type { HomeView } from "@/contracts/calls";
 import type { PlanDraft } from "@/contracts/documents";
 import type { ProfileView } from "@/contracts/profile";
 import { ApiError } from "../api";
+import { HowTo, Moves } from "../home/HowTo";
 import { type Problem, problemOf } from "../home/useHome";
 import { aboutNothing } from "../home/words";
 import { OwnPlan } from "../own-plan/OwnPlan";
@@ -25,6 +26,7 @@ export function Plan() {
   const api = useApi();
   const [data, setData] = useState<Data | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
+  const [shown, setShown] = useState<string | null>(null);
   const [page, setPage] = useState<PlanDraft | null>(null);
   /** Counts the changes of the plan. After each one the page begins at its heading again. */
   const [changes, setChanges] = useState(0);
@@ -83,8 +85,9 @@ export function Plan() {
         <>
           {!hasWorkouts(data.home) && <Banner><p>{aboutNothing(data.home)}</p></Banner>}
           <ol className={styles.days}>
-            {daysOf({ profile, home: data.home }).map((day, ahead) => <li key={day.date}><DayPart day={day} isToday={ahead === 0} /></li>)}
+            {daysOf({ profile, home: data.home }).map((day, ahead) => <li key={day.date}><DayPart day={day} isToday={ahead === 0} howTo={data.home.howTo} onShow={setShown} /></li>)}
           </ol>
+          <HowTo name={shown} howTo={data.home.howTo} onClose={() => setShown(null)} />
           <Card className={styles.own}>
             <h2>Use my own plan</h2>
             <OwnPlan isOwn={isOwn} onDraft={setPage} onBack={accept} />
@@ -95,18 +98,14 @@ export function Plan() {
   );
 }
 
-function DayPart({ day: { name, about, clock, note, moves, said }, isToday }: { day: Day; isToday: boolean }) {
+function DayPart({ day: { name, about, clock, note, moves, said }, isToday, howTo, onShow }: { day: Day; isToday: boolean; howTo: HomeView["howTo"]; onShow: (name: string) => void }) {
   const title = (
     <>
       <h2>{name}</h2>
       <p className={styles.about}><span>{about}</span>{clock && <> <span className={styles.clock}>{clock}</span></>}</p>
     </>
   );
-  const list = (
-    <ul>
-      {moves.map((move, index) => <li key={index}><span>{move.name}</span> <b>{move.target}</b></li>)}
-    </ul>
-  );
+  const list = <Moves moves={moves} howTo={howTo} onShow={onShow} />;
   if (isToday || moves.length === 0) {
     return <div className={isToday ? `${styles.day} ${styles.today}` : styles.day}>{title}{note && <p>{note}</p>}{moves.length > 0 && list}{said && <p><b>Your note:</b> {said}</p>}</div>;
   }

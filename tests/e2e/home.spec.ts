@@ -248,7 +248,7 @@ test("on a wide screen the streak and the plan stand beside today", async ({ pag
   await signIn(page, "sample_beginner");
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/app/home");
-  const [today, streak, plan] = await Promise.all([todayCard(page), streakCard(page), page.locator("[data-tour=plan]")].map((card) => card.boundingBox()));
+  const [today, streak, plan] = await Promise.all([todayCard(page), streakCard(page), page.getByRole("region", { name: "My workout plan" })].map((card) => card.boundingBox()));
   expect(streak!.x).toBeGreaterThan(today!.x + today!.width);
   expect(streak!.y).toBe(today!.y);
   expect(plan!.x).toBe(streak!.x);

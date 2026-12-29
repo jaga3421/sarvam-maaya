@@ -33,7 +33,7 @@ export function weekOf(
   const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index));
   return {
     done: workouts.filter((workout) => workout.state === 'done' && days.includes(workout.date)).length,
-    goal: profile.weeklyGoal,
+    goal: 7 - profile.restDays.length,   // every other day has a workout, whatever number was saved once
     days: days.map((date) => ({ date, mark: markOn(workouts, profile, date, isStopped) })),
   };
 }

@@ -7,7 +7,7 @@ import type { DayMark } from "@/domain/progress";
 import { addDays } from "@/domain/time";
 import type { LocalDate } from "@/domain/types";
 import { DaySheet } from "./DaySheet";
-import { dayNumber, dayTitle, tileLabel, TYPE_NAMES } from "./kind-words";
+import { dayNumber, dayTitle, tileLabel, TYPE_WORDS } from "./kind-words";
 import styles from "./StreakCard.module.css";
 
 /** A different sign for each mark, so that nothing depends on colour. */
@@ -41,12 +41,7 @@ export function DayStrip({ days, today, canTellYesterday = false }: { days: DayT
                   : day.mark === "rest" ? "REST" : day.mark === "planned" && day.date !== today && "?"}
               </span>
               <span className={styles.number}>{dayNumber(day.date)}</span>
-              {day.type && (
-                <span className={styles.type}>
-                  <span>{TYPE_NAMES[day.type]}</span>
-                  <span>{TYPE_NAMES[day.type].charAt(0)}</span>
-                </span>
-              )}
+              {day.type && <span className={styles.type}>{TYPE_WORDS[day.type]}</span>}
             </button>
           </li>
         ))}

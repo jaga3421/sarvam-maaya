@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import styles from "./frame.module.css";
-import { CallIcon, FormCheckIcon, HomeIcon, PlanIcon, SettingsIcon } from "./icons";
+import { CallIcon, HomeIcon, PlanIcon, SettingsIcon } from "./icons";
 import { Menu } from "./Menu";
 
 export type Here = "home" | "plan" | "form-check" | "settings";
@@ -12,7 +12,7 @@ const LEFT: Place[] = [
   { here: "home", label: "Home", icon: <HomeIcon /> }, { here: "plan", label: "Plan", says: "Workout plan", icon: <PlanIcon /> },
 ];
 const RIGHT: Place[] = [
-  { here: "form-check", label: "Form check", icon: <FormCheckIcon /> }, { here: "settings", label: "Settings", icon: <SettingsIcon /> },
+  { here: "settings", label: "Settings", icon: <SettingsIcon /> },
 ];
 
 /** The bars around the pages of a person who is set up. The page brings its own <main>. */

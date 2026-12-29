@@ -14,11 +14,12 @@ export const getProfile = (deps: Deps, actor: Actor): Promise<ProfileView> =>
   change(deps, actor, (doc) => ({ doc, result: profileView(doc) }));
 
 /** Facts that an older page does not know, so it does not send them. They stay as they were saved. */
-const NEWER = ["bornOn", "place", "units", "callAfterMinutes", "handsFree", "tourSeen"] as const satisfies (keyof Profile)[];
+const NEWER = ["bornOn", "units", "callAfterMinutes", "handsFree", "tourSeen"] as const satisfies (keyof Profile)[];
 const newerFacts = (saved: Profile | null): Partial<Profile> =>
   Object.fromEntries(NEWER.filter((key) => saved?.[key] !== undefined).map((key) => [key, saved![key]]));
 
-export const saveProfile = (deps: Deps, actor: Actor, input: ProfileInput): Promise<ProfileSaved> =>
+/** Where somebody lives has no use, so it is not kept, also when an older page sends it. */
+export const saveProfile = (deps: Deps, actor: Actor, { place: _place, ...input }: ProfileInput): Promise<ProfileSaved> =>
   change(deps, actor, (doc, ctx) => {
     const today = localDate(ctx.now, input.timeZone);
     if (input.bornOn !== undefined && !(isBirthday(input.bornOn, today) && isAdult(input.bornOn, today))) {

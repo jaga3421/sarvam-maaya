@@ -7,6 +7,7 @@ import { Field } from "@/components/ui/Field";
 import { InView } from "@/components/ui/InView";
 import { useKeepSheetOpen } from "@/components/ui/Sheet";
 import { DELETE_WORD } from "@/contracts/me";
+import { NOT_DELETED_TEXT } from "@/domain/notices";
 import { ApiError } from "../api";
 import { type Problem, problemOf } from "../home/useHome";
 import { forgetDeleted } from "../leave";
@@ -58,7 +59,7 @@ export function DeleteEverything({ owner, onKeep }: { owner: string; onKeep: () 
   return (
     <form className={styles.form} method="post" onSubmit={(event) => void erase(event)} noValidate>
       <p>This removes your profile, workouts, form notes, calls and sign-in. It cannot be undone.</p>
-      <p>Sarvam AI may still have copies of your calls, voice notes and photos until its storage time ends.</p>
+      <p>{NOT_DELETED_TEXT}</p>
       <Field
         ref={input} label={`Type ${DELETE_WORD} to confirm`} name="confirm" error={wrong} maxLength={20}
         autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="done"

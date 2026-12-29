@@ -28,7 +28,7 @@ const oneOf = <T extends string>(all: readonly [T, ...T[]] | readonly T[]) => z.
  * care, and nobody uses it. For the other two pages it made the answers worse.
  */
 export const FORM_REPLIES: { [Page in FormPage]: z.ZodType<RawForms[Page]> } = {
-  about: z.object({ understood: z.string(), name: text, born_day: amount, born_month: amount, born_year: amount, place: text }),
+  about: z.object({ understood: z.string(), name: text, born_day: amount, born_month: amount, born_year: amount }),
   body: z.object({ understood: z.string(), height_cm: amount, feet: amount, inches: amount, weight_kg: amount, weight_lb: amount, waist_cm: amount }),
   training: z.object({
     language: oneOf(FORM_CHOICES.languages).nullable(), mixed: yes, experience: oneOf(FORM_CHOICES.experience).nullable(),

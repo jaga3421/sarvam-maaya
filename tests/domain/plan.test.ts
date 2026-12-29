@@ -101,7 +101,26 @@ describe('in a gym', () => {
     expect(pickMoves(gym(), 'resistance').map(say)).toEqual(['leg_press 2x8', 'seated_row 2x8', 'machine_chest_press 2x8', 'lat_pulldown 2x8']);
     expect(pickMoves(gym({ experience: 'regular' }), 'resistance').map(say).at(-1)).toBe('leg_curl 3x10');
     for (const type of ['calisthenics', 'yoga'] as const) expect(pickMoves(gym(), type)).toEqual(pickMoves(profileOf(), type));
-    expect(typeFor(gym(), '2026-12-30')).toBe('resistance');
+  });
+  it('begins with the machines for somebody who wants to get stronger, on the first day and in each week', () => {
+    const week = Array.from({ length: 7 }, (_, i) => addDays('2027-01-04', i));
+    expect(week.map((date) => typeFor(gym(), date)).slice(0, 5)).toEqual(['resistance', 'yoga', 'calisthenics', 'yoga', 'resistance']);
+    expect(week.map((date) => typeFor(profileOf(), date)).slice(0, 5)).toEqual(['calisthenics', 'yoga', 'resistance', 'yoga', 'calisthenics']);
+    for (const first of week.slice(0, 6)) {
+      const doc = fillPlan(docOf(gym()), ctxAt(`${first}T04:00:00.000Z`));
+      expect(doc.workouts[0]).toMatchObject({ date: first, type: 'resistance' });
+    }
+    for (const goal of ['stamina', 'mobility', 'habit'] as Goal[]) {
+      expect(week.map((date) => typeFor(gym({ goals: [goal] }), date))).toEqual(week.map((date) => typeFor(profileOf({ goals: [goal] }), date)));
+    }
+  });
+  it('gives the days from tomorrow on their type again for somebody who starts with a gym later', () => {
+    const before = fillPlan(docOf(), ctxAt());
+    const after = rebuildPlan({ ...before, profile: gym() }, ctxAt(), before.profile);
+    expect(after.workouts[0]!.type).toBe(before.workouts[0]!.type);
+    const strong = after.workouts.filter(({ type }) => type !== 'yoga').map(({ date }) => date);
+    for (const date of strong) expect(strong).not.toContain(addDays(date, 1));
+    expect(after.workouts.find(({ date }) => date === MONDAY)?.type).toBe('resistance');
   });
   it('knows no weight, also when somebody told one before', () => {
     for (const { weightKg } of pickMoves(gym({ equipment: ['gym', 'dumbbells'], loadKg: 5, injuries: [injury('knee')] }), 'resistance')) expect(weightKg).toBeUndefined();

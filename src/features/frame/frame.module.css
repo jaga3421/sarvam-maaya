@@ -16,6 +16,8 @@
 .bar a { display: grid; justify-items: center; gap: 0.2rem; min-width: 0; padding-bottom: 0.5rem; color: var(--ink-soft); font-size: min(0.75rem, 4.3vw); font-weight: 600; line-height: 1.15; text-align: center; text-decoration: none; }
 .bar a:focus-visible { outline-offset: -3px; border-radius: 0.75rem; }
 .place { align-content: start; min-height: 60px; padding-top: 0.625rem; border-top: 3px solid transparent; }
+/* Alone on its side, so that the round button stays in the middle. */
+.call + .place:last-child { grid-column: span 2; }
 .bar .place:hover { color: var(--ink); }
 .bar .place[aria-current] { border-top-color: var(--action); color: var(--ink); font-weight: 800; }
 .bar .call { gap: 7px; color: var(--ink); font-weight: 700; }
@@ -37,6 +39,7 @@
 .places li + li { border-top: 1px solid var(--line); }
 .places :is(a, button) { display: flex; align-items: center; width: 100%; min-height: 3.5rem; padding: 0.5rem 0.25rem; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: left; text-decoration: none; cursor: pointer; }
 .places :is(a, button):hover { text-decoration: underline; text-underline-offset: 0.25em; }
+.places .quiet { color: var(--ink-soft); font-weight: 400; }
 
 .page { gap: 1.25rem; }
 .page .soon { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 1rem; border-radius: 1.75rem; overflow-wrap: anywhere; font-size: min(1.125rem, 8vw); }
