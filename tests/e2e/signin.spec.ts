@@ -109,7 +109,7 @@ test("a made-up person is not offered to keep their days", async ({ page }) => {
   await card(page, /Asha, about to work out/).click();
   await page.waitForURL("**/app/home");
   await page.goto("/app/settings");
-  await expect(page.getByText("Asha is made up, so an account starts without these days.")).toBeVisible();
+  await expect(page.getByText("Your account starts fresh, without the days of Asha.")).toBeVisible();
   await expect(button(page, "Make an account")).toHaveCount(0);
 });
 
@@ -156,7 +156,7 @@ test("a real person is not told that this is a demo", async ({ page }) => {
   await page.getByLabel("Date of birth").fill("1998-05-05");
   await button(page, "All good, next").click();
   await expect(page.getByRole("textbox", { name: "Height, in cm" })).toBeVisible();
-  await expect(page.getByText("This is a demo.")).toHaveCount(0);
+  await expect(page.getByText("You are a guest here")).toHaveCount(0);
 });
 
 test("a guest is asked for made-up numbers", async ({ page }) => {
@@ -166,7 +166,7 @@ test("a guest is asked for made-up numbers", async ({ page }) => {
   await page.getByLabel("Name", { exact: true }).fill("Tara");
   await page.getByLabel("Date of birth").fill("1998-05-05");
   await button(page, "All good, next").click();
-  await expect(page.getByText("This is a demo. Please use made-up numbers")).toBeVisible();
+  await expect(page.getByText("You are a guest here, so use sample numbers")).toBeVisible();
 });
 
 test("the form works with the keyboard, and tells password managers what it wants", async ({ page }) => {

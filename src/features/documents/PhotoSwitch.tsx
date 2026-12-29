@@ -52,7 +52,7 @@ export function PhotoSwitch() {
   if (isOn === null) return <p role="status">{error}</p>;
   return (
     <>
-      <CheckField label="Read numbers and plans from my photos, with Sarvam AI" checked={isOn} error={error} onChange={(granted) => void save(granted)} />
+      <CheckField label="Read numbers and plans from my photos" checked={isOn} error={error} onChange={(granted) => void save(granted)} />
       {/* The part that was stopped can be far up the page. It has told a screen reader already. */}
       {hasStopped && <p aria-hidden="true">{STOPPED}</p>}
     </>

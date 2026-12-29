@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/Button";
 import { MicButton } from "@/components/ui/MicButton";
 import type { FormFields, FormPage } from "@/domain/form-fields";
-import { FORM_KEEPS_TEXT, FORM_VOICE_TEXT } from "@/domain/notices";
+import { FORM_VOICE_TEXT } from "@/domain/notices";
 import type { LanguageCode } from "@/domain/types";
 import { useFormVoice, type VoiceStep } from "./useFormVoice";
 import styles from "./voice.module.css";
@@ -80,7 +80,6 @@ function Voice({ example, ...rest }: Props) {
       <div role="status" className={styles.unseen}>{TITLES[step]}</div>
       <div role="status" className={isOpen ? styles.unseen : styles.news}>{news}</div>
       <p className={styles.soft}>{FORM_VOICE_TEXT}</p>
-      <p className={styles.soft}>{FORM_KEEPS_TEXT}</p>
       {isOpen && (
         <div ref={panel} className={styles.panel}>
           <div className={styles.level} aria-hidden="true"><span /></div>

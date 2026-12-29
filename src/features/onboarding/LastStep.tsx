@@ -79,7 +79,7 @@ export function LastStep({ top, hasPlan, onUnsaved, onDone }: Props) {
           <h2 id="calls">May Maaya call you?</h2>
           {allowsCalls ? <p>Yes, she may call you. You can change this in Settings.</p> : (
             <>
-              <p>Maaya is an AI gym buddy, not a person. She calls you before and after a workout.</p>
+              <p>Maaya is your AI gym buddy. She calls you before and after a workout.</p>
               <p>Her calls ring here in the app, so she needs no phone number.</p>
               <div role="status">{saidNo && <p>No calls. You can change this in Settings.</p>}</div>
               <Button onClick={() => setAsking(true)}>Allow calls</Button>

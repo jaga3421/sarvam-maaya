@@ -102,7 +102,7 @@ export function AccountForm({ ways, isShort = false }: Props) {
       {isNew ? <p>Only for adults.</p> : (!isShort || problem) && (
         <details className={styles.more}>
           <summary>Forgot your password?</summary>
-          <p>We cannot give you a new password yet. You can sign up with another email address, or try the demo.</p>
+          <p>A password cannot be reset here. You can sign up with another email address, or try the demo.</p>
         </details>
       )}
     </form>

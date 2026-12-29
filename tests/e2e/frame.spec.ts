@@ -51,10 +51,6 @@ test("four places in the bar, the active one is marked, and the round button ope
   }
   await bar(page).getByRole("link", { name: "Workout plan" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "My workout plan" })).toBeFocused();
-  await button(page, "Menu").click();
-  await menu(page).getByRole("link", { name: "Form check (coming soon)" }).click();
-  await expect(page.getByText("Coming soon")).toBeVisible();
-  await expect(page.getByRole("main").getByRole("link", { name: "Talk to Maaya" })).toHaveAttribute("href", "/app/talk");
   await bar(page).getByRole("link", { name: "Chat", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/talk$/);
 });

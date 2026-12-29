@@ -32,7 +32,7 @@ export function HowTo({ name, howTo: { moves, ownLanguage }, onClose }: { name: 
     <Sheet open={move !== undefined} title={name ?? ""} onClose={onClose}>
       {move?.own && ownLanguage && (
         <div className={styles.language}>
-          {lang && !ownLanguage.isChecked && <p>Translated by a computer. No speaker has checked it yet.</p>}
+          {lang && !ownLanguage.isChecked && <p>Automatic translation</p>}
           <Button tone="quiet" onClick={() => setEnglish(!isEnglish)}>Show in {isEnglish ? ownLanguage.name : "English"}</Button>
         </div>
       )}

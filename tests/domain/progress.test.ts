@@ -91,11 +91,11 @@ describe('insight', () => {
   });
   it('says nothing about form after a workout without the camera', () => {
     workouts = [counted, told];
-    expect(say(mistake('open'), mistake('fixed'))).toBe('Form check is not ready yet. Your form notes will show up here.');
+    expect(say(mistake('open'), mistake('fixed'))).toBe('Your form notes show up here.');
     workouts = [counted];
   });
   it('has a first text for each level', () => {
-    expect(insight(docOf())).toEqual({ text: 'Form check is not ready yet. Your form notes will show up here.', trend: 'none' });
+    expect(insight(docOf())).toEqual({ text: 'Your form notes show up here.', trend: 'none' });
     expect(insight(docOf(profileOf({ experience: 'regular' }))).text).toBe('Log a workout and your progress shows up here.');
   });
 });

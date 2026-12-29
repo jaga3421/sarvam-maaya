@@ -36,7 +36,7 @@ export function People({ mayNeedInstall, ways, isDemo }: Props) {
         ) : (
           <>
             <FocusHeading>Who do you want to be?</FocusHeading>
-            <p>Asha and Ravi are made up. You need no account.</p>
+            <p>Look around with Asha or Ravi, or set up your own. You need no account.</p>
             {people}
             <p><Link href="/">Back</Link></p>
           </>

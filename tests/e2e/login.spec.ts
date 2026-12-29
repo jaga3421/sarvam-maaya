@@ -5,7 +5,7 @@ import { expect, test } from "./test";
 const PRODUCT = /\bcall(?:s|ing)?\b[^(]|\bvoice|\bcamera|sarvam|\bcoach|\bworkout|\bsample (?:data|person|people)/i;
 
 // Text for invited visitors.
-const PEOPLE = /\b(?:Asha|Ravi)\b|Who do you want|made up|Getting ready/;
+const PEOPLE = /\b(?:Asha|Ravi)\b|Who do you want|Look around|Getting ready/;
 
 // Each test comes from its own address, because wrong codes are counted for each address.
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
@@ -129,7 +129,7 @@ test("choosing a person starts a session, and a visitor with one is sent on", as
   await page.goto("/login");
   const cards = page.getByRole("listitem").getByRole("button");
   await expect(cards).toHaveCount(2);
-  await expect(page.getByText("Asha and Ravi are made up. You need no account.")).toBeVisible();
+  await expect(page.getByText("Look around with Asha or Ravi, or set up your own. You need no account.")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
   // A failure is explained, and the same card can be tried again.

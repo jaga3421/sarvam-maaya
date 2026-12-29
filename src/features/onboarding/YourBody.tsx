@@ -59,7 +59,7 @@ export function YourBody({ draft, problems, change }: Props) {
 
   return (
     <>
-      {!hasAccount && <Banner>This is a demo. Please use made-up numbers, not your real health details.</Banner>}
+      {!hasAccount && <Banner>You are a guest here, so use sample numbers, not your real health details.</Banner>}
       <div ref={form} tabIndex={-1} role="group" aria-label="Your numbers" className={styles.numbers}>
         <p className={styles.part}>Basic</p>
         <div data-voice="heightCm">

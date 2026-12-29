@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "./test";
 import type { CallCard, HomeView } from "@/contracts/calls";
 import type { ProfileView } from "@/contracts/profile";
+import { PRIVACY_TEXTS } from "@/domain/notices";
 import { expectColumn, expectReachable, expectSheetFits, largeText, settled, SMALL, WINDOWS } from "./layout";
 
 test.describe.configure({ timeout: 60_000 });
@@ -50,7 +51,8 @@ test("home leads to settings and back, and a stranger goes to the sign-in page",
   await expect(page.getByText("Welcome Asha")).toBeVisible();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(heading(page, "Settings")).toBeVisible();
-  await expect(page.getByText("Powered by Sarvam AI, the company that runs Maaya’s voice.")).toBeVisible();
+  // The one place that says who works for us and what stays there.
+  for (const text of PRIVACY_TEXTS) await expect(page.getByText(text)).toBeVisible();
 });
 
 test("without dumbbells the next resistance day changes, and the page says why where the person looks", async ({ page }) => {

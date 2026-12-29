@@ -66,8 +66,8 @@ test("the answers are saved, and a yes to calls too", async ({ page, context }) 
   expect(await profileOf(context)).toMatchObject({ callTime: "18:30", callAfterMinutes: 60, weeklyGoal: 6 });
   await page.getByRole("button", { name: "Allow calls" }).click();
   const sheet = page.getByRole("dialog", { name: "Let Maaya call you?" });
-  await expect(sheet).toContainText("Maaya is an AI gym buddy, not a person. She rings you before and after a workout.");
-  await expect(sheet).toContainText("Sarvam AI, the company that runs Maaya’s voice. It gets your name and your workouts, records the call and writes it down. Sarvam keeps the recordings of live calls until we delete them.");
+  await expect(sheet).toContainText("Maaya is your AI gym buddy. She calls you before and after a workout.");
+  await expect(sheet).toContainText("Calls are recorded and written down");
 
   // Closing it is no answer, and a failed save can be tried again.
   await page.keyboard.press("Escape");
@@ -318,7 +318,7 @@ test("Next explains what is wrong and goes to the first field", async ({ page })
   await expect(page.getByLabel("I am new to this")).toBeFocused();
   await page.getByLabel("Which language do you want?").selectOption("ta");
   await expect(page.getByLabel("Which language do you want?")).toHaveAccessibleDescription(
-    "Live calls, the chat and how to do a move are in Tamil. Short calls speak English. The screens, and what the chat says about pain, are in English. No speaker has checked the Tamil yet.");
+    "Live calls, the chat and how to do a move are in Tamil. Short calls speak English. The screens, and what the chat says about pain, are in English.");
   await tap(page, "Mix with English");
 });
 

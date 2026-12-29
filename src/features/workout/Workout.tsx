@@ -271,7 +271,6 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
         onWeight={() => setAsking("weight")}
         isSettled={isSettled}
         isOtherSide={progress.firstSide !== null}
-        tellsOff={index === 0}
         onReps={(reps) => {
           unlockSound();   // for the tone at the end of the rest
           saveSet(move, { reps });

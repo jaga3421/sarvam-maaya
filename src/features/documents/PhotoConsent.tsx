@@ -25,7 +25,7 @@ export function PhotoConsent({ kind, chosen, open, onClose, onAgree }: Props) {
   return (
     <Sheet open={open} title="Read it from a photo?" onClose={onClose}>
       <div className={styles.words}>
-        <p>{DOCUMENT_WHERE_TEXT} We take out only {WHAT[kind]} and do not keep the photo.</p>
+        <p>{DOCUMENT_WHERE_TEXT} She takes only {WHAT[kind]}, and we do not keep the photo.</p>
         <p>{DOCUMENT_TEXT}</p>
         <p>Cover names, ID numbers and anything you do not want to send.</p>
         {!hasAccount && <p><strong>{DOCUMENT_DEMO_TEXT}</strong></p>}

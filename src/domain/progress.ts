@@ -78,7 +78,7 @@ export function insight(doc: UserDoc): { text: string; trend: MistakeState | 'no
   if (!mistake) {
     const text = doc.profile?.experience === 'regular'
       ? 'Log a workout and your progress shows up here.'
-      : 'Form check is not ready yet. Your form notes will show up here.';
+      : 'Your form notes show up here.';
     return { text, trend: 'none' };
   }
   return { text: noteFor(mistake, doc), trend: mistake.state };

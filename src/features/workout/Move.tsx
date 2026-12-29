@@ -28,8 +28,6 @@ interface Props {
   isSettled: boolean;
   /** The first side is done, and the other one is next. */
   isOtherSide: boolean;
-  /** "Form check is off" is said once for each workout. */
-  tellsOff: boolean;
   header: ReactNode;
   /** Before the name of the move, for somebody who wants it. */
   handsFreeFirst: ReactNode;
@@ -63,8 +61,8 @@ function Translate({ name, onTranslate }: { name: string; onTranslate: () => Pro
 }
 
 /** One move: what to do, how, and the button for the set that is on. */
-export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEnglish, set, weightKg, onWeight, isSettled, isOtherSide, tellsOff, header, handsFreeFirst, handsFree, footer, doneRef, onReps, onHold }: Props) {
-  const { name, sets, reps, holdSeconds, eachSide, hasWeight = move.weightKg !== undefined, formCheck } = move;
+export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEnglish, set, weightKg, onWeight, isSettled, isOtherSide, header, handsFreeFirst, handsFree, footer, doneRef, onReps, onHold }: Props) {
+  const { name, sets, reps, holdSeconds, eachSide, hasWeight = move.weightKg !== undefined } = move;
   const own = ownLanguage && move.own;
   const { steps, cue } = own && !isEnglish ? own : move;
   const lang = own && !isEnglish ? ownLanguage.code : undefined;
@@ -105,12 +103,11 @@ export function Move({ move, focus, ownLanguage, onTranslate, isEnglish, onEngli
         )}
         {own && (
           <div className={styles.language}>
-            {lang && !ownLanguage.isChecked && <p>Translated by a computer. No speaker has checked it yet.</p>}
+            {lang && !ownLanguage.isChecked && <p>Automatic translation</p>}
             <Button tone="quiet" onClick={() => onEnglish(!isEnglish)}>Show in {isEnglish ? ownLanguage.name : "English"}</Button>
           </div>
         )}
         {ownLanguage?.isLive && !own && <Translate name={ownLanguage.name} onTranslate={onTranslate} />}
-        <FormCheck state={formCheck} tellsOff={tellsOff} />
         {handsFree}
       </div>
       <div className={styles.bottom}>
@@ -146,22 +143,4 @@ function Reps({ set, target, eachSide, isSettled, doneRef, onDone }: RepsProps) 
       <div className={styles.main}><Button className={styles.go} busy={!isSettled} onClick={done}>Set {set} done</Button></div>
     </>
   );
-}
-
-function FormCheck({ state, tellsOff }: { state: MoveView["formCheck"]; tellsOff: boolean }) {
-  const [isOn, setOn] = useState(false);
-  switch (state) {
-    // Not sent by the server before the camera exists.
-    case "available":
-      return (
-        <label className={styles.check}>
-          <input type="checkbox" role="switch" checked={isOn} onChange={(event) => setOn(event.target.checked)} />
-          Check my form with the camera
-        </label>
-      );
-    case "not_yet":
-      return <p className={styles.soft}>Form check with the camera is coming soon.</p>;
-    case "off":
-      return tellsOff ? <p className={styles.soft}>Form check is built for beginners, so it is off for you. Your calls and logging still work.</p> : null;
-  }
 }

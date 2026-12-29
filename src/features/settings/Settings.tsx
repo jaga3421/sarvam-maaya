@@ -10,7 +10,7 @@ import type { HomeView } from "@/contracts/calls";
 import type { PlanDraft } from "@/contracts/documents";
 import type { ProfileView } from "@/contracts/profile";
 import type { AccountView } from "@/contracts/session";
-import { CALL_IDEAS_TEXT, TWO_KINDS_TEXT } from "@/domain/notices";
+import { PRIVACY_TEXTS } from "@/domain/notices";
 import type { Id, Profile } from "@/domain/types";
 import { ApiError } from "../api";
 import { CallsConsent } from "../consent/CallsConsent";
@@ -225,7 +225,7 @@ export function Settings({ owner, account }: { owner: string; /** Null when ther
                   <p>Make an account to keep it and to use it on another phone.</p>
                   <Button tone="plain" disabled={isBusy} onClick={() => setAsking("keep")}>Make an account</Button>
                 </>
-              ) : <p>{profile.displayName} is made up, so an account starts without these days. To make one, tap “Switch person” below, then “Log in or sign up instead”.</p>}
+              ) : <p>Want your own plan? Tap “Switch person” below, then “Log in or sign up instead”. Your account starts fresh, without the days of {profile.displayName}.</p>}
             </>
           ) : (
             <>
@@ -283,7 +283,7 @@ export function Settings({ owner, account }: { owner: string; /** Null when ther
             }}
           />
         </label>
-        <p role="status">{isOn ? "Maaya is an AI gym buddy. She calls before and after a workout." : "Maaya will not call. You can still read the short version."}</p>
+        <p role="status">{isOn ? "Maaya is your AI gym buddy. She calls you before and after a workout." : "Maaya will not call. You can still read the short version."}</p>
         {note("calls")}
       </Section>
 
@@ -305,10 +305,12 @@ export function Settings({ owner, account }: { owner: string; /** Null when ther
       </Section>}
 
       <Section title="About">
-        <p>Powered by Sarvam AI, the company that runs Maaya’s voice.</p>
-        <p>{TWO_KINDS_TEXT}</p>
-        <p>{CALL_IDEAS_TEXT}</p>
+        <p>Maaya is an AI, not a person.</p>
         <p>Exercise and food tips are general. They are not medical advice.</p>
+      </Section>
+
+      <Section title="Privacy">
+        {PRIVACY_TEXTS.map((text) => <p key={text}>{text}</p>)}
       </Section>
 
       <Section title="Delete my data">

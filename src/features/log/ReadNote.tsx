@@ -35,7 +35,6 @@ export function ReadNote({ note, isBlocked, look, onRead }: Props) {
   return (
     <div>
       <Button tone="quiet" busy={isReading} busyText="Reading your note…" disabled={isBlocked} onClick={() => void read()}>Fill in the sets from this note</Button>
-      <small>This sends your note to Sarvam.</small>
       <p role="status">{told}</p>
     </div>
   );

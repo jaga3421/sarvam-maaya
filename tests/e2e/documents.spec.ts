@@ -75,9 +75,9 @@ test("asks first, then sends the turned and smaller photo without its place and 
   page.on("request", (request) => request.method() !== "GET" && calls.push(new URL(request.url()).pathname));
   await button(page, "Read my numbers from a photo").click();
   const sheet = page.getByRole("dialog", { name: "Read it from a photo?" });
-  await expect(sheet).toContainText("We take out only your height, weight and waist and do not keep the photo.");
-  await expect(sheet).toContainText("Sarvam may keep the photo for up to 45 days. We cannot delete it there sooner.");
-  await expect(sheet).toContainText("This is a demo. Please use a made-up page, not your real health papers.");
+  await expect(sheet).toContainText("She takes only your height, weight and waist, and we do not keep the photo.");
+  await expect(sheet).toContainText("A copy can stay with the service that reads it for up to 45 days.");
+  await expect(sheet).toContainText("You are a guest here, so use a sample page, not your real health papers.");
   await sheet.getByRole("button", { name: "I will type it" }).click();
   await expect(sheet).toBeHidden();
   expect(calls).toEqual([]);

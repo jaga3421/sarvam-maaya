@@ -48,7 +48,7 @@ test("a whole workout, move by move, to its end", async ({ page }) => {
   await expect.poll(() => stateOf(page, workout)).toBe("in_progress");
   await button(page, "Show in English").click();
   await expect(page.getByText("3 of 10 push-ups were not deep enough.")).toBeVisible();
-  await expect(page.getByText("Form check with the camera is coming soon.")).toBeVisible();
+  await expect(page.getByText(/coming soon/i)).toHaveCount(0);
   await shot(page, "move");
 
   await stayWithTheLog(page);
@@ -102,7 +102,7 @@ test("the steps are in the language of the person, and in English with one tap",
   await expect(steps).toHaveAttribute("lang", "ta");
   await expect(steps.locator("li")).toHaveText(first.own!.steps);
   await expect(page.getByText(`${workout.focus!.own!.point}.`)).toBeVisible();
-  await expect(page.getByText("No speaker has checked it yet.")).toBeVisible();
+  await expect(page.getByText("Automatic translation")).toBeVisible();
   await shot(page, "own-language");
   await button(page, "Show in English").click();
   await expect(steps).not.toHaveAttribute("lang");
@@ -131,7 +131,7 @@ test("the steps are translated during the workout for a language that has no pre
   await button(page, "Show in Bengali").click();
   await expect(steps.locator("li")).toHaveText(own.steps);
   await expect(steps).toHaveAttribute("lang", "bn");
-  await expect(page.getByText("No speaker has checked it yet.")).toBeVisible();
+  await expect(page.getByText("Automatic translation")).toBeVisible();
   await button(page, "Show in English").click();
   await expect(steps.locator("li")).toHaveText(first.steps);
   await button(page, "Skip this move").click();
@@ -330,14 +330,12 @@ test("the screen stays awake, and may sleep again after the workout", async ({ p
   await expect.poll(on).toBe(0);
 });
 
-test("form check is off for a regular, said once, and the rest is longer", async ({ page }) => {
+test("a regular hears nothing about a form check, and the rest is longer", async ({ page }) => {
   const workout = await today(page, "not_a_beginner");
   await open(page, workout);
-  const off = page.getByText("Form check is built for beginners, so it is off for you.");
-  await expect(off).toBeVisible();
   await button(page, "Skip this move").click();
   await expect(heading(page, workout.items[1].name)).toBeVisible();
-  await expect(off).toBeHidden();
+  await expect(page.getByText(/Form check/)).toHaveCount(0);
   expect(workout.restSeconds).toBe(90);
 });
 
