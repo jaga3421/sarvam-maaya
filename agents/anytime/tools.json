@@ -4,7 +4,7 @@
     {
       "name": "update_workout",
       "when": "During conversation",
-      "description": "Saves what the person decided about the time of the workout. Call it straight away when they clearly said both the day and the time of a new one, after a yes to a new time that you had to repeat, when they say no to training today and tomorrow, or when they say themselves that the time is fine. Never say it is saved before this replies.",
+      "description": "Saves what the person decided about today's workout time. Call it once they agree to the time, straight away when they clearly said both the day and the time of a new one, after a yes to a new time that you had to repeat, or when they say no to training today and tomorrow. Never say it is saved before this replies.",
       "curl": "curl -X POST 'https://YOUR_DOMAIN/api/hooks/voice/update-workout' -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_VOICE_HOOK_SECRET' -d '{\"call_token\":\"{{call_token}}\",\"action\":\"confirm\",\"day\":\"\",\"time\":\"\",\"in_minutes\":\"\"}'",
       "filled_by_the_agent": {
         "action": "confirm, move or skip",
@@ -32,8 +32,8 @@
     {
       "name": "call_ended",
       "when": "on_end",
-      "description": "Tells the app that the call is over, how long it was, and where something hurts.",
-      "curl": "curl -X POST 'https://YOUR_DOMAIN/api/hooks/voice/call-ended' -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_VOICE_HOOK_SECRET' -d '{\"call_token\":\"{{call_token}}\",\"interaction_id\":\"PICK_INTERACTION_ID\",\"seconds\":\"PICK_CALL_LENGTH\",\"pain_area\":\"{{pain_area}}\"}'",
+      "description": "Sends what was said about the workout when the call is over.",
+      "curl": "curl -X POST 'https://YOUR_DOMAIN/api/hooks/voice/call-ended' -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_VOICE_HOOK_SECRET' -d '{\"call_token\":\"{{call_token}}\",\"interaction_id\":\"PICK_INTERACTION_ID\",\"seconds\":\"PICK_CALL_LENGTH\",\"decision\":\"{{decision}}\",\"feeling\":\"{{feeling}}\",\"pain_area\":\"{{pain_area}}\"}'",
       "filled_by_the_agent": {}
     }
   ]

@@ -1,6 +1,6 @@
 # maaya-anytime: set it up in the Sarvam dashboard
 
-Maaya for "Call live" in the chat: a person can talk to Maaya at any time. This folder is the original and the dashboard holds a copy, as with the other two agents. **This agent is not in the dashboard yet.** Until it is there and the site knows its ID, the chat has no such button and everything else works as before.
+Maaya for "Call live" in the chat: a person can talk to Maaya at any time. This folder is the original and the dashboard holds a copy, as with the other two agents. **It is in the dashboard as version 1**, made on 29 December 2026 by cloning `maaya-pre-workout`. Until the site knows its ID, the chat has no such button and everything else works as before.
 
 Most steps are the same as in [`agents/pre-workout/settings.md`](../pre-workout/settings.md), which says where everything is and what is still to check. This file names what differs.
 
@@ -14,7 +14,7 @@ The data policy (1 day) and the secret `VOICE_HOOK_SECRET` count for the whole w
 
 ## 2. Make the agent
 
-**Create from Scratch**, name it `maaya-anytime`, and keep it a single-state agent.
+In the list of agents, open the **···** menu of `maaya-pre-workout`, choose **Clone** and name it `Maaya-anytime`. The variables, the settings and the three tools with their secret come along.
 
 ## 3. Variables
 
@@ -42,6 +42,8 @@ Turn **Include in context** on for every variable except `call_token`.
 
 | Name | Data type | Values | Extraction prompt |
 |---|---|---|---|
+| `decision` | Enum | `confirmed`, `later_today`, `tomorrow`, `skipped`, `none` | The last thing the person agreed about the workout time |
+| `feeling` | String | | How the person said they feel, in at most ten English words. Empty if not said |
 | `pain_area` | Enum | `neck`, `shoulder`, `elbow`, `wrist`, `back`, `hip`, `knee`, `ankle`, `other`, `none` | Body part the person said hurts |
 
 ## 4. Greeting and instructions
@@ -60,7 +62,7 @@ As for the first agent, except:
 
 ## 6. Tools
 
-Add the three tools from `tools.json` as for the first agent. The addresses and the secret are the same. `call_ended` sends fewer fields: only `pain_area` beside the ID and the length.
+They came with the clone. `call_ended` also sends `decision` and `feeling`, as the first agent does.
 
 ## 7. Commit, connect and test
 

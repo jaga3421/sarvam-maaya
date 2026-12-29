@@ -41,6 +41,6 @@ it("the bodies hold just the fields that the app reads", () => {
   expect(readUpdate(update!)).toEqual({ decision: { action: "confirm" } });
   expect(readPain(pain!)).toEqual({ area: "other", urgent: false });
   const { call_token: _, interaction_id: __, seconds: ___, ...told } = ended!;
-  expect(told).toEqual({ pain_area: "{{pain_area}}" });
+  expect(told).toEqual({ decision: "{{decision}}", feeling: "{{feeling}}", pain_area: "{{pain_area}}" });
   expect(Object.keys(told)).toEqual(listed("### Output variables", "## 4."));
 });

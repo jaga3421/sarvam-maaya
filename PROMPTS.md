@@ -586,8 +586,11 @@ If it is urgent, say the message and end the call.
 
 | The live version |  |
 | --- | --- |
-| Version in the dashboard | None yet. A person has to make this agent first, see `agents/anytime/settings.md` |
+| Version in the dashboard | 1 |
+| SHA-256 of its instructions | `b5e4454461eb7cd304ade0b48e2b4130ac49d04d171de232a562e40ca553e3c8` |
 | SHA-256 of the instructions below | `b5e4454461eb7cd304ade0b48e2b4130ac49d04d171de232a562e40ca553e3c8` |
+| The same? | Yes. Version 1 was made from the text below. |
+| Last looked at | 2026-12-29 |
 
 **Greeting.** Our app sends its own greeting for each call. This one is only for a call without it.
 
@@ -724,6 +727,8 @@ If it is urgent, say the message and end the call.
 
 | Variable | Kind | Values | What the model is asked |
 | --- | --- | --- | --- |
+| `decision` | Enum | `confirmed`, `later_today`, `tomorrow`, `skipped`, `none` | The last thing the person agreed about the workout time |
+| `feeling` | String |  | How the person said they feel, in at most ten English words. Empty if not said |
 | `pain_area` | Enum | `neck`, `shoulder`, `elbow`, `wrist`, `back`, `hip`, `knee`, `ankle`, `other`, `none` | Body part the person said hurts |
 
 **Tools**
@@ -732,7 +737,7 @@ If it is urgent, say the message and end the call.
 
 | Part | Text |
 | --- | --- |
-| Description | Saves what the person decided about the time of the workout. Call it straight away when they clearly said both the day and the time of a new one, after a yes to a new time that you had to repeat, when they say no to training today and tomorrow, or when they say themselves that the time is fine. Never say it is saved before this replies. |
+| Description | Saves what the person decided about today's workout time. Call it once they agree to the time, straight away when they clearly said both the day and the time of a new one, after a yes to a new time that you had to repeat, or when they say no to training today and tomorrow. Never say it is saved before this replies. |
 | The agent fills in `action` | confirm, move or skip |
 | The agent fills in `day` | today, tomorrow or empty |
 | The agent fills in `time` | 24-hour HH:MM such as 16:00, or empty. For 'one hour later' it is the time of the workout plus one hour |
@@ -756,7 +761,7 @@ If it is urgent, say the message and end the call.
 
 | Part | Text |
 | --- | --- |
-| Description | Tells the app that the call is over, how long it was, and where something hurts. |
+| Description | Sends what was said about the workout when the call is over. |
 
 **Settings we want**
 
@@ -781,6 +786,17 @@ If it is urgent, say the message and end the call.
 | Voicemail, call transfer | Off |
 | Important words (Advanced) | Add one at a time: Maaya, push-up, plank, glute bridge, cat-cow, goblet squat, Warrior |
 | Protect sensitive info (Advanced) | On |
+
+**Settings seen in the dashboard** on 2026-12-29
+
+| Setting | Value |
+| --- | --- |
+| Voice | Simran - AI Companion |
+| Model temperature | 0.5 |
+| Eagerness to respond | Relaxed |
+| Languages allowed | English, Tamil, Hindi |
+| Nudge quiet callers | After 12 seconds, and after 12 more |
+| Max call length | 5 minutes |
 
 ## In our code
 
