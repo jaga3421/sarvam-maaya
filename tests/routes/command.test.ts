@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { fakeHearing } from "@/adapters/sarvam/fake";
+import { fakeHearing, fakePainSense } from "@/adapters/sarvam/fake";
 import { GET as home } from "@/app/api/v1/home/route";
 import { POST as enter } from "@/app/api/v1/session/route";
 import { POST as command } from "@/app/api/v1/workouts/[id]/command/route";
@@ -49,6 +49,22 @@ it("gives the command alone, listens in the language of the person, and neither 
   expect(hear.mock.calls[0]).toEqual([PIECE, expect.arrayContaining(["முடிஞ்சது", ...KEYTERMS]), "ta-IN"]);
   expect(await view()).toEqual(before);
   expect(JSON.stringify(lines())).not.toMatch(/secret|done/i);
+});
+
+it("opens the pain questions for words that only the model that senses pain knows, and counts from a long piece only pain and stop", async () => {
+  const { cookie, id } = await person();
+  const senses = vi.spyOn(fakePainSense, "signsIn").mockResolvedValue({ pain: 0.95, faint: 0 });
+  const long = toWav(new Float32Array(16_000 * 7).fill(0.1));
+  const heard = async (words: string, body = PIECE) => {
+    vi.spyOn(fakeHearing, "hear").mockResolvedValueOnce(words);
+    return ((await (await say(id, cookie, body)).json()) as { command: string | null }).command;
+  };
+  expect(await heard("My legs are burning")).toBeNull();
+  expect(senses).not.toHaveBeenCalled();
+  expect(await heard("there was a strange pull behind my thigh", long)).toBe("hurts");
+  senses.mockRejectedValue(new Error("down"));
+  expect(await heard("there was a strange pull behind my thigh")).toBeNull();
+  expect([await heard("done", long), await heard("stop", long), await heard("it hurts", long)]).toEqual([null, "stop", "hurts"]);
 });
 
 it("listens in English for somebody who chose it", async () => {

@@ -79,9 +79,12 @@ const wordsFor = (one: Sample) => () => {
   return collectResults(deps, { userId: one.doc.userId, callId: one.call.id, words });
 };
 
+/** Senses nothing, so that only the prompt of the entry itself is shown. */
+const noSigns = { signsIn: async () => ({ pain: 0, faint: 0 }) };
+
 const askTalk = () => {
   const deps: TalkDeps = {
-    ...depsFor(before), model, painSense: { signsIn: async () => ({ pain: 0, faint: 0 }) }, lines: { sign: () => "", isOurs: () => true }, voices: ["en-IN"],
+    ...depsFor(before), model, painSense: noSigns, lines: { sign: () => "", isOurs: () => true }, voices: ["en-IN"],
   };
   return talk(deps, user, { words: "What is the plan for today?", history: [], workoutId: null, log: null, painAsked: false });
 };
@@ -307,11 +310,11 @@ export const PROMPTS: Prompt[] = [
     why: "Lets people say \"done\" or \"stop\" while the phone lies on the floor.",
     when: "In a workout with the microphone switched on, for each short piece of speech.",
     fills: "The sound. The language to listen for, and the words to expect, `keyterms`. Both follow the language of the person: Tamil, Hindi, or English for all others.",
-    back: "The words. Only a known command counts, and any word for pain leads to a question. The words are not saved.",
+    back: "The words. Only a known command counts, and any word for pain leads to a question. Words that no list knows go to the model that senses pain. The words are not saved.",
     files: ["src/domain/commands.ts", "src/adapters/sarvam/hearing.ts"],
     places: ["src/services/commands.ts hear"],
-    shown: [{ title: "A piece of speech from somebody who chose Tamil", work: () => hearCommand({ ...depsFor(before), hearing: sarvamHearing(KEY) }, user, { workoutId: before.workout.id, audio: toWav(new Float32Array(160)) }) },
-      { title: "A piece of speech from somebody who chose English", isWhole: true, work: () => hearCommand({ ...depsFor(inEnglish), hearing: sarvamHearing(KEY) }, user, { workoutId: inEnglish.workout.id, audio: toWav(new Float32Array(160)) }) }],
+    shown: [{ title: "A piece of speech from somebody who chose Tamil", work: () => hearCommand({ ...depsFor(before), painSense: noSigns, hearing: sarvamHearing(KEY) }, user, { workoutId: before.workout.id, audio: toWav(new Float32Array(160)) }) },
+      { title: "A piece of speech from somebody who chose English", isWhole: true, work: () => hearCommand({ ...depsFor(inEnglish), painSense: noSigns, hearing: sarvamHearing(KEY) }, user, { workoutId: inEnglish.workout.id, audio: toWav(new Float32Array(160)) }) }],
   },
   {
     name: "Hearing answers in the setup",
@@ -349,13 +352,13 @@ export const PROMPTS: Prompt[] = [
     shown: [{ title: "Body measurements", work: pageFor("measurements") }, { title: "A workout plan", work: pageFor("plan"), isWhole: true }],
   },
   {
-    name: "Noticing pain in a note",
+    name: "Noticing pain in words",
     why: "Notices pain or nearly fainting in words that our own list does not know.",
-    when: "When a note has none of the words on our list.",
-    fills: "The note, as `state`.",
-    back: "Two numbers from 0 to 1 and no words. Above our limits, or without an answer in time, the app asks \"Did something hurt?\". It never says that nothing hurts.",
+    when: "When a note, a message in the chat, or something said in a workout has none of the words on our list. Not for ordinary effort in a workout, such as \"my legs are burning\".",
+    fills: "The words, as `state`.",
+    back: "Two numbers from 0 to 1 and no words. Above our limits, or for a note without an answer in time, the app asks \"Did something hurt?\" or opens the pain questions. It never says that nothing hurts.",
     files: ["src/adapters/sarvam/pain-sense.ts", "src/services/pain-sense.ts"],
-    places: ["src/services/pain-sense.ts signsIn"],
+    places: ["src/services/pain-sense.ts signsIn", "src/services/pain-sense.ts signsIn"],
     shown: [{ title: "A note", work: () => soundsLikePain({ ...depsFor(before), painSense: sarvamPainSense(KEY) }, user, "Woke up on the mat") }],
   },
   {

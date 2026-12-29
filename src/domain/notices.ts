@@ -15,7 +15,7 @@ export const CALL_IDEAS_TEXT =
 
 /** Beside the switch for the hands-free workout. */
 export const HANDS_FREE_TEXT =
-  `While this is on, short sounds near your phone go to ${SARVAM}, to find these words. We do not keep these sounds. We do not know how long Sarvam keeps them.`;
+  `While this is on, short sounds near your phone go to ${SARVAM}, to find these words and to notice pain. We do not keep these sounds. We do not know how long Sarvam keeps them.`;
 
 /** Beside the note of a log. */
 export const NOTE_CHECK_TEXT = `When you save, your note goes to ${SARVAM}, to check for pain or feeling faint.`;

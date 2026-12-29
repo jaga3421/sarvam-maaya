@@ -6,6 +6,7 @@ import { EXERCISES } from './library/exercises';
 import { assertCanLog } from './log';
 import { painIn } from './pain-denied';
 import { painWords } from './pain-words';
+import { isPlainQuestion } from './plain-question';
 import { streak } from './progress';
 import { assertRested, endedForPain, stoppedEarly, withoutLeftOut } from './rest';
 import { resolveStart } from './schedule';
@@ -453,6 +454,7 @@ function checkCall({ action }: RawTalk, doc: UserDoc, now: Instant): TalkTurn | 
 
 /** What the model wants to do, or what the words clearly say when it missed that. */
 function actionOf({ action, entries }: RawTalk, { words, painAsked }: Asked): RawTalk['action'] {
+  if (action === 'pain' && isPlainQuestion(words)) return 'none';
   if (action === 'none' && isSkip(words)) return 'skip';
   const amounts = entries.flatMap(({ sets }) => sets.flatMap(({ reps, seconds }) => reps ?? seconds ?? []));
   const isTold = (action === 'none' || (action === 'pain' && painAsked)) && saysAmount(words, amounts) && !isOnlyPlanned(words);

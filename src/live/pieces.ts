@@ -29,11 +29,12 @@ export interface PieceLimits {
   seconds: number;
   /** So much quiet ends a piece. */
   endMs: number;
-  /** What is longer: a command is dropped, talk is cut and sent. */
-  tooLong: "drop" | "cut";
+  /** What is longer is cut and sent, up to so many pieces. The rest is dropped until it is quiet. */
+  most: number;
 }
-export const COMMANDS: PieceLimits = { seconds: PIECE.seconds, endMs: 500, tooLong: "drop" };
-export const TALK: PieceLimits = { seconds: 12, endMs: 700, tooLong: "cut" };
+/** Two pieces are 20 seconds. Whoever is hurt has said it by then, and music or a television costs no more than that. [TUNE] */
+export const COMMANDS: PieceLimits = { seconds: PIECE.seconds, endMs: 500, most: 2 };
+export const TALK: PieceLimits = { seconds: 12, endMs: 700, most: Infinity };
 
 /** Where to cut long speech: the quietest moment of its last third, so that a word is rarely cut in two. */
 function quietest(blocks: readonly Float32Array[]): number {
@@ -43,18 +44,20 @@ function quietest(blocks: readonly Float32Array[]): number {
 }
 
 /**
- * Cuts short pieces of speech out of the sound of a microphone. While we listen for commands, whatever goes on for more
- * than 4 seconds, such as music or a talk, is none: it is dropped here and never leaves the phone. `finish` gives the
- * speech that has not ended yet.
+ * Cuts pieces of speech out of the sound of a microphone. While we listen for commands, whatever goes on for more than
+ * 20 seconds, such as music, is dropped from then on and does not leave the phone. `finish` gives the speech that has
+ * not ended yet.
  */
 export function cutPieces(
-  rate: number, onPiece: (samples: Float32Array) => void, onStart: () => void = () => {}, { seconds, endMs, tooLong }: PieceLimits = COMMANDS,
+  rate: number, onPiece: (samples: Float32Array) => void, onStart: () => void = () => {}, { seconds, endMs, most }: PieceLimits = COMMANDS,
 ): ((block: Float32Array) => void) & { finish: () => void } {
   let room: number | null = null;
   let kept: Float32Array[] = [];
   let [isSpeech, isTooLong] = [false, false];
   let [loud, quiet, heard] = [0, 0, 0];
   let levels = { sum: 0, count: 0 };
+  /** Pieces of this speech that are out already. */
+  let parts = 0;
 
   const add = (block: Float32Array) => {
     const ms = (block.length / rate) * 1000;
@@ -69,6 +72,7 @@ export function cutPieces(
       if (loud < TIMES.begin) return;
       [isSpeech, isTooLong, quiet, heard] = [true, false, 0, loud];
       levels = { sum: 0, count: 0 };
+      parts = 0;
       onStart();
       return;
     }
@@ -76,13 +80,15 @@ export function cutPieces(
     levels.count++;
     quiet = isLoud ? 0 : quiet + ms;
     heard += isLoud ? ms : 0;
-    if (tooLong === "cut" && kept.length * ms > seconds * 1000) {
+    if (parts < most && kept.length * ms > seconds * 1000) {
+      parts++;
       const part = kept.splice(0, quietest(kept));
       if (heard >= TIMES.least) onPiece(lowerRate(part, rate));
       // The rest has to be speech of its own, or the quiet after a long sentence would go out as one more piece.
       const loudest = Math.max(LOUD.least, room * LOUD.stay);
       heard = kept.filter((one) => meanLevel(one) > loudest).length * ms;
-    } else if (kept.length * ms > seconds * 1000) {
+    }
+    if (parts >= most && !isTooLong) {
       isTooLong = true;
       kept = [];
       // This is how loud the room is now, so that a word over music can still stand out.

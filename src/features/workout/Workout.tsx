@@ -20,6 +20,7 @@ import { NothingLeft } from "./NothingLeft";
 import { ChooseWeight } from "./ChooseWeight";
 import { ChangeType } from "./ChangeType";
 import { HandsFree, HandsFreeWords } from "./HandsFree";
+import { answerTo, type Now, type StopAsked, stopQuestion } from "./heard";
 import { Move } from "./Move";
 import { currentMove, type DoneSet, type DoneSets, hasBegun, holdAt, lastSet, leftText, setsOf, weightOf } from "./progress";
 import { Hold, Rest } from "./Timers";
@@ -99,40 +100,48 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
   const pressDone = useRef<() => boolean>(null);
   /** Where a hold was on when somebody said "stop", so that a second "stop" does not end the workout as well. */
   const stoppedHold = useRef<string | null>(null);
+  const stopAsked = useRef<StopAsked | null>(null);
   const obey = (command: Command, saidIn: string): { text: string; isSpoken?: boolean } => {
     if (!move) return { text: "" };
     const hold = holdStart !== null && move.holdSeconds !== undefined ? holdAt(holdStart, Date.now(), move.holdSeconds) : null;
-    switch (command) {
-      case "hurts":
+    const now: Now = {
+      isHoldMove: move.holdSeconds !== undefined, held: hold && hold.held, isResting: restUntil !== null, count,
+      isHoldStopped: stoppedHold.current === saidIn, place: [move.exerciseId, count, progress.firstSide].join(), now: Date.now(), asked: stopAsked.current,
+    };
+    const answer = answerTo(command, now);
+    // Any other command answers the question too: the workout goes on.
+    stopAsked.current = answer.action === "askStop" ? { at: now.now, place: now.place } : null;
+    switch (answer.action) {
+      case null:
+        return { text: answer.text };
+      case "pain":
         askPain();
         return { text: "" };
-      case "stop":
-        if (stoppedHold.current === saidIn) return { text: "Hold stopped." };
-        if (!hold) {
-          finish();
-          return { text: "" };
-        }
+      case "finish":
+        finish();
+        return { text: "" };
+      case "askStop":
+        return { text: stopQuestion(now), isSpoken: true };
+      case "stopHold":
         stoppedHold.current = view;
-        held(move, hold.held);
+        held(move, now.held ?? 0);
         return { text: "Hold stopped." };
       case "left":
         return { text: leftText(items, progress, Date.now(), hold?.phase === "hold" ? hold.left : undefined), isSpoken: true };
-      case "rest_more":
-        if (count === 0 || hold) return { text: "You can rest more after a set." };
+      case "restMore":
         dispatch({ type: "rest", until: Math.max(progress.restUntil ?? 0, Date.now()) + MORE_REST_SECONDS * 1000 });
         return { text: `${MORE_REST_SECONDS} seconds more.` };
-      case "next":
-        if (hold) return { text: "Say “done” to end the hold." };
-        if (restUntil !== null) dispatch({ type: "rested" });
-        else if (move.holdSeconds !== undefined) startHold();
-        else return { text: "Say “done” after the set." };
+      case "endRest":
+        dispatch({ type: "rested" });
         playTone("go");
         return { text: "" };
-      case "done":
-        if (restUntil !== null) return { text: "Say “next” to end the rest." };
-        if (hold && hold.held < 1) return { text: "The hold has not started yet." };
-        if (hold) held(move, hold.held);
-        else if (move.holdSeconds !== undefined) return { text: "Say “next” to start the hold." };
+      case "startHold":
+        startHold();
+        playTone("go");
+        return { text: "" };
+      case "endHold":
+      case "setDone":
+        if (answer.action === "endHold") held(move, now.held ?? 0);
         else if (!pressDone.current?.()) return { text: "Check the number of reps first." };
         playTone("go");
         return { text: "Heard “done”. You can take it back." };

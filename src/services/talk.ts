@@ -5,6 +5,7 @@ import { DomainError } from "@/domain/errors";
 import { isResting } from "@/domain/calls";
 import { painIn } from "@/domain/pain-denied";
 import { painWords } from "@/domain/pain-words";
+import { isPlainQuestion } from "@/domain/plain-question";
 import { HURT_QUESTION, TALK_WORDS } from "@/domain/talk";
 import { inOwnWords } from "@/domain/own-words";
 import { isYes } from "@/domain/talk-heard";
@@ -113,7 +114,7 @@ export async function talk(deps: TalkDeps, actor: User, request: TalkRequest): P
   const [hurts, raw] = await Promise.all([
     // "Nothing hurts" has a word for pain, and is no question. The turn is counted for this address already.
     // A bare yes sounds like anything, so it counts only after a question about how they are.
-    painAsked || painWords(words) || (isYes(words) && !yes) ? false : soundsLikePain({ ...deps, countForAddress: async () => undefined }, actor, words).then(({ ask }) => ask),
+    painAsked || painWords(words) || (isYes(words) && !yes) ? false : soundsLikePain({ ...deps, countForAddress: async () => undefined }, actor, words, isPlainQuestion(words)).then(({ ask }) => ask),
     // The adapter has logged the reason, without the words.
     alone ? null : askTwice(deps.model, talkInput(asked.facts, request)).then((told): RawTalk => ({ ...told, entries: told.entries.map(setsOf) })).catch(() => null),
   ]);

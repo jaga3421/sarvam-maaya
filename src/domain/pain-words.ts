@@ -1,7 +1,34 @@
+import { feelsOdd } from './odd-feelings';
+import { inLatin } from './own-letters';
 import type { BodyArea } from './types';
 
 // When unsure, ask: a needless question is better than a missed report. So words match with any ending and in
 // joined spellings, and unrelated words are left out by name. A speaker must check the Tamil and Hindi parts.
+
+/** Places where soreness is more than a tired muscle. "My legs are sore" or "burning" is what training feels like, so legs and arms are not here. */
+const PLACE = '(?:neck|shoulders?|elbows?|wrists?|back|spine|hips?|knees?|ankles?|heels?|shins?|groin|joints?|ribs?)';
+const ANY_PART = `(?:${PLACE}|chest|head|legs?|arms?|hands?|f(?:oo|ee)t|toes?|fingers?|thighs?|cal(?:f|ves)|hamstrings?|muscles?|stomach)`;
+const SIDE = '(?:(?:left|right|lower|upper) )?';
+const IS = "(?:'s)?(?: (?:is|are|was|were|feels?|felt|feeling|got|gets|getting|has|have|been|still|just|really|so|very|too|a|bit|little|also|now|suddenly|started)){0,5}";
+const FELT = [
+  `${PLACE}${IS} (?:sore|achy|aching|ached?|aches|stinging|stings?|throbbing|throbs?|on fire)`,
+  `(?:sore|aching|achy|stinging|throbbing) ${SIDE}${PLACE}`,
+  `(?:back|knee|neck|head|stomach|tummy|tooth|shoulder|joint|chest|heart) ?ach(?:e|ing)[a-z]*`,
+  // Both shoulders burn in every plank. One shoulder, a knee or the back should not.
+  `(?:neck|shoulder|elbow|wrist|back|spine|hip|knees?|ankle|joint)${IS} burn(?:ing|s)`,
+  `${ANY_PART}(?:'s| (?:is|are|was|were))(?: (?:just|really|still|absolutely)){0,2} killing me`,
+  `(?:stinging|burning|sharp|stabbing|shooting|throbbing)(?: (?:feeling|sensation))? (?:in|inside|down|through) (?:my|the) ${SIDE}${PLACE}`,
+  `something (?:just )?(?:popped|snapped|tore|ripped|cracked|gave way|pulled)`,
+  `(?:popped|snapped|cracked|a pop|a snap|a crack|a click) (?:in|inside) (?:my|the) ${SIDE}${ANY_PART}`,
+  `my ${SIDE}${ANY_PART} (?:just )?(?:popped|snapped|gave way|gave out|locked up)`,
+  `pulled something`, `(?:strained|tore|tweaked|dislocated|fractured) (?:my|a|the) ${SIDE}${ANY_PART}`, `rolled my ${SIDE}ankle`,
+].map((words) => new RegExp(`(?<![a-z])(?:${words})(?![a-z])`));
+/** [SPEAKER] Sore, stiff, burning or swollen, with the place. Then a pulled or cramped muscle. */
+const OWN_FELT = [
+  /(?:घुटन|कमर|पीठ|गर्दन|कंध|कलाई|टखन|कोहन|जोड)[\p{L}\p{M}]* (?:[\p{L}\p{M}]+ ){0,2}?(?:जलन|अकड|सूज|चुभ|तकलीफ|दिक्कत)/u, /(?:नस|मांसपेश|माँसपेश|मसल)[\p{L}\p{M}]* (?:[\p{L}\p{M}]+ )?(?:खिंच|चढ|अकड)/u, /(?<!\p{L})(?:ऐंठन|सूजन)/u,
+  /(?:முட்டி|முழங்கால|முதுகு|கழுத்து|தோள்|இடுப்பு|கணுக்கால|மணிக்கட்டு|மூட்டு)[\p{L}\p{M}]* (?:[\p{L}\p{M}]+ ){0,2}?(?:எரி[யச]|பிடிச்சு|பிடிச்சி|புடிச்சு|புடிச்சி|பிடிப்பு|வீங்கி|வீக்க)/u, /(?:தசை|நரம்பு)[\p{L}\p{M}]* (?:[\p{L}\p{M}]+ )?(?:பிடிச்சு|புடிச்சு|பிடிப்பு|இழுத்து)/u,
+  /(?<![a-z])(?:kamar|peeth|gardan|ghutn[aeo])[a-z]* (?:[a-z]+ ){0,2}?(?:jalan|akad|akda|sooj|suj)/, /(?<![a-z])nas (?:chadh|khinch)/, /(?<![a-z])(?:mutti|muthugu|mudhugu|kazhuthu|iduppu) (?:[a-z]+ ){0,2}?(?:eri[yc]|p[iu]dich|veeng)/,
+];
 
 /** Latin letters: `(?<![a-z])` is the start of a word. Without it the word may be joined to one before it. */
 const PAIN = [
@@ -165,9 +192,9 @@ const AREAS: [BodyArea, RegExp][] = [
 
 /** A guess to fill in the pain question, or null. A hit never acts by itself. */
 export function painWords(text: string): { area: BodyArea | null; urgent: boolean } | null {
-  const plain = text.normalize('NFC').toLowerCase().replace(/[\u2018\u2019`]/g, '\'').replace(/(?<=\p{L})[-\u2010\u2011](?=\p{L})/gu, ' ').replace(/\s+/g, ' ');
+  const plain = inLatin(text).normalize('NFC').toLowerCase().replace(/[\u2018\u2019`]/g, '\'').replace(/(?<=\p{L})[-\u2010\u2011](?=\p{L})/gu, ' ').replace(/\s+/g, ' ');
   const has = (patterns: RegExp[], where = plain) => patterns.some((pattern) => pattern.test(where));
-  const hurts = has(PAIN);
+  const hurts = has(PAIN) || has(FELT) || has(OWN_FELT) || feelsOdd(plain);
   const urgent = has(URGENT, plain.replace(FORM_CUES, ' ; ')) || has(NEARLY_FAINTED) || (has(LOST_BALANCE) && !BALANCE_MOVE.test(plain)) || (hurts && has(CHEST));
   if (!urgent && !hurts) return null;
   return { area: AREAS.find(([, pattern]) => pattern.test(plain))?.[0] ?? null, urgent };

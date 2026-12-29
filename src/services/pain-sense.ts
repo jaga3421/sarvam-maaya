@@ -1,5 +1,7 @@
 import { DomainError } from "@/domain/errors";
+import { isDenied } from "@/domain/commands";
 import { painWords } from "@/domain/pain-words";
+import { isPlainEffort } from "@/domain/plain-effort";
 import type { PainSense, Signs } from "@/ports/pain-sense";
 import type { RateStore } from "@/ports/rate";
 import type { Actor, UserStore } from "@/ports/store";
@@ -18,9 +20,9 @@ export interface PainSenseDeps { store: Pick<UserStore, "read">; painSense: Pain
 /**
  * Whether a note sounds like pain or nearly fainting, also in words that our list does not know. It can only lead to the
  * question "Did something hurt?". It never says that nothing hurts, and saves nothing. Without an answer it asks:
- * one needless tap is better than a missed faint.
+ * one needless tap is better than a missed faint. `isPlain` is only for words that are clearly no complaint: then no answer is a no.
  */
-export async function soundsLikePain({ store, painSense, rate, countForAddress }: PainSenseDeps, actor: Actor & { kind: "user" }, note: string): Promise<{ ask: boolean }> {
+export async function soundsLikePain({ store, painSense, rate, countForAddress }: PainSenseDeps, actor: Actor & { kind: "user" }, note: string, isPlain = false): Promise<{ ask: boolean }> {
   if (painWords(note)) return { ask: true };
   // A session can outlive its person. Nothing is sent for one who is gone. A store that fails is no such answer.
   if ((await store.read(actor).catch(() => undefined)) === null) throw new DomainError("NOT_SIGNED_IN");
@@ -32,6 +34,28 @@ export async function soundsLikePain({ store, painSense, rate, countForAddress }
     return { ask: isLikely(await painSense.signsIn(note)) };
   } catch {
     // Over a limit, or no answer. The adapter has logged the reason, without the note.
-    return { ask: true };
+    return { ask: !isPlain };
+  }
+}
+
+/**
+ * Counted apart from the chat and the notes, so that a noisy room does not use up theirs. The address was counted with the sound.
+ * As many as the pieces of sound in a day, see commands.ts. [TUNE]
+ */
+const ALOUD_A_DAY = { person: 200, app: 1_500 };
+
+/**
+ * Whether something said aloud in a workout, which no list of ours knows, sounds like pain. Ordinary effort is not asked
+ * about, because the model takes it for pain. Without an answer it is "no", so that a service that is down does not open
+ * the questions after every sentence: the words of our lists still do.
+ */
+export async function hearsPain({ painSense, rate }: Pick<PainSenseDeps, "painSense" | "rate">, { userId }: { userId: string }, said: string): Promise<boolean> {
+  if (!/\p{L}{2}/u.test(said) || isPlainEffort(said) || isDenied(said)) return false;
+  try {
+    await countToday(rate, "aloud-sense", userId, ALOUD_A_DAY.person);
+    await countToday(rate, "aloud-senses", "app", ALOUD_A_DAY.app);
+    return isLikely(await painSense.signsIn(said));
+  } catch {
+    return false;
   }
 }

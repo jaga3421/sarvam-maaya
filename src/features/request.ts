@@ -57,20 +57,31 @@ export function onOtherPerson(tell: () => void): () => void {
 /** The one place that names the person of a request. The server refuses it when somebody else is signed in. */
 export const personHeader = (owner: string | null): Record<string, string> => (owner ? { "X-Maaya-Owner": owner } : {});
 
+/** Stops with the first of the two. iPhones before iOS 17.4 have no `AbortSignal.any`. */
+function either(one: AbortSignal, other: AbortSignal): AbortSignal {
+  if ("any" in AbortSignal) return AbortSignal.any([one, other]);
+  const both = new AbortController();
+  for (const signal of [one, other]) {
+    if (signal.aborted) both.abort(signal.reason);
+    else signal.addEventListener("abort", () => both.abort(signal.reason), { once: true, signal: both.signal });
+  }
+  return both.signal;
+}
+
 interface Reply { ok: boolean; status: number; text: string }
 
 /** The time limit covers the whole answer, so a body that stops halfway ends too. */
 async function send(method: string, path: string, body: unknown, owner: string | null, { limitMs = TIME_LIMIT_MS, keepalive = false, signal }: Options): Promise<Reply> {
   const tries = method === "GET" ? GET_TRIES : 1;
   for (let attempt = 1; ; attempt++) {
+    const limit = AbortSignal.timeout(limitMs);
     try {
       const response = await fetch(`/api/v1${path}`, {
         method,
         headers: { ...(body !== undefined && { "Content-Type": body instanceof Blob ? body.type : "application/json" }), ...personHeader(owner) },
         body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
         keepalive,
-        // Older iPhones cannot join two signals. There the answer still comes, and whoever gave up ignores it.
-        signal: signal && "any" in AbortSignal ? AbortSignal.any([signal, AbortSignal.timeout(limitMs)]) : AbortSignal.timeout(limitMs),
+        signal: signal ? either(signal, limit) : limit,
       });
       return { ok: response.ok, status: response.status, text: await response.text() };
     } catch (reason) {

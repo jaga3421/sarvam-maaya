@@ -159,6 +159,9 @@ test("a hold starts with next, and stop ends it at once and not the workout", as
   await expect(status(page)).toHaveText("Hold stopped.");
   await expect(button(page, /^Take back (set 1|the first side)/)).toBeVisible();
   await say(page, "stop");
+  await expect(status(page)).toHaveText(/^To end the workout, say “stop” again\./);
+  await hands(page, (it) => it.endSpeech());
+  await say(page, "stop");
   // The sets are checked in the chat, and leaving the page turns the microphone off.
   await expect(page).toHaveURL(/\/app\/talk\?log=today$/);
   await expect(page.getByRole("region", { name: "Your sets" })).toBeVisible();
@@ -241,9 +244,31 @@ test("a third piece waits for its turn, and stop in it still acts", async ({ pag
   await page.waitForTimeout(1_300);
   expect(asked).toBe(2);
   answer();
+  await expect(status(page)).toHaveText(/^To end the workout, say “stop” again\./);
+  expect(asked).toBe(3);
+});
+
+test("one stop alone asks and changes nothing, and a second one ends the workout", async ({ page }) => {
+  await open(page);
+  await toggle(page).check();
+  const question = "To end the workout, say “stop” again. If your set is done, say “done”.";
+  // It can be a "done" that was heard wrong, so the set can still be counted.
+  await say(page, "stop");
+  await expect(status(page)).toHaveText(question);
+  await expect.poll(() => hands(page, (it) => it.said)).toEqual([question]);
+  await expect(button(page, "Set 1 done")).toBeVisible();
+  await hands(page, (it) => it.endSpeech());
+  await say(page, "done");
+  await expect(heading(page, "Rest")).toBeVisible();
+  await button(page, "Take back set 1").click();
+  await expect(button(page, "Set 1 done")).toBeVisible();
+
+  await say(page, "stop");
+  await expect.poll(() => hands(page, (it) => it.said.length)).toBe(2);
+  await hands(page, (it) => it.endSpeech());
+  await say(page, "stop");
   // No set was counted, so the log begins with that.
   await expect(heading(page, "No sets yet")).toBeVisible();
-  expect(asked).toBe(3);
 });
 
 test("over the limit of the day it turns itself off and says so", async ({ page }) => {

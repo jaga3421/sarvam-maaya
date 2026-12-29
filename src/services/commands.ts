@@ -1,4 +1,4 @@
-import { type Command, commandIn, isPiece, listeningFor } from "@/domain/commands";
+import { type Command, commandIn, isLong, isPiece, listeningFor } from "@/domain/commands";
 import { DomainError } from "@/domain/errors";
 import { assertDayHasCome, assertWorkoutTransition } from "@/domain/transitions";
 import type { Id } from "@/domain/types";
@@ -7,11 +7,12 @@ import type { RateStore } from "@/ports/rate";
 import type { Actor } from "@/ports/store";
 import { countToday } from "./daily";
 import { change, type Deps } from "./deps";
+import { hearsPain, type PainSenseDeps } from "./pain-sense";
 
 /** A workout needs about 40. The rest is for a noisy room, where other sounds are sent too. [TUNE] */
 const PIECES_A_DAY = { person: 200, app: 1_500 };
 
-export type CommandDeps = Deps & { hearing: Hearing; rate: RateStore; countForAddress: () => Promise<unknown> };
+export type CommandDeps = Deps & { hearing: Hearing; painSense: PainSenseDeps["painSense"]; rate: RateStore; countForAddress: () => Promise<unknown> };
 
 /** The command in a piece of speech, or null. Saves nothing, and the words go nowhere. */
 export async function hearCommand(
@@ -29,5 +30,8 @@ export async function hearCommand(
   await countToday(deps.rate, "command", actor.userId, PIECES_A_DAY.person);
   await deps.countForAddress();
   await countToday(deps.rate, "commands", "app", PIECES_A_DAY.app);
-  return { command: commandIn(await deps.hearing.hear(audio, terms, language)) };
+  const said = await deps.hearing.hear(audio, terms, language);
+  const command = commandIn(said);
+  if (command && (!isLong(audio) || command === "hurts" || command === "stop")) return { command };
+  return { command: !command && (await hearsPain(deps, actor, said)) ? "hurts" : null };
 }

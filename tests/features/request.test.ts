@@ -51,3 +51,24 @@ it("tries a read three times when there is no connection, and a write once", asy
   await expect(request("POST", "/x", {})).rejects.toMatchObject({ code: "NETWORK" });
   expect(fetch).toHaveBeenCalledTimes(4);
 });
+
+it("stops for whoever asked and at the limit, also on a phone that cannot join two signals", async () => {
+  const { any } = AbortSignal;
+  Reflect.deleteProperty(AbortSignal, "any");
+  try {
+    const signals: AbortSignal[] = [];
+    useFetch((signal) => {
+      signals.push(signal);
+      return signal.aborted ? Promise.reject(signal.reason) : untilStopped(signal);
+    });
+    const mine = new AbortController();
+    const waiting = request("POST", "/x", {}, { signal: mine.signal });
+    mine.abort();
+    await expect(waiting).rejects.toMatchObject({ code: "NETWORK" });
+    await expect(request("POST", "/x", {}, { signal: mine.signal })).rejects.toMatchObject({ code: "NETWORK" });
+    await expect(request("POST", "/x", {}, { signal: new AbortController().signal, limitMs: 20 })).rejects.toMatchObject({ code: "TIMEOUT" });
+    expect(signals.map(({ aborted }) => aborted)).toEqual([true, true, true]);
+  } finally {
+    Object.assign(AbortSignal, { any });
+  }
+});

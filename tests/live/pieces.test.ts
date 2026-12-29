@@ -25,19 +25,25 @@ it("cuts out each of two words, and leaves a short pause inside one", () => {
   expect(play([1, 0.001], [0.4, 0.2], [1, 0.001], [0.4, 0.2], [1, 0.001]).pieces).toHaveLength(2);
   expect(play([1, 0.001], [0.4, 0.2], [0.2, 0.001], [0.4, 0.2], [1, 0.001]).pieces).toHaveLength(1);
 });
-it("sends nothing for silence, a click, or sound that goes on for more than 4 seconds", () => {
+it("sends nothing for silence or a click", () => {
   expect(play([10, 0.001]).pieces).toEqual([]);
   expect(play([1, 0.001], [0.04, 0.5], [2, 0.001]).pieces).toEqual([]);
   expect(play([1, 0.001], [0.1, 0.5], [2, 0.001]).pieces).toEqual([]);
-  expect(play([1, 0.001], [30, 0.2], [2, 0.001]).pieces).toEqual([]);
 });
-it("never sends more than 4 seconds", () => {
-  for (let seconds = 2; seconds < 5; seconds += 0.25) {
-    for (const length of play([1, 0.001], [seconds, 0.2], [1, 0.001]).pieces) expect(length).toBeLessThanOrEqual(4);
+it("sends a long sentence too, because it can tell of pain, whole or in two pieces of at most 10 seconds", () => {
+  expect(play([1, 0.001], [8, 0.2], [1, 0.001]).pieces).toHaveLength(1);
+  const pieces = play([1, 0.001], [14, 0.2], [1, 0.001]).pieces;
+  expect(pieces).toHaveLength(2);
+  expect(pieces[0]! + pieces[1]!).toBeGreaterThan(14);
+  for (let seconds = 8; seconds < 24; seconds += 0.75) {
+    for (const length of play([1, 0.001], [seconds, 0.2], [1, 0.001]).pieces) expect(length).toBeLessThanOrEqual(10);
   }
 });
+it("sends no more than two pieces of what goes on and on, such as music", () => {
+  expect(play([1, 0.001], [120, 0.2], [2, 0.001]).pieces).toHaveLength(2);
+});
 it("hears a loud word over music that has been on for a while", () => {
-  expect(play([1, 0.001], [10, 0.05], [0.5, 0.4], [2, 0.05]).pieces).toHaveLength(1);
+  expect(play([1, 0.001], [30, 0.05], [0.5, 0.4], [2, 0.05]).pieces).toHaveLength(3);
 });
 it("lowers the rate by the mean", () => {
   expect([...lowerRate([Float32Array.of(0, 0.5, 1), Float32Array.of(-1, -1, -1)], 48_000)]).toEqual([0.5, -1]);

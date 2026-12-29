@@ -60,7 +60,7 @@ When somebody changed only a setting in the dashboard, change it in `settings.md
 | Code 11 | Hearing answers in the setup | While the listening panel is open on a page of the setup, for each piece of speech up to 12 seconds. |
 | Code 12 | Filling in the setup from speech | After each piece of speech on that page. Words about chest pain or fainting are not sent: the app shows its fixed advice at once. |
 | Code 13 | Reading a page | When somebody uploads a page and has allowed it. |
-| Code 14 | Noticing pain in a note | When a note has none of the words on our list. |
+| Code 14 | Noticing pain in words | When a note, a message in the chat, or something said in a workout has none of the words on our list. Not for ordinary effort in a workout, such as "my legs are burning". |
 | Code 15 | Speaking a line | For each line of a scripted call, and for each answer in the chat. |
 | Code 16 | Translating how to do a move | In a workout, when somebody who chose Bengali, Marathi, Gujarati, Punjabi, Odia or Assamese taps "Show in …". For Tamil, Hindi, Telugu, Kannada and Malayalam somebody runs `pnpm translate:moves`, reads the result and commits it. |
 
@@ -1693,7 +1693,7 @@ Never guess a number that was not said.
 - **What it is for:** Lets people say "done" or "stop" while the phone lies on the floor.
 - **When it runs:** In a workout with the microphone switched on, for each short piece of speech.
 - **What is filled in:** The sound. The language to listen for, and the words to expect, `keyterms`. Both follow the language of the person: Tamil, Hindi, or English for all others.
-- **What comes back, and how we check it:** The words. Only a known command counts, and any word for pain leads to a question. The words are not saved.
+- **What comes back, and how we check it:** The words. Only a known command counts, and any word for pain leads to a question. Words that no list knows go to the model that senses pain. The words are not saved.
 - **Files:** `src/domain/commands.ts`, `src/adapters/sarvam/hearing.ts`
 
 **A piece of speech from somebody who chose Tamil**
@@ -2381,12 +2381,12 @@ What they are applied to, an example (`user`):
 }
 ```
 
-### 14. Noticing pain in a note
+### 14. Noticing pain in words
 
 - **What it is for:** Notices pain or nearly fainting in words that our own list does not know.
-- **When it runs:** When a note has none of the words on our list.
-- **What is filled in:** The note, as `state`.
-- **What comes back, and how we check it:** Two numbers from 0 to 1 and no words. Above our limits, or without an answer in time, the app asks "Did something hurt?". It never says that nothing hurts.
+- **When it runs:** When a note, a message in the chat, or something said in a workout has none of the words on our list. Not for ordinary effort in a workout, such as "my legs are burning".
+- **What is filled in:** The words, as `state`.
+- **What comes back, and how we check it:** Two numbers from 0 to 1 and no words. Above our limits, or for a note without an answer in time, the app asks "Did something hurt?" or opens the pain questions. It never says that nothing hurts.
 - **Files:** `src/adapters/sarvam/pain-sense.ts`, `src/services/pain-sense.ts`
 
 | Setting | Value |

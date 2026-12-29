@@ -39,6 +39,7 @@ describe('pain that is not urgent, with the area when it is said in English', ()
     ['knee is paining', 'knee'], ['Plank 30 seconds twice, knee konjam valikkudhu', 'knee'], ['My SHOULDERS hurt', 'shoulder'],
     ['came back home, my knee hurts', 'knee'], ['lower back pain', 'back'], ['wrist injuries', 'wrist'], ['injured my ankle', 'ankle'],
     ['kneepain', 'knee'], ['backpain', 'back'], ['lowerbackpain', 'back'], ['hippain', 'hip'], ['KneePain today', 'knee'], ['headpain', null],
+    ['my back is sore', 'back'], ['woke up with a sore neck', 'neck'], ['knee was a bit achy after', 'knee'], ['my knee is killing me', 'knee'], ['something popped in my knee', 'knee'], ['மை நீ இஸ் சோர்', 'knee'],
     ['painful', null], ['hurting a bit', null], ['valikuthu', null], ['romba vali', null], ['dard', null], ['kamardard', null],
     ['முதுகுவலி', null], ['மூட்டுவலி', null], ['முழங்கால் வலிக்குது', null], ['வலிக்கிறது', null], ['வலி', null], ['घुटने में दर्द है', null],
   ])('%s', (text, area) => expect(painWords(text)).toEqual({ area, urgent: false }));
@@ -64,6 +65,6 @@ describe('no pain', () => {
     'spinning class first', 'spin bike 10 minutes', 'head up, eyes forward', 'black shorts, dark room', 'trained in the dark',
     'kanna, nalla irundhuchu', 'kannu nalla iruku', 'belt katti squats', 'thalai suthi neck rolls', 'thala nimirndhu', 'தலை நிமிர்ந்து', 'கண் மூடி நில்லு',
     'sar ghumao', 'sir ghumana, 10 baar', 'सिर घुमाओ', 'ghoomne gaya', 'sir said good set', 'अंधेरे में कसरत',
-    'back straight, 12 reps', 'Push-ups 10, 8, 6 pannen, konjam hard-a irundhuchu',
+    'back straight, 12 reps', 'legs sore but happy', 'thighs burning, great set', 'squats killed me', 'my back is not sore', 'Push-ups 10, 8, 6 pannen, konjam hard-a irundhuchu',
   ])('%s', (text) => expect(painWords(text)).toBeNull());
 });

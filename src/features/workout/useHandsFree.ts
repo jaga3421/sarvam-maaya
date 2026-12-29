@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Command } from "@/contracts/commands";
 import type { Id } from "@/domain/types";
+import { inTurn, type Turns } from "@/live/in-turn";
 import { listenForPieces } from "@/live/listen";
 import { say } from "@/live/say";
 import { unlockSound } from "@/live/sound";
@@ -9,7 +10,6 @@ import { useApi } from "../useApi";
 
 /** These act at once, whatever has changed on the screen since they were said. */
 const ALWAYS: readonly Command[] = ["stop", "hurts", "left"];
-const MOST_AT_ONCE = 2;
 /** So many failures one after the other, and the buttons are the better way. */
 const MOST_FAILURES = 3;
 
@@ -56,12 +56,8 @@ export function useHandsFree({ workoutId, isBlocked, view, onCommand }: Options)
   const [answer, setAnswer] = useState<string | null>(null);
   const isActive = isOn && isVisible && !isBlocked;
   const isQuiet = answer === null;
-  /** Belongs to one time of being active. What was said before the switch went off must not act afterwards. */
-  const asking = useRef<AbortController | null>(null);
-  const atOnce = useRef(0);
   const failures = useRef(0);
-  /** One more piece, for when two are on their way. It may be the "stop". */
-  const waiting = useRef<Piece | null>(null);
+  const turns = useRef<Turns<Piece> | null>(null);
 
   const hasTried = useRef(false);
   const turnOff = (why: keyof typeof TROUBLE) => {
@@ -105,55 +101,41 @@ export function useHandsFree({ workoutId, isBlocked, view, onCommand }: Options)
     };
   }, []);
 
-  useEffect(() => {
-    if (!isActive) return;
-    const mine = (asking.current = new AbortController());
-    return () => {
-      mine.abort();
-      waiting.current = null;
-      setAnswer(null);
-    };
-  }, [isActive]);
-
   const act = useEffectEvent((command: Command, saidIn: string) => {
     if (saidIn !== view && !ALWAYS.includes(command)) return;
     const { text: reply, isSpoken } = onCommand(command, saidIn);
     setText(reply);
     if (isSpoken) setAnswer(reply);
   });
-  const ask = useEffectEvent(async ({ sound, saidIn }: Piece) => {
-    const signal = asking.current?.signal;
-    if (!signal || signal.aborted) return;
-    try {
-      const { command } = await api.sendPiece(workoutId, sound, signal);
-      failures.current = 0;
-      if (command && !signal.aborted) act(command, saidIn);
-    } catch (error) {
-      if (signal.aborted) return;
-      if (error instanceof ApiError && error.code === "RATE_LIMITED") turnOff("today");
-      else if (++failures.current >= MOST_FAILURES) turnOff("service");
-    }
+  const ask = useEffectEvent(async ({ sound, saidIn }: Piece, signal: AbortSignal) => {
+    const { command } = await api.sendPiece(workoutId, sound, signal);
+    failures.current = 0;
+    if (command && !signal.aborted) act(command, saidIn);
   });
-  const send = useEffectEvent(async (piece: Piece) => {
-    if (atOnce.current >= MOST_AT_ONCE) {
-      waiting.current ??= piece;
-      return;
-    }
-    atOnce.current++;
-    for (let next: Piece | null = piece; next; ) {
-      await ask(next);
-      next = waiting.current;
-      waiting.current = null;
-    }
-    atOnce.current--;
+  const lose = useEffectEvent((error: unknown) => {
+    if (error instanceof ApiError && error.code === "RATE_LIMITED") turnOff("today");
+    else if (++failures.current >= MOST_FAILURES) turnOff("service");
   });
+  // Belongs to one time of being active. What was said before the switch went off must not act afterwards.
+  useEffect(() => {
+    if (!isActive) return;
+    const mine = new AbortController();
+    turns.current = inTurn({
+      signal: mine.signal, send: (piece: Piece) => ask(piece, mine.signal), onLost: (error) => lose(error),
+    });
+    return () => {
+      mine.abort();
+      turns.current = null;
+      setAnswer(null);
+    };
+  }, [isActive]);
   const viewNow = useEffectEvent(() => view);
   const fail = useEffectEvent((error: unknown) => turnOff(error instanceof DOMException && ["NotAllowedError", "NotFoundError"].includes(error.name) ? "refused" : "broken"));
 
   useEffect(() => {
     if (!isActive || !isQuiet) return;
     const stop = new AbortController();
-    void listenForPieces(stop.signal, () => viewNow(), (sound, saidIn) => void send({ sound, saidIn }), () => setListening(true))
+    void listenForPieces(stop.signal, () => viewNow(), (sound, saidIn) => turns.current?.add({ sound, saidIn }), () => setListening(true))
       .catch((error: unknown) => !stop.signal.aborted && fail(error));
     return () => {
       stop.abort();

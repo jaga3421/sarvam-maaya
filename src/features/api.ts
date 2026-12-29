@@ -30,8 +30,8 @@ export { ApiError } from "./request";
 const SPEECH_LIMIT_MS = 12_000;
 /** The service has 15 seconds, and the recording has to get there first. */
 const NOTE_LIMIT_MS = 25_000;
-/** Later than this, the person has already said it again. */
-const PIECE_LIMIT_MS = 6_000;
+/** The services have 6 seconds, and up to 320 KB of sound have to get there first. */
+const PIECE_LIMIT_MS = 9_000;
 /** Somebody waits for this with a finished log. */
 const PAIN_NOTE_LIMIT_MS = 2_000;
 const FORM_PIECE_LIMIT_MS = 8_000;

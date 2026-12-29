@@ -118,6 +118,15 @@ describe("a turn", () => {
     expect(hurt).toMatchObject({ askPain: "somewhere" });
     expect(hurt).not.toHaveProperty("isDown");
   });
+  it("does not ask what hurt after a plain question that no model could judge, or that one took for pain", async () => {
+    deps.painSense.signsIn.mockRejectedValue(new DomainError("UPSTREAM"));
+    for (const words of ["Is my squat form perfect now?", "How many squats did you see?", "मेरा स्क्वाट कैसा है?", "என் ஸ்குவாட் எப்படி இருக்கு?"]) expect(await say(words), words).toMatchObject({ askPain: null });
+    for (const words of ["Is my squat okay, my knee feels weird?", "my knee", "I feel sick", "என் முட்டி", "मेरा घुटना"]) expect(await say(words), words).toMatchObject({ askPain: expect.any(String) });
+    deps.painSense.signsIn.mockResolvedValue(QUIET);
+    deps.model.ask.mockResolvedValue({ ...GOOD, action: "pain" });
+    expect(await say("How many squats did you see?")).toMatchObject({ askPain: null });
+    expect(await say("it went wrong somehow")).toMatchObject({ askPain: "somewhere" });
+  });
   it("refuses a workout of somebody else before anything is sent or counted", async () => {
     await expect(say("Hi", { workoutId: randomUUID() })).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(deps.model.ask).not.toHaveBeenCalled();

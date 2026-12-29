@@ -31,6 +31,14 @@ it("asks when there is no answer", async () => {
   expect(await sense(() => Promise.reject(new DomainError("UPSTREAM"))).ask()).toEqual({ ask: true });
 });
 
+it("takes no answer for a no only when the words are plainly a question, and believes the service before that", async () => {
+  const plain = (signsIn: () => Promise<Signs>, note: string) => soundsLikePain({ painSense: { signsIn }, rate: memoryRateStore(), countForAddress: async () => {}, store: { read: async () => ({}) as UserDoc } }, actor, note, true);
+  const silent = () => Promise.reject(new DomainError("UPSTREAM"));
+  expect(await plain(silent, "Is my squat form perfect now?")).toEqual({ ask: false });
+  expect(await plain(async () => ({ pain: 1, faint: 0 }), "Is my squat form perfect now?")).toEqual({ ask: true });
+  expect(await plain(silent, "my knee hurts")).toEqual({ ask: true });
+});
+
 it("stops asking the service after 120 notes of one person in a day, and goes on for others", async () => {
   const { painSense, ask } = sense(async () => NOTHING);
   for (let i = 0; i < 120; i++) expect(await ask()).toEqual({ ask: false });
