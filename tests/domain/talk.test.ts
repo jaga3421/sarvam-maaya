@@ -399,3 +399,23 @@ describe('while somebody rests after an urgent report', () => {
     expect(keepRest({ say: 'Yes.', askPain: null, propose: null }, doc, EVENING, asked).say).toBe('Yes.');
   });
 });
+
+describe('how to do a move', () => {
+  const ask = (words: string, code: Asked['code'] = 'en', doc = week()) => checkAlone(doc, EVENING, { ...askedOf(doc, words), code });
+  it('comes word for word from our own steps', () => {
+    expect(ask('How do I do a goblet squat?')?.say).toMatch(/^Goblet squat: .+/);
+    expect(ask('What is cat-cow?')?.say).toBe('Cat-cow: Start on your hands and knees. Breathe in and let your belly drop as you look up. Breathe out and round your back. Move with your breath.');
+    // As this person does it.
+    expect(ask('how to do push-ups')?.say).toMatch(/^Knee push-up: Knees on the floor/);
+  });
+  it('is in the language of the person', () => {
+    expect(ask('squat kaise karte hain?', 'hi')).toMatchObject({ say: expect.stringMatching(/^Squat: \p{Script=Devanagari}/u), isOwn: true });
+    expect(ask('squat எப்படி பண்ணணும்?', 'ta')).toMatchObject({ say: expect.stringMatching(/^Squat: .*\p{Script=Tamil}/u), isOwn: true });
+  });
+  it.each(['How did I do with the squats?', 'How many squats do I have?', 'What is my squat target?', 'I did squats', 'How was your day?'])('is not the answer to "%s"', (words) => {
+    expect(ask(words)?.say ?? '').not.toMatch(/^Squat:/);
+  });
+  it('is not told for a move that something hurting has taken out', () => {
+    expect(ask('How do I do squats?', 'en', docOf(profileOf({ injuries: [injury('knee')] }), { workouts: week().workouts }))?.say).toBe('That move is out of your plan for now, so leave it for today.');
+  });
+});

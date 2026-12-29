@@ -13,9 +13,10 @@ import { resolveStart } from './schedule';
 import { checkReading, MOVES_LINE, type RawReading, SETS_RULES } from './second-reading';
 import { HURT_QUESTION, type OpenLog, type Proposal, sayResting } from './talk';
 import { amountsAlone, asksNumber, correctSets, dayTold, dayWanted, hasTime, inOrderOf, isOnlyCount, isOnlyEffort, isOnlyPlanned, isQuestion, isSkip, isTomorrowSaid, isYes, saysToday, movesIn, movesOut, saysAmount, saysTime, setsAlone, withoutZeros, wordsAbout, yesTo } from './talk-heard';
+import { tellHow } from './talk-how';
 import { checkSay, clocksIn } from './talk-say';
 import { addDays, localDate, localTime, sayClock, sayNow, sayPastDay, sayWhen } from './time';
-import type { BodyArea, Felt, Id, Instant, LocalDate, LocalTime, Profile, UserDoc, Workout } from './types';
+import type { BodyArea, Felt, Id, Instant, LanguageCode, LocalDate, LocalTime, Profile, UserDoc, Workout } from './types';
 import { type DraftEntry, type DraftSet, matchMove, MOST } from './voice-note';
 import { nameForVoice } from './voice-ticket';
 
@@ -276,7 +277,7 @@ function recentWords({ history }: Pick<Said, 'history'>): string[] {
   return history.slice(card + 1).filter(({ who }) => who === 'you').map(({ text }) => text).slice(-RECENT);
 }
 
-export interface Asked extends Said { about: Workout | undefined; facts: TalkFacts }
+export interface Asked extends Said { about: Workout | undefined; facts: TalkFacts; /** The language to answer in. English without it. */ code?: LanguageCode }
 
 const openOf = (log: OpenLog | null, about: Workout | undefined): OpenLog | null => (log && log.workoutId === about?.id ? log : null);
 const sameSets = (one: DraftEntry[], two: DraftEntry[]): boolean => {
@@ -469,6 +470,8 @@ export function checkAlone(doc: UserDoc, now: Instant, asked: Asked): TalkTurn |
   // Said at once, so that nobody tells a time or sets first and hears a no afterwards.
   if (WANTS_TIME.test(words)) return checkMove({ ...BLANK, action: 'move' }, doc, now, asked);
   if (WANTS_LOG.test(words)) return checkLog({ ...BLANK, action: 'log' }, doc, now, asked);
+  const how = tellHow(words, about?.items ?? [], profileOf(doc), asked.code ?? 'en');
+  if (how) return { ...only(how.say), ...(how.isOwn && { isOwn: true as const }) };
   const open = openOf(log, about);
   const felt = open && isOnlyEffort(words) ? feltIn(words) : null;
   if (felt) return felt === open!.felt ? only(TAP_SAVE) : checkLog({ ...BLANK, action: 'log', felt }, doc, now, asked);

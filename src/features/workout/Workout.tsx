@@ -14,6 +14,7 @@ import { GoHome } from "../live/actions";
 import { PainAdvice } from "../pain/PainAdvice";
 import { type Pain, PainQuestions } from "../pain/PainQuestions";
 import { sendPain } from "../pain/send";
+import { TYPE_NAMES } from "../home/kind-words";
 import { useApi } from "../useApi";
 import { ChooseWeight } from "./ChooseWeight";
 import { ChangeType } from "./ChangeType";
@@ -66,6 +67,8 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
   const items = workout.items.filter(({ exerciseId }) => !hurting.includes(exerciseId));
   const index = currentMove(items, progress);
   const move = items[index];
+  // A move that was begun or skipped and then taken out still counts, so that the number never goes back.
+  const gone = [...new Set([...Object.keys(progress.done), ...progress.skipped])].filter((id) => !items.some(({ exerciseId }) => exerciseId === id)).length;
   const count = move ? setsOf(progress, move.exerciseId).length : 0;
   // A rest belongs to the sets of one move, and goes with it when the move is taken out.
   const restUntil = count > 0 ? progress.restUntil : null;
@@ -265,7 +268,7 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
           <>
             {safety}
             <header className={styles.header}>
-              <p><b>{workout.type}</b><span>Move {index + 1} of {items.length}</span></p>
+              <p><b>{workout.name ?? TYPE_NAMES[workout.type]}</b><span>Move {gone + index + 1} of {gone + items.length}</span></p>
               <Button tone="quiet" busy={!isSettled} onClick={finish}>Finish</Button>
             </header>
             {problem && <ErrorNote error={problem} onRetry={() => void refresh()} />}

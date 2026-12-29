@@ -2,8 +2,7 @@ import type { WorkoutView } from "@/contracts/calls";
 import type { DraftEntry } from "@/contracts/logs";
 import type { KeptLog, LogRequest } from "@/contracts/workouts";
 import { EXERCISES } from "@/domain/library/exercises";
-import { spokenName } from "@/domain/library/names";
-import { capitalise } from "@/domain/text";
+import { moveName } from "@/domain/library/names";
 import type { Felt, PushUpVariant } from "@/domain/types";
 import type { DoneSet, DoneSets } from "../workout/progress";
 
@@ -60,7 +59,7 @@ export function rowsOf(workout: Pick<WorkoutView, "items" | "type">, done: DoneS
     const variant = sets.find((set) => set.variant)?.variant;
     const isHold = move.measure === "hold";
     return [{
-      exerciseId, ...(variant && { variant }), name: capitalise(spokenName(exerciseId, variant)), isHold, eachSide: move.eachSide,
+      exerciseId, ...(variant && { variant }), name: moveName(exerciseId, variant), isHold, eachSide: move.eachSide,
       hasWeight: move.type === "resistance" || sets.some((set) => set.weightKg !== undefined), planned: null, sets: typed(sets, isHold).slice(0, MOST_SETS),
     }];
   });

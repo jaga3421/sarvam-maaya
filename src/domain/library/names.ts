@@ -1,4 +1,6 @@
+import { capitalise } from '@/domain/text';
 import type { LanguageCode, PushUpVariant } from '@/domain/types';
+import { EXERCISES } from './exercises';
 
 /** How the coach says each move in the middle of a sentence. */
 const SPOKEN: Record<string, string> = {
@@ -12,6 +14,12 @@ const SPOKEN: Record<string, string> = {
 export function spokenName(exerciseId: string, variant?: PushUpVariant): string {
   const name = SPOKEN[exerciseId] ?? exerciseId.replaceAll('_', ' ');
   return variant && variant !== 'full' ? `${variant} ${name}` : name;
+}
+
+/** The name above a move, in the workout, the plan and the log: "Knee push-up". */
+export function moveName(exerciseId: string, variant?: PushUpVariant): string {
+  const name = EXERCISES.find(({ id }) => id === exerciseId)?.name ?? exerciseId;
+  return variant && variant !== 'full' ? capitalise(`${variant} ${name.toLowerCase()}`) : name;
 }
 
 export const LANGUAGE_NAMES: Record<LanguageCode, string> = {

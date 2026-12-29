@@ -98,7 +98,7 @@ export async function talk(deps: TalkDeps, actor: User, request: TalkRequest): P
   const { doc, now, asked, lang } = await change(deps, actor, (current, ctx) => {
     const { style, lang: own } = speakIn(needProfile(current), deps.voices);
     const about = aboutWorkout(current, ctx.now, request.workoutId ?? request.log?.workoutId ?? null);
-    return { doc: current, result: { doc: current, now: ctx.now, lang: own, asked: { ...request, about, facts: talkFacts(current, ctx.now, about, style) } } };
+    return { doc: current, result: { doc: current, now: ctx.now, lang: own, asked: { ...request, about, code: needProfile(current).language.code, facts: talkFacts(current, ctx.now, about, style) } } };
   });
   const reply = (made: TalkTurn): TalkReply => {
     const { isOwn, ...turn } = keepRest(made, doc, now, asked);

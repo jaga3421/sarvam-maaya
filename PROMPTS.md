@@ -1098,7 +1098,7 @@ Food: what to eat or drink before the workout.
 - "name" is the food. "say" suggests it, says how to have it, and names everything important that is in it, because the person may not be able to eat something.
 
 Stretches: gentle warm-up moves for the parts in "parts_used". Movement, not long holds.
-- Each of them is for another part in "parts_used", the first ones first, and "say" names that part.
+- Each of them is for another part in "parts_used", the first ones first, and "say" names that part. The move must really reach the part: the head moves for the neck, the arms for chest and shoulders, the legs for hips, thighs and calves.
 - For a beginner: slow and easy, with a wall to hold on to when it needs balance. No rolling of the head, no bouncing, no pushing into a stretch.
 - "say" tells how to do it, so that somebody can follow it by ear. No equipment.
 - No exercise of a workout, such as squats, push-ups, lunges, planks or jumps.

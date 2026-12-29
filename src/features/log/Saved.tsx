@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { FocusHeading } from "@/components/ui/FocusHeading";
 import { useSettled } from "@/components/ui/useSettled";
-import { spokenName } from "@/domain/library/names";
-import { capitalise } from "@/domain/text";
+import { moveName } from "@/domain/library/names";
 import { CallCoach, GoHome } from "../live/actions";
 import type { Logged } from "./Log";
 import styles from "./log.module.css";
@@ -30,7 +29,7 @@ export function Saved({ logged: { rows, isOther, saved: { home, postCallId, log:
       {isOther && <Banner><p>This workout was already saved with these numbers. What you changed later was not saved.</p></Banner>}
       <ul className={styles.sets}>
         {entries.map(({ exerciseId, variant, sets }) => (
-          <li key={exerciseId}><span>{rows.find((row) => row.exerciseId === exerciseId)?.name ?? capitalise(spokenName(exerciseId, variant))}</span><b>{saySets(sets)}</b></li>
+          <li key={exerciseId}><span>{rows.find((row) => row.exerciseId === exerciseId)?.name ?? moveName(exerciseId, variant)}</span><b>{saySets(sets)}</b></li>
         ))}
       </ul>
       {felt && <p>It felt: <strong>{FEELINGS.find(({ value }) => value === felt)?.label}</strong></p>}

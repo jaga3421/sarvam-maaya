@@ -25,7 +25,7 @@ it("starts from what was done and leaves the rest of the plan empty", () => {
 it("keeps the sets of a move that was taken out for pain", () => {
   const [plank, push] = rowsOf(plan(PLANK), { push_up: [{ reps: 9, variant: "knee" }] });
   expect(plank!.exerciseId).toBe("plank");
-  expect(push).toMatchObject({ exerciseId: "push_up", variant: "knee", name: "Knee push-ups", planned: null });
+  expect(push).toMatchObject({ exerciseId: "push_up", variant: "knee", name: "Knee push-up", planned: null });
   expect(rowsOf(plan(PLANK), { made_up: [{ reps: 1 }] })).toHaveLength(1);
 });
 
