@@ -301,11 +301,9 @@ test("from the short call one tap leads to another try at the live one", async (
   await shot(page, "short-200");
   await fakeSarvam(page);
   await button(page, AGAIN).click();
-  await expect(heading(page, "Trying the live call again")).toBeVisible();
-  await expect(heading(page, "Maaya is calling")).toBeVisible({ timeout: 20_000 });
+  // Somebody who asks for the call has answered it already.
+  await expect(page.getByText("Hi Asha, ready?")).toBeVisible({ timeout: 20_000 });
   expect(await stateOf(page, first)).toBe("completed");
-  await button(page, "Answer").click();
-  await expect(page.getByText("Hi Asha, ready?")).toBeVisible();
   await expect(button(page, "Mute")).toBeVisible();
   await button(page, "End call").click();
   await expect(heading(page, "Call ended")).toBeVisible();

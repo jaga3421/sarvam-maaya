@@ -803,6 +803,7 @@ test("the weight can be set, stays for the next set, and is in the log", async (
   expect(reply.ok(), await reply.text()).toBe(true);
   const { next } = await read<HomeView>(page, "/home");
   const workout = await send<WorkoutView>(page, `/workouts/${next!.id}/type`, { type: "resistance" });
+  expect(workout.items.filter(({ hasWeight }) => hasWeight).map(({ name, weightKg }) => [name, weightKg])).toContainEqual([expect.any(String), undefined]);
   await open(page, workout);
   await page.waitForTimeout(500);
   while (!(await button(page, "Set your weight").isVisible())) await button(page, "Skip this move").click();
