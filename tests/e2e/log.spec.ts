@@ -187,7 +187,8 @@ test("pain in other words asks once before anything is saved, and the answer cou
   await didTrain(page);
   await expect(box(page, "Note (optional)")).toHaveAccessibleDescription("Tell Maaya how it went. She also looks for signs of pain or feeling faint.");
   await box(page, "Squat, set 1, reps").fill("8");
-  await box(page, "Note (optional)").fill("Something pulled behind my leg");
+  // No word of our own list, so the model is asked.
+  await box(page, "Note (optional)").fill("There was a zing down the back of my leg");
   await button(page, "Confirm and save").click();
   const sheet = page.getByRole("dialog", { name: "Did something hurt?" });
   await expect(sheet).toBeVisible();
@@ -198,7 +199,7 @@ test("pain in other words asks once before anything is saved, and the answer cou
   await button(page, "Confirm and save").click();
   await sheet.getByRole("button", { name: "No, nothing hurts" }).click();
   await expect(heading(page, "Saved.")).toBeVisible();
-  expect(asked).toEqual(["Something pulled behind my leg"]);
+  expect(asked).toEqual(["There was a zing down the back of my leg"]);
   expect(await stateOf(page, workout)).toBe("done");
 });
 

@@ -319,7 +319,7 @@ test("Next explains what is wrong and goes to the first field", async ({ page })
   await page.getByLabel("Which language do you want?").selectOption("ta");
   await expect(page.getByLabel("Which language do you want?")).toHaveAccessibleDescription(
     "Live calls, the chat and how to do a move are in Tamil. Short calls speak English. The screens, and what the chat says about pain, are in English.");
-  await tap(page, "Mix with English");
+  await page.getByLabel("Mix with English").click();
 });
 
 /** The birthday of somebody who turns 18 in so many days, where the browser is. */
