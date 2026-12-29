@@ -52,7 +52,7 @@ Maaya is not a doctor and gives no medical advice.
 |---|---|---|
 | **Voice Agents** | The live calls before and after a workout | [`voice-agent.ts`](src/live/engines/voice-agent.ts), [`agents/`](agents) |
 | **Sarvam 105B** | Answers in the chat, fills in the setup from what you say, reads workout notes, and writes the advice and ideas for a call. It runs on Token Factory, where Gemma 4 takes over when 105B gives no usable answer | [`language-model.ts`](src/adapters/sarvam/language-model.ts) |
-| **Bulbul** | Maaya's voice in the chat and in the short call without a live line, in English | [`speech.ts`](src/adapters/sarvam/speech.ts) |
+| **Bulbul** | Maaya's voice: in the chat in English and ten Indian languages, and in the short call without a live line in English | [`speech.ts`](src/adapters/sarvam/speech.ts) |
 | **Saaras** | Hears your answers in the setup | [`hearing.ts`](src/adapters/sarvam/hearing.ts) |
 | **Dictate** | Writes down what you say in the chat, and turns "squats 10, 9, 8, that was hard" into sets you can check and save | [`dictate.ts`](src/adapters/sarvam/dictate.ts) |
 | **Prism** | Looks in workout notes and in the chat for signs of pain or fainting that a word list misses, and then the app asks what hurts | [`pain-sense.ts`](src/adapters/sarvam/pain-sense.ts) |
