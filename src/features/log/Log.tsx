@@ -25,6 +25,7 @@ import { useApi } from "../useApi";
 import { advance, currentMove, type DoneSets, lastSet, lastSkipped, type ProgressEvent } from "../workout/progress";
 import { clearProgress, readProgress, writeProgress } from "../workout/storage";
 import styles from "./log.module.css";
+import { FromPhoto } from "../documents/FromPhoto";
 import { MoveFields } from "./MoveFields";
 import { ReadNote } from "./ReadNote";
 import { FEELINGS, hearSets, isSameLog, type MoveRow, readRows, rowsOf, type Wrong } from "./rows";
@@ -34,6 +35,11 @@ import { useSecondLook } from "./useSecondLook";
 import { type Listening, VoiceNote } from "./VoiceNote";
 
 const MOST_NOTE = 500;
+const PHOTO = {
+  reading: "Filling in your sets…",
+  done: "Your sets from the photo are filled in. Please check them.",
+  failed: "We could not make sets out of this page. Say them, or type them.",
+};
 /** Said when Confirm was tapped before the words of the person were in the log. */
 const EARLY = {
   recording: "We are still listening. Tap Stop first, then check your numbers.",
@@ -93,6 +99,7 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
   const [isEarly, setEarly] = useState(false);
   const isHeardSettled = useSettled(listening ?? "none");
   const [isUnused, setUnused] = useState(false);
+  const [photo, setPhoto] = useState<keyof typeof PHOTO | null>(null);
   const [voice, setVoice] = useState<{ heard: string; isUnreadable: boolean } | null>(null);
   const [unknown, setUnknown] = useState<DraftEntry[]>([]);
   const [isUnknownAsked, setUnknownAsked] = useState(false);
@@ -148,6 +155,16 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
     setReread({ felt: reading.felt });
     // Only while nobody has answered the question about these words.
     if (reading.pain && heardWords.current.includes(heard.trim())) onSensed.current?.({ ask: true, saves: false });
+  };
+  /** The lines of a photo, read like a typed note. Every number is marked, to be checked. */
+  const readPhoto = async (text: string) => {
+    const hint = painWords(text);
+    if (hint && !asking) setAsking({ guess: hint.area, saves: false, isGuess: true });
+    setPhoto("reading");
+    const reading = await secondLook.look(text, true);
+    if (reading === undefined) return setPhoto(null);
+    if (reading) fillIn(entriesOf(reading));
+    setPhoto(reading?.moves.some(({ sets }) => sets.length > 0) ? "done" : "failed");
   };
   const hear = (draft: LogDraft) => {
     if (draft.painGuess && !asking) setAsking({ guess: draft.painGuess.area, saves: false, isGuess: true });
@@ -365,6 +382,8 @@ export function Log({ owner, workout, done, onBack, onSaved }: Props) {
           wasUnused={isUnused}
           onUnused={setUnused}
         />
+        <FromPhoto kind="log" onDraft={(page) => page.kind === "log" && void readPhoto(page.text)} />
+        <p role="status">{photo && PHOTO[photo]}</p>
         <div role="status">
           {voice && <p className={styles.said}>You said: “{voice.heard}”</p>}
           {voice?.isUnreadable && <p>We could not find the numbers in that. Your words are in the note. Type the numbers instead.</p>}

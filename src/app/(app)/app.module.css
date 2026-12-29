@@ -21,13 +21,14 @@
   /* The room at the sides and at the end. The bars of the frame reach through it. */
   --side-left: max(20px, env(safe-area-inset-left));
   --side-right: max(20px, env(safe-area-inset-right));
+  --page-start: max(1rem, env(safe-area-inset-top));
   --page-end: max(1.5rem, env(safe-area-inset-bottom));
 
   display: flex;
   flex-direction: column;
   align-items: center;
   min-height: 100dvh;
-  padding: max(1rem, env(safe-area-inset-top)) var(--side-right) var(--page-end) var(--side-left);
+  padding: var(--page-start) var(--side-right) var(--page-end) var(--side-left);
   background: var(--bg);
   color: var(--ink);
   font-size: 1.0625rem;

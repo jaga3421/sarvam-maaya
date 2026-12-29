@@ -14,8 +14,6 @@ export const PRIVACY_TEXTS = [
   'For ideas about food and stretching, Maaya uses your workout, how it felt, the time of day and how you eat, without your name or your injuries.',
 ];
 
-/** Beside the switch for the hands-free workout. */
-export const HANDS_FREE_TEXT = 'While this is on, Maaya listens for words such as “done” and “next”, and for pain.';
 
 /** Beside the note of a log. */
 export const NOTE_CHECK_TEXT = 'Tell Maaya how it went. She also looks for signs of pain or feeling faint.';

@@ -8,7 +8,7 @@ import { canOpenLab, ownerOfVisitor } from "@/server/session";
 
 const WORDS: PageWords = {
   kind: "What is on the page?",
-  kinds: { measurements: "Measurements", plan: "A workout plan" },
+  kinds: { measurements: "Measurements", plan: "A workout plan", log: "Sets that were done" },
   file: "A made-up page: JPEG, PNG or PDF, at most 4 MB",
   reading: "Reading your page. This can take up to a minute.",
   time: "Time",
@@ -28,7 +28,7 @@ const WORDS: PageWords = {
 };
 
 const TRY: TryWords = {
-  title: "As people see it", kind: "What do you want to fill in?", kinds: { measurements: "My body", plan: "My plan" },
+  title: "As people see it", kind: "What do you want to fill in?", kinds: { measurements: "My body", plan: "My plan", log: "My sets" },
   typing: "Type here while a page is being read", draft: "What the form gets", consent: "The switch for Settings",
 };
 

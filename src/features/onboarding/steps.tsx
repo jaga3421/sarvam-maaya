@@ -89,7 +89,6 @@ export function AboutMe(props: Props) {
       <Field label="Your name" value={draft.displayName} error={problems.displayName} autoComplete="given-name" enterKeyHint="next"
         onChange={(event) => change({ displayName: event.target.value })} />
       <BornOn {...props} />
-      <Language {...props} />
       {changesZone || problems.timeZone ? <TimeZone {...props} isNew={changesZone} /> : (
         <div className={styles.zone}>
           <p>Time zone: <strong>{draft.timeZone.replaceAll("_", " ")}</strong></p>
@@ -205,16 +204,11 @@ const CallAfter = ({ draft, change }: Props) => (
   <ChipGroup label="When should she call after it?" hint="After the start of your workout." options={CALL_AFTER} value={draft.callAfterMinutes}
     onChange={(callAfterMinutes) => change({ callAfterMinutes })} />
 );
-const VoiceHelp = ({ draft, change }: Props) => (
-  <YesNo label="Do you want voice help during the workout?" value={draft.handsFree} onChange={(handsFree) => change({ handsFree })} />
-);
-
 /** For Settings: also what the setup does not ask. */
 export const AllTimes = (props: Props) => (
   <>
     <When {...props} />
     <CallAfter {...props} />
-    <VoiceHelp {...props} />
   </>
 );
 
@@ -235,9 +229,6 @@ export const Times = ({ draft, problems, change }: Props) => (
       <ChipGroup multiple label="Which days do you rest?" options={DAYS} value={draft.restDays} error={problems.restDays}
         onChange={(restDays) => change({ restDays })} />
       <Week draft={draft} />
-    </div>
-    <div data-voice="handsFree">
-      <VoiceHelp draft={draft} problems={problems} change={change} />
     </div>
     <div data-voice="hasPlan">
       <YesNo label="Do you have a workout plan?" value={draft.hasPlan} onChange={(hasPlan) => change({ hasPlan })} />

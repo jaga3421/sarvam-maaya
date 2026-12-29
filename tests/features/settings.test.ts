@@ -102,7 +102,7 @@ it("says in words what is saved", () => {
   expect(["00:05", "08:00", "12:30", "19:00"].map(sayTime)).toEqual(["12:05 AM", "8:00 AM", "12:30 PM", "7:00 PM"]);
   expect(sayPart("equipment", profile)).toEqual(["Mat, Dumbbells", "3 kg in each hand"]);
   expect(sayPart("equipment", { ...profile, equipment: [], loadKg: undefined })).toEqual(["Nothing"]);
-  expect(sayPart("times", profile)).toEqual(["Workout at 7:00 PM, call at 8:00 AM", "Rest days: Sun", "4 workouts a week, reminder 30 minutes before", "Call after: 1 hour from the start", "Voice help: Not given"]);
+  expect(sayPart("times", profile)).toEqual(["Workout at 7:00 PM, call at 8:00 AM", "Rest days: Sun", "4 workouts a week, reminder 30 minutes before", "Call after: 1 hour from the start"]);
   expect(sayPart("body", profile)).toEqual(["64 kg, 162 cm"]);
 });
 
@@ -157,7 +157,8 @@ describe("the setup once more", () => {
 describe("the newer facts", () => {
   const old = profileOf({ bornOn: undefined, units: undefined, callAfterMinutes: undefined, handsFree: undefined });
   it("are shown as not given, and an old profile still saves", () => {
-    expect(sayPart("name", old)).toEqual(["Asha", "Date of birth: Not given", "English", "Time zone: Asia/Kolkata"]);
+    expect(sayPart("name", old)).toEqual(["Asha", "Date of birth: Not given", "Time zone: Asia/Kolkata"]);
+    expect(sayPart("language", old)).toEqual(["English"]);
     expect(sayPart("body", { ...old, measurements: [] })).toEqual(["Not given"]);
     expect(checkStep(1, draftOf(old), NOW)).toEqual({});
     expect(withPart(old, "name", { ...draftOf(old), displayName: "Meera" }, NOW)).toMatchObject({ displayName: "Meera" });

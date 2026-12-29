@@ -1,5 +1,6 @@
 "use client";
 
+import { EXTRA_FIELDS } from "@/domain/library/sizes";
 import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -32,7 +33,8 @@ function count({ reply }: DocumentTest): string {
     const moves = draft.days.flatMap((day) => day.moves);
     return `${draft.days.length} days, ${moves.length} moves, ${moves.filter((move) => !move.exerciseId).length} unknown, ${moves.filter((move) => move.check).length} to check`;
   }
-  const values = [draft.heightCm, draft.weightKg, draft.waistCm].filter((value) => value !== null);
+  if (draft.kind === "log") return `${draft.text.split(". ").length} lines`;
+  const values = [draft.heightCm, draft.weightKg, ...EXTRA_FIELDS.map((field) => draft[field])].filter((value) => value != null);
   return `${values.length} values, ${values.filter((value) => value.check).length} to check, date ${draft.date ? "found" : "not found"}`;
 }
 
@@ -98,7 +100,7 @@ export function PageTest({ words }: { words: PageWords }) {
   return (
     <>
       <Card className={styles.stack}>
-        <ChipGroup label={words.kind} options={(["measurements", "plan"] as const).map((value) => ({ value, label: words.kinds[value] }))} value={kind} onChange={setKind} />
+        <ChipGroup label={words.kind} options={(["measurements", "plan", "log"] as const).map((value) => ({ value, label: words.kinds[value] }))} value={kind} onChange={setKind} />
         <label htmlFor={id}><b>{words.file}</b></label>
         <input id={id} type="file" accept="image/jpeg,image/png,application/pdf" aria-disabled={isReading} onClick={(event) => isReading && event.preventDefault()} onChange={(event) => void read(event)} />
         <p role="status">{isReading ? words.reading : isStopped && STOPPED}</p>

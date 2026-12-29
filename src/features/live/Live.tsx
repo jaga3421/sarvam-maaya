@@ -36,13 +36,13 @@ import { useAdvice, useAnswered, useNoCall } from "./phone-call";
 import { decisionWord, useCall } from "./useCall";
 import { useLive } from "./useLive";
 
-interface Props { owner: string; callId: Id | null; wants: Wants; /** Where the person lives. */ timeZone: string; wantsHandsFree?: boolean }
+interface Props { owner: string; callId: Id | null; wants: Wants; /** Where the person lives. */ timeZone: string }
 
 /**
  * One page for the ring, the call and what comes after it. Its address never changes, because an installed iPhone
  * app may then ask for the microphone again. So nothing in here may use the router, a Link or the history.
  */
-export function Live({ owner, callId, wants, timeZone, wantsHandsFree = false }: Props) {
+export function Live({ owner, callId, wants, timeZone }: Props) {
   const api = useApi();
   useEffect(() => resumeUnsent(owner), [owner]);
   const { state, dispatch, load, urgentCall, closeUrgent, isStopped } = useLive(callId, wants);
@@ -175,7 +175,7 @@ export function Live({ owner, callId, wants, timeZone, wantsHandsFree = false }:
       case "idle":
         return <Idle workout={state.workout} note={state.note} restUntil={state.restUntil ?? null} onStart={train} />;
       case "workout":
-        return <Workout owner={owner} key={state.workout.id} workout={state.workout} wantsHandsFree={wantsHandsFree} onFinish={finish} />;
+        return <Workout owner={owner} key={state.workout.id} workout={state.workout} onFinish={finish} />;
       case "log":
         return (
           <Log

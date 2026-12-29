@@ -8,7 +8,7 @@ import { DOCUMENT_DEMO_TEXT, DOCUMENT_TEXT, DOCUMENT_WHERE_TEXT } from "@/domain
 import { HasAccount } from "../useApi";
 import styles from "./documents.module.css";
 
-const WHAT: Record<DocumentKind, string> = { measurements: "your height, weight and waist", plan: "the exercises" };
+const WHAT: Record<DocumentKind, string> = { measurements: "your body measurements", plan: "the exercises", log: "your exercises and sets" };
 
 interface Props {
   kind: DocumentKind;

@@ -135,7 +135,7 @@ describe("what was said", () => {
     expect(say(full, { equipment: ["mat"], hurts: ["knee"], workoutTime: "07:00" })).toMatchObject({ kit: ["mat", "dumbbells"], hurts: ["knee"], workoutTime: "07:00", callTime: "06:30" });
     expect(say({ ...full, hurts: ["knee"] }, { hurts: "nothing", equipment: "nothing" })).toMatchObject({ hurts: ["knee"], kit: ["mat", "dumbbells"] });
     expect(say(full, { workoutTime: "07:00", callTime: "06:00", callAfterMinutes: 90, handsFree: true, hasPlan: false }))
-      .toMatchObject({ workoutTime: "07:00", callTime: "06:00", callChosen: true, callAfterMinutes: 90, handsFree: true, hasPlan: false });
+      .toMatchObject({ workoutTime: "07:00", callTime: "06:00", callChosen: true, callAfterMinutes: 90, hasPlan: false });
   });
 });
 

@@ -113,8 +113,6 @@ export interface Visitor {
   name: string;
   timeZone: string;
   isDemo: boolean; hasAccount: boolean;
-  /** Asked for voice help during the workout. */
-  wantsHandsFree: boolean;
 }
 /** What a page needs to know about its visitor. Null without a session, or when the person is gone. One read of the document. */
 export async function visitor(): Promise<Visitor | null> {
@@ -127,6 +125,6 @@ export async function visitor(): Promise<Visitor | null> {
   const doc = await getStores().store.read(actor);
   return doc && {
     place: placeOf(doc), owner: ownerOf(actor), name: doc.profile?.displayName ?? "", timeZone: doc.profile?.timeZone ?? "UTC", isDemo: doc.kind === "sample",
-    hasAccount: signedIn?.isAnonymous === false, wantsHandsFree: doc.profile?.handsFree ?? false,
+    hasAccount: signedIn?.isAnonymous === false,
   };
 }

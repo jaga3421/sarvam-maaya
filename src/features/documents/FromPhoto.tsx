@@ -17,13 +17,14 @@ import { useApi } from "../useApi";
 type Step = "ready" | "opening" | "preview" | "reading";
 
 /** Settings has both. */
-const NAME: Record<DocumentKind, string> = { measurements: "Read my numbers from a photo", plan: "Read my plan from a photo" };
+const NAME: Record<DocumentKind, string> = { measurements: "Upload a photo of my measurements", plan: "Read my plan from a photo", log: "Log it from a photo" };
 const EMPTY: Record<DocumentKind, string> = {
-  measurements: "We could not find height, weight or waist on this page.",
+  measurements: "We could not find any body measurements on this page.",
   plan: "We could not find any exercises on this page.",
+  log: "We could not find any sets on this page.",
 };
 /** A plan cannot be typed, so there the sentence ends earlier. */
-const say = (kind: DocumentKind, text: string): string => `${text}${kind === "measurements" ? ", or type it" : ""}.`;
+const say = (kind: DocumentKind, text: string): string => `${text}${kind === "plan" ? "" : ", or type it"}.`;
 const UNOPENED = {
   unopened: "We cannot open this photo. Take a new one",
   tooBig: "This file is too big. Choose one of up to 4 MB",
@@ -188,7 +189,8 @@ export function FromPhoto({ kind, onDraft }: Props) {
       <p role="status">{step === "reading" ? "Reading your page. This can take up to a minute." : step === "opening" ? "Opening your photo…" : message}</p>
       {step === "reading" && <Button tone="plain" busy={!isSettled} onClick={stop}>Stop</Button>}
       {(step === "ready" || step === "opening") && <Button tone="plain" busy={step === "opening"} onClick={start}>{NAME[kind]}</Button>}
-      {step === "ready" && kind === "measurements" && <p className={styles.hint}>A page that shows your height, weight or waist, such as a health report. Not a picture of you.</p>}
+      {step === "ready" && kind === "measurements" && <p className={styles.hint}>A page with your measurements, such as the sheet from your gym or a health report. Not a picture of you.</p>}
+      {step === "ready" && kind === "log" && <p className={styles.hint}>A page with your sets, such as your workout notebook or the sheet from your gym.</p>}
       <PhotoConsent kind={kind} chosen={chosen && (chosen.address ? "photo" : "PDF")} open={isAsking} onClose={() => setAsking(false)} onAgree={agree} />
     </section>
   );

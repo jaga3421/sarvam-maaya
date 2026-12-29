@@ -8,7 +8,8 @@ import { localDate } from "@/domain/time";
 import type {
   BodyArea, Equipment, Experience, FoodPreference, Goal, Instant, LanguageCode, LocalDate, LocalTime, Profile, Weekday,
 } from "@/domain/types";
-import { type Body, NOT_READ, NUMBERS, typeIn } from "./body";
+import { EXTRA_FIELDS, SIZES, TESTS, inchesOf } from "@/domain/library/sizes";
+import { type Body, NO_EXTRAS, NOT_READ, SPOKEN, typeIn } from "./body";
 
 /** What is on the screen, also while it is not complete or not right yet. */
 export interface Draft extends Body {
@@ -50,7 +51,7 @@ const CALL_BEFORE = { usual: 30, least: 15 };
 /** The fields that belong together. Settings shows some of them alone, each with the number of its group, from 1 on. */
 const STEPS: (keyof Draft)[][] = [
   ["displayName", "code", "mix", "timeZone", "bornOn", "adult"],
-  ["heightCm", "weightKg", "waistCm", "measuredOn", "units", "skipsBody"],
+  ["heightCm", "weightKg", ...EXTRA_FIELDS, "measuredOn", "units", "skipsBody"],
   ["experience"],
   ["kit", "loadKg"],
   ["workoutTime", "callTime", "restDays", "reminderMinutes", "callAfterMinutes", "handsFree"],
@@ -65,7 +66,7 @@ const PAGES: (keyof Draft)[][] = [
 /** Height and weight start empty: the weight decides which moves are safe, so it is never a guess of ours. */
 export const emptyDraft = (timeZone: string): Draft => ({
   displayName: "", code: "en", mix: false, timeZone, bornOn: "", adult: false, units: { height: "cm", weight: "kg" }, skipsBody: false,
-  heightCm: null, weightKg: null, waistCm: null, ...NOT_READ,
+  heightCm: null, weightKg: null, ...NO_EXTRAS, ...NOT_READ,
   experience: null, kit: [], loadKg: null,
   workoutTime: "19:00", callTime: "18:30", callChosen: false, callAfterMinutes: 60, handsFree: null, hasPlan: null, restDays: [7], reminderMinutes: 30,
   goals: [], food: "none", hurts: [], sent: [],
@@ -103,9 +104,9 @@ export function pick<T extends string>(before: (T | "nothing")[], after: (T | "n
  * places that hurt are added to what is chosen: only a tap takes one away.
  */
 export function applyFields(draft: Draft, fields: FormFields): Partial<Draft> {
-  const { displayName, bornOn, units, language, experience, equipment, loadKg, goals, food, hurts, workoutTime, callTime, restDays, callAfterMinutes, handsFree, hasPlan } = fields;
+  const { displayName, bornOn, units, language, experience, equipment, loadKg, goals, food, hurts, workoutTime, callTime, restDays, callAfterMinutes, hasPlan } = fields;
   let body: Draft = draft;
-  for (const field of NUMBERS) if (fields[field] !== undefined) body = { ...body, ...typeIn(body, field, fields[field]) };
+  for (const field of SPOKEN) if (fields[field] !== undefined) body = { ...body, ...typeIn(body, field, fields[field]) };
   const added = <T extends string>(chosen: (T | "nothing")[], said: T[] | "nothing"): (T | "nothing")[] => {
     const known = chosen.filter((item) => item !== "nothing");
     return said !== "nothing" ? [...new Set([...known, ...said])] : known.length > 0 ? known : ["nothing"];
@@ -117,14 +118,15 @@ export function applyFields(draft: Draft, fields: FormFields): Partial<Draft> {
     ...(language && { code: language.code, mix: language.mix }), ...(experience && { experience }), ...(equipment && { kit: added(draft.kit, equipment) }),
     ...(loadKg !== undefined && { loadKg }), ...(goals && { goals }), ...(food && { food }), ...(hurts && { hurts: added(draft.hurts, hurts) }),
     ...(workoutTime && withWorkoutTime(draft, workoutTime)), ...(callTime && { callTime, callChosen: true }), ...(callAfterMinutes && { callAfterMinutes }),
-    ...(handsFree !== undefined && { handsFree }), ...(hasPlan !== undefined && { hasPlan }), ...(restDays && { restDays }),
+    ...(hasPlan !== undefined && { hasPlan }), ...(restDays && { restDays }),
   };
 }
 
 /** The fields that can be seen on the page with what was said, for the words about it. */
 export function seenFields(draft: Draft, fields: FormFields): FormFields {
   const next = { ...draft, ...applyFields(draft, fields) };
-  const isHidden = (name: string) => (name === "loadKg" && !hasWeights(next))
+  // Old answers of the reader can still name the hands-free help, which is gone.
+  const isHidden = (name: string) => name === "handsFree" || (name === "loadKg" && !hasWeights(next))
     || (name === "equipment" && fields.equipment === "nothing" && !next.kit.includes("nothing"))
     || (name === "hurts" && fields.hurts === "nothing" && !next.hurts.includes("nothing"));
   return Object.fromEntries(Object.entries(fields).filter(([name]) => !isHidden(name)));
@@ -134,7 +136,9 @@ export function seenFields(draft: Draft, fields: FormFields): FormFields {
 export function skipBody(draft: Draft, now: Instant): Partial<Draft> {
   const isRight = (changes: Partial<Draft>) => Object.keys(checkPage(PAGE.body, { ...draft, skipsBody: false, ...changes }, now)).length === 0;
   if (isRight({})) return { skipsBody: false };
-  const kept = [{ waistCm: null }, { measuredOn: null }, { waistCm: null, measuredOn: null }].find(isRight);
+  const wrong = checkPage(PAGE.body, { ...draft, skipsBody: false }, now);
+  const noWrong: Partial<Draft> = Object.fromEntries(EXTRA_FIELDS.filter((field) => wrong[field]).map((field) => [field, null]));
+  const kept = [noWrong, { measuredOn: null }, { ...noWrong, measuredOn: null }].find(isRight);
   return kept ? { ...kept, skipsBody: false } : { skipsBody: true };
 }
 
@@ -150,7 +154,7 @@ export function withSent(draft: Draft, now: Instant): Draft["sent"] {
 
 /** The request. Unanswered questions are left out, so the check below reports them. */
 export function requestOf(draft: Draft, now: Instant): Record<string, unknown> {
-  const { code, mix, heightCm, weightKg, waistCm, measuredOn, loadKg, kit, hurts, sent } = draft;
+  const { code, mix, heightCm, weightKg, measuredOn, loadKg, kit, hurts, sent } = draft;
   let today = "";
   try {
     today = localDate(now, draft.timeZone);
@@ -173,7 +177,7 @@ export function requestOf(draft: Draft, now: Instant): Record<string, unknown> {
       ]
       : undefined,
     // A day that is still to come is left out, so that the check reports it.
-    measurements: draft.skipsBody ? [] : [{ date: measuredOn === null ? today : measuredOn > today ? "" : measuredOn, heightCm, weightKg, ...(waistCm !== null && { waistCm }) }],
+    measurements: draft.skipsBody ? [] : [{ date: measuredOn === null ? today : measuredOn > today ? "" : measuredOn, heightCm, weightKg, ...Object.fromEntries(EXTRA_FIELDS.flatMap((field) => (draft[field] === null ? [] : [[field, draft[field]]]))) }],
     adultConfirmed: draft.bornOn ? isBirthday(draft.bornOn, dayForAge) && isAdult(draft.bornOn, dayForAge) : draft.adult,
   };
 }
@@ -183,6 +187,14 @@ export const toProfile = (draft: Draft, now: Instant): ProfileInput => ProfileIn
 const FIELD_OF: Record<string, keyof Draft> = { language: "code", adultConfirmed: "bornOn", equipment: "kit", injuries: "hurts", date: "measuredOn" };
 
 function messageFor(field: keyof Draft, draft: Draft, now: Instant): string {
+  const size = SIZES.find((one) => one.field === field);
+  if (size) {
+    const isInches = draft.units.size === "in";
+    const [least, most] = isInches ? size.range.map(inchesOf) : size.range;
+    return `Enter ${least} to ${most} ${isInches ? "inches" : "cm"}, or leave it empty.`;
+  }
+  const test = TESTS.find((one) => one.field === field);
+  if (test) return `Enter a whole number from ${test.range[0]} to ${test.range[1]}, or leave it empty.`;
   switch (field) {
     case "displayName": return "Enter your name, up to 40 characters.";
     case "timeZone": return "Choose another time zone.";
@@ -191,7 +203,6 @@ function messageFor(field: keyof Draft, draft: Draft, now: Instant): string {
       return isBirthday(draft.bornOn, localDate(now, "Pacific/Kiritimati")) ? "Maaya is only for people who are 18 or older." : "Enter your date of birth.";
     case "heightCm": return draft.units.height === "ft" ? "Enter 4 ft to 7 ft 6 in." : "Enter 120 to 230 cm, with one decimal at most.";
     case "weightKg": return draft.units.weight === "lb" ? "Enter 67 to 551 lb." : "Enter 30 to 250 kg, with one decimal at most.";
-    case "waistCm": return "Enter 40 to 200 cm, or leave it empty.";
     case "measuredOn": return "Choose the day, up to today.";
     case "experience": return "Choose the closest one.";
     case "kit": return "Choose what you have, or “Nothing”.";

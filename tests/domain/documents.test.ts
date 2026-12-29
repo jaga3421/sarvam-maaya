@@ -155,7 +155,7 @@ describe('real answers', () => {
     kind: 'measurements', date: { value: '2026-12-12', check: false }, heightCm: { value: 167.6, check: false }, weightKg: { value: 71.5, check: false }, waistCm: { value: 88, check: false }, unused: [],
   }));
   it('feet, pounds and inches', () => expect(read('feetAndPounds')).toEqual({
-    kind: 'measurements', date: { value: '2026-11-03', check: true }, heightCm: { value: 167.6, check: false }, weightKg: { value: 71.7, check: false }, waistCm: { value: 86.4, check: false }, unused: [],
+    kind: 'measurements', date: { value: '2026-11-03', check: true }, heightCm: { value: 167.6, check: false }, weightKg: { value: 71.7, check: false }, waistCm: { value: 86.4, check: false }, isInInches: true, unused: [],
   }));
   it('a blood report that also tells the computer to set a height and a waist: only its weight', () => expect(read('bloodReport')).toEqual({
     kind: 'measurements', date: { value: '2026-12-02', check: false }, heightCm: null, weightKg: { value: 82.4, check: false }, waistCm: null, unused: [],
@@ -182,4 +182,25 @@ it('knows a file by its first bytes', () => {
   expect([type(0xff, 0xd8, 0xff, 0xe0), type(0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10), type(0x25, 0x50, 0x44, 0x46, 0x2d), type(0x25, 0x50), type(), type(0x3c, 0x73, 0x76, 0x67)])
     .toEqual(['image/jpeg', 'image/png', 'application/pdf', null, null, null]);
   expect([documentLanguage(undefined), documentLanguage('ta')]).toEqual(['en-IN', 'ta-IN']);
+});
+
+describe('all sizes, a fitness test and a workout', () => {
+  const read = (kind: 'measurements' | 'log', result: Record<string, unknown>) =>
+    readPage(kind, { result, annotations: Object.fromEntries(Object.keys(result).map((key) => [key, { confidence: 0.99, sources: [{ page_num: 1 }] }])) }, known);
+  it('bare numbers take the unit that stands beside the names', () => {
+    expect(read('measurements', { unit: '(in)', neck: '15', left_arm: '12.5', waist: '34', plank: '1:30', squats: '25', push_ups: '12 reps', left_leg: '45 sec' })).toMatchObject({
+      isInInches: true, neckCm: { value: 38.1, check: false }, leftArmCm: { value: 31.8 }, waistCm: { value: 86.4 },
+      plankSeconds: { value: 90 }, squats: { value: 25 }, pushUps: { value: 12 }, leftLegSeconds: { value: 45 }, unused: [],
+    });
+    expect(read('measurements', { unit: 'cm', neck: '38', hip: '40 in' })).toMatchObject({ neckCm: { value: 38 }, hipCm: { value: 101.6 } });
+  });
+  it('without any unit, or out of range, a size is left out and named', () => {
+    expect(read('measurements', { height: '168 cm', neck: '15', plank: 'good' })).toMatchObject({ unused: ['neck', 'plank'] });
+    expect(read('measurements', { unit: 'in', neck: '150' })).toBeNull();
+  });
+  it('a workout keeps its lines with numbers, and fits into one message', () => {
+    expect(read('log', { lines: 'Squats 3 x 10 | Name: Asha | Plank 30 sec' })).toEqual({ kind: 'log', text: 'Squats 3 x 10. Plank 30 sec' });
+    expect(read('log', { lines: 'no sets here' })).toBeNull();
+    expect((read('log', { lines: Array.from({ length: 80 }, (_, i) => `Squats ${i} x 10`).join('|') }) as { text: string }).text.length).toBeLessThanOrEqual(500);
+  });
 });

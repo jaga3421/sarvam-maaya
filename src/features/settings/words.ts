@@ -1,3 +1,4 @@
+import { inchesOf, SIZES, TESTS } from "@/domain/library/sizes";
 import type { Measurement, Profile, Weekday } from "@/domain/types";
 import { sayDate } from "../home/words";
 import { sayHeight, sayWeight } from "../onboarding/body";
@@ -16,7 +17,7 @@ export function sayTime(time: string): string {
 }
 
 export const TITLES: Record<Part, string> = {
-  name: "About me", body: "Body", food: "Food", experience: "How much you train",
+  name: "About me", language: "Language", body: "Body", food: "Food", experience: "How much you train",
   equipment: "What you have", times: "Times", goals: "Goals",
 };
 
@@ -35,15 +36,24 @@ export function sayBodySaved(before: Profile, { measurements }: Profile): string
 export function sayPart(part: Part, profile: Profile): string[] {
   switch (part) {
     case "name": {
-      const language = LANGUAGES.find(([code]) => code === profile.language.code)?.[1] ?? "";
       return [
         profile.displayName, `Date of birth: ${profile.bornOn ? sayDate(profile.bornOn) : NOT_GIVEN}`,
-        profile.language.mix ? `${language}, mixed with English` : language, `Time zone: ${profile.timeZone.replaceAll("_", " ")}`,
+        `Time zone: ${profile.timeZone.replaceAll("_", " ")}`,
       ];
+    }
+    case "language": {
+      const language = LANGUAGES.find(([code]) => code === profile.language.code)?.[1] ?? "";
+      return [profile.language.mix ? `${language}, mixed with English` : language];
     }
     case "body": {
       const newest = profile.measurements.at(-1);
-      return [newest ? sayNumbers(newest, profile.units) : NOT_GIVEN];
+      if (!newest) return [NOT_GIVEN];
+      const isInches = profile.units?.size === "in";
+      const extras = [
+        ...SIZES.flatMap(({ field, name }) => (newest[field] === undefined ? [] : [`${name}: ${isInches ? `${inchesOf(newest[field])} in` : `${newest[field]} cm`}`])),
+        ...TESTS.flatMap(({ field, name }) => (newest[field] === undefined ? [] : [`${name}: ${newest[field]}`])),
+      ];
+      return [sayNumbers(newest, profile.units), ...extras];
     }
     case "food": return [labelOf(FOOD, profile.food)];
     case "experience": return [labelOf(EXPERIENCE, profile.experience)];
@@ -57,7 +67,6 @@ export function sayPart(part: Part, profile: Profile): string[] {
         `Workout at ${sayTime(profile.workoutTime)}, call at ${sayTime(profile.callTime)}`, `Rest days: ${rest}`,
         `${sayWeek({ restDays: profile.restDays, saved: profile })}, reminder ${profile.reminderMinutes} minutes before`,
         `Call after: ${labelOf(CALL_AFTER, profile.callAfterMinutes ?? 60)} from the start`,
-        `Voice help: ${profile.handsFree === undefined ? NOT_GIVEN : profile.handsFree ? "yes" : "no"}`,
       ];
     }
     case "goals": return [profile.goals.map((goal) => labelOf(GOALS, goal)).join(", ")];

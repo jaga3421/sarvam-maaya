@@ -1,17 +1,19 @@
 import type { StepperValue } from "@/components/ui/Stepper";
 import type { MeasurementsDraft, Read } from "@/contracts/documents";
+import { EXTRA_FIELDS, type ExtraField } from "@/domain/library/sizes";
 import type { LocalDate } from "@/domain/types";
 import { cmOf, feetOf, poundsOf } from "@/domain/units";
 
 // The numbers of the body on a form, when a photo can fill them in too. What somebody typed is never replaced without
 // a tap. The saved numbers that the form in Settings starts with do not count as typed.
 
-export const NUMBERS = ["heightCm", "weightKg", "waistCm"] as const;
+export const SPOKEN = ["heightCm", "weightKg", "waistCm"] as const;
+export const NUMBERS: ("heightCm" | "weightKg" | ExtraField)[] = ["heightCm", "weightKg", ...EXTRA_FIELDS];
 export type BodyField = (typeof NUMBERS)[number] | "measuredOn";
 type Value = StepperValue;
 
-export interface Body {
-  heightCm: Value; weightKg: Value; waistCm: Value;
+export interface Body extends Record<ExtraField, Value> {
+  heightCm: Value; weightKg: Value;
   /** The day of the numbers. Null means today, and that the form does not ask. Empty means that it has to be chosen. */
   measuredOn: LocalDate | "" | null;
   typed: BodyField[];
@@ -20,6 +22,9 @@ export interface Body {
 }
 
 export const NOT_READ: Pick<Body, "measuredOn" | "typed" | "fromPhoto"> = { measuredOn: null, typed: [], fromPhoto: {} };
+
+/** None of the optional numbers is there. */
+export const NO_EXTRAS = Object.fromEntries(EXTRA_FIELDS.map((field) => [field, null])) as Record<ExtraField, null>;
 
 const without = ({ fromPhoto }: Body, field: BodyField): Body["fromPhoto"] =>
   Object.fromEntries(Object.entries(fromPhoto).filter(([name]) => name !== field));

@@ -2,17 +2,17 @@ import { ProfileInput } from "@/contracts/profile";
 import { hasAny, TO_LIFT } from "@/domain/library/owned";
 import { localDate } from "@/domain/time";
 import type { BodyArea, Instant, Measurement, Profile } from "@/domain/types";
-import { NOT_READ } from "../onboarding/body";
+import { NO_EXTRAS, NOT_READ, NUMBERS } from "../onboarding/body";
 import { type Draft, requestOf } from "../onboarding/draft";
 
 /** What can be changed, each in a sheet of its own. */
-export type Part = "name" | "body" | "food" | "experience" | "equipment" | "times" | "goals";
+export type Part = "name" | "language" | "body" | "food" | "experience" | "equipment" | "times" | "goals";
 
 /** The step of the setup whose checks apply. */
-export const STEP_OF: Record<Part, number> = { name: 1, body: 2, experience: 3, equipment: 4, times: 5, goals: 6, food: 6 };
+export const STEP_OF: Record<Part, number> = { name: 1, language: 1, body: 2, experience: 3, equipment: 4, times: 5, goals: 6, food: 6 };
 
 const FIELDS: Record<Part, (keyof ProfileInput)[]> = {
-  name: ["displayName", "bornOn", "language", "timeZone"], body: ["measurements", "units"], food: ["food"], experience: ["experience"],
+  name: ["displayName", "bornOn", "timeZone"], language: ["language"], body: ["measurements", "units"], food: ["food"], experience: ["experience"],
   equipment: ["equipment", "loadKg"], times: ["workoutTime", "callTime", "restDays", "weeklyGoal", "reminderMinutes", "callAfterMinutes", "handsFree"], goals: ["goals"],
 };
 
@@ -22,12 +22,12 @@ const NEWER = ["units", "callAfterMinutes"] as const satisfies (keyof ProfileInp
 /** The profile as the forms of the setup show it. */
 export function draftOf(profile: Profile): Draft {
   const { language, equipment, loadKg, measurements, injuries, experience, food, goals } = profile;
-  const { heightCm = null, weightKg = null, waistCm = null } = measurements.at(-1) ?? {};
+  const { date: _, heightCm = null, weightKg = null, ...extras } = measurements.at(-1) ?? { date: "" };
   const open = injuries.filter(({ cleared }) => !cleared).map(({ area }) => area);
   return {
     displayName: profile.displayName, code: language.code, mix: language.mix, timeZone: profile.timeZone,
     bornOn: profile.bornOn ?? "", adult: profile.bornOn === undefined, units: profile.units ?? { height: "cm", weight: "kg" }, skipsBody: false,
-    heightCm, weightKg, waistCm, ...NOT_READ, experience, kit: equipment.length > 0 ? equipment : ["nothing"], loadKg: loadKg ?? null,
+    heightCm, weightKg, ...NO_EXTRAS, ...extras, ...NOT_READ, experience, kit: equipment.length > 0 ? equipment : ["nothing"], loadKg: loadKg ?? null,
     workoutTime: profile.workoutTime, callTime: profile.callTime, callChosen: true, restDays: profile.restDays,
     saved: { restDays: profile.restDays, weeklyGoal: profile.weeklyGoal },
     callAfterMinutes: profile.callAfterMinutes ?? 60, handsFree: profile.handsFree ?? null, hasPlan: null,
@@ -52,11 +52,11 @@ function withMeasurement(profile: Profile, sent: unknown, { measuredOn }: Draft,
 }
 
 /** The numbers that would be lost, when the form names a day. Typing new ones for today asks nothing. */
-export const replacedBy = (profile: Profile, { measuredOn, heightCm, weightKg, waistCm }: Draft): Measurement | null =>
+export const replacedBy = (profile: Profile, draft: Draft): Measurement | null =>
   profile.measurements.find((old) =>
-    old.date === measuredOn && (old.heightCm !== heightCm || old.weightKg !== weightKg || (old.waistCm ?? null) !== waistCm)) ?? null;
+    old.date === draft.measuredOn && NUMBERS.some((field) => (old[field] ?? null) !== draft[field])) ?? null;
 
-const BODY = ["heightCm", "weightKg", "waistCm", "measuredOn"] as const;
+const BODY = [...NUMBERS, "measuredOn"] as const;
 
 /**
  * `profile` with only this part of the draft. Give it the newest profile, so that what somebody changed or reported

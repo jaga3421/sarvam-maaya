@@ -1,6 +1,8 @@
 import { cutAtDays, isRest, numberIn, weekdayIn } from './day-headings';
 import { EXERCISES } from './library/exercises';
+import { EXTRA_FIELDS, type ExtraField, SIZES, TESTS } from './library/sizes';
 import type { LanguageCode, LocalDate, Measurement } from './types';
+import { CM_PER_INCH } from './units';
 import { matchMove } from './voice-note';
 
 // Turns what the document service copied from a page into a draft of a form. Everything on the page is only data: it can
@@ -8,19 +10,21 @@ import { matchMove } from './voice-note';
 
 export const DOCUMENT_TYPES = ['image/jpeg', 'image/png', 'application/pdf'] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
-export const DOCUMENT_KINDS = ['measurements', 'plan'] as const;
+export const DOCUMENT_KINDS = ['measurements', 'plan', 'log'] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 export const DOCUMENT_PAGES = 3;
 
 export interface Read<T> { value: T; check: boolean }
-export interface MeasurementsDraft {
+export type MeasurementsDraft = Partial<Record<Exclude<ExtraField, 'waistCm'>, Read<number>>> & {
   kind: 'measurements';
   /** Null when there is none that can be used. Then it is today. */
   date: Read<LocalDate> | null;
   heightCm: Read<number> | null; weightKg: Read<number> | null; waistCm: Read<number> | null;
-  /** What the page has and we could not use. */
-  unused: ('date' | keyof typeof BODY)[];
-}
+  /** The tape measure of the page was in inches. */
+  isInInches?: true;
+  /** What the page has and we could not use, such as "date" or "left arm". */
+  unused: string[];
+};
 export interface PlanMove {
   /** Null when we do not know the move. */
   exerciseId: string | null; said: string; check: boolean;
@@ -35,14 +39,16 @@ export interface PlanDraft {
   /** It was more than a plan can take, so we left out the rest. */
   isCut: boolean;
 }
-export type DocumentDraft = MeasurementsDraft | PlanDraft;
+/** What was done, line by line as it stands on the page. The same reader as for a typed note makes sets out of it. */
+export interface LogPageDraft { kind: 'log'; text: string }
+export type DocumentDraft = MeasurementsDraft | PlanDraft | LogPageDraft;
 
 /** What the service copied, and how sure it is of each value. Nothing about their shape is certain. */
 export interface CopiedPage { result: unknown; annotations: unknown }
 
 const SURE = 0.8;
-export const MOST = { days: 7, moves: 8, words: 40, value: 60, text: 10_000 };
-const BODY = { height: [120, 230], weight: [30, 250], waist: [40, 200] } as const;
+export const MOST = { days: 7, moves: 8, words: 40, value: 60, text: 10_000, /** So that it fits into one message of the chat. */ log: 500 };
+const BODY = { height: [120, 230], weight: [30, 250] } as const;
 export const PLAN = { sets: [1, 5], reps: [1, 50], seconds: [5, 180], weightKg: [0.5, 200] } as const;
 
 const isIn = (value: number, [least, most]: readonly [number, number]): boolean => value >= least && value <= most;
@@ -137,8 +143,7 @@ function readAmount(text: string, quantity: Quantity): (Read<number> & { hasUnit
 
 function readBody(page: CopiedPage, field: keyof typeof BODY, isFar: (value: number) => boolean = () => false): Read<number> | null {
   const amount = readAmount(words(record(page.result)[field], MOST.value), field === 'weight' ? 'weight' : 'length');
-  // Inches and cm of a waist are both likely without a unit, so there it is left out.
-  if (!amount || (!amount.hasUnit && field === 'waist')) return null;
+  if (!amount) return null;
   const value = oneDecimal(amount.value);
   if (!isIn(value, BODY[field])) return null;
   return { value, check: amount.check || !isSure(record(page.annotations)[field]) || isFar(value) };
@@ -180,16 +185,43 @@ function readDate(page: CopiedPage, today: LocalDate): Read<LocalDate> | null {
 
 export interface Known { today: LocalDate; last: Measurement | null }
 
+/** A size of the tape measure. Inches and cm are both likely, so without a unit beside it or for the whole page it is left out. */
+function readSize(page: CopiedPage, key: string, range: readonly [number, number], pageUnit: number | null): (Read<number> & { isInInches: boolean }) | null {
+  const text = words(record(page.result)[key], MOST.value);
+  const amount = readAmount(text, 'length');
+  if (!amount || (!amount.hasUnit && pageUnit === null)) return null;
+  const value = oneDecimal(amount.hasUnit ? amount.value : amount.value * pageUnit!);
+  if (!isIn(value, range)) return null;
+  const isInInches = amount.hasUnit ? /["\u201d]|(?<![a-z])in/i.test(text) : pageUnit === CM_PER_INCH;
+  return { value, check: (amount.hasUnit && amount.check) || !isSure(record(page.annotations)[key]), isInInches };
+}
+
+/** A count or seconds. "1:30" and "1 min" are 90 and 60 seconds. */
+function readTest(page: CopiedPage, key: string, range: readonly [number, number]): Read<number> | null {
+  const text = westernDigits(words(record(page.result)[key], MOST.value)).toLowerCase();
+  const [, minutes, seconds] = /^(\d{1,2}):(\d{2})(?!\d)/.exec(text) ?? /^(\d{1,2}) ?m(?:in)?[a-z.]*(?: ?(\d{1,2}) ?s[a-z.]*)?$/.exec(text) ?? [];
+  const [, alone] = /^(\d{1,4})(?: ?(?:s|secs?|seconds?|reps?|times|nos?)\.?)?$/.exec(text) ?? [];
+  const value = minutes !== undefined ? Number(minutes) * 60 + Number(seconds ?? 0) : alone !== undefined ? Number(alone) : null;
+  return value !== null && isIn(value, range) ? { value, check: !isSure(record(page.annotations)[key]) } : null;
+}
+
 function readMeasurements(page: CopiedPage, { today, last }: Known): MeasurementsDraft {
+  const unit = words(record(page.result).unit, MOST.value).toLowerCase();
+  const pageUnit = /inch|(?<![a-z])ins?(?![a-z])|["\u201d]/.test(unit) ? CM_PER_INCH : /(?<![a-z])cms?(?![a-z])|centi/.test(unit) ? 1 : null;
   const read = {
     date: readDate(page, today),
     heightCm: readBody(page, 'height', (value) => last !== null && Math.abs(value - last.heightCm) > 2),
     weightKg: readBody(page, 'weight', (value) => last !== null && Math.abs(value - last.weightKg) > last.weightKg * 0.1),
-    waistCm: readBody(page, 'waist'),
   };
-  const fields = [['date', read.date], ['height', read.heightCm], ['weight', read.weightKg], ['waist', read.waistCm]] as const;
+  const sizes = SIZES.map(({ field, key, name, range }) => ({ field, key, name, read: readSize(page, key, range, pageUnit) }));
+  const tests = TESTS.map(({ field, key, name, range }) => ({ field, key, name, read: readTest(page, key, range) }));
+  const extras = Object.fromEntries([...sizes, ...tests].flatMap(({ field, read: one }) => (one ? [[field, { value: one.value, check: one.check }]] : [])));
+  const fields = [['date', read.date], ['height', read.heightCm], ['weight', read.weightKg]] as const;
   const unused = fields.flatMap(([field, value]) => (value === null && words(record(page.result)[field], MOST.value) ? [field] : []));
-  return { kind: 'measurements', ...read, unused };
+  const lost = [...sizes, ...tests].flatMap(({ key, name, read: one }) => (one === null && words(record(page.result)[key], MOST.value) ? [name.split(',')[0]!.toLowerCase()] : []));
+  return {
+    kind: 'measurements', ...read, waistCm: null, ...extras, ...(sizes.some(({ read: one }) => one?.isInInches) && { isInInches: true as const }), unused: [...unused, ...lost],
+  };
 }
 
 function readMove(raw: Loose, notes: Loose): PlanMove | null {
@@ -301,8 +333,12 @@ export function readPage(kind: DocumentKind, page: CopiedPage, known: Known): Do
     const plan = readPlan(page);
     return plan.days.length > 0 ? plan : null;
   }
+  if (kind === 'log') {
+    const text = parts(record(page.result).lines).map((line) => words(line, MOST.words * 2)).filter((line) => /\p{Nd}/u.test(line)).join('. ');
+    return text ? { kind: 'log', text: [...text].slice(0, MOST.log).join('') } : null;
+  }
   const draft = readMeasurements(page, known);
-  return draft.heightCm || draft.weightKg || draft.waistCm ? draft : null;
+  return draft.heightCm || draft.weightKg || EXTRA_FIELDS.some((field) => draft[field]) ? draft : null;
 }
 
 const join = (names: string[]): string => names.join(', ').replace(/, ([^,]+)$/, ' and $1');
@@ -312,6 +348,7 @@ export function draftNotes(draft: DocumentDraft): string[] {
   if (draft.kind === 'measurements') {
     return draft.unused.length > 0 ? [`We could not use the ${join(draft.unused)} on this page. Please fill it in yourself.`] : [];
   }
+  if (draft.kind === 'log') return [];
   const { emptyDays, hasMore, isCut } = draft;
   return [
     ...(emptyDays.length > 0 ? [`We found no exercises for ${join(emptyDays.map((day) => day || 'another day'))}. Please check the page.`] : []),
@@ -340,7 +377,12 @@ const count = (what: string) => ({ type: 'number', description: `${what} Copy th
 /** The only fields that are ever asked for. Names, findings, medicines and blood values are not among them. */
 export const DOCUMENT_SCHEMAS: Record<DocumentKind, object> = {
   measurements: { type: 'object', properties: {
-    date: text('The date on which the body was measured.'), height: text('Body height.'), weight: text('Body weight.'), waist: text('Waist size.'),
+    date: text('The date on which the body was measured.'), height: text('Body height.'), weight: text('Body weight.'), 
+    unit: text('The unit of the body sizes, as printed beside their names or at the top, such as in or cm.'),
+    ...Object.fromEntries([...SIZES, ...TESTS].map(({ key, about }) => [key, text(`${about} If there are more columns with dates, take the newest one that is filled in.`)])),
+  } },
+  log: { type: 'object', properties: {
+    lines: { type: 'string', description: 'Every exercise that was done, with all its numbers: sets, repetitions, seconds and weight, copied as written and separated by |. If the page has more than one date, take only the newest one. Leave out names of people. Null if there is none.' },
   } },
   // A list can end too early without a word, and a list inside a list did. So it is one flat table, and the two texts
   // before it are there to compare it with.

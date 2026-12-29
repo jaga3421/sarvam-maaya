@@ -16,10 +16,11 @@ interface Props {
   onHangUp: () => void;
   onAgain: () => void;
   onClose: () => void;
+  backText?: string;
 }
 
 /** The live talk, over the whole chat. */
-export function LiveTalk({ call, when, meter, onMute, onHangUp, onAgain, onClose }: Props) {
+export function LiveTalk({ call, when, meter, onMute, onHangUp, onAgain, onClose, backText = "Back to the chat" }: Props) {
   const { phase, coach, you, end, isMuted, isWrappingUp, startedAt } = call;
   const back = useRef<HTMLButtonElement>(null);
   const isOver = phase === "over";
@@ -55,7 +56,7 @@ export function LiveTalk({ call, when, meter, onMute, onHangUp, onAgain, onClose
           {isOver ? (
             <>
               <button type="button" className={styles.option} onClick={onAgain}>Call again</button>
-              <button ref={back} type="button" className={styles.end} onClick={onClose}>Back to the chat</button>
+              <button ref={back} type="button" className={styles.end} onClick={onClose}>{backText}</button>
             </>
           ) : (
             <>

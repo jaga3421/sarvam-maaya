@@ -28,6 +28,7 @@ const LIST: [english: string, hi: Say, ta: Say][] = [
   ['Tell me the move and the numbers, like: squats 10, 10, 8\\.', 'मुझे exercise और numbers बताओ, जैसे: squats 10, 10, 8।', 'Exercise-ஐயும் numbers-ஐயும் சொல்லுங்க, இப்படி: squats 10, 10, 8.'],
   ['I changed it\\. Is it right now\\?', 'मैंने इसे बदल दिया। क्या अब सही है?', 'நான் மாத்திட்டேன். இப்போ சரியா?'],
   ['Then no sets are left\\. You can take them out with Change by hand\\.', 'फिर कोई set नहीं बचता। तुम Change से इन्हें हटा सकते हो।', 'அப்போ set எதுவும் இல்ல. Change மூலமா நீங்களே எடுக்கலாம்.'],
+  ['Before a workout, something light such as a banana is good\\. After it, have your normal home meal\\.', 'Workout से पहले कुछ हल्का, जैसे केला, अच्छा है। बाद में घर का normal खाना खाओ।', 'Workout-க்கு முன்னாடி வாழைப்பழம் மாதிரி light-ஆ ஏதாவது நல்லது. அப்புறம் வீட்டு சாப்பாடு சாப்பிடுங்க.'],
   ['I am here for your workout\\. Tell me your sets, or ask me about today\\.', 'मैं तुम्हारे workout के लिए हूँ। अपने sets बताओ, या आज के बारे में पूछो।', 'நான் உங்க workout-க்காக இருக்கேன். உங்க sets சொல்லுங்க, இல்ல இன்னைக்கு பத்தி கேளுங்க.'],
   ['I can only log today and yesterday\\.', 'मैं सिर्फ़ आज और बीते कल का log कर सकती हूँ।', 'இன்னைக்கும் நேத்தும் மட்டும்தான் log பண்ண முடியும்.'],
   ['Save this one first\\. Then tell me about yesterday\\.', 'पहले इसे Save करो। फिर बीते कल के बारे में बताओ।', 'முதல்ல இதை Save பண்ணுங்க. அப்புறம் நேத்து பத்தி சொல்லுங்க.'],

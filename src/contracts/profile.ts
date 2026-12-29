@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Consents, Id as IdType, Instant as InstantType, OwnPlan, Profile as ProfileType, UserDoc } from "@/domain/types";
+import { type ExtraField, SIZES, TESTS } from "@/domain/library/sizes";
 import { Area, ExerciseId, hasNoRepeats, hasOneDecimal, Id, LocalDate, LocalTime } from "./basics";
 import type { HomeView } from "./calls";
 
@@ -15,7 +16,10 @@ function isTimeZone(timeZone: string): boolean {
 const measure = (min: number, max: number) => z.number().min(min).max(max).refine(hasOneDecimal);
 
 const Measurement = z.strictObject({
-  date: LocalDate, heightCm: measure(120, 230), weightKg: measure(30, 250), waistCm: measure(40, 200).optional(),
+  date: LocalDate, heightCm: measure(120, 230), weightKg: measure(30, 250), ...(Object.fromEntries([
+    ...SIZES.map(({ field, range: [least, most] }) => [field, measure(least, most).optional()]),
+    ...TESTS.map(({ field, range: [least, most] }) => [field, z.int().min(least).max(most).optional()]),
+  ]) as Record<ExtraField, z.ZodOptional<z.ZodNumber>>),
 });
 
 const InjuryInput = z.strictObject({
@@ -45,7 +49,7 @@ const fields = z.strictObject({
   adultConfirmed: z.literal(true),
   bornOn: LocalDate.optional(),
   place: z.string().trim().max(60).refine((text) => !/[\p{Cc}\u2028\u2029]/u.test(text)).optional(),
-  units: z.strictObject({ height: z.enum(["cm", "ft"]), weight: z.enum(["kg", "lb"]) }).optional(),
+  units: z.strictObject({ height: z.enum(["cm", "ft"]), weight: z.enum(["kg", "lb"]), size: z.enum(["cm", "in"]).optional() }).optional(),
   callAfterMinutes: z.union([z.literal(45), z.literal(60), z.literal(90), z.literal(120)]).optional(),
   handsFree: z.boolean().optional(),
   tourSeen: z.literal(true).optional(),

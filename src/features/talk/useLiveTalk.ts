@@ -36,10 +36,12 @@ interface Options {
   /** The coach can have saved something. Must stay the same function. */
   refresh: () => Promise<void>;
   onLevel: (level: number) => void;
+  /** Each sentence of the person. */
+  onSaid?: (text: string) => void;
 }
 
 /** One live talk at a time. `call` is null when there is none, and stays after the end until the person has read why. */
-export function useLiveTalk({ refresh, onLevel }: Options) {
+export function useLiveTalk({ refresh, onLevel, onSaid }: Options) {
   const api = useApi();
   const [call, setCall] = useState<LiveCall | null>(null);
   const session = useRef<CallSession | null>(null);
@@ -98,7 +100,10 @@ export function useLiveTalk({ refresh, onLevel }: Options) {
     }, "granted", {
       state: () => {},
       changed: () => void refresh(),
-      line: ({ who, text }) => update({ [who]: text }),
+      line({ who, text }) {
+        update({ [who]: text });
+        if (who === "you") onSaid?.(text);
+      },
       level: onLevel,
       live() {
         hasStarted = true;

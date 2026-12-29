@@ -1,6 +1,7 @@
 import { amountsIn, numbersOf } from './numbers';
 import { painWords } from './pain-words';
 import type { Said, TalkFacts } from './talk-turn';
+import { suitsEater } from './tips';
 
 // What the model says in the chat is only shown when nothing in it speaks about health, tells of something she did, or
 // has a number, a day or a time that nobody gave her. When unsure, a fixed sentence is better.
@@ -12,7 +13,7 @@ const PARTS = 'neck|shoulder|elbow|wrist|back|hip|knee|ankle|chest|leg|arm|foot|
 const HEALTH = [
   word('pains?|painful|hurts?|hurting|injur[a-z]*|aches?|aching|sore|soreness|cramps?|cramping|strain(?:s|ed)?|sprain(?:s|ed)?|swell(?:ing|s)?|swollen|numb|numbness|dizz[a-z]*|faint[a-z]*|sick|sickness|illness'),
   word('heals?|healed|healing|cures?|cured|treat (?:it|the|this|that|your)|treating|treated|treatments?|doctors?|physicians?|physio[a-z]*|medic[a-z]*|tablets?|pills?|painkillers?|ibuprofen|paracetamol|aspirin|massages?|ice|icing'),
-  word('supplements?|creatine|steroids?|protein|proteins|calori[a-z]*|vitamins?|diets?|dieting|fasting|meals?|foods?|snacks?|eat|eating|fat|slim[a-z]*'),
+  word('supplements?|creatine|steroids?|(?:protein|whey|energy) (?:powders?|shakes?|drinks?|bars?)|calori[a-z]*|vitamins?|diets?|dieting|fasting|fat|slim[a-z]*|alcohol|beer|wine|rum|whisky'),
   // Weights are things to lift. The weight of the person is nothing she talks about.
   word('body ?weight(?! (?:squat|move|exercise|workout)s?)|(?:over|under)weight|weigh|weighs|weighing|weight (?:loss|gain|goal|control)|your weight (?:is|was|will|goes|has|should)'),
   word('(?:lose|loses|losing|lost|gain|gains|gaining|shed|shedding|put on|putting on) (?:[a-z]+ ){0,2}(?:weight|kilos?|kg|pounds)'),
@@ -146,6 +147,7 @@ export function checkSay(say: string, facts: TalkFacts, { words, history }: Pick
   if (text.length === 0 || text.length > MOST_LETTERS) return null;
   if (NO_COUNT.test(lower) || !/\p{L}/u.test(text)) return null;
   if (painWords(text) || HEALTH.some((one) => one.test(lower)) || INSIDE.test(lower) || isClaim(lower, facts)) return null;
+  if (!suitsEater(text, facts.food, [words, ...history.filter(({ who }) => who === 'you').map((one) => one.text)].join(' ; '))) return null;
   const told = [words, ...history.filter(({ who }) => who === 'you').map((one) => one.text)];
   const known = numbersKnown(facts, told);
   return numbersSaid(text).every((value) => known.has(value)) && fitsTimes(lower, facts, told) ? text : null;

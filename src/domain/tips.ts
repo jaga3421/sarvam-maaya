@@ -80,7 +80,7 @@ function recentOf(doc: UserDoc, call: Pick<Call, 'id' | 'kind'>): TipFacts['rece
 
 const VEGETARIAN = 'vegetarian: no meat, no fish, no eggs. Milk products are fine';
 /** "No preference" also stands there before a choice, so nobody is offered meat or eggs who has not said that they eat them. */
-const FOOD_WORDS: Record<FoodPreference, string> = {
+export const FOOD_WORDS: Record<FoodPreference, string> = {
   veg: VEGETARIAN, none: VEGETARIAN, egg: 'vegetarian with eggs: no meat, no fish', non_veg: 'everything',
   vegan: 'vegan: no meat, no fish, no eggs, no milk, curd, paneer, ghee, butter or honey',
 };
@@ -166,6 +166,17 @@ const HELPINGS = /(?<![a-z])(?:a|an|some) (?:(?:small|little|light|tiny|warm|coo
 const tidySay = (say: string): string => say.normalize('NFC').trim().replace(HELPINGS, '').replace(/ (?:right )?now(?=\.$)/i, '');
 
 const REFUSED: Record<FoodPreference, RegExp[]> = { veg: [MEAT, EGG], none: [MEAT, EGG], egg: [MEAT], non_veg: [], vegan: [MEAT, EGG, DAIRY] };
+// [SPEAKER] The same for the chat, which also speaks Hindi and Tamil.
+const OWN_MEAT = /चिकन|मटन|मछली|मांस|मीट|சிக்கன்|மட்டன்|மீன்|இறைச்சி|கறி சாப்பி/;
+const OWN_EGG = /अंड|आमलेट|ऑमलेट|முட்டை|ஆம்லெட்/;
+const OWN_DAIRY = /दूध|दही|पनीर|छाछ|लस्सी|घी(?!\p{L})|பால்(?!\p{L})|தயிர்|பனீர்|மோர்(?!\p{L})|நெய்/u;
+const OWN = new Map([[MEAT, OWN_MEAT], [EGG, OWN_EGG], [DAIRY, OWN_DAIRY]]);
+/** Whether a sentence names no food that this person does not eat. What they have named themselves may be answered. */
+export function suitsEater(say: string, food: FoodPreference, asked: string): boolean {
+  const has = (text: string, list: RegExp) => list.test(loose(text).replace(PLANT_KIND, 'plant food').replace(VEG_BHURJI, '$1')) || OWN.get(list)!.test(text);
+  return REFUSED[food].every((list) => !has(say, list) || has(asked, list));
+}
+
 const loose = (text: string): string => text.toLowerCase().replace(/[\u2018\u2019]/g, '\'').replace(/[-\u2010-\u2015]/g, ' ').replace(/\s+/g, ' ').trim();
 
 /** What is wrong with the words of any idea, or null. */

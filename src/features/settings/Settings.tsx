@@ -43,7 +43,7 @@ import { NEEDS_WEIGHTS } from "../workout/ChangeType";
 type Place = "account" | "you" | "training" | "plan" | "injuries" | "calls" | "demo";
 interface Data { view: ProfileView; home: HomeView }
 
-const YOU: Part[] = ["name", "body", "food"];
+const YOU: Part[] = ["name", "language", "body", "food"];
 const TRAINING: Part[] = ["experience", "equipment", "goals", "times"];
 
 /** "Your plan is updated", and what comes next. */

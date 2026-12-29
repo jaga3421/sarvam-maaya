@@ -124,7 +124,7 @@ test("the training and the times can be told", async ({ page }) => {
 
   await expect(heading(page)).toHaveText("Set your times");
   await expect.poll(() => microphones.on()).toBe(0);
-  pages = await hears(page, { workoutTime: "07:30", callAfterMinutes: 90, restDays: [6, 7], handsFree: true, hasPlan: false });
+  pages = await hears(page, { workoutTime: "07:30", callAfterMinutes: 90, restDays: [6, 7], hasPlan: false });
   await mic(page).click();
   await expect(page.getByLabel("When do you work out?")).toHaveValue("07:30", { timeout: 20_000 });
   // Nobody has told it, so it follows.
@@ -132,7 +132,6 @@ test("the training and the times can be told", async ({ page }) => {
   await expect(inGroup("When should she call after it?", "1½ hours")).toBeChecked();
   await expect(inGroup("Which days do you rest?", "Sat")).toBeChecked();
   await expect(inGroup("Which days do you rest?", "Sun")).toBeChecked();
-  await expect(inGroup("Do you want voice help during the workout?", "Yes")).toBeChecked();
   await expect(inGroup("Do you have a workout plan?", "No")).toBeChecked();
   expect(new Set(pages)).toEqual(new Set(["times"]));
   await next(page);
@@ -141,7 +140,7 @@ test("the training and the times can be told", async ({ page }) => {
   const { profile } = await (await page.context().request.get("/api/v1/profile")).json();
   expect(profile).toMatchObject({
     language: { code: "ta", mix: true }, experience: "returning", equipment: ["mat", "dumbbells"], loadKg: 3, goals: ["stamina"], food: "egg",
-    workoutTime: "07:30", callTime: "07:00", callAfterMinutes: 90, restDays: [6, 7], handsFree: true, injuries: [{ area: "knee", cleared: false }],
+    workoutTime: "07:30", callTime: "07:00", callAfterMinutes: 90, restDays: [6, 7], injuries: [{ area: "knee", cleared: false }],
   });
 });
 

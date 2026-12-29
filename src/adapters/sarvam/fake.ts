@@ -49,6 +49,7 @@ const PAGES = {
     result: { date: null, height: "168 cm", weight: "64.5 kg", waist: "82 cm" },
     annotations: { date: { confidence: 0, sources: [] }, height: found, weight: { ...found, confidence: 0.6 }, waist: found },
   },
+  log: { result: { lines: "Squats 3 x 10 | Push-ups 8, 8, 6" }, annotations: { lines: found } },
   plan: {
     result: {
       headings: "Day 1", lines: "Pushups 3 x 8 | Plank 2 x 30 sec | Skipping 50",
@@ -61,7 +62,7 @@ const PAGES = {
 /** Always finds the same page. */
 export const fakeDocuments: DocumentReader = {
   start: async (_, kind) => ({ jobId: `fake-${kind}` }),
-  read: async (jobId) => ({ state: "done", ...PAGES[jobId === "fake-plan" ? "plan" : "measurements"] }),
+  read: async (jobId) => ({ state: "done", ...PAGES[jobId === "fake-plan" ? "plan" : jobId === "fake-log" ? "log" : "measurements"] }),
 };
 
 /** Never answers, so the coach says the fixed words and a note is read once. */

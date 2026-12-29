@@ -22,6 +22,7 @@ import { DeleteEverything } from "../settings/DeleteEverything";
 import { HasAccount, useApi } from "../useApi";
 import { FormVoice } from "../voice/FormVoice";
 import { PainAdvice } from "../pain/PainAdvice";
+import { NUMBERS } from "./body";
 import { Cards } from "./Cards";
 import { applyFields, checkPage, type Draft, emptyDraft, firstWrong, needsOf, PAGE, pageOf, type Problems, problemsOf, seenFields, skipBody, toProfile, withSent } from "./draft";
 import { glow } from "./glow";
@@ -37,6 +38,8 @@ interface Props {
   hasProfile: boolean;
   /** Once more, from the menu, with what is saved filled in. */
   isAgain: boolean;
+  /** The voice agent is set up. */
+  canCallLive?: boolean;
 }
 
 const TITLES = ["About you", "Measurements", "What Maaya does", "About your training", "Set your times", "Last step"];
@@ -65,7 +68,7 @@ export function Onboarding(props: Props) {
   // Before the draft is read or written: an old one, or one of somebody else, goes.
   useLayoutEffect(() => rememberPerson(props.owner), [props.owner]);
   if (!inBrowser) return <Waiting />;
-  return props.isAgain ? <Again owner={props.owner} /> : <Start {...props} />;
+  return props.isAgain ? <Again owner={props.owner} canCallLive={props.canCallLive} /> : <Start {...props} />;
 }
 
 const Waiting = () => (
@@ -129,7 +132,7 @@ function LeaveSetup({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
-function Start({ owner, hasProfile }: Omit<Props, "isAgain">) {
+function Start({ owner, hasProfile, canCallLive }: Omit<Props, "isAgain">) {
   const router = useRouter();
   const [saved] = useState(() => readSaved(owner));
   // The history can still hold the page of the person before, on the same device.
@@ -144,11 +147,11 @@ function Start({ owner, hasProfile }: Omit<Props, "isAgain">) {
     router.replace("/app/home");
   }, [isDone, saved, owner, router]);
   if (isDone) return <Waiting />;
-  return <Flow owner={owner} initial={initial} />;
+  return <Flow owner={owner} initial={initial} canCallLive={canCallLive} />;
 }
 
 /** The same pages, filled from the saved profile. Until page 5 is saved, nothing changes. */
-function Again({ owner }: { owner: string }) {
+function Again({ owner, canCallLive }: Pick<Props, "owner" | "canCallLive">) {
   const api = useApi();
   const [initial, setInitial] = useState<Saved | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -164,7 +167,7 @@ function Again({ owner }: { owner: string }) {
       isShown = false;
     };
   }, [api, tries]);
-  if (initial) return <Flow owner={owner} initial={initial} isAgain />;
+  if (initial) return <Flow owner={owner} initial={initial} isAgain canCallLive={canCallLive} />;
   if (!problem) return <Waiting />;
   return (
     <main className={styles.setup}>
@@ -181,7 +184,7 @@ function Again({ owner }: { owner: string }) {
 const pageIn = (state: { setup?: unknown } | null): number | null =>
   (typeof state?.setup === "number" && state.setup >= 1 && state.setup <= PAGE.last ? state.setup : null);
 
-function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Saved; isAgain?: boolean }) {
+function Flow({ owner, initial, isAgain = false, canCallLive = false }: { owner: string; initial: Saved; isAgain?: boolean; canCallLive?: boolean }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState(initial.draft);
@@ -260,7 +263,7 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
 
   const change = (changes: Partial<Draft>) => {
     // New numbers count, also after "Skip to next".
-    const isMeasuring = !("skipsBody" in changes) && (["heightCm", "weightKg", "waistCm", "measuredOn"] as const).some((field) => field in changes);
+    const isMeasuring = !("skipsBody" in changes) && [...NUMBERS, "measuredOn" as const].some((field) => field in changes);
     setDraft((old) => ({ ...old, ...changes, ...(isMeasuring && { skipsBody: false }) }));
     setProblems((old) => Object.fromEntries(Object.entries(old).filter(([field]) => !(field in changes))));
   };
@@ -330,12 +333,10 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
   );
   if (page === PAGE.last) {
     return (
-      <main className={frame}>
-        <LastStep top={top} hasPlan={draft.hasPlan === true} onUnsaved={() => go(PAGE.times)} onDone={() => {
+        <LastStep top={top} frame={frame} canCallLive={canCallLive} hasPlan={draft.hasPlan === true} onUnsaved={() => go(PAGE.times)} onDone={() => {
           writeDone(owner);
           router.replace("/app/home");
         }} />
-      </main>
     );
   }
   if (!shown) return <main className={frame}><div className={styles.step}>{top}<Cards onDone={() => go(page + 1)} /></div></main>;

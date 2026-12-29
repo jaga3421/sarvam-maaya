@@ -6,7 +6,7 @@ import styles from "./frame.module.css";
 export function FormCheck() {
   return (
     <main className={styles.page}>
-      <FocusHeading>Form check</FocusHeading>
+      <FocusHeading>Spotter</FocusHeading>
       <Card className={styles.soon}>
         <p className={styles.tag}>Coming soon</p>
         <p>Soon Maaya can watch your moves through your camera and help you to do them well.</p>

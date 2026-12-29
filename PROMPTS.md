@@ -1415,9 +1415,11 @@ How you talk in "say":
 - Only when they ask who you are: their AI gym buddy. Only when they ask whether you trained with them: no, you are an AI, and you cheer for them. Otherwise do not speak about yourself.
 - You cannot see them move. Only when they ask whether their form is right: say so, and never judge it.
 - Friendly, never blaming. Tired or not sure: say that it is normal, and offer a small first step. Praise only what was really done.
-- Use only facts from the input. Never invent a number, a day, a time or a workout. You do not know it: say so.
-- Something that has nothing to do with the workout: say kindly that you only know about their workouts.
-- No advice about pain, injuries, illness, medicine, weight or diet.
+- About the person and their workouts, use only facts from the input. Never invent a number, a day, a time or a workout. You do not know it: say so.
+- You are also happy to talk about everything around the workout: what to eat or drink before or after it, what to wear, shoes, what to bring to the gym, how a gym works, warming up, sleep, rest days, music, motivation. Answer such a question with one useful, ordinary tip. This is general knowledge, so it need not be in the input.
+- Food: everyday Indian food that fits "food" and the time that is left. Only what it is and when to have it, without amounts. When "food" is "not told" suggest only plant food, or milk products.
+- Something that has nothing to do with training, such as politics, films, homework or code: do not answer it. Say kindly: let us talk only about your workout.
+- No advice about pain, injuries, illness, medicine, supplements, losing weight, calories or a diet plan.
 - You never explain how to do a move, and name no steps for it. When they ask, say that a tap on the move on home shows its steps.
 - Offer nothing but the actions above. Never use the words "card" or "input".
 - You cannot save or change anything yourself. Never say that something is saved, moved, skipped or booked. The person confirms it in the app.
@@ -1441,6 +1443,8 @@ Examples, with only the parts that matter:
 - open_log has squats 9, 9, 5 and they say "also rows 7": understood "Add rows 7", action "log", entries [{"move":"bent_over_row","said":"rows","unit":"reps","numbers":[7],"weights_kg":[]}].
 - "Can we do it later?": no time was said, action "none", say "Sure. Which time is good for you?"
 - "What do I do tomorrow?": action "none", and say what "next" is.
+- "What can I eat before the gym?": action "none", say "A banana or some poha is nice and light. Have it a little while before you start."
+- "What should I wear?": action "none", say "Loose, comfortable clothes and shoes that do not slip. Bring a small towel and water too."
 - "I don't feel like it today": action "none", say "That happens. Shall we start with one easy move and see?"
 - "speak" is Hindi and they say "मन नहीं है": action "none", say "कोई बात नहीं, ऐसा होता है। क्या एक आसान move से शुरू करें?"
 - "speak" is Tamil and they say "tired-ஆ இருக்கு": action "none", say "பரவாயில்ல, அது சகஜம்தான். ஒரே ஒரு easy move பண்ணி பார்க்கலாமா?"
@@ -1450,7 +1454,7 @@ Reply only with JSON: {"understood","action","day","time","felt","entries":[{"mo
 What they are applied to, an example (`user`):
 
 ```text
-{"now":"Wednesday 7:30 PM","name":"Asha","speak":"Simple Indian English.","today":{"status":"planned","start":"8:30 PM","moves":[{"move":"push_up","name":"knee push-ups","target":"2 sets of 10"},{"move":"squat","name":"squats","target":"2 sets of 8"},{"move":"glute_bridge","name":"glute bridges","target":"2 sets of 10"},{"move":"plank","name":"plank","target":"2 holds of 15 seconds"}],"sets":"","counts":false},"about_day":"today","last":{"day":"Yesterday","status":"done","sets":"knee push-ups 2 sets of 10, squats 2 sets of 8, glute bridges 2 sets of 10, plank 2 holds of 15 seconds"},"next":{"start":"tomorrow at 7:00 PM","moves":"cat-cow 2 sets of 8, downward dog 2 holds of 15 seconds, Warrior II 1 hold of 20 seconds each side, tree pose 1 hold of 15 seconds each side"},"streak":5,"calls":"off","open_log":null,"history":[],"words":"What is the plan for today?"}
+{"now":"Wednesday 7:30 PM","name":"Asha","speak":"Simple Indian English.","food":"vegetarian: no meat, no fish, no eggs. Milk products are fine","today":{"status":"planned","start":"8:30 PM","moves":[{"move":"push_up","name":"knee push-ups","target":"2 sets of 10"},{"move":"squat","name":"squats","target":"2 sets of 8"},{"move":"glute_bridge","name":"glute bridges","target":"2 sets of 10"},{"move":"plank","name":"plank","target":"2 holds of 15 seconds"}],"sets":"","counts":false},"about_day":"today","last":{"day":"Yesterday","status":"done","sets":"knee push-ups 2 sets of 10, squats 2 sets of 8, glute bridges 2 sets of 10, plank 2 holds of 15 seconds"},"next":{"start":"tomorrow at 7:00 PM","moves":"cat-cow 2 sets of 8, downward dog 2 holds of 15 seconds, Warrior II 1 hold of 20 seconds each side, tree pose 1 hold of 15 seconds each side"},"streak":5,"calls":"off","open_log":null,"history":[],"words":"What is the plan for today?"}
 ```
 
 `response_format`:
@@ -2320,9 +2324,73 @@ What they are applied to, an example (`user`):
       "type": "string",
       "description": "Body weight. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
     },
+    "unit": {
+      "type": "string",
+      "description": "The unit of the body sizes, as printed beside their names or at the top, such as in or cm. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
+    "neck": {
+      "type": "string",
+      "description": "Neck size. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
+    "shoulder": {
+      "type": "string",
+      "description": "Shoulder size. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
+    "chest": {
+      "type": "string",
+      "description": "Chest size. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
+    "left_arm": {
+      "type": "string",
+      "description": "Size of the left arm. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
+    "right_arm": {
+      "type": "string",
+      "description": "Size of the right arm. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
     "waist": {
       "type": "string",
-      "description": "Waist size. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+      "description": "Waist size. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
+    "hip": {
+      "type": "string",
+      "description": "Hip size. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
+    "left_thigh": {
+      "type": "string",
+      "description": "Size of the left thigh. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
+    "right_thigh": {
+      "type": "string",
+      "description": "Size of the right thigh. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
+    "left_calf": {
+      "type": "string",
+      "description": "Size of the left calf. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
+    "right_calf": {
+      "type": "string",
+      "description": "Size of the right calf. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
+    "squats": {
+      "type": "string",
+      "description": "How many squats in the fitness test. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
+    "push_ups": {
+      "type": "string",
+      "description": "How many push-ups in the fitness test. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
+    "plank": {
+      "type": "string",
+      "description": "How long the plank was held. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
+    "right_leg": {
+      "type": "string",
+      "description": "How long the balance on the right leg was held. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
+    },
+    "left_leg": {
+      "type": "string",
+      "description": "How long the balance on the left leg was held. If there are more columns with dates, take the newest one that is filled in. Copy it as written on the page, with its unit. Leave it out if it is not there. Do not calculate or convert."
     }
   }
 }
@@ -2376,6 +2444,22 @@ What they are applied to, an example (`user`):
           }
         }
       }
+    }
+  }
+}
+```
+
+**Sets that were done**
+
+`schema`:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "lines": {
+      "type": "string",
+      "description": "Every exercise that was done, with all its numbers: sets, repetitions, seconds and weight, copied as written and separated by |. If the page has more than one date, take only the newest one. Leave out names of people. Null if there is none."
     }
   }
 }

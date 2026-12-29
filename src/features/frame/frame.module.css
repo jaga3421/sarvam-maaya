@@ -1,7 +1,7 @@
 .icon { flex: none; width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Both bars reach through the margin of the page, up to the edges of the window. */
-.top { align-self: stretch; margin: 0 calc(-1 * var(--side-right)) 1.25rem calc(-1 * var(--side-left)); padding: 0 var(--side-right) 0.75rem var(--side-left); border-bottom: 1px solid var(--line); }
+.top { align-self: stretch; margin: calc(-1 * var(--page-start)) calc(-1 * var(--side-right)) 1.25rem calc(-1 * var(--side-left)); padding: var(--page-start) var(--side-right) 0.75rem var(--side-left); background: var(--bg); border-bottom: 1px solid var(--line); }
 .top > div { display: flex; align-items: center; gap: min(0.75rem, 4vw); max-width: 60rem; margin-inline: auto; }
 .picture { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 20px; font-weight: 800; }
 .who { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.625rem; min-width: 0; }
@@ -16,8 +16,6 @@
 .bar a { display: grid; justify-items: center; gap: 0.2rem; min-width: 0; padding-bottom: 0.5rem; color: var(--ink-soft); font-size: min(0.75rem, 4.3vw); font-weight: 600; line-height: 1.15; text-align: center; text-decoration: none; }
 .bar a:focus-visible { outline-offset: -3px; border-radius: 0.75rem; }
 .place { align-content: start; min-height: 60px; padding-top: 0.625rem; border-top: 3px solid transparent; }
-/* Alone on its side, so that the round button stays in the middle. */
-.call + .place:last-child { grid-column: span 2; }
 .bar .place:hover { color: var(--ink); }
 .bar .place[aria-current] { border-top-color: var(--action); color: var(--ink); font-weight: 800; }
 .bar .call { gap: 7px; color: var(--ink); font-weight: 700; }
@@ -29,8 +27,11 @@
 @media (min-width: 40rem) { .bar { align-self: center; width: 640px; margin-inline: 0; box-shadow: 0 0 0 1px var(--line-strong); } }
 /* Low windows, such as a phone on its side or with the keyboard open: the bar only waits at the end of the page. */
 @media (max-height: 419px) { .bar { position: static; } }
-/* What gets the focus or is scrolled to does not stop under the bar. */
-@media (min-height: 420px) { html:has(.bar) { scroll-padding-bottom: 8rem; } }
+/* What gets the focus or is scrolled to does not stop under the bars. */
+@media (min-height: 420px) {
+  .top { position: sticky; z-index: 5; top: 0; }
+  html:has(.bar) { scroll-padding-block: calc(5.5rem + env(safe-area-inset-top)) 8rem; }
+}
 
 /* Advice about pain has the whole screen, also for the keyboard and a screen reader. */
 .top:has(~ main[data-alone]), main[data-alone] ~ .bar { display: none; }

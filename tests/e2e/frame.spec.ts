@@ -5,7 +5,7 @@ import { expectReachable, expectSheetFits, largeText, settled, SMALL } from "./l
 test.describe.configure({ timeout: 60_000 });
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
 
-const PAGES = [["home", "Home"], ["plan", "Workout plan"], ["settings", "Settings"]] as const;
+const PAGES = [["home", "Home"], ["plan", "Workout plan"], ["form-check", "Spotter"], ["settings", "Settings"]] as const;
 const LONG = "m".repeat(40);
 const bar = (page: Page) => page.getByRole("navigation", { name: "Main" });
 const menu = (page: Page) => page.getByRole("dialog", { name: "Menu" });
@@ -38,11 +38,11 @@ async function shot(page: Page, name: string, fullPage = false) {
   await page.screenshot({ path: `${process.env.SHOTS}/frame-${name}-${page.viewportSize()!.width}.png`, fullPage });
 }
 
-test("four places in the bar, the active one is marked, and the round button opens the chat", async ({ page }) => {
+test("five places in the bar, the active one is marked, and the round button opens the chat", async ({ page }) => {
   await enter(page);
   for (const [place, name] of PAGES) {
     await open(page, place);
-    await expect(bar(page).getByRole("link")).toHaveCount(4);
+    await expect(bar(page).getByRole("link")).toHaveCount(5);
     await expect(bar(page).locator("[aria-current=page]")).toHaveCount(1);
     await expect(bar(page).getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByText("Welcome Asha")).toBeVisible();
@@ -55,12 +55,26 @@ test("four places in the bar, the active one is marked, and the round button ope
   await expect(page).toHaveURL(/\/app\/talk$/);
 });
 
+test("the name and the menu stay at the top while the page scrolls", async ({ page }) => {
+  await enter(page);
+  for (const place of ["home", "settings"]) {
+    await open(page, place);
+    await page.evaluate(() => window.scrollTo(0, 600));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+    expect((await page.getByRole("banner").boundingBox())!.y).toBe(0);
+    await shot(page, `${place}-scrolled`);
+    await button(page, "Menu").click();
+    await expect(menu(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+});
+
 test("nothing hides under the bar, on small windows, sideways and with large text", async ({ page }) => {
   await enterFresh(page, LONG);
   for (const isLarge of [false, true]) {
     for (const size of [...SMALL, { width: 360, height: 640 }, { width: 740, height: 360 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(size);
-      for (const place of [...PAGES.map(([one]) => one), "form-check"]) {
+      for (const place of PAGES.map(([one]) => one)) {
         await open(page, place);
         if (isLarge) await largeText(page);
         await settled(page);

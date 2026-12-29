@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { Field } from "@/components/ui/Field";
 import { Stepper } from "@/components/ui/Stepper";
+import { cmFrom, EXTRA_FIELDS, inchesOf, SIZES, TESTS } from "@/domain/library/sizes";
 import { localDate } from "@/domain/time";
 import type { LocalDate } from "@/domain/types";
 import { kgOf, poundsOf } from "@/domain/units";
@@ -21,6 +22,7 @@ interface Props {
 }
 
 const HEIGHT_UNITS = [{ value: "cm", label: "cm" }, { value: "ft", label: "ft + in" }] as const;
+const SIZE_UNITS = [{ value: "cm", label: "cm" }, { value: "in", label: "inches" }] as const;
 const WEIGHT_UNITS = [{ value: "kg", label: "kg" }, { value: "lb", label: "lb" }] as const;
 
 /** Typed, spoken, or read from a photo. The same form is in the setup and in Settings. */
@@ -33,10 +35,12 @@ export function YourBody({ draft, problems, change }: Props) {
   const type = (field: BodyField, value: Draft[BodyField]) => change(typeIn(draft, field, value));
 
   // Nothing that was filled in or is wrong stays hidden. Closing it again is up to the person.
-  const [hasWaist, hasDay] = [draft.waistCm !== null, draft.measuredOn !== null];
+  const [hasExtras, hasDay] = [EXTRA_FIELDS.some((field) => draft[field] !== null), draft.measuredOn !== null];
   useLayoutEffect(() => {
-    if (more.current && (hasWaist || hasDay || problems.waistCm || problems.measuredOn)) more.current.open = true;
-  }, [hasWaist, hasDay, problems]);
+    if (more.current && (hasExtras || hasDay || problems.measuredOn || EXTRA_FIELDS.some((field) => problems[field]))) more.current.open = true;
+  }, [hasExtras, hasDay, problems]);
+  const isInches = units.size === "in";
+  const sizeUnit = isInches ? "inches" : "cm";
 
   const markOf = (field: BodyField) => {
     const note = noteOf(draft, field);
@@ -60,6 +64,8 @@ export function YourBody({ draft, problems, change }: Props) {
   return (
     <>
       {!hasAccount && <Banner>You are a guest here, so use sample numbers, not your real health details.</Banner>}
+      <FromPhoto kind="measurements" onDraft={(read) => read.kind === "measurements"
+        && change({ ...fillIn(draft, read, today()), ...(read.isInInches && { units: { ...units, size: "in" as const } }) })} />
       <div ref={form} tabIndex={-1} role="group" aria-label="Your numbers" className={styles.numbers}>
         <p className={styles.part}>Basic</p>
         <div data-voice="heightCm">
@@ -92,13 +98,27 @@ export function YourBody({ draft, problems, change }: Props) {
           {insteadOf("weightKg", (value) => sayWeight(Number(value), units.weight))}
         </div>
         <details ref={more} className={styles.more}>
-          <summary>More measurements</summary>
+          <summary>More measurements (optional)</summary>
           <div className={styles.numbers}>
-            <div data-voice="waistCm">
-              <Stepper label="Waist, in cm (optional)" hint={markOf("waistCm")} value={draft.waistCm} min={40} max={200} decimals error={problems.waistCm}
-                onChange={(value) => type("waistCm", value)} />
-              {insteadOf("waistCm", (value) => `${value} cm`)}
-            </div>
+            <ChipGroup label="Unit for these sizes" options={SIZE_UNITS} value={units.size ?? "cm"} onChange={(size) => change({ units: { ...units, size } })} />
+            {SIZES.map(({ field, name, range: [least, most] }) => {
+              const value = draft[field];
+              return (
+                <div key={field} data-voice={field}>
+                  <Stepper key={sizeUnit} label={`${name}, in ${sizeUnit} (optional)`} hint={markOf(field)} decimals error={problems[field]}
+                    value={isInches && typeof value === "number" ? inchesOf(value) : value} min={isInches ? inchesOf(least) : least} max={isInches ? inchesOf(most) : most}
+                    onChange={(next) => type(field, isInches && typeof next === "number" ? cmFrom(next) : next)} />
+                  {insteadOf(field, (said) => (isInches ? `${inchesOf(Number(said))} inches` : `${said} cm`))}
+                </div>
+              );
+            })}
+            <p className={styles.part}>Fitness test</p>
+            {TESTS.map(({ field, name, range: [least, most] }) => (
+              <div key={field}>
+                <Stepper label={`${name} (optional)`} hint={markOf(field)} value={draft[field]} min={least} max={most} error={problems[field]} onChange={(value) => type(field, value)} />
+                {insteadOf(field, String)}
+              </div>
+            ))}
             <div>
               <Field type="date" label="Measured on" hint={markOf("measuredOn")} max={today()} value={draft.measuredOn ?? today()} error={problems.measuredOn}
                 onChange={(event) => type("measuredOn", event.target.value)} />
@@ -107,7 +127,6 @@ export function YourBody({ draft, problems, change }: Props) {
           </div>
         </details>
       </div>
-      <FromPhoto kind="measurements" onDraft={(read) => read.kind === "measurements" && change(fillIn(draft, read, today()))} />
       <p className={styles.soft}>We use this only to choose safer moves.</p>
     </>
   );

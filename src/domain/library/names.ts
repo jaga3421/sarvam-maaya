@@ -27,6 +27,10 @@ export const LANGUAGE_NAMES: Record<LanguageCode, string> = {
   kn: 'Kannada', ml: 'Malayalam', pa: 'Punjabi', or: 'Odia', as: 'Assamese',
 };
 
+/** After the setup, so that the choice is confirmed. */
+export const sayMaayaSpeaks = (code: LanguageCode): string =>
+  `Maaya speaks ${LANGUAGE_NAMES[code]} with you ${code === 'en' || code === 'ta' || code === 'hi' ? 'in live calls and in the chat' : 'in the chat'}.`;
+
 /** What works in which language, for the setup and Settings. A test compares it with what a live call speaks. */
 export function sayLanguage(code: LanguageCode): string {
   const name = LANGUAGE_NAMES[code];

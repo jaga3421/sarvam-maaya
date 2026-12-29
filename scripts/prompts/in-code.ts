@@ -349,7 +349,7 @@ export const PROMPTS: Prompt[] = [
     back: "The copied fields, with how sure the service is of each. Our code reads units and dates, refuses what is out of range, and fills a form that the person checks.",
     files: ["src/domain/documents.ts", "src/adapters/sarvam/documents.ts"],
     places: ["src/services/documents.ts start"],
-    shown: [{ title: "Body measurements", work: pageFor("measurements") }, { title: "A workout plan", work: pageFor("plan"), isWhole: true }],
+    shown: [{ title: "Body measurements", work: pageFor("measurements") }, { title: "A workout plan", work: pageFor("plan"), isWhole: true }, { title: "Sets that were done", work: pageFor("log"), isWhole: true }],
   },
   {
     name: "Noticing pain in words",

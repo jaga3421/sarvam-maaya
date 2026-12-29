@@ -274,8 +274,13 @@ describe('a sentence of the model', () => {
   ])('is said: %s', (say) => expect(said(say)).toBe(say));
   it.each([
     '', 'x'.repeat(301), 'Do 25 push-ups.', 'Do twenty five push-ups.', 'Your sets are saved.', 'I have moved it.', "I'll call you soon.", 'I will call you.', 'It is booked!',
-    'Your knee hurts, so rest.', 'Take a tablet.', 'Eat a small meal.', 'You will lose weight.', 'Skipped for you.',
+    'Your knee hurts, so rest.', 'Take a tablet.', 'Have a protein shake.', 'Eat an omelette after it.', 'Cut your calories.', 'You will lose weight.', 'Skipped for you.',
   ])('is not said: %s', (say) => expect(said(say)).toBeNull());
+  it('talks about food and clothes, and names eggs or meat only when they fit', () => {
+    for (const say of ['A banana is nice and light. Have it before you start.', 'Eat a small meal after it.', 'Wear loose clothes and shoes that do not slip.']) expect(said(say)).toBe(say);
+    expect(said('An egg after it is fine.', 'Can I have an egg?')).toBe('An egg after it is fine.');
+    expect(said('अंडा खा लो।')).toBeNull();
+  });
   it('may repeat a number of the person, and none that only she said before', () => {
     expect(said('Twenty five is a lot!', 'I want to do twenty five')).toBe('Twenty five is a lot!');
     expect(said('Wow, 40!', '', [{ who: 'you', text: 'I did 40' }])).toBe('Wow, 40!');

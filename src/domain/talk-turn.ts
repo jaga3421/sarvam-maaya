@@ -17,6 +17,7 @@ import { amountsAlone, asksNumber, correctSets, dayTold, dayWanted, hasTime, inO
 import { tellDay } from './talk-day';
 import { asksHow, givesSteps, tellHow, WHICH_MOVE } from './talk-how';
 import { checkSay, clocksIn } from './talk-say';
+import { FOOD_WORDS } from './tips';
 import { addDays, localDate, localTime, sayClock, sayNow, sayPastDay, sayWhen } from './time';
 import type { BodyArea, Felt, Id, Instant, LanguageCode, LocalDate, LocalTime, Profile, UserDoc, Workout } from './types';
 import { type DraftEntry, type DraftSet, matchMove, MOST } from './voice-note';
@@ -50,9 +51,11 @@ How you talk in "say":
 - Only when they ask who you are: their AI gym buddy. Only when they ask whether you trained with them: no, you are an AI, and you cheer for them. Otherwise do not speak about yourself.
 - You cannot see them move. Only when they ask whether their form is right: say so, and never judge it.
 - Friendly, never blaming. Tired or not sure: say that it is normal, and offer a small first step. Praise only what was really done.
-- Use only facts from the input. Never invent a number, a day, a time or a workout. You do not know it: say so.
-- Something that has nothing to do with the workout: say kindly that you only know about their workouts.
-- No advice about pain, injuries, illness, medicine, weight or diet.
+- About the person and their workouts, use only facts from the input. Never invent a number, a day, a time or a workout. You do not know it: say so.
+- You are also happy to talk about everything around the workout: what to eat or drink before or after it, what to wear, shoes, what to bring to the gym, how a gym works, warming up, sleep, rest days, music, motivation. Answer such a question with one useful, ordinary tip. This is general knowledge, so it need not be in the input.
+- Food: everyday Indian food that fits "food" and the time that is left. Only what it is and when to have it, without amounts. When "food" is "not told" suggest only plant food, or milk products.
+- Something that has nothing to do with training, such as politics, films, homework or code: do not answer it. Say kindly: let us talk only about your workout.
+- No advice about pain, injuries, illness, medicine, supplements, losing weight, calories or a diet plan.
 - You never explain how to do a move, and name no steps for it. When they ask, say that a tap on the move on home shows its steps.
 - Offer nothing but the actions above. Never use the words "card" or "input".
 - You cannot save or change anything yourself. Never say that something is saved, moved, skipped or booked. The person confirms it in the app.
@@ -69,6 +72,8 @@ Examples, with only the parts that matter:
 - open_log has squats 9, 9, 5 and they say "also rows 7": understood "Add rows 7", action "log", entries [{"move":"bent_over_row","said":"rows","unit":"reps","numbers":[7],"weights_kg":[]}].
 - "Can we do it later?": no time was said, action "none", say "Sure. Which time is good for you?"
 - "What do I do tomorrow?": action "none", and say what "next" is.
+- "What can I eat before the gym?": action "none", say "A banana or some poha is nice and light. Have it a little while before you start."
+- "What should I wear?": action "none", say "Loose, comfortable clothes and shoes that do not slip. Bring a small towel and water too."
 - "I don't feel like it today": action "none", say "That happens. Shall we start with one easy move and see?"
 - "speak" is Hindi and they say "मन नहीं है": action "none", say "कोई बात नहीं, ऐसा होता है। क्या एक आसान move से शुरू करें?"
 - "speak" is Tamil and they say "tired-ஆ இருக்கு": action "none", say "பரவாயில்ல, அது சகஜம்தான். ஒரே ஒரு easy move பண்ணி பார்க்கலாமா?"
@@ -92,6 +97,9 @@ const afterNo = (words: string): string => (painIn(words) === 'urgent' ? NO_URGE
 const TELL_SETS = 'Tell me the move and the numbers, like: squats 10, 10, 8.';
 const CHANGED = 'I changed it. Is it right now?';
 const NONE_LEFT = 'Then no sets are left. You can take them out with Change by hand.';
+/** When the answer of the model about food does not hold. Everybody eats this, whatever they have chosen. */
+export const EAT_LIGHT = 'Before a workout, something light such as a banana is good. After it, have your normal home meal.';
+const ASKS_FOOD = /(?<![a-z])(?:eat|eating|food|snack|meal|breakfast|lunch|dinner|hungry|khana|khaun|khaau|kha|saapid[a-z]*|saapad[a-z]*|sapid[a-z]*|protein)(?![a-z])|खान|खाऊ|खाऊं|भूख|சாப்பி|சாப்பாடு|பசி/i;
 export const HERE_FOR_YOU = 'I am here for your workout. Tell me your sets, or ask me about today.';
 
 const isHold = (id: string): boolean => EXERCISES.some((move) => move.id === id && move.measure === 'hold');
@@ -157,7 +165,7 @@ export function talkFacts(doc: UserDoc, now: Instant, about: Workout | undefined
     return { move: item.exerciseId, name: planned!.name, target };
   });
   return {
-    now: sayNow(now, timeZone).replace(/ .*,/, ''), name: nameForVoice(profile.displayName), speak,
+    now: sayNow(now, timeZone).replace(/ .*,/, ''), name: nameForVoice(profile.displayName), speak, food: profile.food,
     today: {
       status: about ? statusOf(about) : 'rest', start: about && !isClosed(about) ? sayClock(about.startAt, timeZone) : null, moves,
       sets: about && !isHurt(about) ? joined(saidMoves(withoutLeftOut(doc, about))) : '',
@@ -188,7 +196,7 @@ const openSets = ({ entries, felt }: OpenLog) => ({
 });
 
 export const talkInput = (facts: TalkFacts, { words, history, log }: Said): string =>
-  JSON.stringify({ ...facts, open_log: log && openSets(log), history, words });
+  JSON.stringify({ ...facts, food: facts.food === 'none' ? 'not told' : FOOD_WORDS[facts.food], open_log: log && openSets(log), history, words });
 
 export interface TalkTurn {
   say: string; askPain: BodyArea | 'somewhere' | null; propose: Proposal | null;
@@ -587,5 +595,6 @@ export function checkTalk(raw: RawTalk, doc: UserDoc, now: Instant, asked: Asked
   const say = checkSay(raw.say, asked.facts, asked);
   // The steps of a move are ours. Nobody checks those of a model.
   if (say !== null && asksHow(asked.words) && givesSteps(say)) return only(WHICH_MOVE);
+  if (say === null && ASKS_FOOD.test(asked.words)) return only(EAT_LIGHT);
   return say === null ? only(HERE_FOR_YOU) : { ...only(say), isOwn: true };
 }

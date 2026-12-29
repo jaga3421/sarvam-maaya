@@ -161,10 +161,9 @@ test("the call before follows the workout until it is chosen, and has to be 15 m
   await workout.fill("07:30");
   await expect(call).toHaveValue("06:40");
   await tap(page, "1½ hours");
-  await page.getByRole("group", { name: "Do you want voice help during the workout?" }).getByLabel("Yes").click();
   await next(page);
   await expect(heading(page)).toHaveText("Last step");
-  expect(await profileOf(context)).toMatchObject({ workoutTime: "07:30", callTime: "06:40", callAfterMinutes: 90, handsFree: true });
+  expect(await profileOf(context)).toMatchObject({ workoutTime: "07:30", callTime: "06:40", callAfterMinutes: 90 });
 });
 
 test("a plan from paper can be used at the end, or later", async ({ page, context, baseURL }) => {

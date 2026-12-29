@@ -21,6 +21,7 @@ import { sendPain, soon } from "../pain/send";
 import { resumeUnsent } from "../unsent";
 import { useApi } from "../useApi";
 import { clearProgress, hasKeptSets } from "../workout/storage";
+import { FromPhoto } from "../documents/FromPhoto";
 import { Bubble } from "./Bubble";
 import { LiveTalk } from "./LiveTalk";
 import { ProposalCard, type ProposalNews } from "./ProposalCard";
@@ -256,6 +257,8 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
   };
   // After her first words only when nothing was asked. Later always when there is nothing to answer or to tap.
   const hasSuggestions = isGreeted && isFree && (turns.length > 1 || hasChips) && ask === null && !turns.some(({ card }) => card?.state === "open");
+  // From a notebook or a sheet of the gym. Her answer is the same card as for spoken sets.
+  const canLog = hasSuggestions && off !== "today" && (about !== null || chipsFor(home).includes(LOG!));
   const hasUnsaved = sets !== undefined && (state.unknown.length > 0 || log?.entries.some(({ sets }) => sets.length > 0) === true);
 
   return (
@@ -316,6 +319,7 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
             {chipsFor(home).map((words) => <Button key={words} tone="plain" disabled={!isFree || off === "today"} onClick={() => choose(words)}>{words}</Button>)}
           </div>
         )}
+        {canLog && <FromPhoto kind="log" onDraft={(page) => page.kind === "log" && type(`I did this workout: ${page.text}`)} />}
         {turns.length <= 1 && <p className={styles.soft}>{TALK_TEXT}</p>}
 
         <TalkMic

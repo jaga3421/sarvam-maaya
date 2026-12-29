@@ -134,11 +134,9 @@ test("each newer fact can be seen and changed", async ({ page }) => {
 
   await change(page, "Times");
   await sheet(page).getByLabel("2 hours", { exact: true }).click();
-  await sheet(page).getByRole("group", { name: "Do you want voice help during the workout?" }).getByLabel("Yes").click();
   await save(page);
   await expect(page.getByText("Call after: 2 hours from the start")).toBeVisible();
-  await expect(page.getByText("Voice help: yes")).toBeVisible();
-  expect(await profileOf(page)).toMatchObject({ bornOn: "1990-02-03", callAfterMinutes: 120, handsFree: true });
+  expect(await profileOf(page)).toMatchObject({ bornOn: "1990-02-03", callAfterMinutes: 120 });
 });
 
 test("one training day leaves one workout a week", async ({ page }) => {

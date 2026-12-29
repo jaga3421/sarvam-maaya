@@ -42,7 +42,7 @@ it("sends one form with the page, and a file name of our own", async () => {
   const { file, schema, ...fields } = Object.fromEntries(init!.body as FormData);
   expect(fields).toEqual({ mode: "basic", output_format: "json", model: "sarvam-vision-v1", language: "ta-IN" });
   expect(file).toMatchObject({ name: "page.jpg", type: "image/jpeg", size: 3 });
-  expect(Object.keys((JSON.parse(schema as string) as { properties: object }).properties)).toEqual(["date", "height", "weight", "waist"]);
+  expect(Object.keys((JSON.parse(schema as string) as { properties: object }).properties)).toEqual(expect.arrayContaining(["date", "height", "weight", "waist", "unit", "neck", "left_calf", "plank"]));
 });
 
 it.each([
