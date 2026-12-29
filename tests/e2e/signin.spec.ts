@@ -130,7 +130,7 @@ test("a new person signs up, logs out, and logs in to the same plan", async ({ p
   const email = await signUp(page);
   expect(toOurServer.join()).not.toMatch(new RegExp(`${PASSWORD}|${email}`));
   expect(await readable(page)).not.toContain("maaya_auth");
-  await expect(button(page, "Log out")).toBeVisible();
+  await expect(button(page, "Leave the setup")).toBeVisible();
   await page.goto("/login");
   await expect(page).toHaveURL(/\/app\/onboarding$/);
 
@@ -197,6 +197,7 @@ test("the form works with the keyboard, and tells password managers what it want
 
 test("a refusal does not say whether an address has an account", async ({ page }) => {
   const email = await signUp(page);
+  await button(page, "Leave the setup").click();
   await button(page, "Log out").click();
   await expect(page).toHaveURL(/\/login$/);
   const refused = page.getByText("This email address and password do not work together. Check both and try again.");
@@ -453,13 +454,16 @@ test("this device goes on ringing after a new password, and a server that fails 
 test("an account that has no plan yet can be deleted", async ({ page }) => {
   await page.setViewportSize(SMALL[1]!);
   const email = await signUp(page);
-  await expect(button(page, "Delete my account")).toBeEnabled();
+  await expect(button(page, "Delete my account")).toHaveCount(0);
   await largeText(page);
   await expectReachable(page, "first questions");
+  await button(page, "Leave the setup").click();
+  await expectSheetFits(page, "leave");
   await button(page, "Delete my account").click();
   await expectSheetFits(page, "delete");
   await button(page, "Keep my data").click();
   await expect(page.getByLabel("Name", { exact: true })).toBeVisible();
+  await button(page, "Leave the setup").click();
   await button(page, "Delete my account").click();
   await page.getByLabel("Type DELETE to confirm").fill("DELETE");
   await button(page, "Delete everything").click();

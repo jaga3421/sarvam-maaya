@@ -14,7 +14,8 @@ const withoutIds = ({ injuries, ...rest }: Profile) => ({ ...rest, injuries: inj
 
 it.each(PARTS.filter((part) => part !== "body"))("%s: an untouched form changes nothing and passes", (part) => {
   expect(checkStep(STEP_OF[part], draftOf(profile), NOW)).toEqual({});
-  expect(withPart(profile, part, draftOf(profile), NOW)).toEqual(withoutIds(profile));
+  // An older number of workouts a week gives way to the one of the rest days.
+  expect(withPart(profile, part, draftOf(profile), NOW)).toEqual({ ...withoutIds(profile), ...(part === "times" && { weeklyGoal: 6 }) });
 });
 
 it("saves only its own part, on top of what changed elsewhere meanwhile", () => {
@@ -91,7 +92,7 @@ it("says in words what is saved", () => {
   expect(["00:05", "08:00", "12:30", "19:00"].map(sayTime)).toEqual(["12:05 AM", "8:00 AM", "12:30 PM", "7:00 PM"]);
   expect(sayPart("equipment", profile)).toEqual(["Mat, Dumbbells", "3 kg in each hand"]);
   expect(sayPart("equipment", { ...profile, equipment: [], loadKg: undefined })).toEqual(["Nothing"]);
-  expect(sayPart("times", profile)).toEqual(["Workout at 7:00 PM, call at 8:00 AM", "Rest days: Sun", "4 workouts a week, reminder 30 minutes before", "Call after: 1 hour from the start", "Voice help: Not given"]);
+  expect(sayPart("times", profile)).toEqual(["Workout at 7:00 PM, call at 8:00 AM", "Rest days: Sun", "6 workouts a week, reminder 30 minutes before", "Call after: 1 hour from the start", "Voice help: Not given"]);
   expect(sayPart("body", profile)).toEqual(["64 kg, 162 cm"]);
 });
 
@@ -118,13 +119,12 @@ describe("the setup once more", () => {
     expect(saved.injuries.map(({ area, cleared }) => [area, cleared])).toEqual([["knee", true]]);
   });
   it("writes no usual value as an answer for somebody who never gave one, also after a failed try", () => {
-    const { place: _, units: __, callAfterMinutes: ___, handsFree: ____, ...old } = profile;
+    const { units: __, callAfterMinutes: ___, handsFree: ____, ...old } = profile;
     const shown = draftOf(old);
     for (const starts of [[shown], [shown, { ...shown, sent: [] }]]) {
       const saved = withAgain(old, starts, shown, NOW);
-      for (const field of ["place", "units", "callAfterMinutes", "handsFree"]) expect(saved).not.toHaveProperty(field);
+      for (const field of ["units", "callAfterMinutes", "handsFree"]) expect(saved).not.toHaveProperty(field);
     }
-    expect(withAgain(old, [shown], { ...shown, place: "Chennai" }, NOW)).toMatchObject({ place: "Chennai" });
   });
   it("takes back what was sent from here before", () => {
     const first = { ...start, displayName: "Meera", hurts: [...start.hurts, "ankle" as const] };
@@ -145,16 +145,16 @@ describe("the setup once more", () => {
 });
 
 describe("the newer facts", () => {
-  const old = profileOf({ bornOn: undefined, place: undefined, units: undefined, callAfterMinutes: undefined, handsFree: undefined });
+  const old = profileOf({ bornOn: undefined, units: undefined, callAfterMinutes: undefined, handsFree: undefined });
   it("are shown as not given, and an old profile still saves", () => {
-    expect(sayPart("name", old)).toEqual(["Asha", "Date of birth: Not given", "Place: Not given", "English", "Time zone: Asia/Kolkata"]);
+    expect(sayPart("name", old)).toEqual(["Asha", "Date of birth: Not given", "English", "Time zone: Asia/Kolkata"]);
     expect(sayPart("body", { ...old, measurements: [] })).toEqual(["Not given"]);
     expect(checkStep(1, draftOf(old), NOW)).toEqual({});
     expect(withPart(old, "name", { ...draftOf(old), displayName: "Meera" }, NOW)).toMatchObject({ displayName: "Meera" });
   });
   it("can be changed, each in its part", () => {
-    const saved = withPart(old, "name", { ...draftOf(old), bornOn: "1998-05-05", place: "Chennai" }, NOW);
-    expect(saved).toMatchObject({ bornOn: "1998-05-05", place: "Chennai" });
+    const saved = withPart(old, "name", { ...draftOf(old), bornOn: "1998-05-05" }, NOW);
+    expect(saved).toMatchObject({ bornOn: "1998-05-05" });
     expect(withPart(old, "times", { ...draftOf(old), callAfterMinutes: 90, handsFree: false }, NOW)).toMatchObject({ callAfterMinutes: 90, handsFree: false });
     const inPounds = withPart(old, "body", { ...draftOf(old), units: { height: "ft", weight: "lb" } }, NOW);
     expect(inPounds.units).toEqual({ height: "ft", weight: "lb" });

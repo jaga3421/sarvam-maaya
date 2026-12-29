@@ -42,7 +42,7 @@ export interface Profile {
   workoutTime: LocalTime;                // clock times, so they survive a time-zone change
   callTime: LocalTime;
   restDays: Weekday[];
-  weeklyGoal: number;
+  weeklyGoal: number;                    // as saved. What is shown follows the rest days
   goals: Goal[];                         // the first one steers the plan
   injuries: Injury[];
   food: FoodPreference;
@@ -51,7 +51,7 @@ export interface Profile {
   adultConfirmed: true;
   // Newer facts. An older profile has none of them, and an older page sends none: saveProfile then keeps the saved ones.
   bornOn?: LocalDate;
-  place?: string;                        // where they live, only shown back. "" is empty
+  place?: string;                        // where they live. Only in older profiles: no longer asked for or saved
   units?: { height: 'cm' | 'ft'; weight: 'kg' | 'lb' };   // how numbers are shown. Stored are always cm and kg
   callAfterMinutes?: 45 | 60 | 90 | 120; // the call after, counted from the start of the workout. Missing: 60
   handsFree?: boolean;                   // the wish for voice help during the workout

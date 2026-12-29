@@ -131,7 +131,7 @@ it("names what it filled in, and why there is no microphone", () => {
 });
 
 it("leaves a field alone that was filled in by hand", () => {
-  expect(untouched({ displayName: "Asha", place: "Pune" }, new Set(["displayName"]))).toEqual({ place: "Pune" });
+  expect(untouched({ displayName: "Asha", bornOn: "1998-05-05" }, new Set(["displayName"]))).toEqual({ bornOn: "1998-05-05" });
 });
 
 it("keeps the last words when a reply only repeats what is known", async () => {

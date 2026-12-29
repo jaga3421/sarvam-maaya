@@ -9,7 +9,7 @@ export interface Day {
   date: LocalDate;
   /** "Today, 28 December". */
   name: string;
-  /** "Strength", "Rest day" or "No workout". */
+  /** "Body strength", "Rest day" or "No workout". */
   about: string;
   /** "7:00 PM", while the workout is still to come. */
   clock: string | null;

@@ -120,10 +120,8 @@ test("each newer fact can be seen and changed", async ({ page }) => {
   await expect(sheet(page).getByText("Maaya is only for people who are 18 or older.")).toBeVisible();
   await expect(born).toBeFocused();
   await born.fill("1990-02-03");
-  await sheet(page).getByLabel("Where do you live? (optional)").fill("Chennai");
   await save(page);
   await expect(page.getByText("Date of birth: 3 February 1990")).toBeVisible();
-  await expect(page.getByText("Place: Chennai")).toBeVisible();
 
   const { measurements } = await profileOf(page);
   await change(page, "Body");
@@ -138,7 +136,7 @@ test("each newer fact can be seen and changed", async ({ page }) => {
   await save(page);
   await expect(page.getByText("Call after: 2 hours from the start")).toBeVisible();
   await expect(page.getByText("Voice help: yes")).toBeVisible();
-  expect(await profileOf(page)).toMatchObject({ bornOn: "1990-02-03", place: "Chennai", callAfterMinutes: 120, handsFree: true });
+  expect(await profileOf(page)).toMatchObject({ bornOn: "1990-02-03", callAfterMinutes: 120, handsFree: true });
 });
 
 test("one training day leaves one workout a week", async ({ page }) => {
@@ -152,10 +150,9 @@ test("one training day leaves one workout a week", async ({ page }) => {
     if ((await box.isChecked()) !== rest) await chip.click();
     await expect(box).toBeChecked({ checked: rest });
   }
-  await expect(sheet(page).getByText("You train on one day, so this is 1.")).toBeVisible();
-  await sheet(page).getByLabel("Workouts each week", { exact: true }).fill("2");
+  await expect(sheet(page).getByText("1 workout a week.")).toBeVisible();
   await save(page);
-  await expect(sheet(page).getByText("You train on one day, so enter 1.")).toBeVisible();
+  await expect(page.getByText("1 workout a week, reminder")).toBeVisible();
 });
 
 test("a link can lead to the times", async ({ page }) => {

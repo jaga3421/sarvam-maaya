@@ -34,12 +34,11 @@ async function hears(page: Page, fields: FormFields, isUrgent = false) {
 }
 
 test("the first two pages can be told", async ({ page }) => {
-  const pages = await hears(page, { displayName: "Asha", bornOn: "1998-05-05", place: "Chennai" });
+  const pages = await hears(page, { displayName: "Asha", bornOn: "1998-05-05" });
   expect(await microphones.opened()).toBe(0);
   await mic(page).click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Asha", { timeout: 20_000 });
   await expect(page.getByLabel("Date of birth")).toHaveValue("1998-05-05");
-  await expect(page.getByLabel("Where do you live? (optional)")).toHaveValue("Chennai");
   for (const size of SMALL) {
     await page.setViewportSize(size);
     await settled(page);
@@ -128,11 +127,11 @@ test("what is typed while talking stays", async ({ page }) => {
     await page.getByLabel("Name", { exact: true }).fill("Aisha");
     await route.fulfill({ json: { words: "some words" } });
   });
-  await page.route("**/api/v1/forms/read", (route) => route.fulfill({ json: { fields: { displayName: "Asha", place: "Chennai" }, isUrgent: false } satisfies FormReply }));
+  await page.route("**/api/v1/forms/read", (route) => route.fulfill({ json: { fields: { displayName: "Asha", bornOn: "1998-05-05" }, isUrgent: false } satisfies FormReply }));
   await mic(page).click();
-  await expect(page.getByLabel("Where do you live? (optional)")).toHaveValue("Chennai", { timeout: 20_000 });
+  await expect(page.getByLabel("Date of birth")).toHaveValue("1998-05-05", { timeout: 20_000 });
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Aisha");
-  await expect(page.getByRole("status").filter({ hasText: "Filled in: place. I kept what you typed." })).toBeAttached();
+  await expect(page.getByRole("status").filter({ hasText: "Filled in: date of birth. I kept what you typed." })).toBeAttached();
 });
 
 test("words such as chest pain bring the advice, and Close leads back to the form", async ({ page }) => {

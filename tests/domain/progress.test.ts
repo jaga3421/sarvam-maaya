@@ -33,7 +33,7 @@ it('weekOf marks Monday to Sunday', () => {
   ], profileOf(), NOW);
   expect(week.days.map((day) => day.mark)).toEqual(['done', 'skipped', 'none', 'none', 'done', 'planned', 'rest']);
   expect(week.days[0].date).toBe('2026-12-21');
-  expect(week).toMatchObject({ done: 2, goal: 4 });
+  expect(week).toMatchObject({ done: 2, goal: 6 });
 });
 
 it('weekOf counts a workout that pain ended, under its own mark', () => {

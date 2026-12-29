@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { HomeView, WorkoutCard } from "@/contracts/calls";
 import { AREAS } from "@/domain/safety";
 import { heightOf, inFeet, sayHeight, sayWeight } from "@/features/onboarding/body";
-import { applyFields, checkPage, checkStep, type Draft, emptyDraft, firstWrong, PAGE, pageOf, pick, problemsOf, seenFields, skipBody, toProfile, withRestDays, withSent, withWorkoutTime } from "@/features/onboarding/draft";
+import { applyFields, checkPage, checkStep, type Draft, emptyDraft, firstWrong, PAGE, pageOf, pick, problemsOf, seenFields, skipBody, toProfile, withSent, withWorkoutTime, workoutsIn } from "@/features/onboarding/draft";
 import { planDays, reasons } from "@/features/onboarding/week";
 import { injury, NOW, profileOf } from "../domain/build";
 
@@ -20,7 +20,7 @@ describe("each step", () => {
   it.each<[number, Partial<Draft>, string[]]>([
     [1, { displayName: "  " }, ["displayName"]], [1, { displayName: "a".repeat(41) }, ["displayName"]],
     [1, { bornOn: "" }, ["bornOn"]], [1, { bornOn: "2008-12-27" }, ["bornOn"]], [1, { bornOn: "2008-12-26" }, []], [1, { bornOn: "", adult: true }, []],
-    [1, { place: "a".repeat(61) }, ["place"]], [1, { timeZone: "Mars/Base" }, ["timeZone"]],
+    [1, { timeZone: "Mars/Base" }, ["timeZone"]],
     [2, { heightCm: 119 }, ["heightCm"]], [2, { heightCm: 231 }, ["heightCm"]], [2, { heightCm: null }, ["heightCm"]],
     [2, { weightKg: 29.9 }, ["weightKg"]], [2, { weightKg: 64.25 }, ["weightKg"]], [2, { weightKg: 251 }, ["weightKg"]],
     [2, { waistCm: 39 }, ["waistCm"]], [2, { waistCm: 201 }, ["waistCm"]], [2, { waistCm: 80.5 }, []],
@@ -28,8 +28,7 @@ describe("each step", () => {
     [4, { kit: [] }, ["kit"]], [4, { kit: ["nothing"] }, []], [4, { loadKg: 0.4 }, ["loadKg"]], [4, { loadKg: 31 }, ["loadKg"]],
     [4, { kit: ["mat"], loadKg: 31 }, []], [4, { kit: ["gym", "dumbbells"], loadKg: 31 }, []],
     [5, { workoutTime: "" }, ["workoutTime"]], [5, { callTime: "" }, ["callTime"]],
-    [5, { weeklyGoal: 7 }, ["weeklyGoal"]], [5, { weeklyGoal: 1.5 }, ["weeklyGoal"]], [5, { weeklyGoal: null }, ["weeklyGoal"]],
-    [5, { restDays: [1, 2, 3, 4, 5, 6, 7], weeklyGoal: 1 }, ["restDays"]],
+    [5, { restDays: [1, 2, 3, 4, 5, 6, 7] }, ["restDays"]],
     [6, { goals: [] }, ["goals"]], [7, { hurts: [] }, ["hurts"]], [7, { hurts: ["knee", "other"] }, []],
   ])("step %i with %j", (step, changes, wrong) => expect(wrongOn(step, changes)).toEqual(wrong));
 
@@ -118,7 +117,7 @@ describe("what was said", () => {
   const say = (draft: Draft, fields: Parameters<typeof applyFields>[1]): Draft => ({ ...draft, ...applyFields(draft, fields) });
   it("fills in only what was heard", () => {
     expect(applyFields(full, {})).toEqual({});
-    expect(applyFields(full, { displayName: "Meena", bornOn: "1990-12-28", place: "Chennai" })).toEqual({ displayName: "Meena", bornOn: "1990-12-28", place: "Chennai" });
+    expect(applyFields(full, { displayName: "Meena", bornOn: "1990-12-28" })).toEqual({ displayName: "Meena", bornOn: "1990-12-28" });
   });
   it("fills in numbers with their units, and no photo replaces them", () => {
     const next = say(emptyDraft("Asia/Kolkata"), { heightCm: 162.6, weightKg: 60, units: { height: "ft" } });
@@ -132,7 +131,7 @@ describe("what was said", () => {
   });
   it("fills in the training and the times", () => {
     expect(say(full, { language: { code: "ta", mix: true }, hurts: "nothing", goals: ["stamina"], restDays: [1, 2, 3, 4, 5] }))
-      .toMatchObject({ code: "ta", mix: true, hurts: ["nothing"], goals: ["stamina"], restDays: [1, 2, 3, 4, 5], weeklyGoal: 2 });
+      .toMatchObject({ code: "ta", mix: true, hurts: ["nothing"], goals: ["stamina"], restDays: [1, 2, 3, 4, 5] });
     expect(say(full, { equipment: ["mat"], hurts: ["knee"], workoutTime: "07:00" })).toMatchObject({ kit: ["mat", "dumbbells"], hurts: ["knee"], workoutTime: "07:00", callTime: "06:30" });
     expect(say({ ...full, hurts: ["knee"] }, { hurts: "nothing", equipment: "nothing" })).toMatchObject({ hurts: ["knee"], kit: ["mat", "dumbbells"] });
     expect(say(full, { workoutTime: "07:00", callTime: "06:00", callAfterMinutes: 90, handsFree: true, hasPlan: false }))
@@ -142,7 +141,7 @@ describe("what was said", () => {
 
 it("makes the request, without what does not apply", () => {
   expect(toProfile({ ...full, mix: true, hurts: ["knee"] }, NOW)).toMatchObject({
-    displayName: "Asha", bornOn: "1998-05-05", place: "", units: { height: "cm", weight: "kg" }, adultConfirmed: true, language: { code: "en", mix: false }, equipment: ["mat", "dumbbells"], loadKg: 3, goals: ["habit", "strength"],
+    displayName: "Asha", bornOn: "1998-05-05", units: { height: "cm", weight: "kg" }, adultConfirmed: true, language: { code: "en", mix: false }, equipment: ["mat", "dumbbells"], loadKg: 3, goals: ["habit", "strength"],
     injuries: [{ area: "knee", since: "2026-12-26", cleared: false, source: "setup" }],
     measurements: [{ date: "2026-12-26", heightCm: 162, weightKg: 64 }],
   });
@@ -166,10 +165,11 @@ it("closes an area that was sent before and is not chosen any more, and keeps th
   expect(toProfile(none, later).injuries.map(({ area, cleared }) => [area, cleared])).toEqual([["wrist", true], ["knee", true]]);
 });
 
-it("keeps the weekly goal within the training days", () => {
-  expect(withRestDays(full, [1, 2, 3, 4, 5])).toMatchObject({ weeklyGoal: 2 });
-  expect(withRestDays({ ...full, weeklyGoal: 2 }, [7])).toMatchObject({ weeklyGoal: 4 });
-  expect(withRestDays({ ...full, weeklyGoal: 2, goalChosen: true }, [7])).toMatchObject({ weeklyGoal: 2 });
+it("counts a workout for every day that is no rest day", () => {
+  for (const [restDays, count] of [[[7], 6], [[1, 2, 3, 4, 5], 2], [[], 7]] as [Draft["restDays"], number][]) {
+    expect(workoutsIn({ restDays })).toBe(count);
+    expect(toProfile({ ...full, restDays }, NOW).weeklyGoal).toBe(count);
+  }
 });
 
 it("lets nothing and the other answers exclude each other", () => {

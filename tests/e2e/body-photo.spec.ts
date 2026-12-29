@@ -17,7 +17,7 @@ const profileOf = async (page: Page) => ((await (await page.request.get("/api/v1
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 /** Settings can also read a plan from a photo, in a part with another name. */
-const part = (page: Page) => page.getByRole("region", { name: "Upload a picture" });
+const part = (page: Page) => page.getByRole("region", { name: "Read my numbers from a photo" });
 const picker = (page: Page) => part(page).getByLabel("Photo or PDF");
 const said = (page: Page) => part(page).getByRole("status");
 async function send(page: Page) {
@@ -126,12 +126,12 @@ test("settings: closing the file chooser keeps the sheet, the first photo asks t
   await expect(toggle).not.toBeChecked();
   await button(page, "Change: Body").click();
   const form = page.getByRole("dialog", { name: "Body" });
-  await button(page, "Upload a picture").click();
+  await button(page, "Read my numbers from a photo").click();
   const question = page.getByRole("dialog", { name: "Read it from a photo?" });
   await question.getByRole("button", { name: "I will type it" }).click();
   await expect(question).toBeHidden();
   await expect(form).toBeVisible();
-  await button(page, "Upload a picture").click();
+  await button(page, "Read my numbers from a photo").click();
   const chooser = page.waitForEvent("filechooser");
   await question.getByRole("button", { name: "Choose a photo" }).click();
   await chooser;

@@ -22,10 +22,9 @@ test("somebody new tells Maaya everything", async ({ page, context, baseURL }) =
   await context.request.post("/api/v1/session", { data: { persona: "fresh_start" }, headers });
   await page.goto("/app/onboarding");
 
-  await tell(page, "My name is Meena. I was born on the fifth of May 1998, and I live in Chennai.");
+  await tell(page, "My name is Meena. I was born on the fifth of May 1998.");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(/^M(ee|i)na$/, LATE);
   await expect(page.getByLabel("Date of birth")).toHaveValue("1998-05-05", LATE);
-  await expect(page.getByLabel("Where do you live? (optional)")).toHaveValue("Chennai", LATE);
   await next(page);
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Measurements");

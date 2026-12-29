@@ -78,9 +78,10 @@ const Waiting = () => (
 );
 
 /** The way back for someone who tapped the wrong card, or logged in to the wrong account. */
-function OtherPerson({ onDelete }: { onDelete: () => void }) {
+function OtherPerson() {
   const api = useApi();
   const hasAccount = useContext(HasAccount);
+  const [asks, setAsks] = useState<"leave" | "delete" | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
   const goBack = async () => {
@@ -96,9 +97,19 @@ function OtherPerson({ onDelete }: { onDelete: () => void }) {
   };
   return (
     <div className={styles.other}>
-      {error && <ErrorNote error={error} />}
-      <Button tone="quiet" busy={leaving} busyText="Leaving…" onClick={goBack}>{hasAccount ? "Log out" : "Choose another person"}</Button>
-      {hasAccount && <Button tone="quiet" disabled={leaving} onClick={onDelete}>Delete my account</Button>}
+      {error && !asks && <ErrorNote error={error} />}
+      {hasAccount ? <Button tone="quiet" onClick={() => setAsks("leave")}>Leave the setup</Button>
+        : <Button tone="quiet" busy={leaving} busyText="Leaving…" onClick={goBack}>Choose another person</Button>}
+      <Sheet open={asks !== null} title={asks === "delete" ? "Delete everything?" : "Leave the setup?"} onClose={() => setAsks(null)}>
+        {asks === "leave" && (
+          <>
+            {error && <ErrorNote error={error} />}
+            <Button busy={leaving} busyText="Leaving…" onClick={goBack}>Log out</Button>
+            <Button tone="quiet" disabled={leaving} onClick={() => setAsks("delete")}>Delete my account</Button>
+          </>
+        )}
+        {asks === "delete" && api.owner && <DeleteEverything owner={api.owner} onKeep={() => setAsks(null)} />}
+      </Sheet>
     </div>
   );
 }
@@ -162,7 +173,6 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
   const [page, setPage] = useState(initial.page);
   const [settledPage, setSettledPage] = useState(initial.page);
   const [problems, setProblems] = useState<Problems>({});
-  const [isDeleting, setDeleting] = useState(false);
   const [isUrgent, setUrgent] = useState(false);
   const [isSaving, setSaving] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -323,7 +333,7 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
             return seen;
           }} />
         <View draft={draft} problems={problems} change={change} />
-        {page === PAGE.about && !isAgain && <OtherPerson onDelete={() => setDeleting(true)} />}
+        {page === PAGE.about && !isAgain && <OtherPerson />}
         {problem && page === PAGE.times && <InView on={problem}><ErrorNote error={problem} onRetry={() => void save(draft)} /></InView>}
         <div className={`${styles.actions} ${styles.choices}`}>
           {page === PAGE.body && (
@@ -335,9 +345,6 @@ function Flow({ owner, initial, isAgain = false }: { owner: string; initial: Sav
           <Button type="submit" busy={isSaving && page === PAGE.times} busyText="Making your plan…">All good, next</Button>
         </div>
       </form>
-      <Sheet open={isDeleting} title="Delete everything?" onClose={() => setDeleting(false)}>
-        {isDeleting && api.owner && <DeleteEverything owner={api.owner} onKeep={() => setDeleting(false)} />}
-      </Sheet>
     </main>
   );
 }

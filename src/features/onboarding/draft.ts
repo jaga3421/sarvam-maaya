@@ -12,7 +12,7 @@ import { type Body, NOT_READ, NUMBERS, typeIn } from "./body";
 /** What is on the screen, also while it is not complete or not right yet. */
 export interface Draft extends Body {
   displayName: string; code: LanguageCode; mix: boolean; timeZone: string;
-  bornOn: LocalDate | ""; place: string;
+  bornOn: LocalDate | "";
   /** Whether an old profile without a date of birth has said so. With a date, the date decides. */
   adult: boolean;
   /** How the numbers are shown. They are always kept in cm and kg. */
@@ -31,9 +31,6 @@ export interface Draft extends Body {
   handsFree: boolean | null;
   /** Whether they have a plan on paper. Only the last page needs it. */
   hasPlan: boolean | null;
-  weeklyGoal: StepperValue;
-  /** Whether the person set the goal. If not, it follows the rest days. */
-  goalChosen: boolean;
   reminderMinutes: 15 | 30;
   goals: Goal[]; food: FoodPreference;
   hurts: (BodyArea | "nothing")[];
@@ -44,36 +41,36 @@ export type Problems = Partial<Record<keyof Draft, string>>;
 
 /** The pages of the setup. The last one comes after saving. */
 export const PAGE = { about: 1, body: 2, cards: 3, training: 4, times: 5, last: 6 } as const;
-const FIRST_GOAL = 4;
 /** Minutes before the workout: where the call starts, and the latest that is allowed. */
 const CALL_BEFORE = { usual: 30, least: 15 };
 
 /** The fields that belong together. Settings shows some of them alone, each with the number of its group, from 1 on. */
 const STEPS: (keyof Draft)[][] = [
-  ["displayName", "code", "mix", "timeZone", "bornOn", "place", "adult"],
+  ["displayName", "code", "mix", "timeZone", "bornOn", "adult"],
   ["heightCm", "weightKg", "waistCm", "measuredOn", "units", "skipsBody"],
   ["experience"],
   ["kit", "loadKg"],
-  ["workoutTime", "callTime", "restDays", "weeklyGoal", "reminderMinutes", "callAfterMinutes", "handsFree"],
+  ["workoutTime", "callTime", "restDays", "reminderMinutes", "callAfterMinutes", "handsFree"],
   ["goals", "food"],
   ["hurts"],
 ];
 /** The fields of each page. The time zone comes from the device, so it is only shown when it does not hold. */
 const PAGES: (keyof Draft)[][] = [
-  ["displayName", "bornOn", "place", "adult"], STEPS[1]!, [], ["code", "mix", "timeZone", "experience", "kit", "loadKg", "goals", "food", "hurts"], STEPS[4]!,
+  ["displayName", "bornOn", "adult"], STEPS[1]!, [], ["code", "mix", "timeZone", "experience", "kit", "loadKg", "goals", "food", "hurts"], STEPS[4]!,
 ];
 
 /** Height and weight start empty: the weight decides which moves are safe, so it is never a guess of ours. */
 export const emptyDraft = (timeZone: string): Draft => ({
-  displayName: "", code: "en", mix: false, timeZone, bornOn: "", place: "", adult: false, units: { height: "cm", weight: "kg" }, skipsBody: false,
+  displayName: "", code: "en", mix: false, timeZone, bornOn: "", adult: false, units: { height: "cm", weight: "kg" }, skipsBody: false,
   heightCm: null, weightKg: null, waistCm: null, ...NOT_READ,
   experience: null, kit: [], loadKg: null,
-  workoutTime: "19:00", callTime: "18:30", callChosen: false, callAfterMinutes: 60, handsFree: null, hasPlan: null, restDays: [7], weeklyGoal: FIRST_GOAL, goalChosen: false, reminderMinutes: 30,
+  workoutTime: "19:00", callTime: "18:30", callChosen: false, callAfterMinutes: 60, handsFree: null, hasPlan: null, restDays: [7], reminderMinutes: 30,
   goals: [], food: "none", hurts: [], sent: [],
 });
 
 export const hasWeights = ({ kit }: Pick<Draft, "kit">): boolean => hasOwnWeights(kit);
-export const mostDays = ({ restDays }: Pick<Draft, "restDays">): number => Math.max(1, 7 - restDays.length);
+/** Workouts in a week: one on every day that is no rest day. */
+export const workoutsIn = ({ restDays }: Pick<Draft, "restDays">): number => Math.max(1, 7 - restDays.length);
 
 const minutesIn = (time: LocalTime): number | null => (/^\d{2}:\d{2}$/.test(time) ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) : null);
 
@@ -91,12 +88,6 @@ function callsTooLate({ workoutTime, callTime }: Draft): boolean {
   return start !== null && call !== null && start >= CALL_BEFORE.least && call > start - CALL_BEFORE.least;
 }
 
-/** New rest days, and a weekly goal that still fits in the days left. */
-export function withRestDays(draft: Draft, restDays: Weekday[]): Partial<Draft> {
-  const wanted = draft.goalChosen ? draft.weeklyGoal : FIRST_GOAL;
-  return { restDays, weeklyGoal: typeof wanted === "number" ? Math.min(wanted, mostDays({ restDays })) : wanted };
-}
-
 /** "nothing" and the other answers exclude each other. */
 export function pick<T extends string>(before: (T | "nothing")[], after: (T | "nothing")[]): (T | "nothing")[] {
   if (after.includes("nothing") && !before.includes("nothing")) return ["nothing"];
@@ -108,7 +99,7 @@ export function pick<T extends string>(before: (T | "nothing")[], after: (T | "n
  * places that hurt are added to what is chosen: only a tap takes one away.
  */
 export function applyFields(draft: Draft, fields: FormFields): Partial<Draft> {
-  const { displayName, bornOn, place, units, language, experience, equipment, loadKg, goals, food, hurts, workoutTime, callTime, restDays, callAfterMinutes, handsFree, hasPlan } = fields;
+  const { displayName, bornOn, units, language, experience, equipment, loadKg, goals, food, hurts, workoutTime, callTime, restDays, callAfterMinutes, handsFree, hasPlan } = fields;
   let body: Draft = draft;
   for (const field of NUMBERS) if (fields[field] !== undefined) body = { ...body, ...typeIn(body, field, fields[field]) };
   const added = <T extends string>(chosen: (T | "nothing")[], said: T[] | "nothing"): (T | "nothing")[] => {
@@ -116,13 +107,13 @@ export function applyFields(draft: Draft, fields: FormFields): Partial<Draft> {
     return said !== "nothing" ? [...new Set([...known, ...said])] : known.length > 0 ? known : ["nothing"];
   };
   return {
-    ...(displayName !== undefined && { displayName }), ...(bornOn !== undefined && { bornOn }), ...(place !== undefined && { place }),
+    ...(displayName !== undefined && { displayName }), ...(bornOn !== undefined && { bornOn }),
     ...(body !== draft && { heightCm: body.heightCm, weightKg: body.weightKg, waistCm: body.waistCm, typed: body.typed, fromPhoto: body.fromPhoto }),
     ...(units && { units: { ...draft.units, ...units } }),
     ...(language && { code: language.code, mix: language.mix }), ...(experience && { experience }), ...(equipment && { kit: added(draft.kit, equipment) }),
     ...(loadKg !== undefined && { loadKg }), ...(goals && { goals }), ...(food && { food }), ...(hurts && { hurts: added(draft.hurts, hurts) }),
     ...(workoutTime && withWorkoutTime(draft, workoutTime)), ...(callTime && { callTime, callChosen: true }), ...(callAfterMinutes && { callAfterMinutes }),
-    ...(handsFree !== undefined && { handsFree }), ...(hasPlan !== undefined && { hasPlan }), ...(restDays && withRestDays(draft, restDays)),
+    ...(handsFree !== undefined && { handsFree }), ...(hasPlan !== undefined && { hasPlan }), ...(restDays && { restDays }),
   };
 }
 
@@ -164,11 +155,11 @@ export function requestOf(draft: Draft, now: Instant): Record<string, unknown> {
   }
   const dayForAge = today || localDate(now, "UTC");
   return {
-    displayName: draft.displayName, ...(draft.bornOn && { bornOn: draft.bornOn }), place: draft.place, units: draft.units, timeZone: draft.timeZone, language: { code, mix: mix && code !== "en" },
+    displayName: draft.displayName, ...(draft.bornOn && { bornOn: draft.bornOn }), units: draft.units, timeZone: draft.timeZone, language: { code, mix: mix && code !== "en" },
     experience: draft.experience,
     equipment: kit.length > 0 ? kit.filter((item) => item !== "nothing") : undefined,
     ...(hasWeights(draft) && loadKg !== null && { loadKg }),
-    workoutTime: draft.workoutTime, callTime: draft.callTime, restDays: draft.restDays, weeklyGoal: draft.weeklyGoal,
+    workoutTime: draft.workoutTime, callTime: draft.callTime, restDays: draft.restDays, weeklyGoal: workoutsIn(draft),
     goals: draft.goals, food: draft.food, reminderMinutes: draft.reminderMinutes,
     callAfterMinutes: draft.callAfterMinutes, ...(draft.handsFree !== null && { handsFree: draft.handsFree }),
     injuries: hurts.length > 0
@@ -194,7 +185,6 @@ function messageFor(field: keyof Draft, draft: Draft, now: Instant): string {
     case "bornOn":
       if (isBirthday(draft.bornOn, "9999-12-31") && draft.bornOn > localDate(now, "Pacific/Kiritimati")) return "This date is still to come. Please check it.";
       return isBirthday(draft.bornOn, localDate(now, "Pacific/Kiritimati")) ? "Maaya is only for people who are 18 or older." : "Enter your date of birth.";
-    case "place": return "Use up to 60 characters.";
     case "heightCm": return draft.units.height === "ft" ? "Enter 4 ft to 7 ft 6 in." : "Enter 120 to 230 cm, with one decimal at most.";
     case "weightKg": return draft.units.weight === "lb" ? "Enter 67 to 551 lb." : "Enter 30 to 250 kg, with one decimal at most.";
     case "waistCm": return "Enter 40 to 200 cm, or leave it empty.";
@@ -204,8 +194,6 @@ function messageFor(field: keyof Draft, draft: Draft, now: Instant): string {
     case "loadKg": return "Enter 0.5 to 30 kg, or leave it empty.";
     case "workoutTime": case "callTime": return "Choose a time.";
     case "restDays": return "Keep at least one day for training.";
-    case "weeklyGoal":
-      return mostDays(draft) === 1 ? "You train on one day, so enter 1." : `Enter a whole number from 1 to ${mostDays(draft)}.`;
     case "goals": return "Choose at least one.";
     case "hurts": return "Choose an area, or “Nothing”.";
     default: return "Check this answer.";

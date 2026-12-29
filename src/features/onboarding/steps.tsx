@@ -9,7 +9,7 @@ import { LANGUAGE_NAMES } from "@/domain/library/names";
 import { CHECKED_LANGUAGES } from "@/domain/script/lines";
 import { localDate } from "@/domain/time";
 import type { BodyArea, Equipment, Experience, FoodPreference, Goal, LanguageCode, Weekday } from "@/domain/types";
-import { type Draft, hasWeights, mostDays, pick, type Problems, withRestDays, withWorkoutTime } from "./draft";
+import { type Draft, hasWeights, pick, type Problems, withWorkoutTime, workoutsIn } from "./draft";
 import styles from "./onboarding.module.css";
 
 interface Props {
@@ -23,7 +23,6 @@ export const LANGUAGES: [LanguageCode, string][] = [
   ["mr", "मराठी Marathi"], ["gu", "ગુજરાતી Gujarati"], ["kn", "ಕನ್ನಡ Kannada"], ["ml", "മലയാളം Malayalam"],
   ["pa", "ਪੰਜਾਬੀ Punjabi"], ["or", "ଓଡ଼ିଆ Odia"], ["as", "অসমীয়া Assamese"],
 ];
-const TESTED: LanguageCode[] = ["en", "ta"];
 
 const todayIn = (timeZone: string): string => localDate(new Date().toISOString(), timeZone);
 
@@ -40,7 +39,7 @@ export function Language({ draft, problems, change, label = "Language" }: Props 
         onChange={(event) => change({ code: event.target.value as LanguageCode })}
       >
         {LANGUAGES.map(([code, name]) => (
-          <option key={code} value={code}>{TESTED.includes(code) ? name : `${name} (Not tested yet)`}</option>
+          <option key={code} value={code}>{name}</option>
         ))}
       </SelectField>
       {draft.code !== "en" && (
@@ -70,10 +69,6 @@ const BornOn = ({ draft, problems, change, required = false }: Props & { require
   <Field type="date" label="Date of birth" hint="Only to check that you are 18 or older." value={draft.bornOn} error={problems.bornOn} required={required} autoComplete="bday" min="1900-01-01"
     max={todayIn(draft.timeZone)} onChange={(event) => change({ bornOn: event.target.value })} />
 );
-const Place = ({ draft, problems, change }: Props) => (
-  <Field label="Where do you live? (optional)" hint="Only for you. We do not use it." value={draft.place} error={problems.place} autoComplete="address-level2"
-    enterKeyHint="next" onChange={(event) => change({ place: event.target.value })} />
-);
 
 export const AboutYou = ({ draft, problems, change }: Props) => (
   <>
@@ -84,9 +79,6 @@ export const AboutYou = ({ draft, problems, change }: Props) => (
     </div>
     <div data-voice="bornOn" className={styles.needed}>
       <BornOn draft={draft} problems={problems} change={change} required />
-    </div>
-    <div data-voice="place">
-      <Place draft={draft} problems={problems} change={change} />
     </div>
   </>
 );
@@ -100,7 +92,6 @@ export function AboutMe(props: Props) {
       <Field label="Your name" value={draft.displayName} error={problems.displayName} autoComplete="given-name" enterKeyHint="next"
         onChange={(event) => change({ displayName: event.target.value })} />
       <BornOn {...props} />
-      <Place {...props} />
       <Language {...props} />
       {changesZone || problems.timeZone ? <TimeZone {...props} isNew={changesZone} /> : (
         <div className={styles.zone}>
@@ -142,15 +133,17 @@ const DAYS: { value: Weekday; label: string }[] = [
   { value: 1, label: "Mon" }, { value: 2, label: "Tue" }, { value: 3, label: "Wed" }, { value: 4, label: "Thu" },
   { value: 5, label: "Fri" }, { value: 6, label: "Sat" }, { value: 7, label: "Sun" },
 ];
+/** "6 workouts a week". */
+export const sayWeek = (rest: Pick<Draft, "restDays">): string => (workoutsIn(rest) === 1 ? "1 workout a week" : `${workoutsIn(rest)} workouts a week`);
+const Week = ({ draft }: Pick<Props, "draft">) => <p className={styles.soft} role="status">{draft.restDays.length < 7 && `${sayWeek(draft)}.`}</p>;
 const When = ({ draft, problems, change }: Props) => (
   <>
     <TimeField label="Workout time" value={draft.workoutTime} error={problems.workoutTime} onChange={(workoutTime) => change({ workoutTime })} />
     <TimeField label="Call time" hint="Maaya calls at this time, or 15 minutes before you start if that is earlier." value={draft.callTime}
       error={problems.callTime} onChange={(callTime) => change({ callTime })} />
     <ChipGroup multiple label="Rest days" options={DAYS} value={draft.restDays} error={problems.restDays}
-      onChange={(restDays) => change(withRestDays(draft, restDays))} />
-    <Stepper label="Workouts each week" hint={mostDays(draft) === 1 ? "You train on one day, so this is 1." : `Your goal, from 1 to ${mostDays(draft)}.`} value={draft.weeklyGoal} min={1} max={mostDays(draft)}
-      error={problems.weeklyGoal} onChange={(weeklyGoal) => change({ weeklyGoal, goalChosen: true })} />
+      onChange={(restDays) => change({ restDays })} />
+    <Week draft={draft} />
     <ChipGroup label="Reminder before a workout" options={[{ value: 15, label: "15 minutes" }, { value: 30, label: "30 minutes" }]}
       value={draft.reminderMinutes} onChange={(reminderMinutes) => change({ reminderMinutes: reminderMinutes === 15 ? 15 : 30 })} />
   </>
@@ -243,7 +236,8 @@ export const Times = ({ draft, problems, change }: Props) => (
     </div>
     <div data-voice="restDays">
       <ChipGroup multiple label="Which days do you rest?" options={DAYS} value={draft.restDays} error={problems.restDays}
-        onChange={(restDays) => change(withRestDays(draft, restDays))} />
+        onChange={(restDays) => change({ restDays })} />
+      <Week draft={draft} />
     </div>
     <div data-voice="handsFree">
       <VoiceHelp draft={draft} problems={problems} change={change} />

@@ -2,7 +2,7 @@ import type { FormFields } from "@/domain/form-fields";
 import type { SpokenNews } from "./spoken-form";
 
 const NAMES: Record<keyof FormFields, string> = {
-  displayName: "name", bornOn: "date of birth", place: "place",
+  displayName: "name", bornOn: "date of birth",
   heightCm: "height", weightKg: "weight", waistCm: "waist", units: "units",
   language: "language", experience: "experience", equipment: "equipment", loadKg: "weight of your equipment",
   goals: "goals", food: "food", hurts: "what hurts",

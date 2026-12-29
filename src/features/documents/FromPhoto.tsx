@@ -17,7 +17,7 @@ import { useApi } from "../useApi";
 type Step = "ready" | "opening" | "preview" | "reading";
 
 /** Settings has both. */
-const NAME: Record<DocumentKind, string> = { measurements: "Upload a picture", plan: "Read my plan from a photo" };
+const NAME: Record<DocumentKind, string> = { measurements: "Read my numbers from a photo", plan: "Read my plan from a photo" };
 const EMPTY: Record<DocumentKind, string> = {
   measurements: "We could not find height, weight or waist on this page.",
   plan: "We could not find any exercises on this page.",
@@ -188,6 +188,7 @@ export function FromPhoto({ kind, onDraft }: Props) {
       <p role="status">{step === "reading" ? "Reading your page. This can take up to a minute." : step === "opening" ? "Opening your photo…" : message}</p>
       {step === "reading" && <Button tone="plain" busy={!isSettled} onClick={stop}>Stop</Button>}
       {(step === "ready" || step === "opening") && <Button tone="plain" busy={step === "opening"} onClick={start}>{NAME[kind]}</Button>}
+      {step === "ready" && kind === "measurements" && <p className={styles.hint}>A page that shows your height, weight or waist, such as a health report. Not a picture of you.</p>}
       <PhotoConsent kind={kind} chosen={chosen && (chosen.address ? "photo" : "PDF")} open={isAsking} onClose={() => setAsking(false)} onAgree={agree} />
     </section>
   );

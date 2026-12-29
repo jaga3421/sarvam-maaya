@@ -63,7 +63,7 @@ const profileOf = async (context: BrowserContext) => ((await (await context.requ
 
 test("the answers are saved, and a yes to calls too", async ({ page, context }) => {
   await answer(page);
-  expect(await profileOf(context)).toMatchObject({ callTime: "18:30", callAfterMinutes: 60, weeklyGoal: 4 });
+  expect(await profileOf(context)).toMatchObject({ callTime: "18:30", callAfterMinutes: 60, weeklyGoal: 6 });
   await page.getByRole("button", { name: "Allow calls" }).click();
   const sheet = page.getByRole("dialog", { name: "Let Maaya call you?" });
   await expect(sheet).toContainText("Maaya is an AI gym buddy, not a person. She rings you before and after a workout.");
@@ -296,10 +296,6 @@ test("Next explains what is wrong and goes to the first field", async ({ page })
   await next(page);
   await expect(bornInput(page)).toBeFocused();
   await bornInput(page).fill("1998-05-05");
-  await page.getByLabel("Where do you live? (optional)").fill("a".repeat(61));
-  await next(page);
-  await expect(page.getByText("Use up to 60 characters.")).toBeVisible();
-  await page.getByLabel("Where do you live? (optional)").fill("Chennai");
   await next(page);
 
   // Nothing is filled in for the person, and the page waits for both numbers.

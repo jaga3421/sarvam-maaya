@@ -44,6 +44,8 @@ it("says why nothing is planned, and rest after an urgent report first", () => {
 it("says which workout made room, by the day it was on", () => {
   const result = { workoutId: "w", state: "planned" as const, startAt: "2026-12-29T13:30:00.000Z", when: "tomorrow at 7:00 PM" };
   expect(sayMoved(result, TZ)).toBe("Your workout is now tomorrow at 7:00 PM.");
+  expect(sayMoved({ ...result, callsAt: "tomorrow at 6:30 PM" }, TZ)).toBe("Your workout is now tomorrow at 7:00 PM. Maaya calls you tomorrow at 6:30 PM.");
+  expect(sayMoved({ ...result, callsAt: null }, TZ)).toBe("Your workout is now tomorrow at 7:00 PM. No call is planned before it.");
   expect(sayMoved({ ...result, shifted: { workoutId: "x", when: "Monday 4 January at 7:00 PM" } }, TZ)).toBe(
     "Your workout is now tomorrow at 7:00 PM. Tuesday’s workout moved to Monday 4 January.",
   );
