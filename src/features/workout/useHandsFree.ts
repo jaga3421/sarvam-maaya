@@ -14,9 +14,9 @@ const MOST_AT_ONCE = 2;
 const MOST_FAILURES = 3;
 
 const TROUBLE = {
-  refused: "Microphone is off, so hands-free is too. Use the buttons.",
-  broken: "Hands-free stopped working. Use the buttons, or turn it on again.",
-  service: "Hands-free is not available right now. Use the buttons.",
+  refused: "Microphone is off. Use the buttons.",
+  broken: "Hands-free stopped working. Use the buttons.",
+  service: "Hands-free does not work now. Use the buttons.",
   today: "That was all for hands-free today. Use the buttons.",
 };
 
@@ -38,6 +38,8 @@ export interface HandsFree {
   isListening: boolean;
   /** What happened last, or why it is off. */
   text: string;
+  /** It cannot work. `again`: another try can help. */
+  trouble: "again" | "over" | null;
   turn: (isOn: boolean) => void;
 }
 
@@ -48,6 +50,7 @@ export function useHandsFree({ workoutId, isBlocked, view, onCommand }: Options)
   const [isVisible, setVisible] = useState(true);
   const [isListening, setListening] = useState(false);
   const [text, setText] = useState("");
+  const [trouble, setTrouble] = useState<HandsFree["trouble"]>(null);
   const [answer, setAnswer] = useState<string | null>(null);
   const isActive = isOn && isVisible && !isBlocked;
   const isQuiet = answer === null;
@@ -61,13 +64,28 @@ export function useHandsFree({ workoutId, isBlocked, view, onCommand }: Options)
   const turnOff = (why: keyof typeof TROUBLE) => {
     setOn(false);
     setText(TROUBLE[why]);
+    setTrouble(why === "today" ? "over" : "again");
   };
   const turn = (next: boolean) => {
     unlockSound();   // inside the tap
     failures.current = 0;
     setText("");
+    setTrouble(null);
     setOn(next);
   };
+
+  // Whoever has refused the microphone already does not get an offer that cannot work.
+  useEffect(() => {
+    let isShown = true;
+    navigator.permissions?.query({ name: "microphone" as PermissionName }).then(({ state }) => {
+      if (!isShown || state !== "denied") return;
+      setText(TROUBLE.refused);
+      setTrouble("again");
+    }, () => {});
+    return () => {
+      isShown = false;
+    };
+  }, []);
 
   useEffect(() => {
     const look = () => setVisible(document.visibilityState === "visible");
@@ -147,5 +165,5 @@ export function useHandsFree({ workoutId, isBlocked, view, onCommand }: Options)
     return () => stop.abort();
   }, [answer]);
 
-  return { isOn, isListening, text, turn };
+  return { isOn, isListening, text, trouble, turn };
 }

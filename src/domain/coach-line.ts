@@ -4,7 +4,7 @@ import { lastBefore, saidMoves } from './facts';
 import { EXERCISES } from './library/exercises';
 import { spokenName } from './library/names';
 import { numbersOf } from './numbers';
-import { endedForPain, isAllDone } from './rest';
+import { endedForPain, isAllDone, leftOutForPain } from './rest';
 import { localDate, sayPastDay } from './time';
 import type { Call, CoachLine, Felt, Id, LanguageChoice, UserDoc } from './types';
 
@@ -26,12 +26,12 @@ export interface LastTime {
   all?: true;
 }
 
-/** Null also when pain ended the last workout: the fixed words are the only ones for that. */
+/** Null also when pain ended the last workout, or a move of it was left out: the fixed words are the only ones for that. */
 export function lastTime(doc: UserDoc, ctx: Ctx, call: Pick<Call, 'kind' | 'workoutId'>): LastTime | null {
   if (!doc.profile) throw new DomainError('PROFILE_NEEDED');
   const workout = doc.workouts.find((item) => item.id === call.workoutId);
   const last = call.kind === 'pre_workout' && workout ? lastBefore(doc, workout) : undefined;
-  if (!last || endedForPain(doc, last)) return null;
+  if (!last || endedForPain(doc, last) || leftOutForPain(doc, last)) return null;
   const said = sayPastDay(last.date, localDate(ctx.now, doc.profile.timeZone));
   const day = /\d/.test(said) ? 'Last time' : said;
   if (last.state !== 'done') return { status: 'skipped', day, moves: [] };

@@ -49,4 +49,6 @@
 .day .did { margin: 0; padding: 0; list-style: none; }
 .did li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: 0.55rem 0; border-top: 1px solid var(--line); }
 .did li > * { min-width: 0; }
+.note { white-space: pre-line; overflow-wrap: anywhere; }
+.note b { display: block; }
 .did b { font-variant-numeric: tabular-nums; }

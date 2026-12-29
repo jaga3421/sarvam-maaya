@@ -26,6 +26,8 @@ const LINE_WAIT_MS = 4_000;
 const TIPS_WAIT_MS = 6_000;
 /** Runs behind the page that the person already uses. */
 const READING_WAIT_MS = 18_000;
+/** For a typed note somebody waits. Without thinking the model reads the same numbers in less than a second. */
+const TYPED_WAIT_MS = 5_000;
 
 const Line = z.object({ line: z.string() });
 /** Any shape. What is in it is read one idea at a time. */
@@ -37,6 +39,12 @@ const word = z.string().nullish().transform((value) => value ?? null);
 const Reading = z.object({
   felt: word, pain_area: word,
   entries: z.array(z.object({ move: z.string(), said: z.string(), sets: z.array(z.object({ reps: amount, seconds: amount, weight_kg: amount })) })),
+});
+
+/** The same with a shape that can be written down, for an answer without thinking. */
+const TypedReading = z.object({
+  felt: z.string().nullable(), pain_area: z.string().nullable(),
+  entries: z.array(z.object({ move: z.string(), said: z.string(), sets: z.array(z.object({ reps: z.number().nullable(), seconds: z.number().nullable(), weight_kg: z.number().nullable() })) })),
 });
 
 /** One checked sentence about the last workout, or null when the reply does not hold. */
@@ -57,6 +65,12 @@ export async function writeLines(model: LanguageModel, facts: LastTime, style: L
 /** The careful second reading of a note. The model thinks here, which takes 3 to 18 seconds. */
 export async function readAgain(model: LanguageModel, note: string, today: readonly string[]): Promise<SecondReading> {
   const raw = await model.ask({ job: "note", rules: READING_RULES, input: note, reply: Reading, effort: "careful", waitMs: READING_WAIT_MS });
+  return checkReading(raw, note, today);
+}
+
+/** Reads a typed note while the person waits. */
+export async function readTyped(model: LanguageModel, note: string, today: readonly string[]): Promise<SecondReading> {
+  const raw = await model.ask({ job: "typed-note", rules: READING_RULES, input: note, reply: TypedReading, effort: "fast", waitMs: TYPED_WAIT_MS });
   return checkReading(raw, note, today);
 }
 
@@ -129,7 +143,7 @@ export async function prepareTips(deps: LanguageDeps, userId: Id, callId: Id): P
 
 /** Reads the words of a note once more, for the log on the screen. Saves nothing, and keeps neither the words nor the reply. */
 export async function rereadNote(
-  deps: LanguageDeps, actor: Actor & { kind: "user" }, { workoutId, note }: { workoutId: Id; note: string },
+  deps: LanguageDeps, actor: Actor & { kind: "user" }, { workoutId, note, isTyped }: { workoutId: Id; note: string; isTyped?: true },
 ): Promise<SecondReading> {
   const today = await change(deps, actor, (doc, { now }) => {
     needProfile(doc);
@@ -137,10 +151,12 @@ export async function rereadNote(
     if (!workout) throw new DomainError("NOT_FOUND");
     assertWorkoutTransition(workout.state, "done");
     assertDayHasCome(doc, workout, now);
-    return { doc, result: workout.items.map(({ exerciseId }) => exerciseId) };
+    // Also a move that was taken out after its sets were done.
+    const done = doc.sets.filter((set) => set.workoutId === workoutId);
+    return { doc, result: [...new Set([...workout.items, ...done].map(({ exerciseId }) => exerciseId))] };
   });
   await countToday(deps.rate, "reading", actor.userId, READINGS_A_DAY.person);
   await deps.countForAddress();
   await countToday(deps.rate, "readings", "app", READINGS_A_DAY.app);
-  return readAgain(deps.model, note, today);
+  return isTyped ? readTyped(deps.model, note, today) : readAgain(deps.model, note, today);
 }

@@ -54,7 +54,7 @@ When somebody changed only a setting in the dashboard, change it in `settings.md
 | Code 5 | The short call: the log and how to rest | In a call after a workout that has no numbers yet, when the agent uses the tool `save_and_advise`. |
 | Code 6 | Reading the words of a call | After a live call, and only when both other ways gave nothing: the agent's tool, and asking Sarvam for its notes. |
 | Code 7 | One turn of the chat | Each time somebody says something in the chat. When the words are on our list for pain, no model is asked. |
-| Code 8 | Reading a workout note again | After somebody spoke or typed a note about a workout, behind the page. |
+| Code 8 | Reading a workout note again | After somebody spoke a note about a workout, behind the page. For a typed note somebody waits, so there the model does not think first. |
 | Code 9 | Writing down a spoken note | When somebody speaks a note after a workout, or speaks in the chat. |
 | Code 10 | Hearing commands in a workout | In a workout with the microphone switched on, for each short piece of speech. |
 | Code 11 | Hearing answers in the setup | While the listening panel is open on a page of the setup, for each piece of speech up to 12 seconds. |
@@ -1401,7 +1401,7 @@ Fill in the reply in this order.
 1. understood: first note in simple English what the person said, with every number as digits, and set by set: "three sets of ten" is 10, 10, 10. With "open_log", write how each changed move looks afterwards, with all its sets. Say also how hard it felt, if they told it.
 2. action: one of these.
 - "log": the person tells sets that they did, or corrects or adds to "open_log". Fill in entries. While "open_log" is there, a move with a number is always "log".
-- "move": they want today's workout at another time. Fill in day and time as HH:MM, 24 hours. "In one hour" counts from "now". They did not say a time themselves: action "none", and ask for it. Never choose one.
+- "move": they want their workout at another time: today's, or "next" when there is none today. Fill in day and time as HH:MM, 24 hours. "In one hour" counts from "now". They did not say a time themselves: action "none", and ask for it. Never choose one.
 - "skip": they say that they want no workout today, such as "skip it", "not today", "leave it". Tired or not sure is not enough: then action "none".
 - "call_before": they want to talk on the phone before the workout, or now. "call_after": they want to talk about a workout that is done.
 - "pain": something hurts, or they feel faint. Tired or burning muscles are not pain.
@@ -1581,7 +1581,7 @@ What they are applied to, an example (`user`):
 ### 8. Reading a workout note again
 
 - **What it is for:** A second, careful reading of a note, to find what the first one missed.
-- **When it runs:** After somebody spoke or typed a note about a workout, behind the page.
+- **When it runs:** After somebody spoke a note about a workout, behind the page. For a typed note somebody waits, so there the model does not think first.
 - **What is filled in:** Only the note itself.
 - **What comes back, and how we check it:** JSON in a shape that only the rules ask for. Numbers and moves that are not in the note are removed. What is left is compared with the first reading or shown as a question. It never fills the log by itself.
 - **Files:** `src/domain/second-reading.ts`, `src/services/language.ts`

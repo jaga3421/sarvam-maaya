@@ -2,7 +2,8 @@ import { cancelCalls, isResting } from './calls';
 import type { Ctx } from './ctx';
 import { DomainError } from './errors';
 import { addMinutes, localDate, sayWhen } from './time';
-import type { Instant, Profile, UserDoc, Workout } from './types';
+import { EXERCISES } from './library/exercises';
+import type { Injury, Instant, PlannedMove, Profile, UserDoc, Workout } from './types';
 
 // The day of rest after an urgent report, section 7.10.
 
@@ -69,21 +70,51 @@ export function assertRested(doc: UserDoc, now: Instant, at: Instant): void {
 export const isAllDone = ({ items, log }: Workout): boolean => items.length > 0 && log?.entries.length === items.length
   && items.every((item) => log.entries.some((entry) => entry.exerciseId === item.exerciseId && entry.sets.length >= item.sets));
 
+/** Whether a report about this place, or this very move, takes the planned move out. */
+export const isTakenOut = ({ exerciseId: id, variant }: Pick<PlannedMove, 'exerciseId' | 'variant'>, { area, exerciseId }: Pick<Injury, 'area' | 'exerciseId'>): boolean =>
+  id === exerciseId || (area === 'knee' && variant === 'knee') || EXERCISES.some((move) => move.id === id && move.loads.includes(area));
+
+const reportsOn = (doc: UserDoc, date: string): Injury[] =>
+  (doc.profile?.injuries ?? []).filter((injury) => injury.source !== 'setup' && injury.since === date);
+/** A second report about the same place leaves no new injury, but the rest began then. */
+const beganRest = (doc: UserDoc, date: string): boolean =>
+  doc.restUntil !== undefined && localDate(addMinutes(doc.restUntil, -REST_MINUTES), doc.profile?.timeZone ?? 'UTC') === date;
+
+/**
+ * Something hurt during this workout, the person left that move out and did every set that was left. That workout is
+ * finished. Not after an urgent report, and not when nothing was left to do. A report from the page of the log takes
+ * moves out too, and then nobody can tell whether they were done.
+ */
+export function leftOutForPain(doc: UserDoc, { state, reason, date, items, log }: Workout): boolean {
+  if (state !== 'done' || reason === 'pain' || beganRest(doc, date)) return false;
+  const reports = reportsOn(doc, date);
+  if (!reports.some(({ source }) => source === 'set') || reports.some(({ source }) => source === 'log')) return false;
+  // The report can arrive after the log. Then the move is still in the list.
+  const left = items.filter((item) => !reports.some((report) => report.source === 'set' && isTakenOut(item, report)));
+  return left.length > 0
+    && left.every((item) => log?.entries.some((entry) => entry.exerciseId === item.exerciseId && entry.sets.length >= item.sets));
+}
+
+/** The workout without the sets of a move that was left out for pain, so that nobody who speaks brings it up. */
+export function withoutLeftOut(doc: UserDoc, workout: Workout): Workout {
+  if (!workout.log || !leftOutForPain(doc, workout)) return workout;
+  const reports = reportsOn(doc, workout.date);
+  const isLeft = (move: Pick<PlannedMove, 'exerciseId' | 'variant'>) => !reports.some((report) => report.source === 'set' && isTakenOut(move, report));
+  return { ...workout, items: workout.items.filter(isLeft), log: { ...workout.log, entries: workout.log.entries.filter(isLeft) } };
+}
+
 /**
  * Whether pain ended this workout. Nobody may be praised for it, or told that it was finished. A workout that was done in
- * full on the day of a report did not end there. When it is not certain, it counts as ended.
+ * full on the day of a report did not end there, nor one without the move that hurt. When it is not certain, it counts as ended.
  */
 export function endedForPain(doc: UserDoc, workout: Workout): boolean {
   const { state, reason, date, id } = workout;
   if (state === 'done' && reason === 'pain') return true;
   if (state !== 'done' && !(state === 'skipped' && reason === 'pain')) return false;
-  const zone = doc.profile?.timeZone ?? 'UTC';
-  const wasReported = (doc.profile?.injuries ?? []).some((injury) => injury.source !== 'setup' && injury.since === date)
-    // A second report about the same place leaves no new injury, but the rest began then.
-    || (doc.restUntil !== undefined && localDate(addMinutes(doc.restUntil, -REST_MINUTES), zone) === date);
+  const wasReported = reportsOn(doc, date).length > 0 || beganRest(doc, date);
   // The rest also closes workouts that never began. Those are not what happened last.
   if (state === 'skipped') return wasReported || doc.sets.some((set) => set.workoutId === id);
-  return wasReported && !isAllDone(workout);
+  return wasReported && !isAllDone(workout) && !leftOutForPain(doc, workout);
 }
 
 /**

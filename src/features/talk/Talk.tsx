@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/ErrorNote";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton } from "@/components/ui/Skeleton";
-import type { WorkoutView } from "@/contracts/calls";
+import type { HomeView, WorkoutView } from "@/contracts/calls";
 import { TALK_TEXT } from "@/domain/notices";
 import { HURT_QUESTION } from "@/domain/talk";
 import type { Id } from "@/domain/types";
@@ -30,7 +30,17 @@ import { useLiveTalk } from "./useLiveTalk";
 import { useTalk } from "./useTalk";
 import styles from "./talk.module.css";
 
-const CHIPS = ["Log my workout", "Change my time", "What do I do today?"];
+const [LOG, MOVE, ASK] = ["Log my workout", "Change my time", "What do I do today?"];
+/** After an urgent report nothing about training is offered. */
+const REST_CHIPS = ["When can I train again?"];
+/** Only what can be done now, so that nobody is asked something first and refused afterwards. */
+function chipsFor(home: HomeView | null): string[] {
+  if (!home) return [];
+  if (home.restUntil) return REST_CHIPS;
+  const { plan: { today: { workout } }, next } = home;
+  const canMove = next !== null && next.state !== "in_progress";
+  return [...(workout && isOpen(workout.state) ? [LOG!] : []), ...(canMove ? [MOVE!] : []), ASK!];
+}
 /** The call after the workout rings about 10 seconds after a save. Later than this it is another one. */
 const RING_MS = 60_000;
 const ENDS = { log: "Saved ✓", move: "Moved ✓", skip: "Skipped ✓", call: "Calling ✓" };
@@ -57,7 +67,7 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
   const meter = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null);
   const newest = useRef<HTMLDivElement>(null);
-  const { state, dispatch, isFree, isMuted, tap, choose, mute, stopSound, retry: sendAgain, answerPain, readReported, dropCards } =
+  const { state, dispatch, isFree, isMuted, tap, choose, type, mute, stopSound, retry: sendAgain, answerPain, readReported, dropCards } =
     useTalk({ workoutId: about, yesterday: home?.toConfirm?.id ?? null }, (level) => meter.current?.style.setProperty("--level", level.toFixed(2)), () => setClosedAsk(null));
   /** Whether the person was resting when the live talk began. */
   const [restBefore, setRestBefore] = useState<{ until: string | null } | null>(null);
@@ -239,6 +249,8 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
     if (isLogged) setSavedAt(Date.now());
     dispatch({ type: "maaya", text: news.text, ...(isLogged && !news.home.callsConsent && { proposal: { kind: "call", call: "post_workout" } }) });
   };
+  // After her first words only when nothing was asked. Later always when there is nothing to answer or to tap.
+  const hasSuggestions = isGreeted && isFree && (turns.length > 1 || hasChips) && ask === null && !turns.some(({ card }) => card?.state === "open");
   const hasUnsaved = sets !== undefined && (state.unknown.length > 0 || log?.entries.some(({ sets }) => sets.length > 0) === true);
 
   return (
@@ -294,16 +306,16 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
           ))}
           {isWaiting && <Bubble who="maaya" isWaiting>{null}</Bubble>}
         </div>
-        {hasChips && isGreeted && turns.length === 1 && (
+        {hasSuggestions && (
           <div className={styles.chips}>
-            {CHIPS.map((words) => <Button key={words} tone="plain" disabled={!isFree || off === "today"} onClick={() => choose(words)}>{words}</Button>)}
+            {chipsFor(home).map((words) => <Button key={words} tone="plain" disabled={!isFree || off === "today"} onClick={() => choose(words)}>{words}</Button>)}
           </div>
         )}
         {turns.length <= 1 && <p className={styles.soft}>{TALK_TEXT}</p>}
 
         <TalkMic
           step={step} off={off} trouble={trouble} meter={meter} offersTyping={wants !== null && turns.length <= 1} typing={about ? "/app/live?log=yesterday" : "/app/live?log=1"}
-          onTap={tap} onQuiet={stopSound} onRetry={sendAgain} isWaiting={wants === "yesterday" && !isGreeted}
+          onSend={type} onTap={tap} onQuiet={stopSound} onRetry={sendAgain} isWaiting={wants === "yesterday" && !isGreeted}
           onQuestion={hasQuestion ? () => setClosedAsk(null) : null}
         />
 

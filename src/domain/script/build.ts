@@ -1,4 +1,4 @@
-import { type FirstCallFacts, type SecondCallFacts, STOPPED } from '../facts';
+import { type FirstCallFacts, LEFT_OUT, type SecondCallFacts, STOPPED } from '../facts';
 import { NO_TIPS, type ReadyTips } from '../tips';
 import type { Call } from '../types';
 import { LINES } from './lines';
@@ -32,12 +32,13 @@ function inOrder(steps: (Omit<Step, 'choices' | 'next'> | null)[], then: string)
 function firstCall(facts: FirstCallFacts, topic: string, lastLine: string, { food, stretches }: ReadyTips): Script {
   // A fixed mistake is good news and has no cue, so it is never something to work on.
   const form = facts.form_trend === 'fixed' ? LINES.fixed(topic) : known(facts.form_cue) && LINES.workOn(facts.form_cue);
+  const last = facts.last_summary.endsWith(LEFT_OUT) ? 'left_out' : facts.last_status as keyof typeof LINES.last;
   return {
     start: 'hello',
     steps: [
       ...inOrder([
         { id: 'hello', say: say(LINES.hello(facts.user_name)) },
-        { id: 'last', say: say(lastLine || LINES.last[facts.last_status as keyof typeof LINES.last]) },
+        { id: 'last', say: say(lastLine || LINES.last[last]) },
         form ? { id: 'form', say: say(form) } : null,
       ], 'plan'),
       {
@@ -79,6 +80,7 @@ function secondCall(facts: SecondCallFacts, topic: string, { food, stretches }: 
     steps: [
       ...inOrder([
         { id: 'hello', say: say(LINES.wellDone(facts.user_name)) },
+        facts.workout_summary.endsWith(LEFT_OUT) ? { id: 'left_out', say: say(LINES.leftOut) } : null,
         form ? { id: 'form', say: say(form) } : null,
       ], 'felt'),
       {

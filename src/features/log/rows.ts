@@ -83,6 +83,16 @@ export function hearSets(rows: readonly MoveRow[], { exerciseId, sets, check }: 
   const known = rows.find((row) => row.exerciseId === exerciseId);
   const row = known ?? (exerciseId ? rowOf(exerciseId) : null);
   if (!row || sets.length === 0) return [...rows];
+  // "Squats were ok, used 10 kg" is about the sets that are there. It is no set of its own.
+  const [weight, other] = new Set(sets.map(({ weightKg }) => weightKg));
+  if (weight != null && other === undefined && row.sets.length > 0 && sets.every(({ reps, holdSeconds }) => reps === null && holdSeconds === null)) {
+    const weighed = row.sets.map((set): SetRow => {
+      const known = set.weight.trim();
+      if (set.isCounted || Number(known.replace(",", ".")) === weight) return set;
+      return known === "" || set.from === "plan" ? { ...set, weight: String(weight), ...(set.amount.trim() && { from: "heard" as const, isUnsure: true }) } : { ...set, said: { amount: set.amount, weight: String(weight) } };
+    });
+    return rows.map((one) => (one === known ? { ...row, sets: weighed, hasWeight: true } : one));
+  }
   const next = [...row.sets];
   sets.slice(0, MOST_SETS).forEach((set, i) => {
     const old = next[i] ?? { amount: "", weight: next.at(-1)?.weight ?? "", isCounted: false, from: "plan" as const };
@@ -90,7 +100,10 @@ export function hearSets(rows: readonly MoveRow[], { exerciseId, sets, check }: 
     const weight = set.weightKg === null ? old.weight : String(set.weightKg);
     const isUnsure = check || set.check || amount === "";
     const isFree = !old.isCounted && (old.from === "plan" || (old.amount.trim() === "" && (old.weight.trim() === "" || old.weight === weight)));
-    if (isFree) next[i] = { amount: amount || old.amount, weight, isCounted: false, from: "heard", isUnsure };
+    const isSameAmount = amount !== "" && old.amount === amount;
+    // The same set again, now with its weight.
+    if (!old.isCounted && isSameAmount && old.weight.trim() === "" && weight !== "") next[i] = { ...old, weight, from: "heard", isUnsure: true };
+    else if (isFree) next[i] = { amount: amount || old.amount, weight, isCounted: false, from: "heard", isUnsure };
     else {
       const isSame = (amount === "" || Number(old.amount.replace(",", ".")) === Number(amount)) && old.weight === weight;
       // Heard twice, and clear once, is clear.

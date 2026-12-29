@@ -1,3 +1,4 @@
+import { isResting } from './calls';
 import type { Ctx } from './ctx';
 import { callStyle } from './call-style';
 import { dayName, shortAnswer } from './demo';
@@ -7,11 +8,11 @@ import { FAULTS } from './library/faults';
 import { LANGUAGE_NAMES, spokenName } from './library/names';
 import { seenIn, sessionOf } from './mistakes';
 import { mistakeTopic, notTheirChoice } from './progress';
-import { endedForPain, stoppedEarly } from './rest';
+import { endedForPain, leftOutForPain, stoppedEarly, withoutLeftOut } from './rest';
 import { capitalise } from './text';
 import { localDate, sayNow, sayPastDay, sayWhen } from './time';
 import type { ReadyTips } from './tips';
-import type { Call, LanguageChoice, LogEntry, Mistake, PlannedMove, UserDoc, Workout } from './types';
+import type { Call, LanguageChoice, LogEntry, Mistake, PlannedMove, UserDoc, Workout, WorkoutLog } from './types';
 
 type SharedFact = 'user_name' | 'local_now' | 'language_style' | 'form_point' | 'form_cue' | 'form_trend' | 'meal_tip';
 type FirstCallFact = SharedFact | 'last_status' | 'last_summary' | 'today_plan' | 'today_start' | 'stretch_tip';
@@ -26,6 +27,8 @@ export const LOG_IT = 'I did not get your sets, so please log them in the app.';
 const NONE = 'none';
 /** For a workout that pain ended. The coach hears no reason, and nothing to praise. */
 export const STOPPED = 'stopped early';
+/** After the sets of a workout that was finished without the move that hurt. The coach hears nothing else about it. */
+export const LEFT_OUT = 'They finished. They left out a move, and that was the right thing to do.';
 const MAX_LENGTH = 240;
 /** Three ideas, and how the person eats. */
 const LONGER: Record<string, number> = { meal_tip: 400, stretch_tip: 400, recovery_tip: 400 };
@@ -49,7 +52,7 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', t
     user_name: profile.displayName,
     local_now: sayNow(ctx.now, tz),
     language_style: languageStyle(profile.language),
-    ...(isHurt ? NO_FORM : formFacts(doc, workout)),
+    ...(isHurt || leftOutForPain(doc, workout) ? NO_FORM : formFacts(doc, workout)),
     meal_tip: tips && !isHurt ? [tips.eats, ...tips.food].join(' ') : NONE,
   };
   if (call.kind === 'post_workout') {
@@ -59,7 +62,7 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', t
       ...shared,
       // Closed by a report before it began: nobody stopped early or missed it, so the coach says nothing about it.
       workout_status: isHurt ? (stoppedEarly(doc, workout) ? STOPPED : NONE) : workout.state === 'done' || workout.state === 'skipped' ? workout.state : 'not_logged',
-      workout_summary: workout.log && !isHurt ? capitalise(sayLog(workout)) : '',
+      workout_summary: workout.log && !isHurt ? sayDone(doc, workout) : '',
       next_plan: next ? capitalise(sayPlan(next.items)) : '',
       next_start: next ? sayWhen(next.startAt, ctx.now, tz) : NONE,
       recovery_tip: isHurt ? NONE : tips?.stretches.join(' ') ?? NONE,
@@ -70,12 +73,15 @@ export function buildFacts(doc: UserDoc, ctx: Ctx, call: Call, readyLine = '', t
   }
   const last = lastBefore(doc, workout);
   const isStopped = last !== undefined && stoppedEarly(doc, last);
-  const ready = last && !isStopped && readyLine ? ` Say: ${readyLine}` : '';
+  const isLeftOut = last !== undefined && leftOutForPain(doc, last);
+  // First, so that it is never cut off.
+  const rest = isResting(doc, ctx.now) ? `They are resting until ${sayWhen(doc.restUntil!, ctx.now, tz)}. No workout before that. ` : '';
+  const ready = isLeftOut ? ` ${LEFT_OUT}` : last && !isStopped && readyLine ? ` Say: ${readyLine}` : '';
   return tidy<FirstCallFact>({
     ...shared,
     last_status: !last ? NONE : isStopped ? STOPPED : last.state,
-    last_summary: isStopped ? `${sayPastDay(last.date, today)}: they stopped early, and that was the right thing to do`
-      : last ? `${sayLast(last, today, MAX_LENGTH - (ready ? ready.length + 1 : 0))}${ready && `.${ready}`}` : NONE,
+    last_summary: rest + (isStopped ? `${sayPastDay(last.date, today)}: they stopped early, and that was the right thing to do`
+      : last ? `${sayLast(withoutLeftOut(doc, last), today, MAX_LENGTH - rest.length - (ready ? ready.length + 1 : 0))}${ready && `.${ready}`}` : rest ? '' : NONE),
     today_plan: capitalise(sayPlan(workout.items)),
     today_start: sayWhen(workout.startAt, ctx.now, tz),
     stretch_tip: tips?.stretches.join(' ') ?? NONE,
@@ -146,6 +152,11 @@ function sayLast(workout: Workout, today: string, limit: number): string {
     : `${day}: the ${workout.type} workout ${workout.state === 'done' ? 'was done' : 'did not happen'}`;
 }
 
+function sayDone(doc: UserDoc, workout: Workout): string {
+  if (!leftOutForPain(doc, workout)) return capitalise(sayLog(workout));
+  return `${capitalise(sayLog(withoutLeftOut(doc, workout), MAX_LENGTH - LEFT_OUT.length - 2))}. ${LEFT_OUT}`;
+}
+
 /** Empty when there is nothing to say. Joins whole moves only, so a long workout is never cut in the middle of a number. */
 function joinMoves(moves: string[], limit: number): string {
   let text = '';
@@ -166,14 +177,17 @@ export const plannedMoves = (items: readonly PlannedMove[]): { exerciseId: strin
   amounts: sayAmounts(Array.from({ length: item.sets }, () => item.reps ?? item.holdSeconds ?? 0), item.holdSeconds !== undefined, item.eachSide),
 }));
 
-/** What was logged for each move: its spoken name, and "3 sets: 10, 8 and 6 reps". */
-export function saidMoves(workout: Workout): { exerciseId: string; name: string; amounts: string }[] {
-  return (workout.log?.entries ?? []).flatMap((entry: LogEntry) => {
+/** What was logged for each move: its spoken name, "3 sets: 10, 8 and 6 reps", and the weight, "8 kg", when there was one. */
+export function saidMoves({ log }: { log?: Pick<WorkoutLog, 'entries'> }): { exerciseId: string; name: string; amounts: string; kg?: string }[] {
+  return (log?.entries ?? []).flatMap((entry: LogEntry) => {
     const isHold = entry.sets.some((set) => set.holdSeconds !== undefined);
-    const amounts = entry.sets.flatMap((set) => (isHold ? set.holdSeconds : set.reps) ?? []);
+    const sets = entry.sets.filter((set) => (isHold ? set.holdSeconds : set.reps) !== undefined);
+    const amounts = sets.map((set) => (isHold ? set.holdSeconds : set.reps)!);
     if (amounts.length === 0) return [];
+    const weights = sets.map(({ weightKg }) => weightKg ?? 0);
+    const kg = weights.every((weight) => weight === weights[0]) ? `${weights[0]}` : `${weights.slice(0, -1).join(', ')} and ${weights.at(-1)}`;
     const eachSide = EXERCISES.some((move) => move.id === entry.exerciseId && move.eachSide);
-    return [{ exerciseId: entry.exerciseId, name: spokenName(entry.exerciseId, entry.variant), amounts: sayAmounts(amounts, isHold, eachSide) }];
+    return [{ exerciseId: entry.exerciseId, name: spokenName(entry.exerciseId, entry.variant), amounts: sayAmounts(amounts, isHold, eachSide), ...(weights.some((weight) => weight > 0) && { kg: `${kg} kg` }) }];
   });
 }
 

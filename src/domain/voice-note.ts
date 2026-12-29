@@ -124,6 +124,13 @@ function readSet(raw: Loose, target: PlannedMove | undefined, isUnsure: boolean)
   };
 }
 
+/** The one move of today that is a kind of this move: today's goblet squat for "squats" in any language. Null when there is none, or more. */
+export function kindOfToday(exerciseId: string, today: readonly string[]): string | null {
+  const own = plain(EXERCISES.find(({ id }) => id === exerciseId)?.name ?? '');
+  const kinds = NAMES.filter(({ id, names }) => id !== exerciseId && today.includes(id) && names.some((one) => holds(one, own)));
+  return !today.includes(exerciseId) && kinds.length === 1 ? kinds[0]!.id : null;
+}
+
 /** The draft for one voice note. It never throws, and what cannot be read becomes a note instead of a number. */
 export function readNote(heard: HeardNote, items: readonly PlannedMove[]): LogDraft {
   const [transcript, text] = [heard.transcript.trim(), heard.text.trim()];

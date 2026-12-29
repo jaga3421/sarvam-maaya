@@ -31,3 +31,10 @@ describe('checkReading', () => {
     expect(read('ok', [], { pain_area: 'lower back' }).pain).toEqual({ area: 'back' });
   });
 });
+
+it('takes "squats" for the one kind of squat of today', () => {
+  const read = (said: string, today: string[]) => checkReading({ felt: null, pain_area: null, entries: [{ move: 'squat', said, sets: [{ reps: null, seconds: null, weight_kg: 10 }] }] }, `${said} were ok, used 10 kg`, today).moves[0]!.exerciseId;
+  expect(read('Squats', ['goblet_squat', 'curl'])).toBe('goblet_squat');
+  expect(read('Squats', ['squat', 'goblet_squat'])).toBe('squat');
+  expect(read('Squats', ['curl'])).toBe('squat');
+});

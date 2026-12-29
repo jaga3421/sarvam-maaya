@@ -361,7 +361,8 @@ test("a second call that nobody answers is a plain line on home", async ({ page 
   await expect.poll(async () => (await read<HomeView>(page, "/home")).missedCall, { timeout: 110_000, intervals: [3_000] }).not.toBeNull();
   await page.goto("/app/home");
   await expect(page.getByText(/^Maaya called you today at \d+:\d\d [AP]M\.$/)).toBeVisible();
-  await expect(page.getByText("Done for today. Nice work.")).toBeVisible();
+  // Only the squats are logged.
+  await expect(page.getByRole("heading", { name: /^You did 1 of \d moves\. That counts\.$/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "Workout done" })).toHaveCount(0);
   await shot(page, "missed");
 });

@@ -211,6 +211,10 @@ it("begins with words that fit the address and the day", () => {
   const home = (state: string | null) => ({ displayName: "Asha", plan: { today: { workout: state && { id: "w1", state, moves: [{ name: "Squat", target: "2 × 10" }] } } } }) as unknown as HomeView;
   const none = () => false;
   expect(greetingOf(home("planned"), null, null, none)).toMatchObject({ text: "Hi Asha. What do you want to talk about?", hasChips: true });
+  for (const wants of [null, "today"] as const) {
+    const resting = greetingOf({ ...home("skipped"), restUntil: "tomorrow at 6:00 PM" }, wants, null, none);
+    expect(resting).toEqual({ text: "Hi Asha. You are resting until tomorrow at 6:00 PM, so there is no workout before that. Ask a doctor before you train again.", hasChips: true });
+  }
   expect(greetingOf(home("planned"), "today", null, none)).toMatchObject({ text: "Well done, Asha. Tell me what you did.", moves: [{ name: "Squat" }] });
   expect(greetingOf(home("done"), "today", null, none).text).toContain("saved already");
   expect(greetingOf(home(null), "today", null, none).text).toContain("no workout to log today");

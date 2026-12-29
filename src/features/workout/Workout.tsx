@@ -254,7 +254,7 @@ export function Workout({ owner, workout: first, wantsHandsFree = false, onFinis
         onHold={startHold}
         doneRef={pressDone}
         handsFreeFirst={wantsHandsFree && <HandsFree isWanted handsFree={handsFree} />}
-        handsFree={wantsHandsFree ? <HandsFreeWords ownLanguage={workout.ownLanguage} /> : <HandsFree handsFree={handsFree} ownLanguage={workout.ownLanguage} />}
+        handsFree={wantsHandsFree ? handsFree.isListening && <HandsFreeWords ownLanguage={workout.ownLanguage} /> : <HandsFree handsFree={handsFree} ownLanguage={workout.ownLanguage} />}
         header={
           <>
             {safety}

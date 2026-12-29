@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
 import type { Line } from "@/contracts/calls";
 import { NOTE_SECONDS } from "@/contracts/logs";
+import { amountsIn } from "@/domain/numbers";
 import type { Id } from "@/domain/types";
 import { ClipPlayer } from "@/live/clip-player";
 import { openMicrophone } from "@/live/microphone";
@@ -102,7 +103,8 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
   const readReported = async (told: Told) => {
     const { signal } = page.current!;
     const mine = (question.current = {});
-    const hasSets = told.draft !== null || now.current.state.log !== null;
+    // Nobody has read a typed line for sets yet.
+    const hasSets = told.draft !== null || now.current.state.log !== null || amountsIn(told.words).size > 0;
     if (hasSets) dispatch({ type: "step", step: "thinking" });
     const reply = hasSets ? await ask(told, true, signal).catch(() => null) : null;
     if (!isLeft(signal) && question.current === mine) dispatch({ type: "reported", reply, told });
@@ -201,6 +203,13 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
     stopSound();
     tell({ words, draft: null, workoutId: null });
   };
+  /** A typed line. Pain has to reach the server also when the limit of the day is reached. */
+  const type = (words: string) => {
+    unlockSound();
+    if (!isFree) return;
+    stopSound();
+    tell({ words, draft: null, workoutId: null });
+  };
   const mute = () => {
     unlockSound();
     if (!isMuted) stopSound();
@@ -228,5 +237,5 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
     };
   }, []);
 
-  return { state, dispatch, isFree, isMuted, tap, choose, mute, stopSound, retry: () => again.current(), dropCards, readReported, answerPain: (told: Told) => void answer(told, true) };
+  return { state, dispatch, isFree, isMuted, tap, choose, type, mute, stopSound, retry: () => again.current(), dropCards, readReported, answerPain: (told: Told) => void answer(told, true) };
 }
