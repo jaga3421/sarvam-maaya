@@ -6,9 +6,9 @@ import type { Off, Step } from "./turns";
 import styles from "./talk.module.css";
 
 const LINES: Record<Step, string> = {
-  ready: "Tap and talk, or type",
-  opening: "Opening the microphone…",
-  recording: "Listening… tap when you are done",
+  ready: "Tap the microphone to talk, or type",
+  opening: "One moment…",
+  recording: "Talk now",
   hearing: "Writing it down…",
   thinking: "Maaya is thinking…",
   speaking: "Maaya is talking",
@@ -20,6 +20,8 @@ const OFF: Record<Off, string> = {
 };
 
 interface Props {
+  /** A conversation goes on: no line to type in, and she listens again after each answer. */
+  isTalking: boolean; onEnd: () => void;
   step: Step; off: Off | null; trouble: string | null;
   meter: RefObject<HTMLDivElement | null>;
   /** Where the sets can be typed. */
@@ -36,7 +38,7 @@ interface Props {
 }
 
 /** The lower part of the chat: what happens now, a line to type in, and the one large microphone. */
-export function TalkMic({ step, off, trouble, meter, typing, offersTyping, isWaiting, onSend, onTap, onQuiet, onRetry, onQuestion }: Props) {
+export function TalkMic({ isTalking, onEnd, step, off, trouble, meter, typing, offersTyping, isWaiting, onSend, onTap, onQuiet, onRetry, onQuestion }: Props) {
   const button = useRef<HTMLButtonElement>(null);
   const [words, setWords] = useState("");
   const isFree = !isWaiting && (step === "ready" || step === "speaking");
@@ -46,7 +48,26 @@ export function TalkMic({ step, off, trouble, meter, typing, offersTyping, isWai
     onSend(words.trim());
     setWords("");
   };
+  const end = () => {
+    onEnd();
+    requestAnimationFrame(() => button.current?.focus({ preventScroll: true }));   // the button is another one now
+  };
   const isOn = step === "opening" || step === "recording";
+  if (isTalking) {
+    return (
+      <div ref={meter} className={styles.mic}>
+        <p className={styles.with}>You are talking to Maaya</p>
+        <div className={styles.both}>
+          <p role="status" className={step === "recording" ? styles.now : styles.wait}>{LINES[step === "ready" ? "opening" : step]}</p>
+          <span className={`${styles.pulse} ${step === "recording" ? styles.beats : ""}`}>
+            <MicButton ref={button} size="large" label="Talk" isOn={isOn} isBusy={step === "hearing" || step === "thinking"} onClick={onTap} />
+          </span>
+          <Button tone="plain" className={styles.end} onClick={end}>End</Button>
+        </div>
+        <p className={styles.soft}>{step === "speaking" ? "Tap the microphone to talk now." : "Pause when you are done, and she answers."}</p>
+      </div>
+    );
+  }
   return (
     <div ref={meter} className={styles.mic}>
       {onQuestion && <Button tone="plain" disabled={step !== "ready" && step !== "speaking"} onClick={onQuestion}>Answer the question</Button>}

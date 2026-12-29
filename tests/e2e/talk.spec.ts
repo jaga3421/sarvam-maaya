@@ -83,8 +83,9 @@ async function play(page: Page, words: string[], replies: Partial<TalkReply>[]):
 async function say(page: Page) {
   // The page ignores the second tap of a double tap.
   await page.waitForTimeout(650);
-  await mic(page).click();
-  await expect(line(page, "Listening… tap when you are done")).toBeVisible();
+  // In a conversation she listens already.
+  if (!(await line(page, "Talk now").isVisible())) await mic(page).click();
+  await expect(line(page, "Talk now")).toBeVisible();
   await page.waitForTimeout(650);
   await mic(page).click();
 }
@@ -100,7 +101,7 @@ test("two turns in a row, with her voice, and a reload forgets them", async ({ p
   await mic(page).click();
   await expect(mic(page)).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => microphonesOn(page)).toBe(1);
-  await expect(line(page, "Listening… tap when you are done")).toBeVisible();
+  await expect(line(page, "Talk now")).toBeVisible();
   await shot(page, "recording");
   await page.waitForTimeout(650);
   await mic(page).click();
@@ -116,7 +117,14 @@ test("two turns in a row, with her voice, and a reload forgets them", async ({ p
   await say(page);
   expect(await playing(page)).toBe(0);
   await expect(bubbles(page)).toHaveCount(5);
-  await expect(line(page, "Tap and talk, or type")).toBeVisible();
+  // She listens again by herself, and there is no line to type in until it ends.
+  await expect(line(page, "Talk now")).toBeVisible();
+  await expect(page.getByText("You are talking to Maaya")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Type to Maaya" })).toHaveCount(0);
+  await button(page, "End").click();
+  await expect(line(page, "Tap the microphone to talk, or type")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Type to Maaya" })).toBeVisible();
+  await expect.poll(() => microphonesOn(page)).toBe(0);
   expect(asked[0]).toMatchObject({ words: "Is today hard?", painAsked: false, log: null, workoutId: null });
   expect(asked[1]!.history.map(({ who }) => who)).toEqual(["maaya", "you", "maaya"]);
 
@@ -131,14 +139,14 @@ test("her sound stops with its button and stays off with the switch", async ({ p
   await open(page);
   await say(page);
   await expect.poll(() => playing(page)).toBe(1);
-  await button(page, "Stop the sound").click();
+  await button(page, "End").click();
   expect(await playing(page)).toBe(0);
-  await expect(line(page, "Tap and talk, or type")).toBeVisible();
+  await expect(line(page, "Tap the microphone to talk, or type")).toBeVisible();
   await expect(mic(page)).toBeFocused();
   await button(page, "Sound on").click();
   await say(page);
   await expect(bubbles(page).last()).toContainText("Hi again.");
-  await expect(line(page, "Tap and talk, or type")).toBeVisible();
+  await expect(line(page, "Talk now")).toBeVisible();
   expect(await playing(page)).toBe(0);
 });
 
@@ -223,7 +231,7 @@ test("without a microphone it says so, and a hidden page turns it off", async ({
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await expect.poll(() => microphonesOn(page)).toBe(0);
-  await expect(line(page, "Tap and talk, or type")).toBeVisible();
+  await expect(line(page, "Tap the microphone to talk, or type")).toBeVisible();
   expect(sent).toBe(0);
   await page.evaluate(() => sessionStorage.setItem("refuse", "NotAllowedError"));
   await page.waitForTimeout(650);
@@ -240,7 +248,7 @@ test("without a microphone it says so, and a hidden page turns it off", async ({
   await page.evaluate(() => sessionStorage.removeItem("refuse"));
   await page.waitForTimeout(650);
   await mic(page).click();
-  await expect(line(page, "Listening… tap when you are done")).toBeVisible();
+  await expect(line(page, "Talk now")).toBeVisible();
   expect(await microphonesOn(page)).toBe(1);
 });
 
@@ -255,16 +263,17 @@ test("a late greeting leaves the one recording alone", async ({ page }) => {
   });
   await page.reload();
   await mic(page).click();
-  await expect(line(page, "Listening… tap when you are done")).toBeVisible();
+  await expect(line(page, "Talk now")).toBeVisible();
   release();
   await expect(bubbles(page).first()).toContainText("What do you want to talk about?");
-  await expect(line(page, "Listening… tap when you are done")).toBeVisible();
+  await expect(line(page, "Talk now")).toBeVisible();
   await expect(mic(page)).toHaveAttribute("aria-pressed", "true");
   expect(await microphonesOn(page)).toBe(1);
   await page.waitForTimeout(650);
   await mic(page).click();
   await expect(bubbles(page).last()).toContainText("Good.");
-  expect(await microphonesOn(page)).toBe(0);
+  await button(page, "End").click();
+  await expect.poll(() => microphonesOn(page)).toBe(0);
 });
 
 test("a workout of yesterday that does not load can be tried again", async ({ page }) => {
@@ -413,4 +422,30 @@ test("on a day without a workout only what is possible is offered", async ({ pag
   await button(page, "Change my time").click();
   await expect(bubbles(page).last()).toContainText("Your next workout is");
   await shot(page, "no-workout");
+});
+
+test("a pause sends the sentence, and after her answer it is the turn of the person again", async ({ page }) => {
+  // A voice: a tone for a second and a half, and then a quiet room, again and again.
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const context = new AudioContext();
+      const [tone, gain, out] = [context.createOscillator(), context.createGain(), context.createMediaStreamDestination()];
+      gain.gain.value = 0;
+      for (let at = 0.5; at < 25; at += 6) {
+        gain.gain.setValueAtTime(0.4, context.currentTime + at);
+        gain.gain.setValueAtTime(0, context.currentTime + at + 1.5);
+      }
+      tone.connect(gain).connect(out);
+      tone.start();
+      return out.stream;
+    };
+  });
+  await play(page, ["Hello", "What do I do today?"], [{ say: "Hi there." }, { say: "Squats today." }]);
+  await open(page);
+  await mic(page).click();
+  await expect(line(page, "Talk now")).toBeVisible();
+  await shot(page, "conversation");
+  await expect(bubbles(page).filter({ hasText: "Hi there." })).toBeVisible({ timeout: 10_000 });
+  await expect(line(page, "Talk now")).toBeVisible();
+  await expect(bubbles(page).filter({ hasText: "Squats today." })).toBeVisible({ timeout: 10_000 });
 });

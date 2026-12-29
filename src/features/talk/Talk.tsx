@@ -69,7 +69,7 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
   const meter = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null);
   const newest = useRef<HTMLDivElement>(null);
-  const { state, dispatch, isFree, isMuted, tap, choose, type, mute, stopSound, retry: sendAgain, answerPain, readReported, dropCards } =
+  const { state, dispatch, isFree, isMuted, isTalking, endTalk, tap, choose, type, mute, stopSound, retry: sendAgain, answerPain, readReported, dropCards } =
     useTalk({ workoutId: about, yesterday: home?.toConfirm?.id ?? null }, (level) => meter.current?.style.setProperty("--level", level.toFixed(2)), () => setClosedAsk(null));
   /** Whether the person was resting when the live talk began. */
   const [restBefore, setRestBefore] = useState<{ until: string | null } | null>(null);
@@ -77,7 +77,7 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
   const live = useLiveTalk({ refresh, onLevel: (level) => meter.current?.style.setProperty("--level", level.toFixed(2)) });
   const callLive = () => {
     if (!home) return;
-    stopSound();
+    endTalk();
     if (home.restUntil) {
       live.close();
       return dispatch({ type: "maaya", text: sayResting(home.restUntil) });
@@ -252,11 +252,15 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
     dispatch({ type: "card", id: turn.id, state: "done" });
     accept(news.home);
     const isLogged = news.kind === "logged";
-    if (isLogged) setSavedAt(Date.now());
+    if (isLogged) {
+      // Her call after the workout may come now.
+      endTalk();
+      setSavedAt(Date.now());
+    }
     dispatch({ type: "maaya", text: news.text, ...(isLogged && !news.home.callsConsent && { proposal: { kind: "call", call: "post_workout" } }) });
   };
   // After her first words only when nothing was asked. Later always when there is nothing to answer or to tap.
-  const hasSuggestions = isGreeted && isFree && (turns.length > 1 || hasChips) && ask === null && !turns.some(({ card }) => card?.state === "open");
+  const hasSuggestions = isGreeted && isFree && !isTalking && (turns.length > 1 || hasChips) && ask === null && !turns.some(({ card }) => card?.state === "open");
   // From a notebook or a sheet of the gym. Her answer is the same card as for spoken sets.
   const canLog = hasSuggestions && off !== "today" && (about !== null || chipsFor(home).includes(LOG!));
   const hasUnsaved = sets !== undefined && (state.unknown.length > 0 || log?.entries.some(({ sets }) => sets.length > 0) === true);
@@ -323,7 +327,7 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
         {turns.length <= 1 && <p className={styles.soft}>{TALK_TEXT}</p>}
 
         <TalkMic
-          step={step} off={off} trouble={trouble} meter={meter} offersTyping={wants !== null && turns.length <= 1} typing={about ? "/app/live?log=yesterday" : "/app/live?log=1"}
+          isTalking={isTalking} onEnd={endTalk} step={step} off={off} trouble={trouble} meter={meter} offersTyping={wants !== null && turns.length <= 1} typing={about ? "/app/live?log=yesterday" : "/app/live?log=1"}
           onSend={type} onTap={tap} onQuiet={stopSound} onRetry={sendAgain} isWaiting={wants === "yesterday" && !isGreeted}
           onQuestion={hasQuestion ? () => setClosedAsk(null) : null}
         />

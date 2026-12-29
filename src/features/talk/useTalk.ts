@@ -5,6 +5,7 @@ import { amountsIn } from "@/domain/numbers";
 import type { Id } from "@/domain/types";
 import { ClipPlayer } from "@/live/clip-player";
 import { openMicrophone } from "@/live/microphone";
+import { endOfSpeech } from "@/live/quiet";
 import { noteFormat, recordNote } from "@/live/recorder";
 import { unlockSound } from "@/live/sound";
 import { ApiError } from "../api";
@@ -13,6 +14,8 @@ import { forDay, historyOf, NOT_HEARD, painAnswerIn, reduce, START, type Told } 
 
 /** Longer than the time between the two taps of a double tap. */
 const SETTLE_MS = 600;
+/** After so many sentences in a row that nobody could read, the conversation ends. */
+const MOST_MISSED = 2;
 const NO_MICROPHONE = "We found no microphone. Connect one and try again.";
 const MICROPHONE_IN_USE = "The microphone does not work now. Maybe another app uses it.";
 
@@ -31,6 +34,19 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
   const api = useApi();
   const [state, dispatch] = useReducer(reduce, START);
   const [isMuted, setMuted] = useState(false);
+  /** The conversation: she listens again after each answer, until it ends. Another object is another conversation. */
+  const talk = useRef<object | null>(null);
+  const [isTalking, setTalking] = useState(false);
+  const begin = () => {
+    talk.current = {};
+    setTalking(true);
+  };
+  const end = () => {
+    talk.current = null;
+    setTalking(false);
+  };
+  /** How often in a row nothing was understood. */
+  const missed = useRef(0);
   /** Set after each drawing of the page. A request that is under way must use what the page says now. */
   const now = useRef({ state, isMuted, workoutId, yesterday, onLevel, onPainYes });
   useEffect(() => void (now.current = { state, isMuted, workoutId, yesterday, onLevel, onPainYes }));
@@ -74,6 +90,7 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
 
   const isLeft = (signal: AbortSignal) => signal.aborted;
   const fail = (error: unknown, retry: () => void) => {
+    end();
     if (error instanceof ApiError && error.code === "RATE_LIMITED") return dispatch({ type: "off", why: "today" });
     again.current = retry;
     dispatch({ type: "failed", text: error instanceof ApiError && error.code === "NETWORK" ? "No connection." : "That did not work." });
@@ -86,6 +103,7 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
   const answer = async (told: Told, painAsked = false) => {
     const { signal } = page.current!;
     const mine = (question.current = {});
+    const mineTalk = talk.current;
     const isLate = () => isLeft(signal) || question.current !== mine;
     dispatch({ type: "step", step: "thinking" });
     try {
@@ -94,7 +112,11 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
       dispatch({ type: "answered", reply, told, isAsked: painAsked });
       const isOver = reply.propose?.kind === "log" && now.current.state.saved.includes(reply.propose.workoutId);
       // Then the page says something else than the line.
-      if (!isOver && !reply.isDown && !(painAsked && reply.askPain)) void speak(reply.line);
+      const isSaid = !isOver && !reply.isDown && !(painAsked && reply.askPain);
+      // The questions about pain are on the screen, and a server that is down will not hear the next sentence either.
+      if (reply.askPain || reply.isDown) end();
+      if (isSaid) await speak(reply.line);
+      if (mineTalk && talk.current === mineTalk && !isLate() && !recording.current) void record();
     } catch (error) {
       if (!isLate()) fail(error, () => void answer(told, painAsked));
     }
@@ -121,6 +143,7 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
     dispatch({ type: "said", words: heard.words });
     const said = painAnswerIn(heard.words, before);
     if (said === "yes") {
+      end();
       dispatch({ type: "step", step: "ready" });
       return now.current.onPainYes();
     }
@@ -133,6 +156,9 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
   const notHeard = () => {
     dispatch({ type: "step", step: "ready" });
     dispatch({ type: "maaya", text: NOT_HEARD });
+    missed.current++;
+    if (missed.current > MOST_MISSED) end();
+    else if (talk.current) void record();
   };
   const hear = async (blob: Blob) => {
     const { signal } = page.current!;
@@ -140,8 +166,10 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
     try {
       const heard = await api.hearTalk(now.current.workoutId, blob, signal);
       if (isLeft(signal)) return;
-      if (heard.words.trim()) tell({ ...heard, words: heard.words.trim() });
-      else notHeard();
+      if (heard.words.trim()) {
+        missed.current = 0;
+        tell({ ...heard, words: heard.words.trim() });
+      } else notHeard();
     } catch (error) {
       if (!isLeft(signal)) fail(error, () => void hear(blob));
     }
@@ -150,7 +178,10 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
   const record = async (): Promise<void> => {
     if (recording.current) return;
     const format = noteFormat();
-    if (!format) return dispatch({ type: "off", why: "noRecorder" });
+    if (!format) {
+      end();
+      return dispatch({ type: "off", why: "noRecorder" });
+    }
     const mine: Recording = (recording.current = { drop: new AbortController(), stop: new AbortController(), isOpen: false });
     const { signal } = mine.drop;
     signal.addEventListener("abort", () => mine.stop.abort(), { once: true });
@@ -162,12 +193,22 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
       mine.isOpen = true;
       dispatch({ type: "step", step: "recording" });
       timer = setTimeout(() => mine.stop.abort(), NOTE_SECONDS * 1_000);
-      blob = await recordNote(stream, format, mine.stop.signal, (level) => now.current.onLevel(level));
+      const look = endOfSpeech(Date.now());
+      blob = await recordNote(stream, format, mine.stop.signal, (level) => {
+        now.current.onLevel(level);
+        const heard = look(level, Date.now());
+        if (heard === "over") mine.stop.abort();
+        else if (heard === "nobody") {
+          end();
+          mine.drop.abort();
+        }
+      });
     } catch (error) {
       if (!signal.aborted) {
         mine.drop.abort();
         recording.current = null;
         if (error instanceof Error && error.message === "recorder") return notHeard();
+        end();
         if (isNamed(error, "NotAllowedError", "SecurityError")) return dispatch({ type: "off", why: "refused" });
         again.current = () => void record();
         return dispatch({ type: "failed", text: isNamed(error, "NotFoundError") ? NO_MICROPHONE : MICROPHONE_IN_USE });
@@ -192,8 +233,16 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
     if (open) (open.isOpen ? open.stop : open.drop).abort();
     else if (state.step === "ready" || state.step === "speaking") {
       stopSound();
+      if (!talk.current) begin();
+      missed.current = 0;
       void record();
     }
+  };
+  /** Ends the conversation. What she is saying stops, and what is not sent yet is forgotten. */
+  const endTalk = () => {
+    end();
+    recording.current?.drop.abort();
+    stopSound();
   };
   const isFree = state.step === "ready" || state.step === "speaking";
   /** A chip, which acts like spoken words. */
@@ -216,7 +265,10 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
     setMuted(!isMuted);
   };
 
-  const quieten = useEffectEvent(stopSound);
+  const quieten = useEffectEvent(() => {
+    end();
+    stopSound();
+  });
   useEffect(() => {
     const mine = (page.current = new AbortController());
     const drop = () => {
@@ -237,5 +289,5 @@ export function useTalk({ workoutId, yesterday }: About, onLevel: (level: number
     };
   }, []);
 
-  return { state, dispatch, isFree, isMuted, tap, choose, type, mute, stopSound, retry: () => again.current(), dropCards, readReported, answerPain: (told: Told) => void answer(told, true) };
+  return { state, dispatch, isFree, isMuted, isTalking, endTalk, tap, choose, type, mute, stopSound, retry: () => again.current(), dropCards, readReported, answerPain: (told: Told) => void answer(told, true) };
 }

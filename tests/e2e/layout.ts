@@ -6,7 +6,7 @@ export async function expectReachable(page: Page, where: string) {
     const found: string[] = [];
     const name = (element: Element) => `${element.tagName} "${(element.getAttribute("aria-label") ?? element.textContent ?? "").slice(0, 40)}"`;
     // The bar with the buttons of the setup reaches through the margin of the page, up to the edge of the window.
-    const margin = getComputedStyle(main).overflowX === "visible" && main.querySelector("form > :last-child")?.getBoundingClientRect().right === window.innerWidth ? 20 : 0;
+    const margin = getComputedStyle(main).overflowX === "visible" && main.querySelector("form > :last-child, [class*=actions]")?.getBoundingClientRect().right === window.innerWidth ? 20 : 0;
     if (main.scrollWidth > main.clientWidth + margin || document.documentElement.scrollWidth > window.innerWidth) {
       const wide = [...main.querySelectorAll("*")].filter((element) => !element.closest("dialog") && element.getBoundingClientRect().right > window.innerWidth + 0.5);
       found.push(["scrolls sideways", ...wide.map(name)].join(", "));

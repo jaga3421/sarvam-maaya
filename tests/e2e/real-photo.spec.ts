@@ -71,7 +71,7 @@ test("somebody who chose Tamil gets Tamil in the chat, and can change it in Sett
   await expect(page.getByRole("log").locator("> div").last()).toContainText(/[\u0B80-\u0BFF]{3}/, LATE);
   await page.goto("/app/settings");
   await page.getByRole("button", { name: "Change: Language" }).click();
-  await page.getByLabel("Language", { exact: true }).selectOption("hi");
+  await page.getByRole("combobox", { name: "Language" }).selectOption("hi");
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect(page.locator("#language")).toContainText("Hindi");
 });

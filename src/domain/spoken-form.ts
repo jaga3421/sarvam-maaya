@@ -68,7 +68,7 @@ const PARTS: Record<FormPage, string> = {
 - hurts: the parts of the body that hurt now: ${AREAS.map((area) => `"${area}"`).join(', ')}. ["nothing"] only when they clearly say that nothing hurts.`,
   times: `This page:
 - Times as HH:MM, 24 hours. "7 in the evening" is 19:00, "subah 6 baje" is 06:00.
-- workout: when the workout starts. "7" without a word for the part of the day is null.
+- workout: when the workout starts, also when they ask for it: "can we train at 6 in the evening?" is 18:00. "7" without a word for the part of the day is null.
 - call_before: the time of the call before the workout, as a clock time. minutes_before instead, when they say how long before the workout, such as "half an hour before".
 - minutes_after: the call after the workout, in minutes after its start. "An hour after" is 60.
 - rest_days: 1 is Monday, 7 is Sunday. "Saturday Sunday off" is [6, 7]. "No rest day" is [].
