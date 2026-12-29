@@ -107,8 +107,8 @@ describe('its numbers', () => {
       ...maayas.workouts[0]!, id, date, startAt: `${date}T13:30:00.000Z`, state: 'done', items: [{ exerciseId: 'squat', sets: 1, reps, eachSide: false }],
       log: log(reps, `${date}T14:00:00.000Z`), ...(ownDay !== undefined && { ownDay }),
     });
-    const doc: UserDoc = { ...docOf(), ownPlan: { days: everyDay, since: '2026-11-01' },
-      workouts: [old('own', '2026-11-02', 11, 0), old('other', '2026-11-04', 7), old('last', '2026-11-06', 9)] };
+    const doc: UserDoc = { ...docOf(), ownPlan: { days: everyDay, since: '2026-09-01' },
+      workouts: [old('own', '2026-09-02', 11, 0), old('other', '2026-09-04', 7), old('last', '2026-09-06', 9)] };
     const short = shorten(doc, NOW);
     expect(short).not.toBe(doc);
     expect(fillPlan(short, ctxAt()).workouts.at(-1)!.items[0]).toMatchObject({ exerciseId: 'squat', reps: 11 });

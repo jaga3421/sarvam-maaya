@@ -77,6 +77,8 @@ export interface HomeView {
   streak: { current: number; best: number };
   /** The last seven days, oldest first. */
   days: DayTile[];
+  /** The days before those, oldest first, from the start of last month or from the first workout. */
+  past: DayTile[];
   plan: { today: DayPlan; tomorrow: DayPlan };
   /** What is planned for today's workout, also without the consent to calls. */
   callTimes: { before: CallTime | null; after: CallTime | null };

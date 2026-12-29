@@ -51,6 +51,20 @@ export function lastDays(
     .map((date) => ({ date, mark: date < first ? 'none' : markOn(workouts, profile, date, isStopped) }));
 }
 
+/** The days before the last seven, oldest first: from the start of last month, and never before the first workout. */
+export function pastDays(
+  workouts: readonly Workout[], profile: Profile, now: Instant, isStopped: (workout: Workout) => boolean = () => false,
+): { date: LocalDate; mark: DayMark }[] {
+  const today = localDate(now, profile.timeZone);
+  const lastMonth = `${addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7)}-01`;
+  const first = workouts.reduce((date, workout) => (workout.date < date ? workout.date : date), today);
+  const days: { date: LocalDate; mark: DayMark }[] = [];
+  for (let date = first > lastMonth ? first : lastMonth; date < addDays(today, -6); date = addDays(date, 1)) {
+    days.push({ date, mark: markOn(workouts, profile, date, isStopped) });
+  }
+  return days;
+}
+
 /** The mark of one day, also of one to come. */
 export const markOn = (
   workouts: readonly Workout[], profile: Profile, date: LocalDate, isStopped: (workout: Workout) => boolean = () => false,

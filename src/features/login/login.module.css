@@ -49,6 +49,11 @@
 .own { justify-self: start; min-height: 3rem; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 0.25em; cursor: pointer; }
 .own:disabled { cursor: default; }
 
+/* Some phones give their bar at the top the colour of the page behind, and not the theme colour. */
+@media (max-width: 39.99rem) {
+  html:has(.page .front) { background: #ffb300; }
+}
+
 /* A tall phone: the picture takes the room that is left. */
 @media (max-width: 39.99rem) and (min-height: 46rem) {
   .front:not(.short) { grid-template-rows: 1fr auto; }

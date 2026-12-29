@@ -22,7 +22,7 @@ const SAMPLES = ['sample_beginner', 'skipped_yesterday', 'not_a_beginner'] as co
 const TIMES = ['00:00', '09:00', '17:59', '18:00', '19:00', '21:59', '22:00', '22:55', '23:00', '23:58'];
 
 /** Days before base, type and end, newest first. */
-const history = (doc: UserDoc, base: string) => doc.workouts.filter((workout) => workout.date < base).reverse()
+const history = (doc: UserDoc, base: string) => doc.workouts.filter((workout) => workout.date < base && workout.date >= addDays(TODAY, -6)).reverse()
   .map((workout) => [[1, 2, 3, 4, 5, 6].find((n) => addDays(base, -n) === workout.date), workout.type[0], workout.state].join(' '));
 const HISTORY = {
   sample_beginner: ['1 c done', '2 r done', '3 c done', '5 r done', '6 c done'],
@@ -144,6 +144,14 @@ describe('the home page of the two people of the demo', () => {
     expect(home.plan.today.workout?.when).toBe('today at 7:00 PM');
     expect(home.callTimes).toMatchObject({ before: { clock: '6:45 PM' }, after: { clock: '8:00 PM' } });
   });
+});
+
+it.each(['sample_beginner', 'skipped_yesterday'] as const)('%s has more than three weeks to look back at, with the sets of each done day', (id) => {
+  const home = homeView(build(id), at('09:00'));
+  const all = [...home.past, ...home.days];
+  expect(all.map(({ date }) => date)).toEqual(Array.from({ length: 25 }, (_, index) => addDays(TODAY, index - 24)));
+  expect(new Set(all.slice(0, -1).map(({ mark }) => mark))).toEqual(new Set(['done', 'skipped', 'rest']));
+  for (const day of all.filter(({ mark }) => mark === 'done')) expect(day.did?.length, day.date).toBeGreaterThan(0);
 });
 
 it('the coach knows that Ravi missed yesterday, and says it kindly', () => {

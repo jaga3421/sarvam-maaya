@@ -163,3 +163,12 @@ test("choosing a person starts a session, and a visitor with one is sent on", as
   await page.getByRole("button", { name: "Set it up yourself" }).click();
   await page.waitForURL("**/app/onboarding");
 });
+
+test("the bar of the phone has the colour of the picture on both pages", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const look = () => page.evaluate(() => [document.querySelector("meta[name=theme-color]")?.getAttribute("content"), getComputedStyle(document.documentElement).backgroundColor]);
+  for (const address of ["/", "/login"]) {
+    await page.goto(address);
+    expect(await look(), address).toEqual(["#ffb300", "rgb(255, 179, 0)"]);
+  }
+});

@@ -7,13 +7,13 @@ import type { Call, Instant, SetResult, UserDoc, Workout } from './types';
 
 // Keeps a document small, section 6. Whatever a rule or a page still reads stays, so nobody can see the difference.
 
-interface Age { /** Older than this, only the sums stay. */ days: number; /** Older than this, reps and call replies go. */ detailDays: number;
+interface Age { /** Older than this, sets and calls go. */ days: number; /** Older than this, only the sums of a workout stay. The month on the home page still opens a day before that. */ logDays: number; /** Older than this, reps and call replies go. */ detailDays: number;
   /** Whether old streaks go too, except the best and the latest two. */ dropsStreaks: boolean }
 
 /** [TUNE] */
-const USUAL: Age = { days: 14, detailDays: 2, dropsStreaks: false };
+const USUAL: Age = { days: 14, logDays: 62, detailDays: 2, dropsStreaks: false };
 /** For a document that is too big all the same, such as after a day with very many sets. */
-const TIGHT: Age = { days: 7, detailDays: 0, dropsStreaks: true };
+const TIGHT: Age = { days: 7, logDays: 7, detailDays: 0, dropsStreaks: true };
 /** Below the 400 KB of the store, so that a pain report always finds room. [TUNE] */
 const FULL_BYTES = 350_000;
 
@@ -24,11 +24,12 @@ const isCounted = (workout: Workout): boolean => workout.state === 'done' || (wo
 const keyOf = ({ exerciseId, variant }: { exerciseId: string; variant?: string }): string => `${exerciseId} ${variant ?? ''}`;
 
 /** Returns the same document when there is nothing to shorten. */
-export function shorten(doc: UserDoc, now: Instant, { days, detailDays, dropsStreaks }: Age = USUAL): UserDoc {
+export function shorten(doc: UserDoc, now: Instant, { days, logDays, detailDays, dropsStreaks }: Age = USUAL): UserDoc {
   if (!doc.profile) return doc;
   const today = localDate(now, doc.profile.timeZone);
   const oldest = addDays(today, -days);
-  const isOld = (workout: Workout) => workout.date < oldest && !isOpen(workout);
+  const oldestLog = addDays(today, -logDays);
+  const isOld = (workout: Workout) => workout.date < oldestLog && !isOpen(workout);
   // Among the old ones only: a pain report can still take back a recent log, and then an older one counts again.
   // The own plan has its own ones, because it does not look at other logs.
   const targets = targetSources(doc.workouts.filter(isOld), ofOwnPlan(doc).filter(isOld));

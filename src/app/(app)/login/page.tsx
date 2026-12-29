@@ -1,3 +1,4 @@
+import type { Viewport } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Banner } from "@/components/ui/Banner";
@@ -7,6 +8,9 @@ import { People } from "@/features/login/People";
 import { UNSAVED, UNSAVED_OUTSIDE } from "@/features/unsaved";
 import { UnsavedNote } from "@/features/UnsavedNote";
 import { isInvited, placeOfVisitor, signInWays } from "@/server/session";
+
+// The bar of the phone above the picture has the colour of the picture.
+export const viewport: Viewport = { themeColor: "#ffb300" };
 
 // Only the part this visitor may see is rendered, so a stranger's page holds the code form and nothing else.
 export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {

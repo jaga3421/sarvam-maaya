@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { Sheet } from "@/components/ui/Sheet";
-import type { DayTile } from "@/contracts/calls";
 import type { DayMark } from "@/domain/progress";
-import { addDays } from "@/domain/time";
+import { addDays, weekday } from "@/domain/time";
 import type { LocalDate } from "@/domain/types";
+import type { Cell } from "./calendar";
 import { DaySheet } from "./DaySheet";
 import { dayNumber, dayTitle, tileLabel, TYPE_WORDS } from "./kind-words";
 import styles from "./StreakCard.module.css";
@@ -13,17 +13,21 @@ import styles from "./StreakCard.module.css";
 /** A different sign for each mark, so that nothing depends on colour. */
 const SIGNS: Partial<Record<DayMark, string>> = { done: "M5 12.5l4.5 4.5L19 7", stopped: "M5 12.5l4.5 4.5L19 7", skipped: "M7 7l10 10M17 7L7 17", none: "M7 12h10" };
 
-/** Seven days in a row, today last. `canTellYesterday`: the workout of yesterday can still be logged. */
-export function DayStrip({ days, today, canTellYesterday = false }: { days: DayTile[]; today: LocalDate; canTellYesterday?: boolean }) {
+const WEEK = ["M", "T", "W", "T", "F", "S", "S"];
+
+/** Seven days in a row, or a month from Monday to Sunday. `canTellYesterday`: the workout of yesterday can still be logged. */
+export function DayStrip({ cells, today, isMonth = false, canTellYesterday = false }: { cells: Cell[]; today: LocalDate; isMonth?: boolean; canTellYesterday?: boolean }) {
   // The date and not the day, so that an open sheet shows what the server says now.
   const [date, setDate] = useState<LocalDate | null>(null);
   const [isOpen, setOpen] = useState(false);
-  const chosen = days.find((day) => day.date === date);
+  const chosen = cells.find((cell) => cell.date === date)?.tile;
   return (
     <>
-      <ol className={styles.strip}>
-        {days.map((day) => (
-          <li key={day.date}>
+      {isMonth && <div className={styles.names} aria-hidden="true">{WEEK.map((name, index) => <span key={index}>{name}</span>)}</div>}
+      <ol className={styles.strip} data-month={isMonth || undefined}>
+        {cells.map(({ date: on, tile: day }, index) => (
+          <li key={on} data-from={isMonth && index === 0 ? weekday(on) : undefined}>
+            {!day ? <span className={styles.blank}>{dayNumber(on)}</span> : (
             <button
               type="button"
               className={styles.tile}
@@ -41,8 +45,9 @@ export function DayStrip({ days, today, canTellYesterday = false }: { days: DayT
                   : day.mark === "rest" ? "REST" : day.mark === "planned" && day.date !== today && "?"}
               </span>
               <span className={styles.number}>{dayNumber(day.date)}</span>
-              {day.type && <span className={styles.type}>{TYPE_WORDS[day.type]}</span>}
+              {day.type && !isMonth && <span className={styles.type}>{TYPE_WORDS[day.type]}</span>}
             </button>
+            )}
           </li>
         ))}
       </ol>

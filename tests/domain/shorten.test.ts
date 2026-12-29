@@ -78,18 +78,22 @@ describe('shorten', () => {
   it('returns the same document when nothing is old, and after a second time', () => {
     const recent = withPast([done('a', '2027-02-20')]);
     expect(shorten(recent, NOW)).toBe(recent);
-    const old = withPast([done('a', '2027-01-01'), done('b', '2027-01-02'), done('c', '2027-02-28')]);
+    const old = withPast([done('a', '2026-12-01'), done('b', '2026-12-02'), done('c', '2027-02-28')]);
     const once = shorten(old, NOW);
     expect(once).not.toBe(old);
     expect(shorten(once, NOW)).toBe(once);
     const nobody = docOf(null);
     expect(shorten(nobody, NOW)).toBe(nobody);
   });
+  it('keeps what was done for two months, because the month on the home page opens it', () => {
+    const before = withPast([done('a', '2027-01-05'), done('b', '2027-02-28')]);
+    expect(shorten(before, NOW)).toBe(before);
+  });
   it('keeps of an old workout only its place in the streak, and the newest log of each move', () => {
     const doc = shorten(withPast([
-      done('a', '2027-01-01'), done('b', '2027-01-02', { items: workoutOn('x', NOW).items.slice(0, 1) }), done('c', '2027-02-28'),
-      workoutOn('d', '2027-01-03', { state: 'moved' }), workoutOn('e', '2027-01-04', { state: 'skipped', reason: 'no_slot' }),
-      workoutOn('f', '2027-01-05', { state: 'skipped', reason: 'user_skipped' }),
+      done('a', '2026-12-01'), done('b', '2026-12-02', { items: workoutOn('x', NOW).items.slice(0, 1) }), done('c', '2027-02-28'),
+      workoutOn('d', '2026-12-03', { state: 'moved' }), workoutOn('e', '2026-12-04', { state: 'skipped', reason: 'no_slot' }),
+      workoutOn('f', '2026-12-05', { state: 'skipped', reason: 'user_skipped' }),
     ]), NOW);
     expect(doc.workouts.map(({ id }) => id)).toEqual(['a', 'b', 'c', 'f']);
     expect(byId(doc, 'a')!.log!.entries.map(({ exerciseId }) => exerciseId)).toEqual(['plank']);
@@ -101,19 +105,19 @@ describe('shorten', () => {
   it('lets the coach still tell what was done last, however long ago', () => {
     const call: Call = { id: 'call', workoutId: 'now', kind: 'pre_workout', dueAt: NOW, state: 'scheduled', attempt: 1, origin: 'plan', events: [] };
     const planned = { exerciseId: 'push_up', variant: 'knee' as const, sets: 2, reps: 10, eachSide: false };
-    const before = withPast([done('a', '2027-01-01'), done('b', '2027-01-02', { items: [planned] }), workoutOn('now', '2027-03-01')], { calls: [call] });
+    const before = withPast([done('a', '2026-12-01'), done('b', '2026-12-02', { items: [planned] }), workoutOn('now', '2027-03-01')], { calls: [call] });
     const facts = buildFacts(shorten(before, NOW), ctxAt(NOW), call);
     expect(facts).toEqual(buildFacts(before, ctxAt(NOW), call));
     expect(facts).toMatchObject({ last_status: 'done', last_summary: expect.stringContaining('plank') });
   });
   it('still knows that pain ended the last one', () => {
     const call: Call = { id: 'call', workoutId: 'now', kind: 'pre_workout', dueAt: NOW, state: 'scheduled', attempt: 1, origin: 'plan', events: [] };
-    const past = withPast([done('a', '2027-01-01'), workoutOn('b', '2027-01-02', { state: 'skipped', reason: 'pain', doneAt: NOW }), workoutOn('now', '2027-03-01')], { calls: [call] });
-    const before = { ...past, profile: { ...past.profile!, injuries: [{ id: 'i', area: 'knee' as const, since: '2027-01-02', cleared: true, source: 'log' as const }] } };
+    const past = withPast([done('a', '2026-12-01'), workoutOn('b', '2026-12-02', { state: 'skipped', reason: 'pain', doneAt: NOW }), workoutOn('now', '2027-03-01')], { calls: [call] });
+    const before = { ...past, profile: { ...past.profile!, injuries: [{ id: 'i', area: 'knee' as const, since: '2026-12-02', cleared: true, source: 'log' as const }] } };
     expect(buildFacts(shorten(before, NOW), ctxAt(NOW), call)).toMatchObject({ last_status: 'stopped early' });
   });
   it('still has a target after a pain report takes back the only recent log', () => {
-    const past = [done('a', '2027-01-01'), done('b', '2027-02-28')];
+    const past = [done('a', '2026-12-01'), done('b', '2027-02-28')];
     const painful = (doc: UserDoc) => doc.workouts.map((workout) => (workout.id === 'b' ? { ...workout, reason: 'pain' as const } : workout));
     const push = EXERCISES.find(({ id }) => id === 'push_up')!;
     expect(targetFromLogs(painful(shorten(withPast(past), NOW)), push, 'knee')).toEqual(targetFromLogs(painful(withPast(past)), push, 'knee'));
@@ -122,7 +126,7 @@ describe('shorten', () => {
     const sets = [pushUps('a', 10, { 'pushup.shallow': 7 }, { faultyReps: { 'pushup.shallow': 7 } }), pushUps('b', 10, {}), pushUps('c', 10, {}), pushUps('d', 10, {})];
     const mistake: Mistake = { id: 'm', exerciseId: 'push_up', fault: 'pushup.shallow', state: 'open', firstSeenAt: NOW, lastSeenAt: NOW,
       timesRaised: 0, baselineRate: 0.7, latestRate: 0.7, openedInWorkoutId: 'a', latestWorkoutId: 'a' };
-    const before = withPast([done('a', '2027-01-01'), done('b', '2027-01-02'), done('c', '2027-02-25'), done('d', '2027-02-28')], { sets, mistakes: [mistake] });
+    const before = withPast([done('a', '2026-12-01'), done('b', '2026-12-02'), done('c', '2027-02-25'), done('d', '2027-02-28')], { sets, mistakes: [mistake] });
     const doc = shorten(before, NOW);
     expect(doc.sets.map(({ workoutId, perRep }) => [workoutId, perRep.length])).toEqual([['a', 0], ['c', 0], ['d', 10]]);
     expect(insight(doc)).toEqual(insight(before));
@@ -160,7 +164,7 @@ describe('makeRoom', () => {
     sets: Array.from({ length: count }, (_, i) => ({ ...pushUps('now', 10, {}), id: `set-${String(i).padEnd(300, '-')}` })) });
   it('refuses what makes a full document bigger, but lets it get smaller and lets a pain report through', () => {
     const before = big(1_000);
-    expect(bytes(shorten(before, NOW, { days: 7, detailDays: 0, dropsStreaks: true }))).toBeGreaterThan(350_000);
+    expect(bytes(shorten(before, NOW, { days: 7, logDays: 7, detailDays: 0, dropsStreaks: true }))).toBeGreaterThan(350_000);
     const more = { ...before, sets: [...before.sets, pushUps('now', 10, {})] };
     const full = makeRoom({ ...before }, before, NOW, true);
     expect(() => makeRoom({ ...full, sets: [...full.sets, ...more.sets.slice(-1)] }, full, NOW, false)).toThrow('TOO_LARGE');

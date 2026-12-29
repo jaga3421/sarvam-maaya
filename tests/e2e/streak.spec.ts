@@ -3,6 +3,7 @@ import { expectReachable, expectSheetFits } from "./layout";
 import { expect, type Page, test } from "./test";
 import type { HomeView } from "@/contracts/calls";
 import type { DayMark } from "@/domain/progress";
+import { addDays } from "@/domain/time";
 
 test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-real-ip": randomUUID() }));
 
@@ -19,6 +20,7 @@ async function open(page: Page, persona: string, change: (home: HomeView) => Par
   return changed;
 }
 const card = (page: Page) => page.locator("[data-tour=streak]");
+const button = (page: Page, name: string) => card(page).getByRole("button", { name, exact: true });
 const plan = (page: Page) => page.locator("[data-tour=plan]");
 const tiles = (page: Page) => card(page).getByRole("listitem").getByRole("button");
 const logLink = (page: Page) => card(page).getByRole("link", { name: "Log workout" });
@@ -70,6 +72,41 @@ test("Ravi: a new start without blame, and yesterday can still be told", async (
   await expect(sheet.getByRole("link", { name: "I did it. Tell Maaya" })).toHaveAttribute("href", "/app/talk?log=yesterday");
   await expectSheetFits(page, "a missed day");
   await shot(page, "missed");
+});
+
+test("the card shows earlier weeks and whole months, and a day of the past opens with its sets", async ({ page }) => {
+  const { past, days } = await open(page, "sample_beginner");
+  expect(past.length).toBeGreaterThanOrEqual(1);
+  const earlier = button(page, "Earlier week");
+  await expect(card(page)).toContainText("Last 7 days");
+  await expect(button(page, "Later week")).toHaveAttribute("aria-disabled", "true");
+  await earlier.click();
+  await expect(tiles(page).first()).toHaveAccessibleName(new RegExp(`day ${Number(addDays(days[0]!.date, -7).slice(-2))}: `));
+  await shot(page, "earlier");
+  await tiles(page).filter({ has: page.locator("svg") }).and(page.locator("[data-mark=done]")).first().click();
+  await expect(page.getByRole("dialog")).toContainText("It felt just right.");
+  await expect(page.getByRole("dialog").getByRole("listitem").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  // As far as the first workout, and no further.
+  for (let i = 0; i < 12 && (await earlier.getAttribute("aria-disabled")) === null; i++) await earlier.click();
+  await expect(earlier).toHaveAttribute("aria-disabled", "true");
+
+  await button(page, "Month").click();
+  await expect(button(page, "Month")).toHaveAttribute("aria-pressed", "true");
+  const all = [...past, ...days];
+  const month = days.at(-1)!.date.slice(0, 7);
+  await expect(tiles(page)).toHaveCount(all.filter(({ date }) => date.startsWith(month)).length);
+  await expect(card(page).locator("[aria-current=date]")).toHaveCount(1);
+  await shot(page, "month");
+  for (const [width, size] of [[320, 100], [320, 200], [1280, 100]] as const) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.addStyleTag({ content: `html { font-size: ${size}% !important }` });
+    await expectReachable(page, `month at ${width} px, ${size}%`);
+    await shot(page, `month-${size}`);
+  }
+  await button(page, "Week").click();
+  await expect(tiles(page)).toHaveCount(7);
+  await expect(card(page)).toContainText("Last 7 days");
 });
 
 test("Log workout is for yesterday when today has nothing, and away when both have nothing", async ({ page }) => {

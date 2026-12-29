@@ -14,7 +14,7 @@ import { LIMITS } from "@/domain/limits";
 import { waitsForConfirm } from "@/domain/log";
 import { seenLastTime, sessionOf } from "@/domain/mistakes";
 import { leftOut, leftOutOfOwn } from "@/domain/plan";
-import { insight, lastDays, markOn, streak, weekOf } from "@/domain/progress";
+import { insight, lastDays, markOn, pastDays, streak, weekOf } from "@/domain/progress";
 import { leftOutForPain, stoppedEarly } from "@/domain/rest";
 import { capitalise } from "@/domain/text";
 import { addDays, addSeconds, localDate, sayClock, sayWhen } from "@/domain/time";
@@ -235,6 +235,7 @@ export function homeView(doc: UserDoc, now: Instant): HomeView {
     ...(toTell(doc, now) && !isResting(doc, now) && { canTell: true as const }),
     streak: streak(doc.workouts), week: weekOf(doc.workouts, profile, now, isStopped), insight: insight(doc),
     days: lastDays(doc.workouts, profile, now, isStopped).map((day) => dayTile(doc, day)),
+    past: pastDays(doc.workouts, profile, now, isStopped).map((day) => dayTile(doc, day)),
     plan,
     callTimes: callTimesOf(doc, workoutOn(doc, today), profile, now),
     tourSeen: profile.tourSeen ?? false,

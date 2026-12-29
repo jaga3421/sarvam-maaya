@@ -15,7 +15,7 @@ const WORKOUT_TIME = '19:00';
 const CALL_TIME = '18:30';
 
 type Day = [daysBefore: number, type: WorkoutType, end: 'done' | 'skipped'];
-interface Sample { person: Partial<Profile>; heightCm: number; weightKg: number; days: Day[]; hasShallowPushUps: boolean }
+interface Sample { person: Partial<Profile>; heightCm: number; weightKg: number; days: Day[]; /** The weeks before those, for the page that looks back. */ before?: Day[]; hasShallowPushUps: boolean }
 
 const ASHA: Partial<Profile> = {
   displayName: 'Asha', language: { code: 'ta', mix: true }, experience: 'new', loadKg: 3, food: 'veg', weeklyGoal: 6,
@@ -31,10 +31,20 @@ const SAMPLES: Record<Exclude<PersonaId, 'fresh_start' | 'after_abs_day'>, Sampl
   sample_beginner: {
     person: ASHA, heightCm: 162, weightKg: 64, hasShallowPushUps: true,
     days: [[6, 'calisthenics', 'done'], [5, 'resistance', 'done'], [3, 'calisthenics', 'done'], [2, 'resistance', 'done'], [1, 'calisthenics', 'done']],
+    before: [
+      [24, 'calisthenics', 'done'], [23, 'yoga', 'done'], [22, 'resistance', 'skipped'], [21, 'calisthenics', 'done'], [20, 'yoga', 'done'], [19, 'resistance', 'skipped'],
+      [17, 'calisthenics', 'done'], [16, 'yoga', 'done'], [15, 'resistance', 'done'], [14, 'yoga', 'done'], [13, 'calisthenics', 'done'], [12, 'resistance', 'skipped'],
+      [10, 'yoga', 'done'], [9, 'calisthenics', 'done'], [8, 'resistance', 'done'], [7, 'yoga', 'skipped'],
+    ],
   },
   skipped_yesterday: {
     person: RAVI, heightCm: 174, weightKg: 72, hasShallowPushUps: true,
     days: [[6, 'resistance', 'done'], [5, 'calisthenics', 'done'], [3, 'resistance', 'done'], [2, 'calisthenics', 'done'], [1, 'resistance', 'skipped']],
+    before: [
+      [24, 'resistance', 'done'], [23, 'calisthenics', 'done'], [22, 'yoga', 'done'], [21, 'resistance', 'skipped'], [20, 'calisthenics', 'done'], [19, 'yoga', 'done'],
+      [17, 'resistance', 'done'], [16, 'calisthenics', 'skipped'], [15, 'yoga', 'done'], [14, 'resistance', 'done'], [13, 'calisthenics', 'done'], [12, 'yoga', 'done'],
+      [10, 'resistance', 'skipped'], [9, 'calisthenics', 'done'], [8, 'yoga', 'done'], [7, 'resistance', 'skipped'],
+    ],
   },
   not_a_beginner: {
     person: {
@@ -54,7 +64,7 @@ export function buildPersona(id: PersonaId, ctx: Ctx): UserDoc {
   if (id === 'fresh_start') return empty;
   if (id === 'after_abs_day') return afterAbsDay(empty, ctx);
 
-  const { person, heightCm, weightKg, days, hasShallowPushUps } = SAMPLES[id];
+  const { person, heightCm, weightKg, days, before = [], hasShallowPushUps } = SAMPLES[id];
   const today = localDate(ctx.now, TIME_ZONE);
   // In the evening it starts an hour from now, so that "today at …" can still be tried. It stays today until midnight,
   // because only a workout of today can be done now, and the call after a workout belongs to one of today.
@@ -91,7 +101,15 @@ export function buildPersona(id: PersonaId, ctx: Ctx): UserDoc {
   const planned = fillPlan(add(doc, newWorkout(ctx, doc, profile, today, 'calisthenics', startAt)), ctx);
   // Today always has push-ups, whatever the week says, so tomorrow must not be a second strength day beside it.
   const tomorrow = planned.workouts.find(({ date }) => date === addDays(today, 1));
-  const week = tomorrow ? changeType(planned, { workoutId: tomorrow.id, type: 'yoga' }) : planned;
+  const changed = tomorrow ? changeType(planned, { workoutId: tomorrow.id, type: 'yoga' }) : planned;
+  // Put in last, so that the older weeks change nothing about the plan from today on.
+  const older = before.map(([daysBefore, type, end]): Workout => {
+    const alone: UserDoc = { ...empty, kind: 'sample', profile };
+    const workout = newWorkout(ctx, alone, profile, addDays(today, -daysBefore), type);
+    return end === 'done' ? finish(add(alone, workout), ctx, workout).workouts.find((one) => one.id === workout.id)!
+      : { ...workout, state: 'skipped', reason: 'day_passed' };
+  });
+  const week: UserDoc = { ...changed, workouts: [...older, ...changed.workouts] };
   // The settings show one workout time and one call time. In the evening both are the ones of today, so the call never
   // seems to come after the workout. The other days keep their planned time.
   return startAt ? { ...week, profile: { ...profile, workoutTime: localTime(startAt, TIME_ZONE) } } : week;
