@@ -32,7 +32,7 @@ export const SAMPLE_TICKET: VoiceTicket = {
     version: 1,
     userIdentifier: "00000000-0000-4000-8000-000000000001",
     languageName: "Tamil",
-    greeting: "Hi Asha, நான் Maaya, உங்க AI workout coach. இப்போ பேசலாமா?",
+    greeting: "Hi Asha, நான் Maaya, உங்க AI gym buddy. இப்போ பேசலாமா?",
     variables: facts,
     // Belongs to no call, so a tool that uses it can change nothing.
     callToken: "lab-has-no-call",

@@ -109,7 +109,7 @@ describe("where the answer comes from", () => {
     heard = { ...NOTHING, felt: "hard", note: "Can I\nswim?" };
     expect(await collect()).toEqual({ from: "words" });
     expect(waited).toEqual([75, 60]);
-    expect(asked).toMatchObject([{ job: "call-words", effort: "fast", input: "Coach: How did it feel?\nPerson: Romba kashtam, blue elephant" }]);
+    expect(asked).toMatchObject([{ job: "call-words", effort: "fast", input: "Buddy: How did it feel?\nPerson: Romba kashtam, blue elephant" }]);
     expect((await callOf()).outcome).toEqual({ felt: "hard", note: "can i swim?", source: "client_transcript" });
     expect(await feltInLog()).toBe("hard");
     expect(await deps.usage.totalMinutes()).toBe(4);

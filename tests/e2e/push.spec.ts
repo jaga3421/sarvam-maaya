@@ -97,7 +97,7 @@ test("a yes to calls also turns on notifications", async ({ page, context }) => 
   await expect(page.getByText("Calls are off.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Talk now" })).toBeVisible();
   expect(seen.sort()).toEqual(["POST /consents", "POST /devices"]);
-  await expect(page.getByText("The coach can only ring while the app is open.")).toBeHidden();
+  await expect(page.getByText("Maaya can only ring while the app is open.")).toBeHidden();
   await shot(page, "ready");
   expect(await fits(page)).toBe(true);
 });
@@ -108,13 +108,13 @@ test("after a refusal the coach rings in the open app only, and home says so", a
   await page.goto("/app/home");
   await page.getByRole("button", { name: "Turn on", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: /^Yes/ }).click();
-  await expect(page.getByText("Notifications are off, so the coach can only ring while the app is open.")).toBeAttached();
-  await expect(page.getByText("The coach can only ring while the app is open.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Notifications are off, so Maaya can only ring while the app is open.")).toBeAttached();
+  await expect(page.getByText("Maaya can only ring while the app is open.", { exact: true })).toBeVisible();
   await expect(page.getByText(/^Notifications are blocked\./)).toBeVisible();
   await expect(page.getByRole("button", { name: "Turn on notifications" })).toHaveCount(0);
   await shot(page, "refused");
   await page.getByRole("button", { name: "Talk now" }).click();
-  await expect(page.getByRole("heading", { name: "Coach is calling" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Maaya is calling" })).toBeVisible({ timeout: 20_000 });
   await shot(page, "ringing");
 });
 

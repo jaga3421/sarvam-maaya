@@ -73,7 +73,7 @@ describe("the table of times", () => {
     expect(await states(actor)).toEqual([[1, "ringing", EIGHT]]);
     const first = (await read(actor)).calls[0]!.id;
     expect(sent).toEqual([{ userId: actor.userId, stateThen: "ringing", message: {
-      title: "Coach is calling", body: "Tap to answer.", navigate: `https://maaya.test/app/live?call=${first}`, tag: first,
+      title: "Maaya is calling", body: "Tap to answer.", navigate: `https://maaya.test/app/live?call=${first}`, tag: first,
     } }]);
 
     expect(await run(at(1))).toMatchObject({ rang: 0, missed: 1 });
@@ -116,7 +116,7 @@ describe("runs and people", () => {
     const runs = await Promise.all([run(), run()]);
     expect(runs.reduce((sum, { rang }) => sum + rang, 0)).toBe(1);
     expect(runs.reduce((sum, { reminded }) => sum + reminded, 0)).toBe(1);
-    expect(sent.map(({ message }) => message.title).toSorted()).toEqual(["Coach is calling", "Workout at 7:00 PM"]);
+    expect(sent.map(({ message }) => message.title).toSorted()).toEqual(["Maaya is calling", "Workout at 7:00 PM"]);
     expect((await read(actor)).calls.map(({ state }) => state)).toEqual(["ringing", "completed"]);
   });
   it("goes on when one person fails, and says nothing of somebody who is gone", async () => {

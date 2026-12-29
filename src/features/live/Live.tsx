@@ -214,8 +214,8 @@ function Connecting({ usesMic, onHangUp }: { usesMic?: boolean; onHangUp: () => 
   return (
     <main className={`${styles.dark} ${styles.incoming}`}>
       <div className={styles.who}>
-        <FocusHeading>Connecting to your coach…</FocusHeading>
-        {usesMic && <p>If your browser asks for the microphone, tap Allow. Then speak when you hear the coach. Without a microphone you can tap your answers in a moment.</p>}
+        <FocusHeading>Connecting to Maaya…</FocusHeading>
+        {usesMic && <p>If your browser asks for the microphone, tap Allow. Then speak when you hear her. Without a microphone you can tap your answers in a moment.</p>}
       </div>
       <Coach isRinging />
       <div className={styles.answers}>
@@ -248,7 +248,7 @@ function Idle({ workout, note, restUntil, onStart }: { workout: WorkoutCard | nu
       {workout && <p className={styles.outcome}>Workout: <strong>{workout.when}</strong></p>}
       <div className={styles.afterActions}>
         {workout && canTrain(workout) && <StartWorkout workout={workout} onStart={onStart} tone="plain" />}
-        {workout && <CallCoach kind="pre_workout">Call coach now</CallCoach>}
+        {workout && <CallCoach kind="pre_workout">Call Maaya now</CallCoach>}
         <GoHome />
       </div>
     </main>

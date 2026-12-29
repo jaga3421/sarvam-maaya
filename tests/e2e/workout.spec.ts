@@ -378,7 +378,7 @@ test("after a call the workout of today starts on the same page", async ({ page 
   await expect.poll(async () => (await read<HomeView>(page, "/home")).activeCall?.state).toBe("ringing");
   await page.goto("/app/live");
   await button(page, "Answer").click();
-  await expect(page.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Hi Asha, this is Maaya, your AI gym buddy.")).toBeVisible({ timeout: 20_000 });
   await button(page, "End call").click();
   await expect(heading(page, "Call ended")).toBeVisible({ timeout: 20_000 });
   const [address, length] = await page.evaluate(() => [location.href, history.length]);

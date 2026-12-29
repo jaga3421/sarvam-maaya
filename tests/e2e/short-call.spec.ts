@@ -24,7 +24,7 @@ test("after abs day the coach rings, hears the sets and says what is next, and c
     await page.getByRole("button", { name: "Talk about it" }).click();
     if (take === 1) await page.getByRole("dialog").getByRole("button", { name: "Yes, call me" }).click();
     // The page opens the ringing screen by itself.
-    await expect(page.getByRole("heading", { name: "Coach is calling" })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("heading", { name: "Maaya is calling" })).toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: "Answer", exact: true }).click();
     await expect.poll(() => sarvam.messages.slice(before).find(({ type }) => type === "client.action.interaction_start"), { message: `take ${take}` })
       .toMatchObject({ agent_variables: { call_style: "short", day_name: "abs day", user_name: "Meera" } });
@@ -53,7 +53,7 @@ test("somebody who has trained and logged nothing lets the coach ring, and the c
   }
   await page.reload();
   await page.getByRole("link", { name: "Answer" }).click({ timeout: 30_000 });
-  await expect(page.getByRole("heading", { name: "Coach is calling" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Maaya is calling" })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Answer", exact: true }).click();
   await expect.poll(() => sarvam.messages.find(({ type }) => type === "client.action.interaction_start"))
     .toMatchObject({ agent_variables: { call_style: "save", workout_status: "not_logged" } });

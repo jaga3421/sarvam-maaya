@@ -9,7 +9,7 @@ interface Words { daily: string; app_day: string; build: string; live: string; o
 const WORDS: Words = {
   daily: "Your live minutes for today are used up", app_day: "Everybody's live minutes for today are used up",
   build: "The live minutes of this app are used up", live: "Too many live calls are on right now",
-  other: "The live coach is not available right now", mic: "No microphone, so tap your answers.",
+  other: "Maaya cannot talk live right now", mic: "No microphone, so tap your answers.",
   deaf: ", so this is the short call: it cannot hear you, so tap your answers.", again: "Try the live call again",
 };
 

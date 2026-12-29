@@ -1,6 +1,6 @@
 # maaya-anytime: set it up in the Sarvam dashboard
 
-The coach for "Call live" in the chat: a person can talk to Maaya at any time. This folder is the original and the dashboard holds a copy, as with the other two agents. **This agent is not in the dashboard yet.** Until it is there and the site knows its ID, the chat has no such button and everything else works as before.
+Maaya for "Call live" in the chat: a person can talk to Maaya at any time. This folder is the original and the dashboard holds a copy, as with the other two agents. **This agent is not in the dashboard yet.** Until it is there and the site knows its ID, the chat has no such button and everything else works as before.
 
 Most steps are the same as in [`agents/pre-workout/settings.md`](../pre-workout/settings.md), which says where everything is and what is still to check. This file names what differs.
 
@@ -46,7 +46,7 @@ Turn **Include in context** on for every variable except `call_token`.
 
 ## 4. Greeting and instructions
 
-1. **Greeting:** `Hi {{user_name}}, this is Maaya, your AI coach. What is on your mind?` The app sends its own greeting for each call: the same one, or one in Tamil or Hindi.
+1. **Greeting:** `Hi {{user_name}}, this is Maaya, your AI gym buddy. What is on your mind?` The app sends its own greeting for each call: the same one, or one in Tamil or Hindi.
 2. **Instructions:** paste all of `instructions.md`, and check that every variable and every `tool:` name became a chip.
 
 ## 5. Settings
@@ -55,7 +55,7 @@ As for the first agent, except:
 
 | Setting | Value |
 |---|---|
-| Voice | Simran - AI Companion, as for the first agent, so that it is one coach |
+| Voice | Simran - AI Companion, as for the first agent, so that she is one person |
 | Max call length | 5 minutes |
 
 ## 6. Tools

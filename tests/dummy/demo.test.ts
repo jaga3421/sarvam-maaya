@@ -45,7 +45,7 @@ describe.each(TIMES)('the person after abs day, made at %s', (time) => {
       workout_status: 'done', call_style: 'short', day_name: 'abs day',
       short_answer: 'Take it easy tonight, and sleep at your usual time. Tomorrow is push day, starting with push-ups at 7:00 PM.',
     });
-    expect(voiceWords(said, 'en').greeting).toBe('Hi Meera, this is Maaya, your AI coach. How was your day, and which sets and reps did you do on abs day?');
+    expect(voiceWords(said, 'en').greeting).toBe('Hi Meera, this is Maaya, your AI gym buddy. How was your day, and which sets and reps did you do on abs day?');
   });
 });
 

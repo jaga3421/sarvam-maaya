@@ -225,14 +225,14 @@ test("urgent pain with no workout to stop is not lost when the page closes befor
 
 test("without consent the planned calls go, and home offers it again", async ({ page }) => {
   await open(page, { calls: true });
-  const consent = page.getByRole("switch", { name: "The coach may call me" });
+  const consent = page.getByRole("switch", { name: "Maaya may call me" });
   await expect(consent).toBeChecked();
   await consent.click();
   await expect(consent).not.toBeChecked();
-  await expect(page.getByText("The coach will not call. You can still read the short version.")).toBeVisible();
+  await expect(page.getByText("Maaya will not call. You can still read the short version.")).toBeVisible();
   expect(await homeOf(page)).toMatchObject({ callsConsent: false, activeCall: null });
   await consent.click();
-  await expect(sheet(page).getByRole("heading", { name: "Let the coach call you?" })).toBeVisible();
+  await expect(sheet(page).getByRole("heading", { name: "Let Maaya call you?" })).toBeVisible();
   await sheet(page).getByRole("button", { name: "Not now" }).click();
   await expect(consent).not.toBeChecked();
   await page.goto("/app/home");
@@ -255,7 +255,7 @@ test("taking the calls back counts while something else is being saved, and stay
     await route.fulfill({ response });
   });
   await button(page, "Knee: it feels fine now").click();
-  const consent = page.getByRole("switch", { name: "The coach may call me" });
+  const consent = page.getByRole("switch", { name: "Maaya may call me" });
   await consent.click();
   await expect(consent).not.toBeChecked();
   expect(isSaved).toBe(false);
@@ -268,7 +268,7 @@ test("a saved yes to calls shows, also when the page cannot be read again, and c
   await open(page);
   let failed = 0;
   await page.route(/\/api\/v1\/(profile|home)$/, (route) => { failed++; return route.abort(); });
-  const consent = page.getByRole("switch", { name: "The coach may call me" });
+  const consent = page.getByRole("switch", { name: "Maaya may call me" });
   await consent.click();
   await sheet(page).getByRole("button", { name: "Yes, call me" }).click();
   await expect(sheet(page)).toBeHidden();
@@ -283,7 +283,7 @@ test("a saved yes to calls shows, also when the page cannot be read again, and c
 test("a switch that could not be saved stays where it was and says so", async ({ page }) => {
   await open(page, { calls: true });
   await page.route("**/consents", (route) => route.abort());
-  const consent = page.getByRole("switch", { name: "The coach may call me" });
+  const consent = page.getByRole("switch", { name: "Maaya may call me" });
   await consent.click();
   await expect(page.getByText("We could not connect.")).toBeVisible();
   await expect(consent).toBeChecked();
@@ -456,7 +456,7 @@ for (const size of SMALL) test(`every sheet of settings and home fits with text 
   await measure(page, "photo");
   await button(page, "Go back to Maaya’s plan").click();
   await measure(page, "own-plan");
-  await page.getByRole("switch", { name: "The coach may call me" }).click();
+  await page.getByRole("switch", { name: "Maaya may call me" }).click();
   await measure(page, "calls");
   await button(page, "Delete my data").click();
   await shot(page, "large-delete");

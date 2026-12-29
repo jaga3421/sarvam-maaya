@@ -1,6 +1,6 @@
 {
   "id": "/app/home", "name": "Maaya", "short_name": "Maaya", "lang": "en",
-  "description": "A workout coach for people who are just getting started.",
+  "description": "A gym buddy for people who are just getting started.",
   "categories": ["fitness", "health"],
   "start_url": "/app/home", "scope": "/", "display": "standalone", "orientation": "portrait",
   "background_color": "#fff8f3", "theme_color": "#fff8f3",

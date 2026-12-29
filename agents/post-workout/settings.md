@@ -1,6 +1,6 @@
 # maaya-post-workout: set it up in the Sarvam dashboard
 
-The coach who calls after the workout. This folder is the original and the dashboard holds a copy, as with the first agent. Do it only after the first agent has passed its real calls.
+Maaya, who calls after the workout. This folder is the original and the dashboard holds a copy, as with the first agent. Do it only after the first agent has passed its real calls.
 
 Most steps are the same as in [`agents/pre-workout/settings.md`](../pre-workout/settings.md), which says where everything is and what is still to check. This file names what differs.
 
@@ -47,11 +47,11 @@ Turn **Include in context** on for every variable except `call_token`.
 |---|---|---|---|
 | `felt` | Enum | `easy`, `right`, `hard`, `none` | How much effort the person said the workout took. none if they did not say |
 | `pain_area` | Enum | `neck`, `shoulder`, `elbow`, `wrist`, `back`, `hip`, `knee`, `ankle`, `other`, `none` | Body part the person said hurts |
-| `question` | String | | A question the coach could not answer, in English. Empty if none |
+| `question` | String | | A question Maaya could not answer, in English. Empty if none |
 
 ## 4. Greeting and instructions
 
-1. **Greeting:** `Hi {{user_name}}, this is Maaya. How are you after the workout?` The app sends its own greeting for each call: in English one of three in turn after a workout that is logged, one of two on a day without one, and "Is it okay to talk for a minute?" after a workout that pain ended. A short call begins with `Hi {{user_name}}, this is Maaya, your AI coach. How was your day, and which sets and reps did you do on {{day_name}}?` When nothing is logged and the coach can save it, the greeting asks whether they trained, in one of two ways.
+1. **Greeting:** `Hi {{user_name}}, this is Maaya. How are you after the workout?` The app sends its own greeting for each call: in English one of three in turn after a workout that is logged, one of two on a day without one, and "Is it okay to talk for a minute?" after a workout that pain ended. A short call begins with `Hi {{user_name}}, this is Maaya, your AI gym buddy. How was your day, and which sets and reps did you do on {{day_name}}?` When nothing is logged and Maaya can save it, the greeting asks whether they trained, in one of two ways.
 2. **Instructions:** paste all of `instructions.md`, and check that every variable and every `tool:` name became a chip.
 
 ## 5. Settings
@@ -60,11 +60,11 @@ As for the first agent, except:
 
 | Setting | Value |
 |---|---|
-| Voice | Simran - AI Companion, as for the first agent, so that it is one coach |
+| Voice | Simran - AI Companion, as for the first agent, so that she is one person |
 | Nudge quiet callers | On. After 12 seconds: `Take your time, I am listening.` After 12 more: `Shall we leave it here for today?` Then **Generate translations** |
 | Max call length | 4 minutes |
-| Eagerness to respond | Relaxed: the step after Balanced. People stop to think while they list their sets, and the coach must not take that for the end |
-| Sound sensitivity | Medium. On a loudspeaker the coach can hear itself: if it stops in the middle of a sentence, choose the step below |
+| Eagerness to respond | Relaxed: the step after Balanced. People stop to think while they list their sets, and Maaya must not take that for the end |
+| Sound sensitivity | Medium. On a loudspeaker Maaya can hear itself: if Maaya stops in the middle of a sentence, choose the step below |
 | Words while a tool runs | None, if the dashboard offers it **[check]** |
 
 The nudges come after 12 seconds and 12 more. The slowest tool of the short call answers after about 3 seconds, so no nudge falls into it.
@@ -77,7 +77,7 @@ Add the four tools from `tools.json` as for the first agent. The addresses and t
 
 1. **Commit agent**, and note the number of the version.
 2. On the site, set `SARVAM_POST_AGENT_ID` and `SARVAM_POST_AGENT_VERSION`, then `ENGINE_POST=voice_agent`, and deploy again. `VOICE_ENABLED` must be 1. The other values are shared with the first agent. `/app/lab/voice` lists by name what is missing.
-3. Test (T3) with three real calls. Sign in as a sample person each time, allow calls, and log today's workout without choosing how it felt. The coach rings after about ten seconds.
+3. Test (T3) with three real calls. Sign in as a sample person each time, allow calls, and log today's workout without choosing how it felt. Maaya rings after about ten seconds.
    1. A normal call: say that it was hard. At once, or at most three minutes after the call, the next target is lower.
    2. Say that it was hard, then hang up. The same.
    3. Close the app in the middle of the call. The call must not show as running for more than 6 minutes.
@@ -94,7 +94,7 @@ To switch only this call back to the short version, set `ENGINE_POST=scripted`. 
 
 | `call_style` | For whom |
 |---|---|
-| `save` | Everybody whose workout of today is not logged and has no sets in the app. The coach asks whether they trained, saves what they tell, and the workout is done |
+| `save` | Everybody whose workout of today is not logged and has no sets in the app. Maaya asks whether they trained, saves what they tell, and the workout is done |
 | `short` | The sample person `after_abs_day`, whose day is already done |
 | `normal` | All others, such as somebody who has just logged the workout in the app |
 
@@ -108,7 +108,7 @@ The call comes one hour after the start of the workout, or 45, 90 or 120 minutes
 4. Say for example: "It was good. Three sets of 15 crunches and three planks of 30 seconds." Then: "Tired, but good."
 5. For the next take, tap **Talk about it** again. Each ring forgets the numbers of the take before.
 
-Only the person and their history are made up. The sets and reps go into the log of today's workout and stand on Home after the call. The advice comes from Sarvam 105B, and the next day, its first move and its time come from the saved plan. The app knows crunches, sit-ups, leg raises, planks and all its other moves. A move that it does not know is not saved. When someone says that something hurts, the coach goes on with "Pain", and the short call is over.
+Only the person and their history are made up. The sets and reps go into the log of today's workout and stand on Home after the call. The advice comes from Sarvam 105B, and the next day, its first move and its time come from the saved plan. The app knows crunches, sit-ups, leg raises, planks and all its other moves. A move that it does not know is not saved. When someone says that something hurts, Maaya goes on with "Pain", and the short call is over.
 
 ## What happens to the words
 

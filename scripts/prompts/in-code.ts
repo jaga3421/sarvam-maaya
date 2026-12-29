@@ -118,9 +118,9 @@ const FACTS: Record<Fact, string> = {
   next_plan: "The moves of the next workout",
   next_start: "When the next workout starts",
   recovery_tip: "Up to three ideas for stretching and rest from Sarvam 105B",
-  call_style: "save when nothing is logged yet and the coach may save it, short for the sample person of the short call, normal for everybody else",
+  call_style: "save when nothing is logged yet and Maaya may save it, short for the sample person of the short call, normal for everybody else",
   day_name: "The name of today in the person's own plan",
-  short_answer: "What the coach says in a call with the style short or save when the tool does not answer",
+  short_answer: "What Maaya says in a call with the style short or save when the tool does not answer",
 };
 const TIPS = { eats: "<how the person eats>", food: ["<a food idea>"], stretches: ["<a stretching idea>"] };
 
@@ -136,7 +136,7 @@ function greetings(): string {
   const moments: [string, FirstCallFacts | SecondCallFacts][] = [
     ["Before a workout", pre], ["After a workout that is done", { ...post, workout_status: "done" }],
     ["On a day without a workout", { ...post, workout_status: "not_logged" }], ["After a workout that pain ended", { ...post, workout_status: STOPPED }],
-    ["After a workout that is not logged, when the coach can save it", { ...post, workout_status: "not_logged", call_style: "save" }],
+    ["After a workout that is not logged, when Maaya can save it", { ...post, workout_status: "not_logged", call_style: "save" }],
     ["The short call", { ...post, call_style: "short", day_name: "abs day" }],
   ];
   const rows = moments.flatMap(([moment, facts]) => (["en", "ta", "hi"] as LanguageCode[]).flatMap((code) =>
@@ -226,10 +226,10 @@ export const PROMPTS: Prompt[] = [
   },
   {
     name: "The sentence about the last workout",
-    why: "One warm sentence about the last workout, so that the coach does not begin every call with the same words.",
-    when: "While the phone rings, before a workout. People who do not use English get it twice: in their language for the live coach, and in English for the short call.",
+    why: "One warm sentence about the last workout, so that Maaya does not begin every call with the same words.",
+    when: "While the phone rings, before a workout. People who do not use English get it twice: in their language for the live call, and in English for the short call.",
     fills: "The day, the moves, the numbers of the first move and how it felt. No name and nothing that a person typed.",
-    back: `${CHECKED_JSON} Then our own check: only the day, moves and numbers of the facts, no health words, no advice, the right script. If anything is wrong, the coach says fixed words instead.`,
+    back: `${CHECKED_JSON} Then our own check: only the day, moves and numbers of the facts, no health words, no advice, the right script. If anything is wrong, Maaya says fixed words instead.`,
     files: ["src/domain/coach-line.ts", "src/services/language.ts"],
     places: ["src/services/language.ts ask \"coach-line\""],
     shown: [
@@ -242,7 +242,7 @@ export const PROMPTS: Prompt[] = [
     why: "A few ideas that fit this workout, this hour and how the person eats.",
     when: "While the phone rings, before and after a workout. Asked a second time when a topic is missing.",
     fills: "The clock, the moves, the food preference, and what the person has heard in the last calls. Injuries are not sent: our code takes out the stretches that do not fit them.",
-    back: "JSON in a shape that only the rules ask for. Each idea is checked: the food preference, no health claims, no amounts, no risky moves. One idea with a serious problem removes its whole topic, and the coach then leaves it out.",
+    back: "JSON in a shape that only the rules ask for. Each idea is checked: the food preference, no health claims, no amounts, no risky moves. One idea with a serious problem removes its whole topic, and Maaya then leaves it out.",
     files: ["src/domain/tips.ts", "src/services/language.ts"],
     places: ["src/services/language.ts ask \"tips\""],
     shown: [
@@ -256,7 +256,7 @@ export const PROMPTS: Prompt[] = [
     why: "Turns what the person told on the phone into sets and reps, and writes one sentence on how to rest.",
     when: "In a call after a workout that has no numbers yet, when the agent uses the tool `save_and_advise`.",
     fills: "The day, whether the evening is still to come, the planned moves, and the person's own words about the sets and the feeling.",
-    back: `${CHECKED_JSON} Only numbers that were really said are kept. The sentence must be about rest alone. Otherwise the coach says a fixed one. When something may hurt, nothing is saved and the coach asks about it.`,
+    back: `${CHECKED_JSON} Only numbers that were really said are kept. The sentence must be about rest alone. Otherwise Maaya says a fixed one. When something may hurt, nothing is saved and Maaya asks about it.`,
     files: ["src/domain/advice.ts", "src/domain/second-reading.ts", "src/services/advice.ts"],
     places: ["src/services/advice.ts ask \"advice\""],
     shown: [{ title: "After abs day", work: () => askForAdvice(model, { sets: "three sets of 15 crunches and three planks of 30 seconds", feeling: "tired but good" }, short.workout, { day: dayName(short.doc, short.workout) }) }],
@@ -273,7 +273,7 @@ export const PROMPTS: Prompt[] = [
   },
   {
     name: "One turn of the chat",
-    why: "Lets people talk with the coach at any time: tell their sets, ask about today, or move the workout.",
+    why: "Lets people talk with Maaya at any time: tell their sets, ask about today, or move the workout.",
     when: "Each time somebody says something in the chat. When the words are on our list for pain, no model is asked.",
     fills: "The day, the plan, the last and the next workout, the first name, the last 8 bubbles, the sets on the open card, and what the person just said. Weight, height, waist, date of birth, place, injuries, notes and the user ID are never sent.",
     back: `${CHECKED_JSON} A sentence is only shown without words about health, without a number that nobody said, and when it does not claim that something is done. Sets, a new time, a skip or a call become a card, and only the tap of the person saves it. For those, our code says fixed words.`,
@@ -360,7 +360,7 @@ export const PROMPTS: Prompt[] = [
   },
   {
     name: "Speaking a line",
-    why: "Gives the coach a voice in the short scripted call, when no live call is possible, and in the chat.",
+    why: "Gives Maaya a voice in the short scripted call, when no live call is possible, and in the chat.",
     when: "For each line of a scripted call, and for each answer in the chat.",
     fills: "The line. There is no instruction beside it: the model says the text as it is. The lines of the call are in `src/domain/script/lines.ts`.",
     back: "A sound file. Without one, the page shows the words.",

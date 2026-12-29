@@ -33,7 +33,7 @@ async function todaysWorkout(page: Page) {
   if (next!.when.startsWith("today")) return next!;
   return (await send<{ home: HomeView }>(page, `/workouts/${next!.id}/decision`, { action: "move", to: { inMinutes: 5 } })).home.next!;
 }
-const DEAF = "The live coach is not available right now, so this is the short call: it cannot hear you, so tap your answers.";
+const DEAF = "Maaya cannot talk live right now, so this is the short call: it cannot hear you, so tap your answers.";
 const AGAIN = "Try the live call again";
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
@@ -213,7 +213,7 @@ test("when the voice service does not answer, the short version takes over", asy
   await signIn(page);
   await page.goto(`/app/live?call=${await ring(page)}`);
   await button(page, "Answer").click();
-  await expect(page.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible();
+  await expect(page.getByText("Hi Asha, this is Maaya, your AI gym buddy.")).toBeVisible();
   await expect(page.getByText(DEAF)).toBeVisible();
   await expect(button(page, "Mute")).toBeHidden();
   await expect.poll(microphones.on).toBe(0);
@@ -281,11 +281,11 @@ test("the voice package loads while it rings, and a slow line still becomes a li
   await expect(button(page, "Answer")).toBeVisible();
   await expect.poll(scripts.held).toBe(1);
   await button(page, "Answer").click();
-  await expect(heading(page, "Connecting to your coach…")).toBeVisible();
+  await expect(heading(page, "Connecting to Maaya…")).toBeVisible();
   await expect(page.getByText("If your browser asks for the microphone, tap Allow.")).toBeVisible();
   await shot(page, "connecting");
   await page.waitForTimeout(10_500);
-  await expect(heading(page, "Connecting to your coach…")).toBeVisible();
+  await expect(heading(page, "Connecting to Maaya…")).toBeVisible();
   await expect(page.getByText("Hi Asha, ready?")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText(DEAF)).toBeHidden();
   expect(scripts.held()).toBe(1);
@@ -304,7 +304,7 @@ test("from the short call one tap leads to another try at the live one", async (
   await fakeSarvam(page);
   await button(page, AGAIN).click();
   await expect(heading(page, "Trying the live call again")).toBeVisible();
-  await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 20_000 });
+  await expect(heading(page, "Maaya is calling")).toBeVisible({ timeout: 20_000 });
   expect(await stateOf(page, first)).toBe("completed");
   await button(page, "Answer").click();
   await expect(page.getByText("Hi Asha, ready?")).toBeVisible();
@@ -386,7 +386,7 @@ test("the move test shows each saved change once", async ({ page }) => {
   await signIn(page);
   await page.reload();
   await button(page, "Start the move test").click();
-  await expect(page.getByText("Talk to the coach")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Talk to Maaya")).toBeVisible({ timeout: 15_000 });
   const { start } = await tool(page, sarvam, "update-workout", { action: "move", in_minutes: "60" });
   await tool(page, sarvam, "update-workout", { action: "move", in_minutes: "60" });
   await expect(page.getByRole("listitem").filter({ hasText: start })).toBeVisible({ timeout: 4_000 });
@@ -424,7 +424,7 @@ test("going back while the microphone question is open leaves nothing on", async
   await page.goto("/app/home");
   await page.getByRole("link", { name: "Answer" }).click();
   await button(page, "Answer").dblclick();
-  await expect(heading(page, "Connecting to your coach…")).toBeVisible();
+  await expect(heading(page, "Connecting to Maaya…")).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as TestMic).testMic.asked)).toBe(1);
   // The router keeps the same page alive here, so nothing but our own clean-up can help.
   await page.goBack();
@@ -450,7 +450,7 @@ test("losing the connection while answering says so, lets the microphone go, and
   await button(page, "Answer").click();
   await allow(page);
   // The voice service is not there, so it is the script, which does not listen.
-  await expect(page.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible();
+  await expect(page.getByText("Hi Asha, this is Maaya, your AI gym buddy.")).toBeVisible();
   expect(await openMicrophones(page)).toBe(0);
 });
 

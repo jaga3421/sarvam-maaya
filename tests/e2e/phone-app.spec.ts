@@ -92,7 +92,7 @@ test("without the settings of the server the app says that it rings only while i
   await page.goto("/app/home");
   await page.getByRole("button", { name: "Turn on notifications" }).click();
   await expect(page.getByRole("button", { name: "Turn on notifications" })).toBeHidden();
-  await expect(page.getByText("The coach can only ring while the app is open.")).toBeVisible();
+  await expect(page.getByText("Maaya can only ring while the app is open.")).toBeVisible();
   expect(saved).toEqual([]);
 });
 

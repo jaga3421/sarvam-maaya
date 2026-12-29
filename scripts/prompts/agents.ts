@@ -16,9 +16,9 @@ interface Tool {
 }
 
 const ABOUT: Record<AgentName, { why: string; when: string }> = {
-  "pre-workout": { why: "The coach who calls before a workout. Settles the time, and gives a form point, a food idea and a warm-up idea.", when: "When somebody answers the call before a workout and a live call is possible." },
-  "anytime": { why: "The coach for a live talk at any time. The person begins it and leads. She answers, and can move or skip the workout.", when: "When somebody taps \"Call live\" in the chat. Without this agent there is no such button." },
-  "post-workout": { why: "The coach who calls after a workout. Asks how it went, and says what comes next.", when: "When somebody answers the call after a workout and a live call is possible." },
+  "pre-workout": { why: "Maaya calling before a workout. Settles the time, and gives a form point, a food idea and a warm-up idea.", when: "When somebody answers the call before a workout and a live call is possible." },
+  "anytime": { why: "Maaya in a live talk at any time. The person begins it and leads. She answers, and can move or skip the workout.", when: "When somebody taps \"Call live\" in the chat. Without this agent there is no such button." },
+  "post-workout": { why: "Maaya calling after a workout. Asks how it went, and says what comes next.", when: "When somebody answers the call after a workout and a live call is possible." },
 };
 
 const path = (agent: AgentName, file: string): string => `agents/${agent}/${file}`;

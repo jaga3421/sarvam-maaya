@@ -9,7 +9,7 @@ vi.mock("web-push", () => ({ sendNotification, WebPushError }));
 beforeEach(() => void sendNotification.mockReset());
 
 const device = { endpoint: "https://fcm.googleapis.com/fcm/send/a", keys: { p256dh: "p", auth: "a" } };
-const message = { title: "Coach is calling", body: "Tap to answer.", navigate: "https://maaya.test/app/live?call=1", tag: "2f1c0000-0000-4000-8000-000000000000" };
+const message = { title: "Maaya is calling", body: "Tap to answer.", navigate: "https://maaya.test/app/live?call=1", tag: "2f1c0000-0000-4000-8000-000000000000" };
 const sender = webPushSender(() => ({ subject: "https://maaya.test", publicKey: "public", privateKey: "private" }));
 
 it("sends the declarative payload, urgent and short-lived", async () => {

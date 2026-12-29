@@ -29,7 +29,7 @@ export function Incoming({ call, dispatch, onAnswer }: Props) {
     try {
       const { moved, ringsAt, home } = await api.respond(call.id, { choice });
       const note = moved ? sayMoved(moved, home.timeZone)
-        : ringsAt ? `Okay. I will call again at ${ringsAt}.` : "Okay. Tap Call coach now when you are ready.";
+        : ringsAt ? `Okay. I will call again at ${ringsAt}.` : "Okay. Tap Call Maaya now when you are ready.";
       dispatch({ type: "putOff", note, workout: home.next });
     } catch (error) {
       setSaving(null);
@@ -43,7 +43,7 @@ export function Incoming({ call, dispatch, onAnswer }: Props) {
   return (
     <main className={`${styles.dark} ${styles.incoming}`}>
       <div className={styles.who}>
-        <FocusHeading>Coach is calling</FocusHeading>
+        <FocusHeading>Maaya is calling</FocusHeading>
         <p>{isFirst ? `Before your workout, ${call.workout.when}` : call.workout.state === "done" ? "After your workout" : "About today"}</p>
       </div>
       <Coach isRinging />

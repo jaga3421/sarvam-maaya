@@ -81,10 +81,10 @@ test("from the last set to the ring, on one page", async ({ page }) => {
   await button(page, "Confirm and save").click();
   await expect(heading(page, "Saved.")).toBeVisible();
   await expect(page.getByRole("listitem")).toHaveText(["Knee push-up9, 8"]);
-  await expect(page.getByText("Your coach will call in a few seconds.")).toBeVisible();
+  await expect(page.getByText("Maaya will call in a few seconds.")).toBeVisible();
   await shot(page, "saved");
   expect(await kept(page)).toEqual([]);
-  await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 30_000 });
+  await expect(heading(page, "Maaya is calling")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("After your workout", { exact: true })).toBeVisible();
   await button(page, "Answer").click();
   await expect(page.getByText("Well done, Asha. Workout finished.")).toBeVisible();

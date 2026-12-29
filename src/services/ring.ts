@@ -61,7 +61,7 @@ export async function ringNow(deps: Deps, actor: Actor, callId: Id): Promise<Ran
 }
 
 const ringMessage = ({ appOrigin, callTicket }: Deps, userId: Id, callId: Id): PushMessage => ({
-  title: "Coach is calling", body: "Tap to answer.", navigate: `${appOrigin}/app/live?call=${callId}`, tag: callId,
+  title: "Maaya is calling", body: "Tap to answer.", navigate: `${appOrigin}/app/live?call=${callId}`, tag: callId,
   ...(callTicket && { ring: { ticket: callTicket(userId, callId) } }),
 });
 
@@ -73,7 +73,7 @@ export async function endRing(deps: Deps, userId: Id, callId: Id): Promise<{ tol
   const actor: Actor = { kind: "system", userId, reason: "ring" };
   const devices = await change(deps, actor, (doc) => ({ doc, result: doc.devices.filter(({ endpoint }) => canBeQuiet(endpoint)) }));
   return { told: await pushAll(deps, actor, devices, [{
-    title: "The coach has stopped calling", body: "You answered or put it off.", navigate: `${deps.appOrigin}/app/home`, tag: callId, isOver: true,
+    title: "Maaya has stopped calling", body: "You answered or put it off.", navigate: `${deps.appOrigin}/app/home`, tag: callId, isOver: true,
   }]) };
 }
 

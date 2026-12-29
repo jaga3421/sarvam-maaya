@@ -144,7 +144,7 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     await shot(page, "4-log");
     await button(page, "Confirm and save").click();
     await expect(heading(page, "Saved.")).toBeVisible();
-    await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 30_000 });
+    await expect(heading(page, "Maaya is calling")).toBeVisible({ timeout: 30_000 });
     const lines = await linesOf(page);
     await button(page, "Answer").click();
     await button(page, "Hard").click({ timeout: 30_000 });
@@ -195,7 +195,7 @@ test.describe("the loop of the demo", () => {
     return homeOf(page);
   }
   async function answerCall(page: Page) {
-    await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 30_000 });
+    await expect(heading(page, "Maaya is calling")).toBeVisible({ timeout: 30_000 });
     await settle(page);
     await button(page, "Answer").click();
     await expect(button(page, "End call")).toBeVisible({ timeout: 30_000 });
@@ -298,7 +298,7 @@ test.describe("the loop of the demo", () => {
         await button(page, "Talk now").click();
         // A new person has said yes in the setup.
         if (!before.callsConsent) await button(page, "Yes, call me").click();
-        await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 30_000 });
+        await expect(heading(page, "Maaya is calling")).toBeVisible({ timeout: 30_000 });
         expect(await callNow(page)).toMatchObject({ kind: "pre_workout", workout: { id: before.next!.id } });
         await answerCall(page);
         await shot(page, `${name}-before`);
@@ -313,7 +313,7 @@ test.describe("the loop of the demo", () => {
       });
 
       await test.step("the call after opens by itself", async () => {
-        await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 30_000 });
+        await expect(heading(page, "Maaya is calling")).toBeVisible({ timeout: 30_000 });
         expect(await callNow(page)).toMatchObject({ kind: "post_workout", workout: { id: before.next!.id } });
         const lines = await linesOf(page);
         await answerCall(page);

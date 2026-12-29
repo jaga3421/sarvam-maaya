@@ -7,7 +7,7 @@ export function InstallCard() {
   return (
     <Card className={styles.install}>
       <FocusHeading>Put Maaya on your Home Screen</FocusHeading>
-      <p>The coach can only ring you from there.</p>
+      <p>Maaya can only ring you from there.</p>
       <ol>
         <li>Tap the Share button.</li>
         <li>Choose “Add to Home Screen”, then “Add”.</li>

@@ -1,6 +1,6 @@
 # Maaya
 
-**A workout coach that calls you.** For beginners who train at home with little or no equipment.
+**A gym buddy that calls you.** For beginners who train at home with little or no equipment.
 
 Most people don't quit the gym because they're lazy. They quit because nobody notices when they stop. Maaya notices: it rings you before the workout, and again after it.
 
@@ -13,7 +13,7 @@ Powered by [Sarvam AI](https://www.sarvam.ai). Built for the Sarvam Year-End Hac
 
 ## What it does
 
-- **Calls you before a workout.** The coach asks if you are ready, says what is planned, and can move the time.
+- **Calls you before a workout.** She asks if you are ready, says what is planned, and can move the time.
 - **Calls you after it.** Tell it your sets and how it felt. It saves them and says how to rest and what comes next.
 - **Really rings.** By web push in the browser, and like a phone call in the Android app.
 - **Talks with you any time.** Open the chat and speak. Maaya answers in words and aloud, and offers a card to save your sets, move or skip a workout, or start a call. Nothing changes until you tap it.
@@ -43,14 +43,14 @@ Both are made up. You can also tap "Set it up yourself" and go through the setup
 |---|---|---|
 | **Voice Agents** | The live calls before and after a workout | [`voice-agent.ts`](src/live/engines/voice-agent.ts), [`agents/`](agents) |
 | **Sarvam 105B** | Answers in the chat, fills in the setup from what you say, reads workout notes, and writes the advice and ideas for a call. It runs on Token Factory, where Gemma 4 takes over when 105B gives no usable answer | [`language-model.ts`](src/adapters/sarvam/language-model.ts) |
-| **Bulbul** | The coach's voice in the chat and in the short call without a live line, in English | [`speech.ts`](src/adapters/sarvam/speech.ts) |
+| **Bulbul** | Maaya's voice in the chat and in the short call without a live line, in English | [`speech.ts`](src/adapters/sarvam/speech.ts) |
 | **Saaras** | Hears your answers in the setup and the hands-free commands | [`hearing.ts`](src/adapters/sarvam/hearing.ts) |
 | **Dictate** | Writes down what you say in the chat, and turns "squats 10, 9, 8, that was hard" into sets you can check and save | [`dictate.ts`](src/adapters/sarvam/dictate.ts) |
 | **Prism** | Looks in workout notes and in the chat for signs of pain or fainting that a word list misses, and then the app asks what hurts | [`pain-sense.ts`](src/adapters/sarvam/pain-sense.ts) |
 | **Document AI** | Turns a photo or PDF of your own plan into a week in the app, and fills in body measurements | [`documents.ts`](src/adapters/sarvam/documents.ts) |
 | **Translate** | Shows how to do a move in your language, during the workout | [`translate.ts`](src/adapters/sarvam/translate.ts), [`steps.ts`](src/services/steps.ts) |
 
-A wrong word can hurt somebody. So the app checks each translated step, and shows English when a number, a joint or the name of a move is not right. What you say in the chat, type or photograph is saved only after you have seen it. In a live call the coach saves the sets that you tell it, and you see them in the app.
+A wrong word can hurt somebody. So the app checks each translated step, and shows English when a number, a joint or the name of a move is not right. What you say in the chat, type or photograph is saved only after you have seen it. In a live call Maaya saves the sets that you tell it, and you see them in the app.
 
 Every text we send to a model is in [`PROMPTS.md`](PROMPTS.md).
 
@@ -131,7 +131,7 @@ What a model or a person says is only data. The code checks it before it is save
 Please use made-up details when you try it.
 
 - **What Maaya keeps:** your answers from the setup, such as your name, date of birth, place, measurements and injuries, and your workouts, notes and calls. After a live call that includes short notes, such as how you felt. The date of birth is only for the check that you are 18 or older, and the place is only shown back to you.
-- **What goes to Sarvam:** what you say, your notes, the photos you choose to send, and what the coach needs to talk with you, such as your name and your workouts. Maaya does not keep the sound or the photos, and does not keep a transcript of a live call, the setup or the chat.
+- **What goes to Sarvam:** what you say, your notes, the photos you choose to send, and what Maaya needs to talk with you, such as your name and your workouts. Maaya does not keep the sound or the photos, and does not keep a transcript of a live call, the setup or the chat.
 - **Live calls** are recorded by the voice service. Maaya asks before the first one.
 - **You can delete your data** in Settings. That does not delete what the voice service has recorded.
 

@@ -11,7 +11,7 @@ const POINTS = [
 export function Pitch() {
   return (
     <>
-      <h1>Your workout coach who calls you</h1>
+      <h1>Your gym buddy who calls you</h1>
       <ul className={styles.points}>
         {POINTS.map(({ title, text, icon }) => (
           <li key={title}>

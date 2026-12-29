@@ -52,9 +52,9 @@ it("takes over at once and leaves requests alone", async () => {
 });
 
 it("shows a push until someone reacts, and replaces an older one for the same call", async () => {
-  const notification = { title: "Coach is calling", body: "Tap to answer.", lang: "en", navigate: CALL, tag: "1" };
+  const notification = { title: "Maaya is calling", body: "Tap to answer.", lang: "en", navigate: CALL, tag: "1" };
   expect(await fire("push", { data: { json: () => ({ notification }) } })).toBe(1);
-  expect(showNotification).toHaveBeenCalledWith("Coach is calling", expect.objectContaining({
+  expect(showNotification).toHaveBeenCalledWith("Maaya is calling", expect.objectContaining({
     body: "Tap to answer.", tag: "1", renotify: true, requireInteraction: true, data: { url: CALL },
   }));
 });

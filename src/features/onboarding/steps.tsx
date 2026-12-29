@@ -33,8 +33,8 @@ export function Language({ draft, problems, change, label = "Language" }: Props 
       <SelectField
         label={label}
         hint={CHECKED_LANGUAGES.includes(draft.code)
-          ? "The coach speaks this on calls. The screens stay in English."
-          : `Calls and screens are in English for now. A speaker still has to check what the coach says in ${LANGUAGE_NAMES[draft.code]}. How to do each move is in it already, if we have it.`}
+          ? "Maaya speaks this on calls. The screens stay in English."
+          : `Calls and screens are in English for now. A speaker still has to check what Maaya says in ${LANGUAGE_NAMES[draft.code]}. How to do each move is in it already, if we have it.`}
         value={draft.code}
         error={problems.code}
         onChange={(event) => change({ code: event.target.value as LanguageCode })}
@@ -145,7 +145,7 @@ const DAYS: { value: Weekday; label: string }[] = [
 const When = ({ draft, problems, change }: Props) => (
   <>
     <TimeField label="Workout time" value={draft.workoutTime} error={problems.workoutTime} onChange={(workoutTime) => change({ workoutTime })} />
-    <TimeField label="Call time" hint="The coach calls at this time, or 15 minutes before you start if that is earlier." value={draft.callTime}
+    <TimeField label="Call time" hint="Maaya calls at this time, or 15 minutes before you start if that is earlier." value={draft.callTime}
       error={problems.callTime} onChange={(callTime) => change({ callTime })} />
     <ChipGroup multiple label="Rest days" options={DAYS} value={draft.restDays} error={problems.restDays}
       onChange={(restDays) => change(withRestDays(draft, restDays))} />

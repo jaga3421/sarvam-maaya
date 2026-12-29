@@ -15,7 +15,7 @@ test("says what Maaya does, and names nobody else", async ({ page, context }) =>
   page.on("pageerror", (error) => errors.push(error.message));
   await invite(context);
   expect((await page.goto("/"))?.status()).toBe(200);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your workout coach who calls you");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your gym buddy who calls you");
   for (const point of ["Plan your workout", "Talk it through before and after", "Log your sets by voice", "Stay consistent, day after day"]) {
     await expect(page.getByText(point, { exact: true })).toBeInViewport({ ratio: 1 });
   }
@@ -25,7 +25,7 @@ test("says what Maaya does, and names nobody else", async ({ page, context }) =>
 
 test("a link to it has a title, a text and a picture, and search may show it", async ({ page, request }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle("Maaya: the coach who notices");
+  await expect(page).toHaveTitle("Maaya: the gym buddy who notices");
   const meta = (name: string) => page.locator(`meta[property="${name}"], meta[name="${name}"]`);
   await expect(meta("description")).toHaveAttribute("content", /workout coach/);
   await expect(meta("robots")).toHaveAttribute("content", "index, follow");

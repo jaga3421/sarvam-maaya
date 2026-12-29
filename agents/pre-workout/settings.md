@@ -64,7 +64,7 @@ Leave the **Successful when** rule empty.
 
 Open the **Instruction** tab.
 
-1. **Greeting:** `Hi {{user_name}}, this is Maaya, your AI workout coach. Is this a good time?`
+1. **Greeting:** `Hi {{user_name}}, this is Maaya, your AI gym buddy. Got a minute?`
    The app sends its own greeting for each call, in English one of three in turn. It replaces this one: the docs do not say so, but live calls have shown it.
    Then press **Translations** beside the greeting and add one for each other language the agent may speak, Tamil and Hindi. Have a speaker read them.
 2. **Instructions:** paste all of `instructions.md`. The box refuses to commit while the text names a tool that does not exist **[seen]**, so add the tools of section 6 before you commit in section 7.
@@ -185,4 +185,4 @@ For the agent that has passed T1 and has no tools yet. You need the online addre
 
 If something is wrong, set `VOICE_ENABLED=0` and deploy again. Everybody then gets the scripted call.
 
-The scripted call also takes over by itself when the service gives no link, does not connect within 10 seconds, or connects and the coach says nothing for 8 seconds.
+The scripted call also takes over by itself when the service gives no link, does not connect within 10 seconds, or connects and Maaya says nothing for 8 seconds.

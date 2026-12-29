@@ -86,7 +86,7 @@ for (const [way, act] of [["tap", (page: Page, name: string) => button(page, nam
       await page.goto(`/app/live?call=${id}`);
       const [address, length] = await page.evaluate(() => [location.href, history.length]);
 
-      await expect(heading(page, "Coach is calling")).toBeVisible();
+      await expect(heading(page, "Maaya is calling")).toBeVisible();
       await page.evaluate(() => {
         navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(window, { wasAsked: true }));
       });
@@ -101,7 +101,7 @@ for (const [way, act] of [["tap", (page: Page, name: string) => button(page, nam
       await expect(heading(page, "Call ended")).toBeVisible({ timeout: 20_000 });
       await expect(page.getByText(/^Workout: to/)).toBeVisible();
       const said = await lines();
-      expect(said[0]).toContain("Hi Asha, this is Maaya, your AI coach.");
+      expect(said[0]).toContain("Hi Asha, this is Maaya, your AI gym buddy.");
       // Nothing about form before a workout, although an older one had push-ups that were not deep enough.
       expect(said.join(" ")).not.toMatch(/work on|chest/i);
       expect(said.at(-1)).toMatch(/^Done, it is saved\.( .*)? See you then!$/);
@@ -125,7 +125,7 @@ for (const [way, act] of [["tap", (page: Page, name: string) => button(page, nam
       await page.goto("/app/live");
       const address = page.url();
       // No reload: the page finds the ring by itself.
-      await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 30_000 });
+      await expect(heading(page, "Maaya is calling")).toBeVisible({ timeout: 30_000 });
       await expect(page.getByText("After your workout", { exact: true })).toBeVisible();
       await expect(button(page, "Tomorrow")).toBeHidden();
       const lines = await linesOf(page);
@@ -196,10 +196,10 @@ test("later and tomorrow on the ringing screen", async ({ page }) => {
   await signIn(page);
   await page.goto(`/app/live?call=${await ring(page)}`);
   await button(page, "Later").click();
-  await expect(page.getByText("Okay. Tap Call coach now when you are ready.")).toBeVisible();
+  await expect(page.getByText("Okay. Tap Call Maaya now when you are ready.")).toBeVisible();
   await shot(page, "later");
-  await button(page, "Call coach now").click();
-  await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 25_000 });
+  await button(page, "Call Maaya now").click();
+  await expect(heading(page, "Maaya is calling")).toBeVisible({ timeout: 25_000 });
   await button(page, "Tomorrow").click();
   await expect(page.getByText(/^Your workout is now tomorrow at \d+:\d\d [AP]M\./)).toBeVisible();
 });
@@ -314,7 +314,7 @@ test("a tapped notification opens its call here, without a new address, and neve
     navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "open", path } }));
   }, `/app/live?call=${id}`);
   await tap();
-  await expect(heading(page, "Coach is calling")).toBeVisible();
+  await expect(heading(page, "Maaya is calling")).toBeVisible();
   // Its reply is slow, and the person answers first.
   await page.route((url) => url.pathname === "/api/v1/live", async (route) => {
     const response = await route.fetch();
@@ -337,11 +337,11 @@ test("missed, ended, taken elsewhere, and nothing at all", async ({ page, contex
   await shot(page, "idle");
 
   const id = await ring(page);
-  await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 10_000 });
+  await expect(heading(page, "Maaya is calling")).toBeVisible({ timeout: 10_000 });
   const other = await context.newPage();
   await other.goto(`/app/live?call=${id}`);
   await button(other, "Answer").click();
-  await expect(other.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible();
+  await expect(other.getByText("Hi Asha, this is Maaya, your AI gym buddy.")).toBeVisible();
   await page.bringToFront();
   await expect(heading(page, "A call is already on.")).toBeVisible({ timeout: 10_000 });
   // It ends over there, and this window notices by itself.
@@ -349,7 +349,7 @@ test("missed, ended, taken elsewhere, and nothing at all", async ({ page, contex
   await expect(heading(page, "This call has ended.")).toBeVisible({ timeout: 10_000 });
 
   const again = await ring(page);
-  await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 10_000 });
+  await expect(heading(page, "Maaya is calling")).toBeVisible({ timeout: 10_000 });
   await send(page, `/calls/${again}/answer`, { mic: "denied" });
   await expect(heading(page, "A call is already on.")).toBeVisible({ timeout: 10_000 });
   await button(page, "End that call").click();
@@ -364,7 +364,7 @@ test("missed, ended, taken elsewhere, and nothing at all", async ({ page, contex
   });
   await page.goto(`/app/live?call=${id}`);
   await expect(heading(page, "You missed this call.")).toBeVisible();
-  await expect(button(page, "Call coach now")).toBeVisible();
+  await expect(button(page, "Call Maaya now")).toBeVisible();
   await shot(page, "missed");
 });
 
@@ -442,7 +442,7 @@ async function sayHard(page: Page): Promise<string> {
   await logToday(page);
   await noSound(page);
   await page.goto("/app/live");
-  await expect(heading(page, "Coach is calling")).toBeVisible({ timeout: 30_000 });
+  await expect(heading(page, "Maaya is calling")).toBeVisible({ timeout: 30_000 });
   const { activeCall } = await read<HomeView>(page, "/home");
   await button(page, "Answer").click();
   await button(page, "Hard").click({ timeout: 30_000 });
@@ -515,7 +515,7 @@ test("an urgent report made offline is sent with the end of the call, and nobody
   await button(page, "Answer").click();
   const sent: string[] = [];
   page.on("requestfinished", (request) => void (/\/(pain|finish)$/.test(request.url()) && sent.push(request.url().split("/").pop()!)));
-  await expect(page.getByText("Hi Asha, this is Maaya, your AI coach.")).toBeVisible();
+  await expect(page.getByText("Hi Asha, this is Maaya, your AI gym buddy.")).toBeVisible();
   await context.setOffline(true);
   await button(page, "Something hurts").click();
   const sheet = page.getByRole("dialog");
@@ -581,7 +581,7 @@ test("tomorrow in the call says what happened to another workout", async ({ page
 test("a late look for a ring does not bring it back after Later", async ({ page }) => {
   await signIn(page);
   await page.goto(`/app/live?call=${await ring(page)}`);
-  await expect(heading(page, "Coach is calling")).toBeVisible();
+  await expect(heading(page, "Maaya is calling")).toBeVisible();
   let answer = () => {};
   const held = new Promise<void>((resolve) => (answer = resolve));
   let asked = () => {};
@@ -594,14 +594,14 @@ test("a late look for a ring does not bring it back after Later", async ({ page 
   }, { times: 1 });
   await wasAsked;
   await button(page, "Later").click();
-  await expect(page.getByText("Okay. Tap Call coach now when you are ready.")).toBeVisible();
+  await expect(page.getByText("Okay. Tap Call Maaya now when you are ready.")).toBeVisible();
   const late = page.waitForResponse("**/calls/active");
   answer();
   await late;
   await page.waitForTimeout(500);
   // Asked once, because the next look a few seconds later would take a wrong ring away again.
-  expect(await heading(page, "Coach is calling").count()).toBe(0);
-  expect(await page.getByText("Okay. Tap Call coach now when you are ready.").count()).toBe(1);
+  expect(await heading(page, "Maaya is calling").count()).toBe(0);
+  expect(await page.getByText("Okay. Tap Call Maaya now when you are ready.").count()).toBe(1);
 });
 
 test("a double tap on End call does not leave the page, and a closed sheet gives the focus back", async ({ page }) => {

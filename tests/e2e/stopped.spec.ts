@@ -92,7 +92,7 @@ for (const [place, report] of Object.entries(PLACES)) {
       await expect(heading(page, "Your workout is stopped.")).toBeVisible();
       await expect(page.getByText("We are still saving this.")).toBeVisible();
       for (const name of ["Start workout", "Go on", "Workout done", "Log workout"]) await expect(link(page, name)).toHaveCount(0);
-      for (const name of ["Start workout", "Talk now", "Talk about it", "Call coach now", "Reschedule", "Skip", "Answer"]) {
+      for (const name of ["Start workout", "Talk now", "Talk about it", "Call Maaya now", "Reschedule", "Skip", "Answer"]) {
         await expect(button(page, name)).toHaveCount(0);
       }
     };
@@ -132,7 +132,7 @@ test("no page rings for a stopped workout", async ({ page }) => {
   await page.goto(`/app/live?call=${id}`);
   await expect(heading(page, "Your workout is stopped.")).toBeVisible();
   await page.waitForTimeout(5_000);
-  await expect(heading(page, "Coach is calling")).toHaveCount(0);
+  await expect(heading(page, "Maaya is calling")).toHaveCount(0);
 });
 
 test("a home that cannot load still says that the workout is stopped", async ({ page }) => {

@@ -100,7 +100,7 @@ describe("ringing", () => {
     expect(await ringNow(deps, actor, id)).toEqual({ rang: true, pushed: 1 });
     expect(sent).toEqual([{
       endpoint: PHONE, stateThen: "ringing",
-      message: { title: "Coach is calling", body: "Tap to answer.", navigate: `https://maaya.test/app/live?call=${id}`, tag: id },
+      message: { title: "Maaya is calling", body: "Tap to answer.", navigate: `https://maaya.test/app/live?call=${id}`, tag: id },
     }]);
     expect((await read()).devices[0]).toMatchObject({ lastOkAt: MORNING, lastStatus: 201, failures: 0 });
   });

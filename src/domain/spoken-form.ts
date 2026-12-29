@@ -58,7 +58,7 @@ const PARTS: Record<FormPage, string> = {
 - Height and weight as they were said, with their units. "5 foot 4" is feet 5, inches 4. "1 metre 62" is height_cm 162. "Five eleven" is feet 5, inches 11. "Height 170" and "weight 60" without a unit are centimetres and kilos. Never convert feet to centimetres or pounds to kilos.
 - waist_cm: around the waist, only when they say that it is the waist. The number as they said it, also when it is in inches.`,
   training: `This page:
-- language: the language in which Maaya, the coach, shall speak: ${LANGUAGES.map((code) => `${code} (${LANGUAGE_NAMES[code]})`).join(', ')}. The language they talk in is not an answer.
+- language: the language in which Maaya, the gym buddy, shall speak: ${LANGUAGES.map((code) => `${code} (${LANGUAGE_NAMES[code]})`).join(', ')}. The language they talk in is not an answer.
 - mixed: true when they want that language mixed with English, false when they want it pure.
 - experience: "new" to workouts, "returning" when they trained before and start again, "regular" when they train now.
 - equipment: what they have. "mat", "chair", "dumbbells", "band" (a resistance band), "bottles_backpack" (bottles or a backpack to fill). ["nothing"] when they say that they have nothing.

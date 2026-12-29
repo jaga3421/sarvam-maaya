@@ -9,7 +9,7 @@ let count = 0;
 const account = () => ({ projectId: "made-up", clientEmail: `push${count++}@made-up.test`, privateKey: privateKey.export({ type: "pkcs8", format: "pem" }).toString() });
 const device = { endpoint: `fcm:${"a".repeat(30)}`, keys: { p256dh: "", auth: "" } };
 const message: PushMessage = {
-  title: "Coach is calling", body: "Tap to answer.", navigate: "https://maaya.test/app/live?call=1", tag: "call-1", ring: { ticket: "ticket" },
+  title: "Maaya is calling", body: "Tap to answer.", navigate: "https://maaya.test/app/live?call=1", tag: "call-1", ring: { ticket: "ticket" },
 };
 
 let requests: { url: string; init: RequestInit }[] = [];
@@ -54,7 +54,7 @@ it("sends a reminder and the end of a ring as ordinary messages", async () => {
   // One pass serves both.
   expect(requests).toHaveLength(3);
   expect(bodyOf(1).message).toMatchObject({
-    data: { kind: "note", title: "Coach is calling", body: "Tap to answer.", path: "/app/live?call=1", tag: "call-1" }, android: { priority: "NORMAL", ttl: "600s" },
+    data: { kind: "note", title: "Maaya is calling", body: "Tap to answer.", path: "/app/live?call=1", tag: "call-1" }, android: { priority: "NORMAL", ttl: "600s" },
   });
   expect(bodyOf(2).message).toMatchObject({ data: { kind: "over", call: "call-1" }, android: { priority: "NORMAL", ttl: "30s" } });
 });

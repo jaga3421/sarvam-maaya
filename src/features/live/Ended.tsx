@@ -77,7 +77,7 @@ export function Ended({ state: { how, call, home, note }, isStopped, isAgain, re
       >
         {isReady && <StartWorkout workout={call.workout} onStart={onStart} tone={how === "lost" ? "plain" : "main"} />}
         {(how === "lost" || isAgain) && !isStopped && <CallCoach kind={kind} isAsked={isAgain && isSaved}>Call again</CallCoach>}
-        {how === "missed" && <CallCoach kind={kind}>Call coach now</CallCoach>}
+        {how === "missed" && <CallCoach kind={kind}>Call Maaya now</CallCoach>}
         {how === "elsewhere" && <EndIt callId={call.id} onEnded={reload} />}
         <GoHome isMain={(how === "finished" && !isReady) || how === "closed"} />
       </div>

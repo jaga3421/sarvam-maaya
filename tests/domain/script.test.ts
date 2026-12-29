@@ -38,7 +38,7 @@ const labels = (script: Script, id: string) => script.steps.find((step) => step.
 describe('first call', () => {
   it('says hello, the last workout, the form point and the plan, then saves', () => {
     expect(play(first(), 'Yes, that works')).toEqual([
-      'Hi Asha, this is Maaya, your AI coach.', 'Last time you finished your workout. Nice.', 'One thing to work on: Lower your chest.',
+      'Hi Asha, this is Maaya, your AI gym buddy.', 'Last time you finished your workout. Nice.', 'One thing to work on: Lower your chest.',
       'Your workout is today at 7:00 PM. Does that still work?', 'Done, it is saved. Drink some water. Roll your ankles. See you then!']);
     expect(play(first({ last_status: 'skipped' }), 'Not today').slice(-1)).toEqual(['Okay, no workout today. See you at the next one.']);
     expect(labels(first(), 'plan')).toEqual(['Yes, that works', 'Later today', 'Tomorrow', 'Not today', 'Something hurts']);
@@ -49,7 +49,7 @@ describe('first call', () => {
   });
   it('leaves out what there is nothing to say about', () => {
     expect(play(first({ last_status: 'none', form_point: 'none', form_cue: 'none', form_trend: 'none' }), 'Tomorrow')).toEqual([
-      'Hi Asha, this is Maaya, your AI coach.', 'This is our first workout together.', 'Your workout is today at 7:00 PM. Does that still work?',
+      'Hi Asha, this is Maaya, your AI gym buddy.', 'This is our first workout together.', 'Your workout is today at 7:00 PM. Does that still work?',
       'Done, it is saved. See you then!']);
   });
   it('tells a fixed mistake as good news, never as something to work on', () => {

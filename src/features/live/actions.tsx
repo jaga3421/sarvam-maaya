@@ -33,7 +33,7 @@ export function CallCoach({ kind, children, isAsked = false }: CallCoachProps) {
       // The ring replaces this button. If it is still here then, the ring never came.
       setTimeout(() => {
         setBusy(false);
-        setProblem({ message: "The coach is not ringing now. You can call again.", retryable: false });
+        setProblem({ message: "Maaya is not ringing now. You can call again.", retryable: false });
       }, GIVE_UP_MS);
     } catch (error) {
       setProblem(problemOf(error));

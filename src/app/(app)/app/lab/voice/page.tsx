@@ -17,7 +17,7 @@ const WORDS: VoiceWords = {
   unmute: "Unmute me",
   live: "Test call",
   seconds: "Seconds connected:",
-  coach: "Coach",
+  coach: "Maaya",
   you: "You",
   searching: "Searching for the key…",
   states: {
@@ -49,7 +49,7 @@ const WORDS: VoiceWords = {
     length: "Seconds connected",
     endedBy: "Ended by",
     states: "States",
-    lines: "Lines of text, coach / you",
+    lines: "Lines of text, Maaya / you",
     host: "Live line goes to",
     mic: "Times this page asked for the microphone",
     micUndecided: "Of those, with no answer saved in the browser",
@@ -69,10 +69,10 @@ const MOVE_WORDS: MoveWords = {
   workout: "On the server the workout is",
   changes: "Saved changes, in seconds since the start:",
   noChanges: "None yet",
-  states: { asking: "Allow the microphone…", ringing: "The coach is ringing…", connecting: "Connecting…", live: "Talk to the coach" },
+  states: { asking: "Allow the microphone…", ringing: "Maaya is ringing…", connecting: "Connecting…", live: "Talk to Maaya" },
   problems: {
     mic: "The microphone did not open. Allow it for this site in your browser’s settings, then try again.",
-    ring: "The coach did not ring. Try again.",
+    ring: "Maaya did not ring. Try again.",
     scripted: "The server gave the scripted call. A limit may be reached, or the voice service did not answer.",
     other: "The call did not start. Check your internet and try again.",
   },
@@ -110,13 +110,13 @@ export default async function VoiceLabPage() {
       <ol className={styles.steps}>
         <li>Use the phone, with its sound on. Note the credit balance in the Sarvam dashboard.</li>
         <li>Start the call and allow the microphone. Count how often the phone asks.</li>
-        <li>Talk for two minutes in Tamil mixed with English. The coach thinks you are Asha, an invented person.</li>
+        <li>Talk for two minutes in Tamil mixed with English. Maaya thinks you are Asha, an invented person.</li>
         <li>Note which greeting you hear. A Tamil one means the app’s greeting replaced the dashboard’s.</li>
-        <li>Let the coach say goodbye, or hang up. The call ends by itself after three minutes.</li>
+        <li>Let Maaya say goodbye, or hang up. The call ends by itself after three minutes.</li>
         <li>Copy the result, and note the new credit balance.</li>
       </ol>
       <p>
-        Asking the coach to move the workout saves nothing here. One or two scripts name a key header, because the
+        Asking Maaya to move the workout saves nothing here. One or two scripts name a key header, because the
         voice package always sends one. Here it is empty.
       </p>
       <VoiceTest ticket={SAMPLE_TICKET} words={WORDS} />
@@ -138,9 +138,9 @@ export default async function VoiceLabPage() {
         </Banner>
       )}
       <ol className={styles.steps}>
-        <li>Allow calls from the coach on the home page, and add the three tools to the agent.</li>
+        <li>Allow calls from Maaya on the home page, and add the three tools to the agent.</li>
         <li>Start the test and ask for each of these, one after the other: “today at 4 PM”, “half past six”, “in one hour”, “tomorrow”, “tomorrow at 7 AM”. Choose other times if one has passed.</li>
-        <li>Each must appear here once, with the right time, within 4 seconds of the coach saying it is saved.</li>
+        <li>Each must appear here once, with the right time, within 4 seconds of Maaya saying it is saved.</li>
         <li>A call lasts three minutes at most. Use a second one if you need it, then copy the result.</li>
       </ol>
       <MoveTest words={MOVE_WORDS} isReady={isSignedIn && unset.length === 0} />

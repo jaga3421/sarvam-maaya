@@ -57,9 +57,9 @@ export function CallsConsent({ open, onClose, onAnswer, onSaved }: Props) {
   };
 
   return (
-    <Sheet open={open} title="Let the coach call you?" onClose={() => (asking ? finish(false) : !saving && onClose())}>
+    <Sheet open={open} title="Let Maaya call you?" onClose={() => (asking ? finish(false) : !saving && onClose())}>
       <div className={styles.words}>
-        <p>Maaya is an AI coach, not a person. It rings you before and after a workout.</p>
+        <p>Maaya is an AI gym buddy, not a person. She rings you before and after a workout.</p>
         <p>Sarvam AI runs the voice service. It records and transcribes each call. {RETENTION_TEXT}</p>
         <p>{CALL_IDEAS_TEXT}</p>
         <p>You can turn calls off in Settings at any time.</p>

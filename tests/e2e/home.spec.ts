@@ -199,7 +199,7 @@ test("Talk now asks for the consent once, rings, and the call can be answered an
   await page.route("**/speech", (route) => route.fulfill({ status: 502, body: "" }));
   await page.goto("/app/home");
   await button(page, "Talk now").click();
-  const consent = page.getByRole("dialog", { name: "Let the coach call you?" });
+  const consent = page.getByRole("dialog", { name: "Let Maaya call you?" });
   await consent.getByRole("button", { name: "Not now" }).click();
   await expect(consent).toBeHidden();
   await expect(page).toHaveURL(/\/app\/home$/);
@@ -207,7 +207,7 @@ test("Talk now asks for the consent once, rings, and the call can be answered an
   await shot(page, "consent");
   await consent.getByRole("button", { name: "Yes, call me" }).click();
   await expect(page).toHaveURL(/\/app\/live\?call=/, { timeout: 20_000 });
-  await expect(page.getByRole("heading", { level: 1, name: "Coach is calling" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Maaya is calling" })).toBeVisible();
   await page.getByRole("button", { name: "Answer", exact: true }).click();
   await page.getByRole("button", { name: "End call" }).click({ timeout: 20_000 });
   await expect(page.getByRole("heading", { level: 1, name: "Call ended" })).toBeVisible();

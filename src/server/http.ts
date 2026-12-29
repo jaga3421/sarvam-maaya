@@ -11,7 +11,7 @@ const ERRORS: Record<ErrorCode, [status: number, message: string, retryable?: tr
   OTHER_PERSON: [403, "Somebody else is signed in on this device now. Nothing was saved."],
   INVITE_WRONG: [403, "That code did not work."],
   FORBIDDEN: [403, "You cannot do that."],
-  CONSENT_NEEDED: [403, "Turn on coach calls first."],
+  CONSENT_NEEDED: [403, "Turn on calls from Maaya first."],
   NOT_FOUND: [404, "We could not find that."],
   PROFILE_NEEDED: [409, "Finish setting up first."],
   RESTING: [409, "You are resting now. Choose a time after the rest."],
@@ -24,7 +24,7 @@ const ERRORS: Record<ErrorCode, [status: number, message: string, retryable?: tr
   TIME_PAST: [422, "That time has already passed."],
   TIME_RANGE: [422, "Choose a time between 5 minutes and 18 hours from now."],
   RATE_LIMITED: [429, "Too many tries. Try again in a few minutes.", true],
-  UPSTREAM: [502, "The coach's voice service did not answer.", true],
+  UPSTREAM: [502, "Maaya's voice service did not answer.", true],
   INTERNAL: [500, "Something went wrong on our side.", true],
 };
 

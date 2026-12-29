@@ -59,7 +59,7 @@ test("a call runs through the real voice package, and no key is in the page", as
   expect(text).toContain("Connected: yes");
   expect(text).toContain("Interaction ID: interaction-1");
   expect(text).toContain("Live line goes to: voice.test");
-  expect(text).toContain("Lines of text, coach / you: 1 / 0");
+  expect(text).toContain("Lines of text, Maaya / you: 1 / 0");
   expect(text).toContain("Requests that carried a key (must be 0): 0");
   expect(text).toMatch(/Scripts searched: [1-9]/);
   expect(text).toMatch(/Scripts that name a key header: [12]\n/);

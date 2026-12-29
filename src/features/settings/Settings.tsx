@@ -269,7 +269,7 @@ export function Settings({ owner, account }: { owner: string; /** Null when ther
 
       <Section title="Calls">
         <label className={styles.switch}>
-          <span>The coach may call me</span>
+          <span>Maaya may call me</span>
           <input
             type="checkbox" role="switch" checked={isOn} aria-disabled={isStopping || (!isOn && isBusy) || undefined}
             onChange={() => {
@@ -281,7 +281,7 @@ export function Settings({ owner, account }: { owner: string; /** Null when ther
             }}
           />
         </label>
-        <p role="status">{isOn ? "Maaya is an AI coach. It calls before and after a workout." : "The coach will not call. You can still read the short version."}</p>
+        <p role="status">{isOn ? "Maaya is an AI gym buddy. She calls before and after a workout." : "Maaya will not call. You can still read the short version."}</p>
         {note("calls")}
       </Section>
 
@@ -371,6 +371,6 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 
 function Ringing({ isReady, onReady }: { isReady: boolean; onReady: () => void }) {
   const state = useSyncExternalStore(onPermission, permission, () => null);
-  if (isReadyHere(isReady) && state === "granted") return <p>Notifications are on. The coach can ring this device when the app is closed.</p>;
+  if (isReadyHere(isReady) && state === "granted") return <p>Notifications are on. Maaya can ring this device when the app is closed.</p>;
   return <Notifications onReady={onReady} />;
 }

@@ -7,7 +7,7 @@ import type { LanguageCode } from '@/domain/types';
 export const CHECKED_LANGUAGES: readonly LanguageCode[] = ['en'];
 
 export const LINES = {
-  hello: (name: string) => `Hi ${name}, this is Maaya, your AI coach.`,
+  hello: (name: string) => `Hi ${name}, this is Maaya, your AI gym buddy.`,
   last: {
     done: 'Last time you finished your workout. Nice.',
     skipped: 'The last workout did not happen. That is fine, we start again.',

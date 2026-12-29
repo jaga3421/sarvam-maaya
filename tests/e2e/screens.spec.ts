@@ -212,7 +212,7 @@ test("the call", async ({ page }) => {
   const { call } = await send<{ call: CallCard }>(page, "/calls", { kind: "pre_workout", delaySeconds: 0 });
   await expect.poll(async () => (await homeOf(page)).activeCall?.state).toBe("ringing");
   await page.goto(`/app/live?call=${call.id}`);
-  await expect(heading(page, "Coach is calling")).toBeVisible();
+  await expect(heading(page, "Maaya is calling")).toBeVisible();
   await expectAccessible(page, "ringing");
   await button(page, "Answer").click();
   await expect(button(page, "Later today")).toBeVisible({ timeout: 30_000 });

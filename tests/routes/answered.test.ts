@@ -71,7 +71,7 @@ describe("answer", () => {
     const { cookie, id } = await ringing();
     const { status: code, body } = await call(answer, cookie, id, { mic });
     expect([code, body.engine, body.callId, body.maxSeconds, body.kind]).toEqual([200, "scripted", id, 180, "pre_workout"]);
-    expect(body.script.steps[0].say[0]).toEqual({ display: "Hi Asha, this is Maaya, your AI coach.", speech: "Hi Asha, this is Maaya, your AI coach.", lang: "en-IN", sig: expect.stringMatching(/^[\w-]{43}$/) });
+    expect(body.script.steps[0].say[0]).toEqual({ display: "Hi Asha, this is Maaya, your AI gym buddy.", speech: "Hi Asha, this is Maaya, your AI gym buddy.", lang: "en-IN", sig: expect.stringMatching(/^[\w-]{43}$/) });
     // The two calls start with facts that only the server knows. Nothing but the script leaves it.
     expect(JSON.stringify(body)).not.toMatch(/measurements|injur|weight|userId/);
   });

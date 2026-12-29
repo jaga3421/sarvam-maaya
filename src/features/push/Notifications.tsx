@@ -9,7 +9,7 @@ import { askPhone, isPhoneApp } from "./phone";
 import { askPermission, onPermission, permission, subscribe } from "./subscription";
 import styles from "./push.module.css";
 
-export const ONLY_WHILE_OPEN = "Notifications are off, so the coach can only ring while the app is open.";
+export const ONLY_WHILE_OPEN = "Notifications are off, so Maaya can only ring while the app is open.";
 
 /** Asks, and subscribes after a yes. Call it first thing in the tap. Tells whether this device can ring now. */
 export async function turnOn(person: string | null): Promise<boolean> {
@@ -51,7 +51,7 @@ export function Notifications({ onReady }: { onReady: () => void }) {
   if (state === null || state === "asking") return null;
   return (
     <div className={styles.off}>
-      <p>The coach can only ring while the app is open.</p>
+      <p>Maaya can only ring while the app is open.</p>
       {state === "denied" && (isPhoneApp() ? (
         <>
           <p>Notifications are blocked.</p>

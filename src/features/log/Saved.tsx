@@ -36,8 +36,8 @@ export function Saved({ logged: { rows, isOther, saved: { home, postCallId, log:
       {felt && <p>It felt: <strong>{FEELINGS.find(({ value }) => value === felt)?.label}</strong></p>}
       <p className={styles.streak}><strong>{streak.current}</strong> in a row, {week.done} of {week.goal} this week</p>
       {next && <p>Next workout: <strong>{next.when}</strong></p>}
-      {postCallId && <p role="status">{isLate ? "Your coach did not get through." : "Your coach will call in a few seconds."}</p>}
-      {isLate && <CallCoach kind="post_workout">Call coach now</CallCoach>}
+      {postCallId && <p role="status">{isLate ? "Maaya did not get through." : "Maaya will call in a few seconds."}</p>}
+      {isLate && <CallCoach kind="post_workout">Call Maaya now</CallCoach>}
       <GoHome isMain={!postCallId} />
     </main>
   );

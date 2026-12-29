@@ -69,10 +69,10 @@ it("a typed name can only be a name", () => {
 
 it("greets in a tested language, else in English", () => {
   const facts = { user_name: "Asha {x}", today_start: "today" } as FirstCallFacts;
-  expect(voiceWords(facts, "en")).toMatchObject({ languageName: "English", greeting: "Hi Asha x, this is Maaya, your AI workout coach. Is this a good time?", variables: { user_name: "Asha x", today_start: "today" } });
+  expect(voiceWords(facts, "en")).toMatchObject({ languageName: "English", greeting: "Hi Asha x, this is Maaya, your AI gym buddy. Got a minute?", variables: { user_name: "Asha x", today_start: "today" } });
   expect(voiceWords(facts, "ta").languageName).toBe("Tamil");
   expect(voiceWords(facts, "hi").greeting).toContain("मैं Maaya");
-  expect(voiceWords(facts, "bn")).toMatchObject({ languageName: "English", greeting: expect.stringContaining("Is this a good time?") });
+  expect(voiceWords(facts, "bn")).toMatchObject({ languageName: "English", greeting: expect.stringContaining("Got a minute?") });
 });
 
 it("asks how they are after a done workout, in every language of the agent", () => {
@@ -97,7 +97,7 @@ it("begins differently from call to call, and never praises or asks why after pa
   const greetings = (status: string | null) => [0, 1, 2, 3].map((turn) =>
     voiceWords({ user_name: "Asha", ...(status && { workout_status: status, call_style: "normal" }) } as FirstCallFacts | SecondCallFacts, "en", turn).greeting);
   expect([null, "done", "skipped", "not_logged", "stopped early"].map((status) => new Set(greetings(status)).size)).toEqual([3, 3, 2, 2, 1]);
-  expect(greetings("stopped early")[0]).toBe("Hi Asha, this is Maaya, your AI coach. Is it okay to talk for a minute?");
+  expect(greetings("stopped early")[0]).toBe("Hi Asha, this is Maaya, your AI gym buddy. Is it okay to talk for a minute?");
   expect(greetings("none")).toEqual(greetings("stopped early"));
   expect(greetings("skipped").join()).not.toMatch(/workout|go today/);
 });

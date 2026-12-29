@@ -13,7 +13,7 @@ const WORDS: PushWords = {
   refused: "Notifications did not turn on. Allow them in the settings of the phone or browser. An iPhone needs the installed app.",
   ring: "Ring in 20 seconds",
   asking: "Asking…",
-  waiting: "Lock the phone now. The coach rings in about 20 seconds.",
+  waiting: "Lock the phone now. Maaya rings in about 20 seconds.",
   restart: "Start again",
   arrived: "Rings on the locked phone",
   arrivedHint: "Count those that came within 10 seconds of the planned time.",
@@ -48,7 +48,7 @@ export default async function PushLabPage() {
       <h1>T5a. Push</h1>
       <ol className={styles.steps}>
         <li>On an iPhone, open the installed app from its icon.</li>
-        <li>Open Home and let the coach call you, if you have not yet.</li>
+        <li>Open Home and let Maaya call you, if you have not yet.</li>
         <li>Turn on notifications here, then tap the ring button and lock the phone at once.</li>
         <li>Tap the notification. End the call or let it ring out, which takes a minute, then come back here.</li>
         <li>Do this three times, answer the two questions and copy the result.</li>

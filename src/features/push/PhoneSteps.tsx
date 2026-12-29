@@ -17,7 +17,7 @@ export function PhoneSteps({ hasTip = false }: { hasTip?: boolean }) {
     const isBlocked = state.microphone === "denied";
     return (
       <div className={styles.off}>
-        <p>The coach cannot hear you yet. Allow the microphone, so that you can answer on a locked phone.</p>
+        <p>Maaya cannot hear you yet. Allow the microphone, so that you can answer on a locked phone.</p>
         <Button tone="plain" onClick={() => void (isBlocked ? askPhone("openSettings", { what: "microphone" }) : allowPhone())}>
           {isBlocked ? "Allow it in the phone’s settings" : "Allow the microphone"}
         </Button>

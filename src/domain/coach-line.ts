@@ -93,7 +93,7 @@ const EXAMPLES: Record<LineStyle, [done: string, easy: string, plain: string, sk
   ],
 };
 
-export const lineRules = (style: LineStyle): string => `You write what a warm workout coach says at the start of a phone call, about the last workout of the person.
+export const lineRules = (style: LineStyle): string => `You write what a warm gym buddy says, a friend and not a trainer, at the start of a phone call, about the last workout of the person.
 Rules:
 - One or two short spoken sentences, together at most 25 words. Speak to the person, the way people really talk.
 - Use only the facts. Add nothing that is not in them: no other exercise, no part of the body, no tiredness or pain, no advice about water, food, sleep or rest, no question, no plan for today.

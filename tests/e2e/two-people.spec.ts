@@ -17,7 +17,7 @@ const read = async <T>(page: Page, path: string): Promise<T> => (await page.cont
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const sheet = (page: Page) => page.getByRole("dialog");
 const notice = (page: Page) => page.getByText("Somebody else is signed in on this device now. This page saves nothing more.");
-const calls = (page: Page) => page.getByRole("switch", { name: "The coach may call me" });
+const calls = (page: Page) => page.getByRole("switch", { name: "Maaya may call me" });
 async function shot(page: Page, name: string) {
   if (!process.env.SHOTS) return;
   await page.waitForTimeout(400);

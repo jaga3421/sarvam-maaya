@@ -41,7 +41,7 @@ export function CallView({ call, news, talk, meter, onChoose, onHurts, onMute, o
   return (
     <main className={`${styles.dark} ${styles.call}`}>
       <div className={styles.bar}>
-        <FocusHeading>Maaya, your coach</FocusHeading>
+        <FocusHeading>Maaya, your gym buddy</FocusHeading>
         <p className={styles.timer}>
           {isWrappingUp && <span role="status">Wrapping up</span>}
           <Timer since={startedAt} />

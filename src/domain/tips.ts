@@ -96,7 +96,7 @@ const MEAL = 150;
 const timeToEat = (minutes: number): string => (minutes < SOON ? 'The workout is very soon. Only something small and very light that needs no cooking, never a meal'
   : minutes < MEAL ? 'There is time for a light snack, not for a full meal' : 'There is time for a simple, light meal, and for a small snack closer to the workout');
 
-export const tipRules = ({ when, minutes, recent }: Pick<TipFacts, 'when' | 'minutes' | 'recent'>): string => `You help a warm workout coach in India to prepare a phone call with a beginner. The call is ${when} a workout. You write ideas that fit exactly this workout, this hour and this person.
+export const tipRules = ({ when, minutes, recent }: Pick<TipFacts, 'when' | 'minutes' | 'recent'>): string => `You help a warm gym buddy in India to prepare a phone call with a beginner. The call is ${when} a workout. You write ideas that fit exactly this workout, this hour and this person.
 Reply only with JSON, with every text filled in:
 {${['food_1', 'food_2', 'food_3'].map((key) => `"${key}": {"name": "<food>", "say": "<sentence>"}`).join(', ')}, ${['stretch_1', 'stretch_2', 'stretch_3', 'stretch_4'].map((key) => `"${key}": {"name": "<move>", "say": "<sentence>", "loads": ["<part>"]}`).join(', ')}}
 The parts for "loads" are neck, shoulder, elbow, wrist, back, hip, knee and ankle.

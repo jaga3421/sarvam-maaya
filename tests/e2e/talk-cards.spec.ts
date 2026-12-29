@@ -83,7 +83,7 @@ test("the sets are saved with one tap, and a lost connection can be tried again"
   await shot(page, "call");
   await page.waitForTimeout(650);
   await button(page, "Call me").click();
-  const consent = page.getByRole("dialog", { name: "Let the coach call you?" });
+  const consent = page.getByRole("dialog", { name: "Let Maaya call you?" });
   await expect(consent).toBeVisible();
   await consent.getByRole("button", { name: "Not now" }).click();
   await page.waitForTimeout(650);

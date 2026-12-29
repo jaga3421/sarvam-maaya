@@ -30,7 +30,7 @@ export function CallsReady({ owner, hasConsent, onDone }: { owner: string; hasCo
       <section className={styles.ready}>
         <FocusHeading>Let Maaya call you</FocusHeading>
         <p>{isAllowed ? "Good. Now let this device ring for her, and let her hear you."
-          : "Maaya is an AI coach who rings you like a phone, before and after a workout. She needs your OK for that."}</p>
+          : "Maaya is an AI gym buddy who rings you like a phone, before and after a workout. She needs your OK for that."}</p>
         {isAllowed ? <DeviceSteps /> : <Button onClick={() => setAsking(true)}>Allow calls</Button>}
         <Button tone={isAllowed ? "main" : "quiet"} onClick={() => { keepPassed(owner); onDone(); }}>{isAllowed ? "Go on" : "Not now"}</Button>
       </section>

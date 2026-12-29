@@ -31,7 +31,7 @@ export function LiveTalk({ call, when, meter, onMute, onHangUp, onAgain, onClose
   return (
     <main className={`${styles.dark} ${styles.call}`}>
       <div className={styles.bar}>
-        <FocusHeading>Maaya, your coach</FocusHeading>
+        <FocusHeading>Maaya, your gym buddy</FocusHeading>
         {phase === "live" && (
           <p className={styles.timer}>
             {isWrappingUp && <span role="status">Wrapping up</span>}
