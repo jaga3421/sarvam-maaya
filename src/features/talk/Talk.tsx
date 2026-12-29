@@ -28,6 +28,7 @@ import { TalkMic } from "./TalkMic";
 import { greetingOf, isOpen, type Told, type Turn, type Wants } from "./turns";
 import { useLiveTalk } from "./useLiveTalk";
 import { useTalk } from "./useTalk";
+import { AnswerLink } from "../live/AnswerLink";
 import styles from "./talk.module.css";
 
 const [LOG, MOVE, ASK] = ["Log my workout", "Change my time", "What do I do today?"];
@@ -280,7 +281,7 @@ export function Talk({ owner, wants, canCallLive = false }: { owner: string; wan
           )}
         </div>
         <div role="alert" className={styles.alert}>
-          {ringing && <p className={styles.ringing}>Maaya is calling <a href={`/app/live?call=${ringing.id}`}>Answer</a></p>}
+          {ringing && <p className={styles.ringing}>Maaya is calling <AnswerLink callId={ringing.id}>Answer</AnswerLink></p>}
         </div>
         <ReportNote />
         {!home && (problem ? <ErrorNote error={problem} onRetry={isRetrying ? undefined : retry} /> : <Skeleton height="6rem" />)}

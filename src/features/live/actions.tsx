@@ -7,6 +7,7 @@ import type { CreateCall } from "@/contracts/calls";
 import { unlockSound } from "@/live/sound";
 import { problemOf, type Problem } from "../home/useHome";
 import styles from "./live.module.css";
+import { pickUp } from "./picked-up";
 import { useApi } from "../useApi";
 
 /** A lost ring starts 15 seconds late. After this long there is none. */
@@ -18,18 +19,20 @@ interface CallCoachProps {
   isAsked?: boolean;
 }
 
-/** Asks for a call now. The page looks for the ring by itself. */
+/** Asks for a call now. The page looks for the call by itself, and it connects at once. */
 export function CallCoach({ kind, children, isAsked = false }: CallCoachProps) {
   const api = useApi();
   const [isBusy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const call = async () => {
-    // This tap also lets the ring make a sound.
+    // This tap also lets the call make a sound.
     unlockSound();
     setBusy(true);
     setProblem(null);
     try {
-      await api.createCall({ kind, delaySeconds: 0 });
+      const { call: made } = await api.createCall({ kind, delaySeconds: 0 });
+      // The person has asked for it, so it needs no answer.
+      pickUp(made.id);
       // The ring replaces this button. If it is still here then, the ring never came.
       setTimeout(() => {
         setBusy(false);

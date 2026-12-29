@@ -193,7 +193,7 @@ test("while Maaya rings, the card has one thing to tap", async ({ page }) => {
   await shot(page, "ringing");
 });
 
-test("Talk now asks for the consent once, rings, and the call can be answered and ended", async ({ page }) => {
+test("Talk now asks for the consent once, connects without another tap, and the call can be ended", async ({ page }) => {
   test.setTimeout(90_000);
   await signIn(page, "sample_beginner");
   await page.route("**/speech", (route) => route.fulfill({ status: 502, body: "" }));
@@ -207,8 +207,7 @@ test("Talk now asks for the consent once, rings, and the call can be answered an
   await shot(page, "consent");
   await consent.getByRole("button", { name: "Yes, call me" }).click();
   await expect(page).toHaveURL(/\/app\/live\?call=/, { timeout: 20_000 });
-  await expect(page.getByRole("heading", { level: 1, name: "Maaya is calling" })).toBeVisible();
-  await page.getByRole("button", { name: "Answer", exact: true }).click();
+  // That tap was the answer too: nothing rings.
   await page.getByRole("button", { name: "End call" }).click({ timeout: 20_000 });
   await expect(page.getByRole("heading", { level: 1, name: "Call ended" })).toBeVisible();
 

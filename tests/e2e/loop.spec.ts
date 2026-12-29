@@ -120,7 +120,6 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     }
     await button(page, "Talk now").click();
     await button(page, "Yes, call me").click();
-    await button(page, "Answer").click({ timeout: 30_000 });
     await button(page, "Later today").click({ timeout: 30_000 });
     await shot(page, "3-later");
     await sheet(page).getByLabel("New time today").fill("23:59");
@@ -148,6 +147,7 @@ test("a visitor walks from the invite code to a longer streak", async ({ page })
     const lines = await linesOf(page);
     await button(page, "Answer").click();
     await button(page, "Hard").click({ timeout: 30_000 });
+    await button(page, "Okay, bye").click({ timeout: 30_000 });
     await expect(heading(page, "Call ended")).toBeVisible({ timeout: 25_000 });
     expect((await lines()).join("\n")).toMatch(/3 of (?:your )?10 push-ups were not deep enough.*Lower your chest/is);
   });
@@ -298,9 +298,8 @@ test.describe("the loop of the demo", () => {
         await button(page, "Talk now").click();
         // A new person has said yes in the setup.
         if (!before.callsConsent) await button(page, "Yes, call me").click();
-        await expect(heading(page, "Maaya is calling")).toBeVisible({ timeout: 30_000 });
+        await expect(button(page, "End call")).toBeVisible({ timeout: 30_000 });
         expect(await callNow(page)).toMatchObject({ kind: "pre_workout", workout: { id: before.next!.id } });
-        await answerCall(page);
         await shot(page, `${name}-before`);
         await endCall(page);
       });

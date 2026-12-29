@@ -61,40 +61,41 @@ describe('first call', () => {
 
 describe('second call', () => {
   it('praises, brings up the form, asks how it felt, and looks ahead', () => {
-    expect(play(second(), 'Hard')).toEqual([
+    expect(play(second(), 'Hard', 'Okay, bye')).toEqual([
       'Well done, Asha. Workout finished.', '3 of 10 push-ups were not deep enough. Next time: Lower your chest.', 'How did it feel?',
       'Next one is tomorrow at 7:00 PM. Roll your ankles. Drink some water.', 'Okay. Talk to you soon!']);
     expect(labels(second(), 'felt')).toEqual(['Easy', 'Just right', 'Hard', 'Something hurts']);
   });
   it.each([
     ['improving', 'Your push-up depth is improving. Keep going.'], ['fixed', 'Your push-up depth looks good now.'],
-  ])('says %s as good news', (form_trend, text) => expect(play(second({ form_trend }), 'Easy')[1]).toBe(text));
-  it('has no form line and no next line without them', () => {
-    expect(play(second({ form_trend: 'none', next_start: 'none' }), 'Easy')).toEqual([
-      'Well done, Asha. Workout finished.', 'How did it feel?', 'Roll your ankles. Drink some water.', 'Okay. Talk to you soon!']);
+  ])('says %s as good news', (form_trend, text) => expect(play(second({ form_trend }), 'Easy', 'Okay, bye')[1]).toBe(text));
+  it('has no form line without one, and says when nothing is planned', () => {
+    expect(play(second({ form_trend: 'none', next_start: 'none' }), 'Easy', 'Okay, bye')).toEqual([
+      'Well done, Asha. Workout finished.', 'How did it feel?', 'No other workout is planned yet. Roll your ankles. Drink some water.', 'Okay. Talk to you soon!']);
   });
   it('asks what happened when nothing was logged', () => {
     const script = second({ workout_status: 'not_logged' });
     expect(labels(script, 'hello')).toEqual(['I did train', 'No time', 'Too tired', 'Something hurts']);
     expect(play(script, 'No time', 'Yes, tomorrow')).toEqual([
-      'Hi Asha. There is no workout saved for today, and that is okay. What happened?', 'No problem. Shall we do it tomorrow?', 'Okay. Talk to you soon!']);
+      'Hi Asha. There is no workout saved for today, and that is okay. What happened?', 'No problem. Shall we do it tomorrow?', 'Done, it is saved. See you then!']);
+    expect(play(script, 'No time', 'No, skip it').slice(-2)).toEqual(['Your next workout is tomorrow at 7:00 PM.', 'Okay. Talk to you soon!']);
   });
   it('neither praises nor asks why after a workout that pain ended', () => {
     const script = second({ workout_status: 'stopped early' });
     expect(labels(script, 'hello')).toEqual(['I feel okay', 'Something hurts']);
     expect(play(script, 'I feel okay')).toEqual([
-      'Hi Asha. You stopped early, and that was the right thing to do. How do you feel now?', 'Take it easy today.', 'Okay. Talk to you soon!']);
+      'Hi Asha. You stopped early, and that was the right thing to do. How do you feel now?', 'Take it easy today. Your next workout is tomorrow at 7:00 PM.', 'Okay. Talk to you soon!']);
     expect(play(first({ last_status: 'stopped early' }), 'Tomorrow')[1]).toBe('Last time you stopped early, and that was the right thing to do.');
   });
   it('only asks how they are when a report closed the workout before it began', () => {
     const script = second({ workout_status: 'none' });
     expect(labels(script, 'hello')).toEqual(['I feel okay', 'Something hurts']);
-    expect(play(script, 'I feel okay')).toEqual(['Hi Asha. How do you feel now?', 'Take it easy today.', 'Okay. Talk to you soon!']);
+    expect(play(script, 'I feel okay')).toEqual(['Hi Asha. How do you feel now?', 'Take it easy today. Your next workout is tomorrow at 7:00 PM.', 'Okay. Talk to you soon!']);
   });
   it('offers nothing that a skipped workout can no longer do', () => {
     const script = second({ workout_status: 'skipped' });
     expect(labels(script, 'hello')).toEqual(['No time', 'Too tired', 'Something hurts']);
-    expect(play(script, 'Too tired')).toEqual(['Hi Asha. No workout today, and that is okay. What happened?', 'Okay. Talk to you soon!']);
+    expect(play(script, 'Too tired')).toEqual(['Hi Asha. No workout today, and that is okay. What happened?', 'Your next workout is tomorrow at 7:00 PM.', 'Okay. Talk to you soon!']);
   });
 });
 

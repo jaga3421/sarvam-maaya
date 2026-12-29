@@ -40,7 +40,7 @@ interface Asked {
 export async function chooseEngine(
   deps: Deps & VoiceDeps, actor: Actor, { callId, kind, mic, fallbackFrom, was }: Asked,
 ): Promise<{ version?: number; reason?: Reason }> {
-  if (fallbackFrom) return { reason: "failed" };
+  if (fallbackFrom) return { reason: mic === "granted" ? "failed" : "mic" };
   if (was === "scripted") return {};
   const agent = deps.voice.agentFor(kind);
   if (agent === null) return {};

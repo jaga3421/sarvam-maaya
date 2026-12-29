@@ -111,7 +111,7 @@ it("a day without a log gets \"what happened\", and no blame", async () => {
   const { call, today, talk, ask } = await person();
   await call(decision, today, { action: "skip" });
   const steps = await talk(await ask());
-  expect(steps.map((step) => step.id)).toEqual(["hello", "bye"]);
+  expect(steps.map((step) => step.id)).toEqual(["hello", "ahead", "bye"]);
   expect(words(steps, "hello")).toBe("Hi Asha. No workout today, and that is okay. What happened?");
   expect(JSON.stringify(steps)).not.toMatch(/streak|should|must|again|missed|only|fail/i);
 });

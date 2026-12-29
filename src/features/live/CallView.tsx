@@ -91,7 +91,7 @@ export function CallView({ call, news, talk, meter, onChoose, onHurts, onMute, o
 }
 
 function NotLive({ talk: { mic, fallback }, onTryLive }: { talk: Talk; onTryLive: () => void }) {
-  const isRefused = mic === "denied" || mic === "missing";
+  const isRefused = mic === "denied" || mic === "missing" || fallback === "mic";
   const { text, again } = sayNotLive(isRefused ? "mic" : fallback);
   return (
     <div className={styles.note}>
