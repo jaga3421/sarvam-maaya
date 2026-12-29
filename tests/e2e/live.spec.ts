@@ -576,7 +576,7 @@ test("tomorrow in the call says what happened to another workout", async ({ page
     await route.fulfill({ response, json: { ...(await response.json()), shifted: undefined, dropped: true } });
   });
   await button(page, "Tomorrow").click({ timeout: 30_000 });
-  const words = page.getByText(/^Your workout is now tomorrow at \d+:\d\d [AP]M\. No other day was free for .*’s workout, so that one is skipped\.$/);
+  const words = page.getByText(/^Your workout is now tomorrow at \d+:\d\d [AP]M\. Maaya calls you tomorrow at \d+:\d\d [AP]M\. No other day was free for .*’s workout, so that one is skipped\.$/);
   await expect(words).toBeVisible();
   await shot(page, "made-room");
   await expect(heading(page, "Call ended")).toBeVisible({ timeout: 25_000 });
