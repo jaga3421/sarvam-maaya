@@ -266,6 +266,11 @@ function usableType(type: WorkoutType, profile: Profile): WorkoutType {
   return type === 'resistance' && !hasAny(profile.equipment, TO_LIFT) ? 'calisthenics' : type;
 }
 
+/** Somebody who goes to a gym to get stronger begins with the machines. */
+function sequenceOf({ goals: [goal], equipment }: Profile): WorkoutType[] {
+  return goal === 'strength' && equipment.includes('gym') ? ['resistance', 'calisthenics'] : SEQUENCES[goal];
+}
+
 /**
  * The type for a day. Walks through the training days of the week from Monday, with the next type of the goal for each.
  * Two strength days are never neighbours: the second one becomes yoga, and its type waits for the next training day.
@@ -273,7 +278,7 @@ function usableType(type: WorkoutType, profile: Profile): WorkoutType {
  */
 export function typeFor(profile: Profile, date: LocalDate, first?: LocalDate): WorkoutType {
   const isRest = (day: number) => profile.restDays.some((rest) => rest === day);
-  const sequence = SEQUENCES[profile.goals[0]];
+  const sequence = sequenceOf(profile);
   let used = 0;
   const monday = addDays(date, 1 - weekday(date));
   const start = first !== undefined && first > monday && first <= date ? weekday(first) : 1;
@@ -402,7 +407,7 @@ export function fillPlan(doc: UserDoc, ctx: Ctx): UserDoc {
 
 /**
  * Fits the workouts from today on to a changed profile, then fills the plan. `doc` holds the new profile and
- * `before` is the old one. New rest days or another main goal also give `planned` workouts from tomorrow on their type
+ * `before` is the old one. New rest days, another main goal or a gym also give `planned` workouts from tomorrow on their type
  * again. Rest days and times are only applied where they differ from `before`, so a pain report does not undo a day or
  * time the user chose. It is null when there was no profile before.
  */
@@ -413,7 +418,7 @@ export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): Use
   const newRestDays = before ? profile.restDays.filter((day) => !before.restDays.includes(day)) : [];
   const hasNewWeek = !!before && [1, 2, 3, 4, 5, 6, 7].some((day) =>
     before.restDays.some((rest) => rest === day) !== profile.restDays.some((rest) => rest === day));
-  const hasNewGoal = !!before && before.goals[0] !== profile.goals[0];
+  const hasNewOrder = !!before && (before.goals[0] !== profile.goals[0] || sequenceOf(before).join() !== sequenceOf(profile).join());
   const changed = (...keys: (keyof Profile)[]) => !!before && keys.some((key) => before[key] !== profile[key]);
   const newStart = changed('workoutTime', 'timeZone');
   const newCallTimes = newStart || changed('callTime', 'reminderMinutes', 'callAfterMinutes');
@@ -436,7 +441,7 @@ export function rebuildPlan(doc: UserDoc, ctx: Ctx, before: Profile | null): Use
     if (isOnNewRestDay(workout)) return close(workout, 'no_slot');
     // Other rest days, and the order of another goal, make other neighbours. What the person agreed to, and today's
     // workout, stay as they are.
-    const isOpen = (hasNewWeek || (hasNewGoal && !doc.ownPlan)) && workout.state === 'planned' && workout.date > today;
+    const isOpen = (hasNewWeek || (hasNewOrder && !doc.ownPlan)) && workout.state === 'planned' && workout.date > today;
     const turn = workout.ownDay ?? doc.ownPlan?.standIns?.[workout.id];
     const keepsTurn = workout.state === 'planned' && turn !== undefined && !!doc.ownPlan;
     // Only other rest days move the days of the own plan. A goal is for Maaya's plan, and undoes no choice here.
