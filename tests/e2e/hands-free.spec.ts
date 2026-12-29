@@ -254,7 +254,8 @@ test("over the limit of the day it turns itself off and says so", async ({ page 
   await page.waitForTimeout(700);
   await hands(page, (it) => it.speak());
   await expect(status(page)).toHaveText("That was all for hands-free today. Use the buttons.");
-  await expect(toggle(page)).not.toBeChecked();
+  await expect(toggle(page)).toHaveCount(0);
+  await expect(button(page, "Try again")).toHaveCount(0);
   expect(await isOn(page)).toBe(0);
 });
 
@@ -264,8 +265,21 @@ test("without a microphone it says so", async ({ page }) => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError"));
   });
   await toggle(page).click();
-  await expect(status(page)).toHaveText("Microphone is off, so hands-free is too. Use the buttons.");
-  await expect(toggle(page)).not.toBeChecked();
+  await expect(status(page)).toHaveText("Microphone is off. Use the buttons.");
+  await expect(toggle(page)).toHaveCount(0);
+  await expect(page.getByText("You can say in English")).toHaveCount(0);
+  await shot(page, "refused");
+  // The same small line on the next move, and one more tap when the microphone is there again.
+  await button(page, "Skip this move").click();
+  await expect(status(page)).toHaveText("Microphone is off. Use the buttons.");
+  await page.evaluate(() => {
+    delete (navigator.mediaDevices as Partial<MediaDevices>).getUserMedia;
+    navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream;
+  });
+  await button(page, "Try again").click();
+  await expect(status(page)).toHaveText("Listening.");
+  await expect(toggle(page)).toBeChecked();
+  await expect(page.getByText("You can say in English")).toBeVisible();
 });
 
 test("fits small phones and large text, with the main button in view on its side", async ({ page }) => {
@@ -338,6 +352,6 @@ test("on its side, the top line says Listening only while the microphone is on",
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError"));
   });
   await toggle(page).click();
-  await expect(status(page)).toHaveText("Microphone is off, so hands-free is too. Use the buttons.");
+  await expect(status(page)).toHaveText("Microphone is off. Use the buttons.");
   await expect(sign(page)).toHaveCount(0);
 });

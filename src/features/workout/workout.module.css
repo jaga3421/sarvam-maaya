@@ -35,7 +35,10 @@ main.view[class] { max-width: none; }
 .handsFree .check { min-height: 3rem; }
 /* Its line is there before it says something, so nothing jumps. */
 .handsFree [role=status] { min-height: 1.5em; }
+.handsFree.trouble { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; color: var(--ink-soft); }
+.trouble button { padding-inline: 0.25rem; }
 .wanted { padding: 0.75rem 1rem; border-radius: 1.5rem; background: var(--sun); font-weight: 600; }
+.wanted [role=status]:empty { min-height: 0; }
 .wanted .check { font-size: 1.375rem; font-weight: 800; }
 .wanted .check input { width: 2.5rem; height: 2.5rem; }
 .wanted .soft { color: inherit; font-weight: 400; }
