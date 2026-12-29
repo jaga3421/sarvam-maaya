@@ -23,7 +23,7 @@ export const sarvamSpeech = (apiKey: string): Speech => ({
         headers: { "api-subscription-key": apiKey, "Content-Type": "application/json" },
         // Without a model name, an older one speaks.
         body: JSON.stringify({
-          text, language_code: lang, model: "bulbul:v4-flash", speaker: VOICES[lang], output_audio_codec: "mp3", enable_preprocessing: true,
+          text, language_code: lang === "or-IN" ? "od-IN" : lang, model: "bulbul:v4-flash", speaker: VOICES[lang], output_audio_codec: "mp3", enable_preprocessing: true,
         }),
         redirect: "error",
         signal: AbortSignal.timeout(TIMEOUT_MS),

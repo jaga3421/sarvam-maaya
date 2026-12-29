@@ -16,6 +16,14 @@ it("names the model and the voice, and decodes the sound", async () => {
     text: "Hi Asha", language_code: "en-IN", model: "bulbul:v4-flash", speaker: "simran_en_conversation", output_audio_codec: "mp3", enable_preprocessing: true });
 });
 
+it("speaks the language that is asked for, with the code of the service for Odia", async () => {
+  for (const [lang, code] of [["ta-IN", "ta-IN"], ["or-IN", "od-IN"]] as const) {
+    reply({ request_id: "x", audios: [Buffer.from("sound").toString("base64")] });
+    await sarvamSpeech(KEY).speak({ text: "x", lang });
+    expect(JSON.parse(vi.mocked(fetch).mock.calls[0]![1]!.body as string)).toMatchObject({ language_code: code, speaker: "simran_en_conversation" });
+  }
+});
+
 it.each([
   [{ error: { message: "secret detail" } }, 402], [{}, 500], [{ audios: [] }, 200], [{ audios: ["not base64!"] }, 200],
 ])("tries once and says only the status for %j", async (body, status) => {
